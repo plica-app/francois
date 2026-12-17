@@ -6,10 +6,10 @@
 
 import { useCallback, useEffect, useState, type MouseEvent } from 'react';
 import type { MissionCurrent } from '../../../contract/mission-offer';
-import { missionAccept, missionCurrent, missionDecline, onMissionEvent } from '../../lib/api';
+import { missionAccept, missionCurrent, missionDecline, missionDismiss, onMissionEvent } from '../../lib/api';
 import { Button } from '../../ui/Button';
 import { Modal } from '../../ui/Modal';
-import { canStart, cardLines, isPointerClick, keyAction, timeLeft, when } from './mission-card';
+import { canStart, cardLines, isPointerClick, isWaiting, keyAction, timeLeft, when } from './mission-card';
 import './missions.css';
 
 export default function MissionCardHost(): JSX.Element | null {
@@ -38,10 +38,12 @@ export default function MissionCardHost(): JSX.Element | null {
   }, [current]);
 
   const offerId = current?.offerId;
+  const waiting = current ? isWaiting(current) : false;
+  // While the person is asked, closing the card is Refuse; afterwards it just closes it.
   const refuse = useCallback(() => {
     if (!offerId) return;
-    void missionDecline({ offerId }).then(refresh);
-  }, [offerId, refresh]);
+    void (waiting ? missionDecline({ offerId }) : missionDismiss({ offerId })).then(refresh);
+  }, [offerId, waiting, refresh]);
 
   useEffect(() => {
     if (!offerId) return;
@@ -57,8 +59,8 @@ export default function MissionCardHost(): JSX.Element | null {
   }, [offerId, refuse]);
 
   if (!current) return null;
-  // The card closes itself at expiry even before the core says so.
-  if (now >= current.expiresAt) return null;
+  // A waiting card closes itself at expiry even before the core says so.
+  if (waiting && now >= current.expiresAt) return null;
 
   const start = (e: MouseEvent<HTMLButtonElement>) => {
     if (current.status !== 'ready' || !isPointerClick(e.detail) || !canStart(current, Date.now())) return;
@@ -73,9 +75,11 @@ export default function MissionCardHost(): JSX.Element | null {
     <Modal onClose={refuse} width={620} align="center" ariaLabel="Mission request">
       <div className="modal-header mission-card__header">
         <span>Mission request · {current.ticket}</span>
-        <span className="mission-card__clock">
-          received {when(current.receivedAt)} · {timeLeft(current, now)} left
-        </span>
+        {waiting && (
+          <span className="mission-card__clock">
+            received {when(current.receivedAt)} · {timeLeft(current, now)} left
+          </span>
+        )}
       </div>
       <div className="modal-body mission-card__body">
         {current.status === 'preparing' && <p className="mission-card__muted">Reading the repository and the ticket…</p>}
@@ -117,15 +121,30 @@ export default function MissionCardHost(): JSX.Element | null {
             </section>
           </>
         )}
+        {current.status === 'starting' && <p className="mission-card__muted">Starting the session…</p>}
+        {current.status === 'started' && <p>The session started, read-only. You can close this card.</p>}
+        {current.status === 'failed' && (
+          <p className="mission-card__blocked">
+            The session did not start ({current.code ?? 'error'}): {current.reason}
+          </p>
+        )}
         {error && <p className="mission-card__blocked">{error}</p>}
       </div>
       <div className="modal-footer mission-card__footer">
-        <Button variant="primary" autoFocus onClick={refuse}>
-          Refuse
-        </Button>
-        <Button variant="secondary" disabled={!canStart(current, now)} onClick={start}>
-          Start
-        </Button>
+        {waiting ? (
+          <>
+            <Button variant="primary" autoFocus onClick={refuse}>
+              Refuse
+            </Button>
+            <Button variant="secondary" disabled={!canStart(current, now)} onClick={start}>
+              Start
+            </Button>
+          </>
+        ) : (
+          <Button variant="secondary" autoFocus disabled={current.status === 'starting'} onClick={refuse}>
+            Close
+          </Button>
+        )}
       </div>
     </Modal>
   );

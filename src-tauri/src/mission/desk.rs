@@ -102,8 +102,9 @@ pub(crate) trait MissionEnv: Send + Sync {
     fn provider_ready(&self, tool: AgentRuntime, project_id: &str) -> Result<(), AppError>;
     /// Resolve the plan and read the ticket. `Err` is a reason shown on the card only.
     fn prepare(&self, offer: &OfferSeed) -> Result<Prepared, String>;
-    /// Resolve the plan again, refuse any difference, launch. The session id, or why not.
-    fn launch(&self, offer: &OfferSeed, prepared: &Prepared) -> Result<String, FailCode>;
+    /// Resolve the plan again, refuse any difference, launch. The session id, or the wire code
+    /// and a message for the person at the machine (never sent to Hameau).
+    fn launch(&self, offer: &OfferSeed, prepared: &Prepared) -> Result<String, (FailCode, String)>;
     fn session_phase(&self, session_id: &str) -> SessionPhase;
     /// Something on the desk changed (the card follows).
     fn changed(&self);
@@ -127,6 +128,10 @@ struct Offer {
     expires_at: u64,
     final_at: Option<u64>,
     card: Card,
+    /// Why the launch failed, for the card only — never on the pipe.
+    local_error: Option<String>,
+    /// The person closed the card after Start (its outcome was seen).
+    dismissed: bool,
 }
 
 #[derive(Default)]
@@ -290,6 +295,8 @@ impl Desk {
             expires_at: now + p.ttl_ms,
             final_at: None,
             card: Card::Preparing,
+            local_error: None,
+            dismissed: false,
         };
         let r = result(&offer);
         inner.offers.push(offer);
@@ -385,20 +392,50 @@ impl Desk {
         Ok(r)
     }
 
-    /// The card of the offer waiting for the person, if any — the frontend's only read.
+    /// The card: the offer waiting for the person, else the last one they started until they
+    /// close it (so a launch that fails is seen where Start was clicked). The frontend's only read.
     pub(crate) fn current(&self) -> Option<Value> {
         self.tick();
         let inner = self.lock();
+        let started = |o: &&Offer| {
+            !o.dismissed
+                && matches!(
+                    o.state,
+                    OfferState::Accepted
+                        | OfferState::Started
+                        | OfferState::Finished
+                        | OfferState::Failed
+                )
+        };
         let o = inner
             .offers
             .iter()
-            .find(|o| o.state == OfferState::AwaitingApproval)?;
+            .find(|o| o.state == OfferState::AwaitingApproval)
+            .or_else(|| inner.offers.iter().rev().find(started))?;
         let mut v = json!({
             "offerId": o.seed.offer_id,
             "ticket": o.seed.ticket,
             "receivedAt": o.received_at,
             "expiresAt": o.expires_at,
         });
+        match o.state {
+            OfferState::AwaitingApproval => {}
+            OfferState::Accepted => {
+                v["status"] = json!("starting");
+                return Some(v);
+            }
+            OfferState::Started | OfferState::Finished => {
+                v["status"] = json!("started");
+                v["sessionId"] = json!(o.session_id);
+                return Some(v);
+            }
+            _ => {
+                v["status"] = json!("failed");
+                v["code"] = json!(o.code);
+                v["reason"] = json!(o.local_error.clone().unwrap_or_default());
+                return Some(v);
+            }
+        }
         match &o.card {
             Card::Preparing => v["status"] = json!("preparing"),
             Card::Blocked { reason } => {
@@ -413,6 +450,25 @@ impl Desk {
             }
         }
         Some(v)
+    }
+
+    /// Close the card of an offer the person started (its outcome seen). A waiting offer is
+    /// answered with Refuse, never dismissed.
+    pub(crate) fn dismiss(&self, offer_id: &str) -> Result<(), AppError> {
+        let mut inner = self.lock();
+        let o = inner
+            .offers
+            .iter_mut()
+            .find(|o| o.seed.offer_id == offer_id)
+            .ok_or_else(not_found)?;
+        if o.state == OfferState::AwaitingApproval {
+            return Err(invalid("this mission offer is waiting for an answer"));
+        }
+        o.dismissed = true;
+        self.bump(&mut inner);
+        drop(inner);
+        self.env.changed();
+        Ok(())
     }
 
     /// The card's Start. Takes the fingerprint of the card the person saw; anything but a ready,
@@ -492,8 +548,9 @@ impl Desk {
                     o.session_id = Some(session_id);
                     Self::set(o, OfferState::Started, now);
                 }
-                Err(code) => {
+                Err((code, message)) => {
                     o.code = Some(code);
+                    o.local_error = Some(message);
                     Self::set(o, OfferState::Failed, now);
                 }
             }

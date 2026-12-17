@@ -233,3 +233,23 @@ fn option_shaped_arguments_are_refused() {
         .is_err());
     assert!(g.add_worktree("-b", "/tmp/x", "HEAD").is_err());
 }
+
+#[test]
+fn the_cards_commit_line_is_read_without_running_the_repository() {
+    let t = trap();
+    let g = NeutralGit::open_with_env(&slash(&t.repo), t.env.clone()).unwrap();
+    let head = g.head().unwrap();
+    let (author, date, subject) = g.commit_summary(&head).unwrap();
+    assert_eq!(author, "t");
+    assert_eq!(subject, "trap");
+    assert!(date.len() >= 19 && date.contains('T'), "{date}");
+    assert_eq!(marks(&t), Vec::<String>::new(), "nothing ran");
+    assert!(g.commit_summary("--output=x").is_err());
+    let e = g
+        .commit_summary("0123456789012345678901234567890123456789")
+        .unwrap_err();
+    assert_eq!(
+        crate::session::remote_origin::reason_of(&e).as_deref(),
+        Some("head")
+    );
+}

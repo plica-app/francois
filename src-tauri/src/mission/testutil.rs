@@ -13,7 +13,7 @@ pub(crate) struct FakeEnv {
     pub enabled: AtomicBool,
     pub provider_ok: AtomicBool,
     pub prepare_ok: AtomicBool,
-    pub launch_result: Mutex<Result<String, FailCode>>,
+    pub launch_result: Mutex<Result<String, (FailCode, String)>>,
     pub launches: AtomicUsize,
     pub phase: Mutex<SessionPhase>,
 }
@@ -65,7 +65,7 @@ impl MissionEnv for FakeEnv {
             launch: Arc::new(()),
         })
     }
-    fn launch(&self, _: &OfferSeed, _: &Prepared) -> Result<String, FailCode> {
+    fn launch(&self, _: &OfferSeed, _: &Prepared) -> Result<String, (FailCode, String)> {
         self.launches.fetch_add(1, Ordering::SeqCst);
         self.launch_result.lock().unwrap().clone()
     }

@@ -24,6 +24,11 @@ export function keyAction(key: string): 'refuse' | null {
   return key === 'Enter' || key === 'Escape' ? 'refuse' : null;
 }
 
+/** Still asking the person (the expiry applies); the other statuses report an outcome. */
+export function isWaiting(current: Current): boolean {
+  return current.status === 'preparing' || current.status === 'blocked' || current.status === 'ready';
+}
+
 /** `m:ss` left before the offer expires, `0:00` once it has. */
 export function timeLeft(current: Current, now: number): string {
   const s = Math.max(0, Math.ceil((current.expiresAt - now) / 1000));
@@ -69,6 +74,8 @@ export function cardLines(card: MissionCard): CardLine[] {
     { label: 'Tool', value: card.tool.label },
     { label: 'Account', value: card.account.label ?? card.account.id },
     { label: 'Model', value: card.model ?? "the tool's default" },
+    { label: 'Effort', value: card.effort ?? "the tool's default" },
+    { label: 'Response mode', value: card.responseMode ?? 'none' },
     { label: 'Mode', value: `${card.mode} (read-only)` },
   );
   for (const n of card.tool.notes) lines.push({ label: 'Note', value: n, note: true });

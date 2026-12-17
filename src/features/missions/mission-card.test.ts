@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MissionCard, MissionCurrent } from '../../../contract/mission-offer';
-import { canStart, cardLines, isPointerClick, keyAction, timeLeft, when } from './mission-card';
+import { canStart, cardLines, isPointerClick, isWaiting, keyAction, timeLeft, when } from './mission-card';
 
 const card: MissionCard = {
   requestedThrough: 'Hameau',
@@ -24,6 +24,7 @@ const card: MissionCard = {
   account: { id: 'default', label: 'Default' },
   model: null,
   effort: null,
+  responseMode: null,
   mode: 'plan',
   disabled: ['hooks off'],
   yourRules: 'your rules apply',
@@ -80,6 +81,20 @@ describe('mission card', () => {
     expect(values).toContain('plan (read-only)');
     expect(lines.find((l) => l.fromRepository)?.value).toContain('init');
     expect(values).toContain('Nothing is written to Jira.');
+  });
+
+  it('waits only while the person is asked; an outcome is not a question', () => {
+    const base = { offerId: 'o', ticket: 'T', receivedAt: 0, expiresAt: 1 };
+    expect(isWaiting(ready as Exclude<MissionCurrent, null>)).toBe(true);
+    expect(isWaiting({ ...base, status: 'starting' })).toBe(false);
+    expect(isWaiting({ ...base, status: 'failed', code: 'changed', reason: 'x' })).toBe(false);
+    expect(canStart({ ...base, status: 'started', sessionId: 's' }, 0)).toBe(false);
+  });
+
+  it('shows effort and response mode, which the fingerprint covers', () => {
+    const labels = cardLines({ ...card, effort: 'high', responseMode: 'terse' }).map((l) => `${l.label}=${l.value}`);
+    expect(labels).toContain('Effort=high');
+    expect(labels).toContain('Response mode=terse');
   });
 
   it('flags a Jira write and the tool notes', () => {

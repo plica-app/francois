@@ -179,6 +179,7 @@ fn main() {
             francois::mission::runtime::mission_current,
             francois::mission::runtime::mission_accept,
             francois::mission::runtime::mission_decline,
+            francois::mission::runtime::mission_dismiss,
             shell::commands::shell_ensure,
             shell::commands::shell_create,
             shell::commands::shell_restart,

@@ -96,13 +96,18 @@ export interface MissionCard {
   account: { id: string; label: string | null };
   model: string | null; // null: the tool's default
   effort: string | null;
+  responseMode: string | null;
   mode: string; // the effective permission mode (read-only ceiling)
   disabled: string[];
   yourRules: string;
   jira: { comments: boolean; startWrite: boolean };
 }
 
-/** `francois:mission:current` — the offer waiting for the person, or `null`. */
+/**
+ * `francois:mission:current` — the offer waiting for the person; else the last one they started,
+ * until they close it (`francois:mission:dismiss`), so the outcome of Start is seen; else `null`.
+ * `reason` on `failed` is for this card only — Hameau gets the code alone.
+ */
 export type MissionCurrent =
   | null
   | {
@@ -114,6 +119,9 @@ export type MissionCurrent =
       | { status: 'preparing' }
       | { status: 'blocked'; reason: string } // only Refuse
       | { status: 'ready'; startableAt: number; fingerprint: string; card: MissionCard }
+      | { status: 'starting' }
+      | { status: 'started'; sessionId: SessionId | null }
+      | { status: 'failed'; code: MissionFailCode | null; reason: string }
     );
 
 /** `francois:mission:accept` — Start. Refused unless `fingerprint` is the shown card's. */
@@ -121,7 +129,7 @@ export interface MissionAcceptInput {
   offerId: string;
   fingerprint: string;
 }
-/** `francois:mission:decline` — Refuse. */
+/** `francois:mission:decline` — Refuse; `francois:mission:dismiss` — close a started offer's card. */
 export interface MissionDeclineInput {
   offerId: string;
 }

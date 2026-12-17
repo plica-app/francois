@@ -588,6 +588,8 @@ export const missionCurrent = () => ipc<Result<MissionCurrent>>('mission_current
 export const missionAccept = (input: MissionAcceptInput) => ipc<Result<null>>('mission_accept', { input });
 /** PLIC-28: the card's Refuse. */
 export const missionDecline = (input: MissionDeclineInput) => ipc<Result<null>>('mission_decline', { input });
+/** PLIC-28: close the card of an offer already started (or failed). */
+export const missionDismiss = (input: MissionDeclineInput) => ipc<Result<null>>('mission_dismiss', { input });
 /** Subscribe to francois://mission/event (PLIC-28). */
 export function onMissionEvent(cb: (e: MissionEvent) => void): Promise<UnlistenFn> {
   return stream<MissionEvent>('francois://mission/event', cb);

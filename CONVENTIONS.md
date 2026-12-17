@@ -94,7 +94,7 @@ that owns the feature — never in a new top-level file.
 - **frontend** (`src/`): `src/features/<feature>/` holds that feature's components, its
   pure helpers, its tests, **and its stylesheet** together (`accounts`, `agents`,
   `cloud-sessions`, `code`, `cohorte`, `commands`, `context`, `conversation`, `diff`,
-  `extensions`, `github`, `jira`, `mcp`,
+  `extensions`, `github`, `jira`, `mcp`, `missions`,
   `notifications`, `orchestrator`, `overview`, `palette`, `permissions`, `profiles`, `projects`,
   `questions`, `remote`, `sessions`, `shell`, `skills`, `update`, `usage`,
   `workflows`).
@@ -128,7 +128,7 @@ that owns the feature — never in a new top-level file.
     files anywhere — import the module directly.
 - **core** (`src-tauri/src/`): each large domain is a module directory (`session/`,
   `diff/`, `permissions/`, `project/`, `profiles/`, `extensions/`, `account/`,
-  `shell/`, `editor/`, `update/`, `github/`, `lsp/`, `vsx/`, `cohorte/`, `jira/`). Its `mod.rs` owns the **shared data model** — the types whose
+  `shell/`, `editor/`, `update/`, `github/`, `lsp/`, `vsx/`, `cohorte/`, `jira/`, `mission/`). Its `mod.rs` owns the **shared data model** — the types whose
   fields the whole domain touches — and declares the child modules; each child owns one
   concern plus its own `#[cfg(test)] mod tests`. Keeping the model in `mod.rs` is
   deliberate: Rust lets a child read an ancestor's private fields, so children need no

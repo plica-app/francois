@@ -149,11 +149,12 @@ impl MissionEnv for AppEnv {
     fn prepare(&self, offer: &OfferSeed) -> Result<Prepared, String> {
         self.build(offer)
     }
-    fn launch(&self, offer: &OfferSeed, prepared: &Prepared) -> Result<String, FailCode> {
+    fn launch(&self, offer: &OfferSeed, prepared: &Prepared) -> Result<String, (FailCode, String)> {
+        let lost = || (FailCode::Francois, "the offer's plan was lost".to_string());
         let data = prepared
             .launch
             .downcast_ref::<LaunchData>()
-            .ok_or(FailCode::Francois)?;
+            .ok_or_else(lost)?;
         let engine = self.0.state::<crate::session::Engine>();
         let session = launch::start(
             &self.0,
@@ -163,12 +164,12 @@ impl MissionEnv for AppEnv {
             &data.local,
             &data.brief,
         )
-        .map_err(|e| fail_code(&e))?;
+        .map_err(|e| (fail_code(&e), e.message))?;
         session
             .get("id")
             .and_then(Value::as_str)
             .map(String::from)
-            .ok_or(FailCode::Francois)
+            .ok_or_else(lost)
     }
     fn session_phase(&self, session_id: &str) -> SessionPhase {
         let engine = self.0.state::<crate::session::Engine>();
@@ -221,6 +222,15 @@ pub fn mission_accept(state: State<'_, MissionState>, input: MissionAcceptInput)
         .name("mission-launch".into())
         .spawn(move || desk.launch(&id));
     crate::ipc::ok(())
+}
+
+/// francois:mission:dismiss — close the card of an offer already started (or failed).
+#[tauri::command(async)]
+pub fn mission_dismiss(
+    state: State<'_, MissionState>,
+    input: MissionDeclineInput,
+) -> IpcResult<()> {
+    state.0.dismiss(&input.offer_id).into()
 }
 
 /// francois:mission:decline — the card's Refuse.

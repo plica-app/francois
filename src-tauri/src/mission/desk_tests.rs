@@ -93,7 +93,8 @@ fn start_needs_the_shown_fingerprint_after_two_seconds() {
 #[test]
 fn a_launch_that_fails_carries_only_a_code() {
     let (env, desk) = desk();
-    *env.launch_result.lock().unwrap() = Err(FailCode::Changed);
+    *env.launch_result.lock().unwrap() =
+        Err((FailCode::Changed, "HEAD moved to /secret/path".into()));
     desk.offer(offer_params(ID, 600_000)).unwrap();
     desk.prepare(ID);
     env.advance(START_DELAY_MS);
@@ -104,6 +105,30 @@ fn a_launch_that_fails_carries_only_a_code() {
         r,
         json!({ "offerId": ID, "state": "failed", "code": "changed", "timedOut": false })
     );
+    // The person who clicked Start sees why, on the card; Hameau never does.
+    let c = desk.current().unwrap();
+    assert_eq!(c["status"], "failed");
+    assert_eq!(c["reason"], "HEAD moved to /secret/path");
+    assert!(!r.to_string().contains("secret"));
+    desk.dismiss(ID).unwrap();
+    assert!(desk.current().is_none());
+}
+
+#[test]
+fn the_card_follows_a_started_offer_until_closed_and_a_waiting_one_cannot_be_dismissed() {
+    let (env, desk) = desk();
+    desk.offer(offer_params(ID, 600_000)).unwrap();
+    assert!(desk.dismiss(ID).is_err());
+    desk.prepare(ID);
+    env.advance(START_DELAY_MS);
+    desk.accept(ID, "fp").unwrap();
+    assert_eq!(desk.current().unwrap()["status"], "starting");
+    desk.launch(ID);
+    let c = desk.current().unwrap();
+    assert_eq!(c["status"], "started");
+    assert_eq!(c["sessionId"], "s1");
+    desk.dismiss(ID).unwrap();
+    assert!(desk.current().is_none());
 }
 
 #[test]

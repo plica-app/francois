@@ -102,6 +102,7 @@ pub(crate) fn card(
         "account": { "id": local.account, "label": labels.account_label },
         "model": local.model,
         "effort": local.effort,
+        "responseMode": local.response_mode,
         "mode": local.mode,
         "disabled": [
             "The repository's settings, hooks and MCP servers are turned off for this session.",
