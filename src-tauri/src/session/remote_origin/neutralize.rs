@@ -16,6 +16,9 @@ pub(crate) struct RemoteOriginProfile {
     pub id: &'static str,
     /// The tool's name on the mission card.
     pub label: &'static str,
+    /// Its name in a mission request (`provider`: `claude`, `codex`, `grok`); `None` for a
+    /// runtime no mission may name.
+    pub mission_provider: Option<&'static str>,
     /// Lines the mission card (PLIC-28) adds under the tool, verbatim — what this tool's
     /// read-only mode does **not** stop.
     pub card_notes: &'static [&'static str],
@@ -51,6 +54,7 @@ pub(crate) struct RemoteOriginProfile {
 pub(crate) static CLAUDE: RemoteOriginProfile = RemoteOriginProfile {
     id: "claude-code-v1",
     label: "Claude Code",
+    mission_provider: Some("claude"),
     card_notes: &[],
     supported: true,
     allowed_modes: &["plan", "default"],
@@ -66,6 +70,7 @@ pub(crate) static CLAUDE: RemoteOriginProfile = RemoteOriginProfile {
 pub(crate) static CODEX: RemoteOriginProfile = RemoteOriginProfile {
     id: "codex-v1",
     label: "Codex",
+    mission_provider: Some("codex"),
     // MI-6 matrix: Codex's read-only sandbox is proved for writes, network is not enforced.
     card_notes: &["Network access is not blocked: Codex's read-only sandbox stops writes only."],
     supported: true,
@@ -82,6 +87,7 @@ pub(crate) static CODEX: RemoteOriginProfile = RemoteOriginProfile {
 pub(crate) static GROK: RemoteOriginProfile = RemoteOriginProfile {
     id: "grok-none",
     label: "Grok",
+    mission_provider: Some("grok"),
     card_notes: &[],
     supported: true,
     allowed_modes: &["plan"],
@@ -94,6 +100,7 @@ pub(crate) static GROK: RemoteOriginProfile = RemoteOriginProfile {
 pub(crate) static UNSUPPORTED: RemoteOriginProfile = RemoteOriginProfile {
     id: "none",
     label: "",
+    mission_provider: None,
     card_notes: &[],
     supported: false,
     allowed_modes: &["plan"],
@@ -101,6 +108,11 @@ pub(crate) static UNSUPPORTED: RemoteOriginProfile = RemoteOriginProfile {
     explicit_mode: &[],
     verified: false,
 };
+
+/// The runtime a mission request's `provider` names (`mission_provider` above), if any.
+pub(crate) fn runtime_for_mission_provider(provider: &str) -> Option<AgentRuntime> {
+    crate::session::adapter::descriptor::runtime_for_mission_provider(provider)
+}
 
 /// The profile of `runtime`, read off its descriptor.
 pub(crate) fn for_tool(runtime: AgentRuntime) -> &'static RemoteOriginProfile {

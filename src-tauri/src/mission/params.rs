@@ -74,12 +74,7 @@ pub(crate) fn valid_offer_id(id: &str) -> bool {
 
 /// The three tools a mission may name, and the runtime each one is.
 pub(crate) fn tool_of(provider: &str) -> Option<AgentRuntime> {
-    match provider {
-        "claude" => Some(AgentRuntime::ClaudeCode),
-        "codex" => Some(AgentRuntime::Codex),
-        "grok" => Some(AgentRuntime::Grok),
-        _ => None,
-    }
+    crate::session::remote_origin::neutralize::runtime_for_mission_provider(provider)
 }
 
 pub(crate) fn offer(params: Value) -> Result<OfferParams, AppError> {
@@ -236,7 +231,10 @@ mod tests {
     fn the_three_tools_map_to_their_runtimes() {
         assert_eq!(tool_of("codex"), Some(AgentRuntime::Codex));
         assert_eq!(tool_of("grok"), Some(AgentRuntime::Grok));
-        assert_eq!(tool_of("openai"), None);
+        assert_eq!(tool_of("claude"), Some(AgentRuntime::ClaudeCode));
+        for other in ["openai", "gemini", "francois", "pi", "claude-code", ""] {
+            assert_eq!(tool_of(other), None, "{other}");
+        }
     }
 
     #[test]

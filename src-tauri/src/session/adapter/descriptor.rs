@@ -385,6 +385,15 @@ pub(crate) fn descriptor(runtime: AgentRuntime) -> &'static ProviderDescriptor {
     }
 }
 
+/// PLIC-28: the runtime a mission request's `provider` names, read off each descriptor's
+/// `remote_origin.mission_provider`. `None` for any other name.
+pub(crate) fn runtime_for_mission_provider(provider: &str) -> Option<AgentRuntime> {
+    [&CLAUDE_CODE, &FRANCOIS, &CODEX, &GROK, &GEMINI, &PI]
+        .into_iter()
+        .find(|d| d.remote_origin.mission_provider == Some(provider))
+        .map(|d| d.runtime)
+}
+
 /// The descriptor whose runtime drives sessions of `kind`. Exhaustive, so a
 /// new account kind fails to compile here rather than falling back silently;
 /// the tests prove it agrees with every row's `account_kind`.
