@@ -74,6 +74,18 @@ fn routes(app: &AppHandle) -> Result<Routes, AppError> {
     Ok(Routes::new(settings(app)?, &all(app)?))
 }
 
+/// PLIC-28 (MI-8): read a mission's ticket with Francois's own credentials — the one account
+/// that maps the key's Jira project to `project_id` (`mission_read`). Never writes.
+#[allow(dead_code)] // reason: wired by mission/ (PLIC-28) in the next commit
+pub(crate) fn mission_ticket(
+    app: &AppHandle,
+    key: &str,
+    project_id: &str,
+    with_comments: bool,
+) -> Result<super::mission_read::MissionTicket, AppError> {
+    super::mission_read::read(&routes(app)?, key, project_id, with_comments)
+}
+
 /// jira-multi-account FR-49: the cohorte roots the projects are mapped into. Reads cohorte's kept
 /// documents only: no spawn, no Jira call.
 fn roots(app: &AppHandle, routes: &Routes) -> Vec<CohorteRoot> {
