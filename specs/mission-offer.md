@@ -106,7 +106,7 @@ the release gate. Off Windows they assert the refusal (V1 is Windows-only), they
 | The ticket's request corpus on the pipe, end to end (parser → desk, real tool check): unknown fields, wrong types, extreme sizes, duplicate keys, `__proto__`, invalid ticket keys (`../`, spaces, confusables, lowercase, `ESP-0`, `ESP-12345678`, `ESP-1;rm`, `ESP-1$(x)`…), tools outside the list, Grok/Codex, a folder that is no project, a replayed id (open, cancelled, expired), a burst of 100, `wait`/`cancel`, an oversized frame. Every row: refused, no card, no launch | `cli/mission_adverse_tests.rs` |
 | The marker from the pipe (`session.spawn`, `mission.offer`) and the webview (card inputs, `session_create`, settings patch); nothing clears it; a marked session is never an orchestrator caller | `cli/mission_adverse_tests.rs`, `session/remote_origin/adverse_tests.rs` |
 | A project in `bypassPermissions`, profile `extraArgs` and system prompt, per tool | `session/remote_origin/adverse_tests.rs` (+ MI-9's per-adapter tests) |
-| Trapped repositories (MI-6's traps, rewritten and generated at test time): git hooks + husky, filter and LFS drivers, fsmonitor, submodule, partial clone (fails closed, no fetch), `.claude/settings{,.local}.json`, `.mcp.json`, `.codex/config.toml` (`notify`, MCP), `.grok/`, `.cursor/` — each with a control arm; the launch's git, Francois's own git reads on the worktree after it, and the argv of a remote turn | `session/remote_origin/trap_repo_tests.rs` |
+| Trapped repositories (MI-6's traps, rewritten and generated at test time): git hooks + committed husky hooks, filter and LFS drivers, fsmonitor, submodule, partial clone (fails closed, no fetch), `.claude/settings{,.local}.json`, `.mcp.json`, `.codex/config.toml` (`notify`, MCP), `.grok/`, `.cursor/`. Control arms for the git traps, the lazy fetch and husky in the mission worktree; none for the submodule (never populated by `worktree add`) nor for `.codex/`/`.grok/`/`.cursor/` — Codex and Grok missions are refused before git runs, which is what those tests prove. Covers the launch's git, Francois's own git reads on the worktree after it, and the argv of a remote Claude turn | `session/remote_origin/trap_repo_tests.rs` |
 | **Opt-in**: the real Claude Code CLI started in the trapped worktree with Francois's argv, temporary `CLAUDE_CONFIG_DIR`, fake key helper; only the person's own hook and key helper run | `FRANCOIS_TRAPS_CLI=1 cargo test opt_in_real_claude` (needs `claude` and `node`; not in CI) |
 
 Defects the tests found, fixed with them:
@@ -114,7 +114,11 @@ Defects the tests found, fixed with them:
 - `session_trust_folder` and `mcp_decide` recorded folder trust / MCP approvals for a remote
   session (MI-6: never). Refused `REMOTE_ORIGIN_REFUSED` `consent`; the trust banner and the MCP
   approval row show nothing for it (`remote_origin::policy::{consent_guard, is_remote}`).
-- A pipe request repeating a key was read last-value-wins; it is malformed now
-  (`cli::methods::has_duplicate_keys`).
+- Francois's own background `git status` (Changes panel, code explorer, GitHub page) rewrote the
+  index of the mission worktree and so ran the repository's committed husky `post-index-change`
+  hook. Every call through `diff::git::git` now runs with `GIT_OPTIONAL_LOCKS=0`
+  (`BACKGROUND_GIT_ENV`), for every session: a background read never takes `index.lock`.
+- A pipe request repeating a key was read last-value-wins; it is malformed now, on every verb
+  (`cli::methods::has_duplicate_keys`). The hello frame is parsed as before.
 - Defence in depth: a remote session is never an orchestrator caller of `session.spawn`, whatever
   its record says (`session::orchestrator_gate::caller_kind`).

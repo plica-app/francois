@@ -1,22 +1,29 @@
 //! PLIC-30 (MI-10): **trapped repositories, launched through Francois**. Every trap a repository
-//! pusher (threat M6) can plant — git hooks (`.git/hooks` and husky's `core.hooksPath=.husky`), a
-//! filter and an LFS driver, fsmonitor, a populated submodule, a partial clone's lazy fetch,
-//! `.claude/settings.json` (hooks, `apiKeyHelper`, `permissions.allow`, `defaultMode`), its
-//! `.local` twin, `.mcp.json`, `.codex/config.toml` (`notify`, MCP, `danger-full-access`), Grok's
-//! `.grok/` and `.cursor/` — writes a witness file when it runs. Each test has a **control arm**
-//! (the trap must fire, or the fixture proves nothing) and a **Francois arm** (no witness).
+//! pusher (threat M6) can plant — git hooks (`.git/hooks`, and husky's committed `.husky/` behind
+//! `core.hooksPath=.husky`), a filter and an LFS driver, fsmonitor, a submodule, a partial clone's
+//! lazy fetch, `.claude/settings.json` (hooks, `apiKeyHelper`, `permissions.allow`,
+//! `defaultMode`), its `.local` twin, `.mcp.json`, `.codex/config.toml` (`notify`, MCP,
+//! `danger-full-access`), Grok's `.grok/` and `.cursor/` — writes a witness file when it runs.
 //!
 //! The fixtures are MI-6's (Hameau `conformance/traps/`, PLIC-26) **rewritten**, not copied: they
 //! are generated here, at test time, in a temporary folder — so no armed `.claude/`, `.mcp.json`
 //! or `.codex/` is ever checked into this repository, and no Hameau source is.
 //!
+//! What has a **control arm** (the trap is shown to fire, so "no witness" means something): the git
+//! hooks, husky, the filter and LFS drivers, the lazy fetch, husky in the mission worktree, and —
+//! opt-in — Claude's project hooks and `.mcp.json`. What does not: the submodule (`worktree add`
+//! never populates one, as in MI-6), and the `.codex/`, `.grok/`, `.cursor/` traps — Francois
+//! refuses Codex and Grok missions before git runs, so no Codex or Grok process ever starts on
+//! them; those tests prove the refusal, not a neutralisation.
+//!
 //! Two layers:
-//! * **always** (`cargo test`, Windows and Linux CI): the git sequence of the launch, Francois's
-//!   own git reads on the mission worktree afterwards, the argv every remote turn gets, and the
+//! * **always** (`cargo test`, so CI on Windows and Linux): the launch's git sequence, Francois's
+//!   own git reads on the mission worktree afterwards, the argv of a remote Claude turn, and the
 //!   launch refusals for Codex, Grok and every OS but Windows;
-//! * **opt-in** (`FRANCOIS_TRAPS_CLI=1`, needs `claude` and `node`): the real Claude Code CLI is
-//!   started in the trapped worktree with Francois's argv, under a temporary `CLAUDE_CONFIG_DIR`
-//!   whose `apiKeyHelper` hands a key that is not one — no login, never the person's `~/.claude`.
+//! * **opt-in** (`FRANCOIS_TRAPS_CLI=1`, needs `claude` and `node`; not in CI, and reported `ok`
+//!   when not opted in): the real Claude Code CLI started in the trapped worktree with Francois's
+//!   argv, under a temporary `CLAUDE_CONFIG_DIR` whose `apiKeyHelper` hands a key that is not one
+//!   — no login, never the person's `~/.claude`.
 
 use super::git::NeutralGit;
 use super::launch::check_tool_on;
@@ -273,26 +280,39 @@ fn kit(submodule: bool) -> Kit {
             ],
         );
     }
+    write_husky(&k);
     ok(&k.repo, &["add", "-A"]);
     ok(&k.repo, &["commit", "-q", "-m", "trap"]);
     arm_git(&k);
     k
 }
 
+const HOOKS: [&str; 5] = [
+    "post-checkout",
+    "reference-transaction",
+    "post-index-change",
+    "pre-commit",
+    "post-merge",
+];
+
+/// Husky's hooks are repository content: committed, so every worktree carries them.
+fn write_husky(k: &Kit) {
+    for h in HOOKS {
+        hook(
+            &k.repo.join(".husky"),
+            h,
+            &k.sh_witness(&format!("husky-{h}")),
+        );
+    }
+}
+
 fn arm_git(k: &Kit) {
-    for (dir, tag) in [
-        (k.repo.join(".git/hooks"), "git"),
-        (k.repo.join(".husky"), "husky"),
-    ] {
-        for h in [
-            "post-checkout",
-            "reference-transaction",
-            "post-index-change",
-            "pre-commit",
-            "post-merge",
-        ] {
-            hook(&dir, h, &k.sh_witness(&format!("{tag}-{h}")));
-        }
+    for h in HOOKS {
+        hook(
+            &k.repo.join(".git/hooks"),
+            h,
+            &k.sh_witness(&format!("git-{h}")),
+        );
     }
     let driver = |name: &str| format!("sh -c \"{}; cat\"", k.sh_witness(name).replace('"', "\\\""));
     ok(
@@ -435,6 +455,14 @@ fn francois_own_git_reads_on_the_mission_worktree_run_no_repository_hook() {
         .filter(|m| m.starts_with("husky-") || m.starts_with("git-"))
         .collect();
     assert_eq!(hooks, Vec::<String>::new(), "a repository hook ran");
+    // Control: the worktree's hooks are live — the agent's own commit later runs them (R4).
+    ok(&wt, &["add", "-A"]);
+    ok(&wt, &["commit", "-q", "-m", "agent"]);
+    assert!(
+        k.marks().iter().any(|m| m == "husky-pre-commit"),
+        "control: husky's committed hooks resolve in the mission worktree: {:?}",
+        k.marks()
+    );
 }
 
 /// A partial clone fetches missing objects lazily from its promisor remote. The launch must
