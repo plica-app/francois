@@ -1,0 +1,89 @@
+---
+id: mission-offer
+feature_id: mission-offer
+title: Mission offers from Hameau (PLIC-28, MI-8)
+status: in-review
+branch: feat/PLIC-28-mission-offer-v2
+created: 2026-12-17
+depends_on: [cli-companion, remote-origin-policy, jira-tickets, jira-multi-account, projects, multi-account, session-worktree]
+---
+
+# Mission offers from Hameau (PLIC-28, MI-8)
+
+## 1. Summary
+
+A developer asks, from Plica, for a session on their own paired machine on a Jira ticket. Hameau
+validates the request and, when Francois launches, hands it over as a `mission.offer` on the CLI
+pipe. Francois never launches on that call: it resolves everything itself, shows one card, and
+launches exactly what the card showed when — and only when — the person clicks Start. The session
+is of remote origin (MI-9, `remote-origin-policy`).
+
+Reference: Hameau `docs/spec/missions.md` (MI-0) — *The confirmation card and the fingerprint*,
+*Launching*, *Hameau and Francois: `mission.offer`*; MI-6's matrix for what each tool may do.
+Contract: `contract/mission-offer.ts`.
+
+## 2. Goals & non-goals
+
+- **Goals**: the three pipe verbs; one card as the only confirmation; the fingerprint rule;
+  launch through MI-9; states and codes only back to Hameau.
+- **Non-goals**: a Settings toggle for missions (the switch is `missions` in
+  `<app data>/remote-origin.json`, edited by hand — see §6); the Hameau side (MI-5, MI-7).
+
+## 3. Flow
+
+1. Hameau calls `version` (`missions: 1` present), then `mission.offer {offerId, ticket,
+   provider, cwd, ttlMs}`. Francois answers `awaitingApproval` at once, or an error code.
+2. Off the pipe, Francois resolves the plan (project, HEAD, `mission/<KEY>` free, account,
+   model, mode, neutralisation, worktree path, local Jira settings) and reads the ticket with its
+   own Jira account (the one mapping the key's Jira project to that project, no fallback).
+3. The card appears. Refuse is focused; Enter and Escape refuse. Start is enabled 2 s after the
+   card is ready, takes a pointer click only, and carries the card's fingerprint.
+4. On Start the plan is resolved again; any difference refuses `failed changed`. Otherwise the
+   worktree is created under `git-v1`, the session starts read-only with the fenced brief whose
+   hash the card held, and nothing is written to Jira unless `jiraStartWrite` is set locally.
+5. Hameau long-polls `mission.wait` until a final state; it may `mission.cancel` a waiting offer.
+
+## 4. Functional requirements
+
+- **FR-1** `mission.offer` params are exactly `offerId` (UUID v4, lowercase), `ticket` (missions
+  pattern), `provider` (`claude`/`codex`/`grok`), `cwd` (absolute), `ttlMs` (integer 1 000…600 000).
+  Any other param — mode, prompt, model, account, profile, branch… — or value is `INVALID_INPUT`.
+- **FR-2** Checks in order: params, `MISSION_DISABLED` (missions off, the default),
+  `MISSION_UNKNOWN_PROJECT` (`cwd` equals no project root, lexical comparison, no link followed),
+  `MISSION_PROVIDER_UNAVAILABLE` (tool not proven on this OS, or no account of it),
+  `INVALID_INPUT` (offerId already used), `MISSION_BUSY` (an offer is awaiting approval or accepted).
+- **FR-3** An offer launches nothing. Only the card's Start (Tauri `mission_accept`) accepts it;
+  no pipe verb accepts, starts or refuses. An offer still waiting at `ttlMs` becomes `expired`.
+- **FR-4** The card shows, from local data: ticket key, project and folder, HEAD's full hash (its
+  author, date and subject marked "from the repository"), the branch to create, the worktree,
+  the tool and its notes, the account, model and effective mode, what is off, the user's own
+  rules, whether Jira is written, receipt time and time left, and the ticket text in a block
+  titled "Untrusted data from Jira" with its author and last-modified date. Plain text only.
+- **FR-5** Fingerprint = `hex(SHA-256(JCS(plan)))`, plan = `v, offer, ticket, provider, francois,
+  project, folder, head, branch, worktree, account, model, effort, responseMode, mode,
+  neutralisation, argv, env, brief (SHA-256), includeJiraComments, jiraStartWrite`. Start is
+  refused unless it carries the shown card's fingerprint; the launch re-resolves and refuses any
+  difference (`changed`).
+- **FR-6** `mission.wait` answers `{timedOut, offerId, state, code?, sessionId?}` — never a path,
+  branch, message or ticket text. `mission.cancel` cancels a waiting offer, else answers its state.
+  Final states are kept 24 h.
+
+## 5. Decisions on open questions (one place each)
+
+| Question | Choice | Where |
+|---|---|---|
+| OS scope (Antoine) | Windows only in V1 | `remote_origin::launch::check_tool_on` |
+| Codex / Grok with Francois | Refused (`MISSION_PROVIDER_UNAVAILABLE`) until MI-9 applies `codex-v1` (`verified: false`); Grok excluded on Windows | `neutralize::{CODEX,GROK}.verified` |
+| Spec OQ 5 ticket pattern | Strict missions pattern | `launch::valid_ticket_key` |
+| Spec OQ 6 branch | `mission/<KEY>`, refused when it exists | `git::mission_branch` |
+| Missions switch | `missions` in `remote-origin.json`, off by default | `remote_origin::settings` |
+| Plan fails before the card (branch exists, HEAD unreadable, ticket unreadable) | Card shown "blocked" with the reason, Refuse only — no new wire code | `mission::desk::Card::Blocked` |
+| Launch refusal → wire code | plan/HEAD/branch → `changed`, git → `worktree`, policy → `unsupported`, session → `launch`, else `francois` | `mission::runtime::fail_code` |
+| When is a mission `finished` | Its session is gone, or its first turn settled after running | `mission::desk::Desk::tick` |
+| Start by keyboard | Pointer click only | `mission-card.ts::isPointerClick` |
+
+## 6. Known gaps
+
+- No Settings screen for the switch; the person edits `remote-origin.json`.
+- `argv` in the plan is the tool arguments the turn builder adds, not the full program argv.
+- Duplicate JSON keys in a pipe request are not detected (the CLI server parses into a map first).
