@@ -442,7 +442,7 @@ pub(super) fn turn_command(
 
 /// A native turn's claude argv (program excluded) from its snapshot: the effective mode, the
 /// `auto` settings pair, then `turn_args`. Pure; what `begin_native_turn` spawns.
-pub(super) fn native_turn_args(ctx: &TurnContext) -> Vec<String> {
+pub(crate) fn native_turn_args(ctx: &TurnContext) -> Vec<String> {
     let mode = claude_auto::effective_mode(
         &ctx.permission_mode,
         ctx.allow_git,

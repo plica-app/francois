@@ -358,6 +358,11 @@ pub fn session_project_health(
     engine: State<'_, Engine>,
     session_id: String,
 ) -> IpcResult<ClaudeProjectHealth> {
+    // PLIC-30: a remote-origin session runs with the project's settings cut whatever the trust,
+    // and may not record it — so no banner offers it.
+    if crate::session::remote_origin::policy::is_remote(&engine, &session_id) {
+        return ok(ClaudeProjectHealth::neutral());
+    }
     match claude_target_of(&app, &engine, &session_id) {
         Ok((cwd, runtime, config_dir)) => ok(project_health(&cwd, &runtime, config_dir.as_deref())),
         Err(Some(())) => ok(ClaudeProjectHealth::neutral()),
@@ -374,6 +379,10 @@ pub fn session_trust_folder(
     engine: State<'_, Engine>,
     session_id: String,
 ) -> IpcResult<ClaudeProjectHealth> {
+    // PLIC-30: never for a session of remote origin (MI-6) — refused before any file is read.
+    if let Err(e) = crate::session::remote_origin::policy::consent_guard(&engine, &session_id) {
+        return e.into();
+    }
     let (cwd, runtime, config_dir) = match claude_target_of(&app, &engine, &session_id) {
         Ok(t) => t,
         Err(Some(())) => {

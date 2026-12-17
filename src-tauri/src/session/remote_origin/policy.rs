@@ -144,6 +144,31 @@ pub(crate) fn claude_side_args(remote: bool) -> Vec<String> {
     args
 }
 
+/// PLIC-30 (MI-10), MI-6 *What MI-9 must apply*: a remote-origin session never records folder
+/// trust (`hasTrustDialogAccepted` in `.claude.json` — keyed on the **main** repository root for a
+/// linked worktree, so it would outlive the mission and widen every later session there) nor an
+/// MCP approval (`.claude.json`, `.claude/settings.local.json`). Every writer of those stores that
+/// takes a session id asks this first; an unknown session passes (the caller answers
+/// `SESSION_NOT_FOUND` itself).
+pub(crate) fn consent_guard(
+    engine: &crate::session::Engine,
+    session_id: &str,
+) -> Result<(), AppError> {
+    match engine.with_session(session_id, |s| s.remote_origin.is_some()) {
+        Some(true) => Err(Refusal::Consent
+            .error("a session of remote origin never records folder trust or an MCP approval")),
+        _ => Ok(()),
+    }
+}
+
+/// `true` for a session of remote origin. Readers that would otherwise offer a consent the
+/// guard above refuses (the trust banner, the MCP approval row) show nothing for it.
+pub(crate) fn is_remote(engine: &crate::session::Engine, session_id: &str) -> bool {
+    engine
+        .with_session(session_id, |s| s.remote_origin.is_some())
+        .unwrap_or(false)
+}
+
 /// [`enforce_fields`] on a turn's snapshot, plus `allowGit` off.
 pub(crate) fn enforce_turn(ctx: &mut TurnContext, runtime: AgentRuntime) {
     enforce_fields(

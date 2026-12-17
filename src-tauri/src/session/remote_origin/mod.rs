@@ -33,6 +33,10 @@ pub(crate) mod settings;
 
 #[cfg(test)]
 pub(crate) mod acceptance_tests;
+#[cfg(test)]
+mod adverse_tests;
+#[cfg(test)]
+mod trap_repo_tests;
 
 use crate::ipc::{AppError, ErrorCode};
 use serde::{Deserialize, Serialize};
@@ -67,6 +71,8 @@ pub enum Refusal {
     /// The plan resolved just before the launch differs from the one the card showed (spec:
     /// `failed` `changed`).
     Changed,
+    /// PLIC-30: recording folder trust or an MCP approval for a remote session (MI-6).
+    Consent,
 }
 
 impl Refusal {
@@ -80,6 +86,7 @@ impl Refusal {
             Refusal::AllowGit => "allowGit",
             Refusal::Git => "git",
             Refusal::Changed => "changed",
+            Refusal::Consent => "consent",
         }
     }
 
