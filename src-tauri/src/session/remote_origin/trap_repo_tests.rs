@@ -642,16 +642,17 @@ fn user_config(k: &Kit) -> PathBuf {
 /// start asynchronously), then stop it. Returns the init line.
 fn run_until_init(claude: &str, args: &[String], cwd: &Path, config: &Path) -> Option<String> {
     use std::io::{BufRead, BufReader, Write};
-    let mut child = std::process::Command::new(claude)
+    let mut child = crate::process_util::spawn(claude)
         .args(args)
         .current_dir(cwd)
         .env("CLAUDE_CONFIG_DIR", config)
-        .env_remove("ANTHROPIC_API_KEY")
-        .env_remove("CLAUDE_CODE_OAUTH_TOKEN")
+        .configure(|c| {
+            c.env_remove("ANTHROPIC_API_KEY")
+                .env_remove("CLAUDE_CODE_OAUTH_TOKEN");
+        })
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
+        .start()
         .expect("spawn claude");
     let mut stdin = child.stdin.take().unwrap();
     let line = crate::session::adapter::claude_code_user_line("Reply with the single word ok.");

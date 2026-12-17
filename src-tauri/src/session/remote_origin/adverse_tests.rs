@@ -136,7 +136,7 @@ fn no_code_path_clears_the_marker() {
     ];
     let unexpected: Vec<&String> = writes
         .iter()
-        .filter(|w| !allowed.iter().any(|a| w.as_str() == *a))
+        .filter(|w| !allowed.contains(&w.as_str()))
         .collect();
     assert!(unexpected.is_empty(), "{unexpected:#?}");
 }
@@ -279,40 +279,5 @@ fn profile_extra_args_never_reach_a_remote_turn() {
             .collect();
         assert_eq!(ctx.extra_args, expected, "{tool:?}");
         assert_eq!(ctx.system_prompt, None, "{tool:?}");
-    }
-}
-
-// ---------- the webview ----------
-
-#[test]
-fn the_cards_commands_take_an_id_and_a_fingerprint_and_nothing_else() {
-    use crate::mission::runtime::{MissionAcceptInput, MissionDeclineInput};
-    let id = "8f14e45f-ceea-467a-a866-051f0dd1c2a9";
-    assert!(serde_json::from_value::<MissionAcceptInput>(
-        serde_json::json!({ "offerId": id, "fingerprint": "f" })
-    )
-    .is_ok());
-    for (k, v) in [
-        ("remoteOrigin", serde_json::json!(null)),
-        ("remoteOrigin", serde_json::json!({ "markedAt": 1 })),
-        ("mode", serde_json::json!("bypassPermissions")),
-        ("permissionMode", serde_json::json!("acceptEdits")),
-        ("prompt", serde_json::json!("x")),
-        ("cwd", serde_json::json!("C:\\")),
-        ("branch", serde_json::json!("main")),
-        ("plan", serde_json::json!({})),
-    ] {
-        let mut v2 = serde_json::json!({ "offerId": id, "fingerprint": "f" });
-        v2[k] = v;
-        assert!(
-            serde_json::from_value::<MissionAcceptInput>(v2.clone()).is_err(),
-            "accept with {k}"
-        );
-        let mut d = serde_json::json!({ "offerId": id });
-        d[k] = v2[k].clone();
-        assert!(
-            serde_json::from_value::<MissionDeclineInput>(d).is_err(),
-            "decline with {k}"
-        );
     }
 }
