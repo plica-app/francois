@@ -72,6 +72,11 @@ pub(crate) fn handle_request_with(
             });
             spawn::session_spawn(host.spawn_gate(), me.as_ref(), params)
         }
+        // PLIC-28 (MI-8): offers from Hameau. None of them starts anything: Start is the card's,
+        // a Tauri command, never a pipe verb.
+        "mission.offer" => with_desk(host, |d| crate::mission::offer(&d, params)),
+        "mission.wait" => with_desk(host, |d| crate::mission::wait(&d, params)),
+        "mission.cancel" => with_desk(host, |d| crate::mission::cancel(&d, params)),
         other => Err(AppError::new(
             ErrorCode::InvalidInput,
             format!("unknown method: {other}"),
@@ -95,7 +100,26 @@ fn parse_params<T: for<'de> Deserialize<'de> + Default>(params: Value) -> Result
 }
 
 fn version(host: &dyn Host) -> Value {
-    json!({ "app": host.app_version(), "protocol": CLI_PROTOCOL_VERSION })
+    // `missions`: Hameau's support probe (spec *Detecting support*) — present whether or not
+    // the person turned missions on; an offer then answers `MISSION_DISABLED`.
+    json!({
+        "app": host.app_version(),
+        "protocol": CLI_PROTOCOL_VERSION,
+        "missions": crate::mission::MISSIONS_PROTOCOL,
+    })
+}
+
+fn with_desk(
+    host: &dyn Host,
+    f: impl FnOnce(std::sync::Arc<crate::mission::desk::Desk>) -> Result<Value, AppError>,
+) -> Result<Value, AppError> {
+    match host.missions() {
+        Some(d) => f(d),
+        None => Err(AppError::new(
+            ErrorCode::MissionDisabled,
+            "missions are off in this Francois",
+        )),
+    }
 }
 
 fn sessions_list(host: &dyn Host, params: Value) -> Result<Value, AppError> {
@@ -192,7 +216,7 @@ mod tests {
     fn version_reports_the_app_and_protocol() {
         assert_eq!(
             call(r#"{"id":1,"method":"version"}"#),
-            json!({ "id": 1, "result": { "app": "9.9.9", "protocol": 1 } })
+            json!({ "id": 1, "result": { "app": "9.9.9", "protocol": 1, "missions": 1 } })
         );
     }
 
@@ -375,8 +399,16 @@ mod tests {
     }
 
     #[test]
-    fn the_dispatch_table_answers_only_four_methods() {
-        for m in ["version", "sessions.list", "agents.status", "session.spawn"] {
+    fn the_dispatch_table_answers_only_its_methods() {
+        for m in [
+            "version",
+            "sessions.list",
+            "agents.status",
+            "session.spawn",
+            "mission.offer",
+            "mission.wait",
+            "mission.cancel",
+        ] {
             let r = call(&format!(r#"{{"id":1,"method":"{m}"}}"#));
             assert_ne!(r["error"]["message"], format!("unknown method: {m}"), "{m}");
         }
@@ -389,11 +421,107 @@ mod tests {
             "session.answer",
             "session.send",
             "session.stop",
+            // PLIC-28: the card's Start and Refuse are never reachable from the pipe.
+            "mission.accept",
+            "mission.start",
+            "mission.approve",
+            "mission.decline",
+            "mission.launch",
             "",
         ] {
             let r = call(&format!(r#"{{"id":1,"method":"{m}"}}"#));
             assert_eq!(r["error"]["message"], format!("unknown method: {m}"), "{m}");
         }
+    }
+
+    fn mission_call(host: &FakeHost, params: Value) -> Value {
+        let line = json!({ "id": 9, "method": "mission.offer", "params": params }).to_string();
+        serde_json::to_value(handle_request_with(host, &Caller::Anonymous, &line, CS)).unwrap()
+    }
+
+    fn mission_host() -> (std::sync::Arc<crate::mission::testutil::FakeEnv>, FakeHost) {
+        let env = std::sync::Arc::new(crate::mission::testutil::FakeEnv::default());
+        let desk = std::sync::Arc::new(crate::mission::desk::Desk::new(env.clone()));
+        (
+            env,
+            FakeHost {
+                missions: Some(desk),
+                ..Default::default()
+            },
+        )
+    }
+
+    fn offer_params(cwd: &str) -> Value {
+        json!({
+            "offerId": "8f14e45f-ceea-467a-a866-051f0dd1c2a9",
+            "ticket": "DEMO-137",
+            "provider": "claude",
+            "cwd": cwd,
+            "ttlMs": 598000
+        })
+    }
+
+    fn project_cwd() -> &'static str {
+        if cfg!(windows) {
+            "E:\\dev\\client-x"
+        } else {
+            "/dev/client-x"
+        }
+    }
+
+    #[test]
+    fn mission_offer_refuses_an_extra_field_a_mode_or_a_prompt() {
+        let (env, host) = mission_host();
+        for (k, v) in [
+            ("mode", json!("bypassPermissions")),
+            ("permissionMode", json!("acceptEdits")),
+            ("prompt", json!("rm -rf /")),
+            ("model", json!("opus")),
+            ("accountId", json!("work")),
+            ("extra", json!(1)),
+        ] {
+            let mut p = offer_params(project_cwd());
+            p[k] = v;
+            let r = mission_call(&host, p);
+            assert_eq!(r["id"], 9);
+            assert_eq!(r["error"]["code"], "INVALID_INPUT", "{k}");
+        }
+        assert!(
+            host.missions.as_ref().unwrap().current().is_none(),
+            "no card"
+        );
+        assert_eq!(env.launches.load(std::sync::atomic::Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn mission_offer_on_a_folder_that_is_no_project_is_refused() {
+        let (_env, host) = mission_host();
+        let elsewhere = project_cwd().replace("client-x", "not-a-project");
+        let r = mission_call(&host, offer_params(&elsewhere));
+        assert_eq!(r["error"]["code"], "MISSION_UNKNOWN_PROJECT");
+        assert!(host.missions.as_ref().unwrap().current().is_none());
+    }
+
+    #[test]
+    fn mission_offer_answers_awaiting_approval_and_launches_nothing() {
+        let (env, host) = mission_host();
+        let r = mission_call(&host, offer_params(project_cwd()));
+        assert_eq!(
+            r["result"],
+            json!({ "offerId": "8f14e45f-ceea-467a-a866-051f0dd1c2a9", "state": "awaitingApproval" })
+        );
+        assert_eq!(env.launches.load(std::sync::atomic::Ordering::SeqCst), 0);
+        let wait = json!({ "id": 2, "method": "mission.wait", "params": { "offerId": "8f14e45f-ceea-467a-a866-051f0dd1c2a9", "timeoutMs": 1000 } }).to_string();
+        let r = serde_json::to_value(handle_request_with(&host, &Caller::Anonymous, &wait, CS))
+            .unwrap();
+        assert_eq!(r["result"]["state"], "awaitingApproval");
+        assert_eq!(r["result"]["timedOut"], true);
+    }
+
+    #[test]
+    fn missions_without_a_desk_are_disabled() {
+        let r = mission_call(&host(), offer_params(project_cwd()));
+        assert_eq!(r["error"]["code"], "MISSION_DISABLED");
     }
 
     #[test]

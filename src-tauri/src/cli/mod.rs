@@ -145,6 +145,10 @@ pub(crate) trait Host: Send + Sync {
     fn spawn_gate(&self) -> &dyn gate::SpawnGate {
         &gate::DenyAllGate
     }
+    /// PLIC-28: the mission desk; `None` ⇒ `MISSION_DISABLED`.
+    fn missions(&self) -> Option<Arc<crate::mission::desk::Desk>> {
+        None
+    }
 }
 
 struct AppHost(AppHandle);
@@ -186,6 +190,11 @@ impl Host for AppHost {
             Some(slot) => slot.inner().0.as_ref(),
             None => &gate::DenyAllGate,
         }
+    }
+    fn missions(&self) -> Option<Arc<crate::mission::desk::Desk>> {
+        self.0
+            .try_state::<crate::mission::runtime::MissionState>()
+            .map(|s| s.inner().0.clone())
     }
 }
 
@@ -270,6 +279,8 @@ pub(crate) mod testutil {
         pub signal: crate::session::CliChangeSignal,
         /// The spawn gate; `None` ⇒ `DenyAllGate`.
         pub gate: Option<Arc<dyn gate::SpawnGate>>,
+        /// The mission desk; `None` ⇒ missions disabled.
+        pub missions: Option<Arc<crate::mission::desk::Desk>>,
     }
 
     impl FakeHost {
@@ -354,6 +365,9 @@ pub(crate) mod testutil {
                 Some(g) => g.as_ref(),
                 None => &gate::DenyAllGate,
             }
+        }
+        fn missions(&self) -> Option<Arc<crate::mission::desk::Desk>> {
+            self.missions.clone()
         }
     }
 }

@@ -24,18 +24,11 @@
 //! Every choice an open question of the spec could change sits in one constant or one function,
 //! named in its doc comment (`OPEN QUESTION`).
 
-// reason (the four `allow(dead_code)` below and the one on `Refusal`): `launch::start` is the
-// entry MI-8 (PLIC-28) calls once its card is accepted; MI-8 is not built yet, so only tests reach
-// the launch path and what it alone uses (git, brief, local settings). Remove them with MI-8.
-#[allow(dead_code)]
 pub(crate) mod brief;
-#[allow(dead_code)]
 pub(crate) mod git;
-#[allow(dead_code)]
 pub(crate) mod launch;
 pub(crate) mod neutralize;
 pub(crate) mod policy;
-#[allow(dead_code)]
 pub(crate) mod settings;
 
 #[cfg(test)]
@@ -55,7 +48,6 @@ pub struct RemoteOrigin {
 /// Why a remote-origin launch or change was refused — `REMOTE_ORIGIN_REFUSED`'s
 /// `detail.reason`. The names follow the spec's refusal codes where it has one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[allow(dead_code)] // reason: see the module declarations above (MI-8)
 pub enum Refusal {
     /// `mission/<KEY>` already exists (spec: `branch_exists`).
     BranchExists,
@@ -72,6 +64,9 @@ pub enum Refusal {
     AllowGit,
     /// The neutralised git sequence itself failed (spec: `failed`).
     Git,
+    /// The plan resolved just before the launch differs from the one the card showed (spec:
+    /// `failed` `changed`).
+    Changed,
 }
 
 impl Refusal {
@@ -84,6 +79,7 @@ impl Refusal {
             Refusal::Mode => "mode",
             Refusal::AllowGit => "allowGit",
             Refusal::Git => "git",
+            Refusal::Changed => "changed",
         }
     }
 

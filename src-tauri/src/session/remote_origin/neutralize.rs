@@ -11,6 +11,14 @@
 use crate::session::AgentRuntime;
 
 pub(crate) struct RemoteOriginProfile {
+    /// MI-6's neutralisation profile id (`claude-code-v1`, `codex-v1`), part of a mission's
+    /// fingerprint (PLIC-28) so a change of profile between the card and the launch refuses it.
+    pub id: &'static str,
+    /// The tool's name on the mission card.
+    pub label: &'static str,
+    /// Lines the mission card (PLIC-28) adds under the tool, verbatim — what this tool's
+    /// read-only mode does **not** stop.
+    pub card_notes: &'static [&'static str],
     /// One of the spec's three tools (Claude Code, Codex, Grok). Any other runtime — an
     /// OpenAI-compatible endpoint, Gemini, a retired Pi — never runs a remote session.
     pub supported: bool,
@@ -41,6 +49,9 @@ pub(crate) struct RemoteOriginProfile {
 ///
 /// Widening: `default` asks before every edit and every command — the approval card is the gate.
 pub(crate) static CLAUDE: RemoteOriginProfile = RemoteOriginProfile {
+    id: "claude-code-v1",
+    label: "Claude Code",
+    card_notes: &[],
     supported: true,
     allowed_modes: &["plan", "default"],
     claude_args: &["--setting-sources", "user", "--strict-mcp-config"],
@@ -53,6 +64,10 @@ pub(crate) static CLAUDE: RemoteOriginProfile = RemoteOriginProfile {
 /// (`codex::args::sandbox_for`, `native::startup`). The repository's `.codex/` configuration and
 /// hooks — **pending MI-6**.
 pub(crate) static CODEX: RemoteOriginProfile = RemoteOriginProfile {
+    id: "codex-v1",
+    label: "Codex",
+    // MI-6 matrix: Codex's read-only sandbox is proved for writes, network is not enforced.
+    card_notes: &["Network access is not blocked: Codex's read-only sandbox stops writes only."],
     supported: true,
     allowed_modes: &["plan", "default"],
     claude_args: &[],
@@ -65,6 +80,9 @@ pub(crate) static CODEX: RemoteOriginProfile = RemoteOriginProfile {
 /// OS, so Grok keeps `plan` only. The repository's `.grok/` configuration, hooks and MCP servers —
 /// **pending MI-6**.
 pub(crate) static GROK: RemoteOriginProfile = RemoteOriginProfile {
+    id: "grok-none",
+    label: "Grok",
+    card_notes: &[],
     supported: true,
     allowed_modes: &["plan"],
     claude_args: &[],
@@ -74,6 +92,9 @@ pub(crate) static GROK: RemoteOriginProfile = RemoteOriginProfile {
 
 /// Every other runtime.
 pub(crate) static UNSUPPORTED: RemoteOriginProfile = RemoteOriginProfile {
+    id: "none",
+    label: "",
+    card_notes: &[],
     supported: false,
     allowed_modes: &["plan"],
     claude_args: &[],

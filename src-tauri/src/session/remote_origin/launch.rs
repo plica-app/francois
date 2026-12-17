@@ -8,7 +8,7 @@
 //! fetch), then the session with the read-only ceiling and the marker, then the fenced brief.
 //! No Jira write unless the local setting allows it.
 
-use super::{brief, git, neutralize, policy, settings, Refusal, RemoteOrigin};
+use super::{git, neutralize, policy, settings, Refusal, RemoteOrigin};
 use crate::diff::GitHost;
 use crate::ipc::{AppError, IpcResult};
 use crate::jira::TicketRef;
@@ -25,16 +25,152 @@ pub(crate) struct RemotePreset {
     pub worktree: SessionWorktree,
 }
 
-/// The values the card showed and the person accepted (MI-8 builds the card and the
-/// fingerprint from them).
-pub(crate) struct RemoteLaunch {
+/// Everything a remote launch uses that Francois resolves locally — resolved **once** for the
+/// card (MI-8 builds the card and the fingerprint from it), and **again from scratch** just
+/// before the launch; [`start`] refuses `changed` unless the two are equal (spec *The
+/// fingerprint*). The ticket and its text are not here: they are read once, for the card, and
+/// the launch uses exactly that text.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct LocalPlan {
     pub project_id: String,
-    pub ticket: TicketRef,
-    pub tool: AgentRuntime,
-    /// The commit the card showed (`NeutralGit::head` when the card was built).
+    /// The project's root, as registered.
+    pub folder: String,
+    /// The commit HEAD points at.
     pub head: String,
-    /// The ticket as Francois read it with its own Jira credentials.
-    pub text: brief::RemoteTicket,
+    /// `mission/<KEY>` — free when resolved.
+    pub branch: String,
+    /// Where the worktree will be created (derived by Francois, never by the caller).
+    pub worktree: String,
+    pub account: String,
+    pub model: Option<String>,
+    pub effort: Option<String>,
+    pub response_mode: Option<String>,
+    /// The mode the session starts in ([`policy::INITIAL_MODE`]).
+    pub mode: String,
+    /// `<tool profile>+git-v1`.
+    pub neutralisation: String,
+    /// What the turn builder appends for this tool under the ceiling ([`policy::enforce_fields`]).
+    pub tool_args: Vec<String>,
+    /// The environment the git calls set (`git-v1`); the session's own is the app's.
+    pub git_env: Vec<(String, String)>,
+    pub include_jira_comments: bool,
+    pub jira_start_write: bool,
+}
+
+/// What [`resolve`] reads off the machine, gathered so [`plan_of`] stays pure.
+pub(crate) struct PlanInputs<'a> {
+    pub project_id: &'a str,
+    pub root: &'a str,
+    pub key: &'a str,
+    pub tool: AgentRuntime,
+    pub seed: &'a crate::project::SessionSeed,
+    pub default_account: &'a str,
+    pub known: &'a [(String, AgentRuntime)],
+    pub head: String,
+    pub branch_exists: bool,
+    pub worktree: String,
+    pub settings: settings::RemoteOriginSettings,
+}
+
+/// The plan from what the machine says now. Pure.
+pub(crate) fn plan_of(i: PlanInputs<'_>) -> Result<LocalPlan, AppError> {
+    let account = pick_account(
+        i.seed.account_id.as_deref(),
+        i.default_account,
+        i.known,
+        i.tool,
+    )
+    .ok_or_else(|| Refusal::Unsupported.error("no account of this tool on this machine"))?;
+    let branch = git::mission_branch(i.key);
+    if i.branch_exists {
+        return Err(Refusal::BranchExists.error(format!("the branch {branch} already exists")));
+    }
+    // The project's model and effort belong to its own account; another account gets its defaults.
+    let same_account = i.seed.account_id.as_deref() == Some(account.as_str());
+    let mut mode = policy::INITIAL_MODE.to_string();
+    let mut prompt = None;
+    let mut tool_args = Vec::new();
+    policy::enforce_fields(i.tool, &mut mode, &mut prompt, &mut tool_args);
+    Ok(LocalPlan {
+        project_id: i.project_id.to_string(),
+        folder: i.root.to_string(),
+        head: i.head,
+        branch,
+        worktree: i.worktree,
+        account,
+        model: same_account.then(|| i.seed.model_id.clone()).flatten(),
+        effort: same_account.then(|| i.seed.effort.clone()).flatten(),
+        response_mode: i.seed.response_mode.clone(),
+        mode,
+        neutralisation: format!("{}+{}", neutralize::for_tool(i.tool).id, git::GIT_PROFILE),
+        tool_args,
+        git_env: git::NEUTRAL_ENV
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect(),
+        include_jira_comments: i.settings.include_jira_comments,
+        jira_start_write: i.settings.jira_start_write,
+    })
+}
+
+/// Every account on this machine with the runtime it drives.
+pub(crate) fn known_accounts(app: &AppHandle) -> Vec<(String, AgentRuntime)> {
+    crate::account::known_ids(app)
+        .into_iter()
+        .map(|id| {
+            let (rt, _) = AgentRuntime::from_account_kind(crate::account::kind_of(app, &id));
+            (id, rt)
+        })
+        .collect()
+}
+
+/// Resolve the plan of a remote launch of `tool` on `project_id` for ticket `key`, from local
+/// data only. Refused: a key outside the missions pattern, a tool or OS without a proven
+/// neutralisation, a WSL repository or runtime, no account of the tool, an unreadable HEAD, an
+/// existing `mission/<KEY>`. Creates nothing.
+pub(crate) fn resolve(
+    app: &AppHandle,
+    project_id: &str,
+    tool: AgentRuntime,
+    key: &str,
+) -> Result<LocalPlan, AppError> {
+    let key = key.trim();
+    if !valid_ticket_key(key) {
+        return Err(Refusal::TicketKey.error("this ticket key cannot be used for a mission"));
+    }
+    check_tool(tool)?;
+    let (_, root) = crate::project::name_and_root(app, project_id)?;
+    let host = GitHost::of(&root);
+    if host != GitHost::Native {
+        return Err(Refusal::Unsupported
+            .error("a repository inside WSL cannot be started without its git hooks yet"));
+    }
+    let seed = crate::project::session_seed(app, project_id).unwrap_or_default();
+    if seed.runtime.as_deref() == Some("wsl") {
+        return Err(
+            Refusal::Unsupported.error("a WSL runtime cannot run a session of remote origin yet")
+        );
+    }
+    let known = known_accounts(app);
+    let git = git::NeutralGit::open(&root)?;
+    let head = git.head()?;
+    let branch = git::mission_branch(key);
+    let branch_exists = git.branch_exists(&branch)?;
+    let worktree = crate::session::worktree::compute_worktree_path(&host, &root, &branch);
+    plan_of(PlanInputs {
+        project_id,
+        root: &root,
+        key,
+        tool,
+        seed: &seed,
+        default_account: &crate::account::default_account_id(app),
+        known: &known,
+        head,
+        branch_exists,
+        worktree,
+        settings: settings::load(app),
+    })
 }
 
 /// **OPEN QUESTION 5** (spec): missions accept `^[A-Z][A-Z0-9]{1,9}-[1-9][0-9]{0,6}$` — stricter
@@ -56,8 +192,18 @@ pub(crate) fn valid_ticket_key(key: &str) -> bool {
 }
 
 /// The tool may run a remote session here: one of the three, with a neutralisation MI-6 (or this
-/// module) has established.
+/// module) has established, on an OS where MI-6 proved it.
 pub(crate) fn check_tool(tool: AgentRuntime) -> Result<(), AppError> {
+    check_tool_on(tool, cfg!(windows))
+}
+
+/// [`check_tool`] with the OS as a value. **Decision (Antoine, PLIC-19)**: Linux and macOS are
+/// excluded in V1 until a proof exists — MI-6 proved the neutralisations on Windows only.
+pub(crate) fn check_tool_on(tool: AgentRuntime, windows: bool) -> Result<(), AppError> {
+    if !windows {
+        return Err(Refusal::Unsupported
+            .error("missions run on Windows only until the launch is proved on this OS"));
+    }
     if !policy::supported(tool) {
         return Err(Refusal::Unsupported.error("this tool cannot run a session of remote origin"));
     }
@@ -100,70 +246,42 @@ fn ipc_result<T: serde::Serialize>(r: IpcResult<T>) -> Result<T, AppError> {
     }
 }
 
-/// Start the session. Every refusal happens before git creates anything; a failure after the
-/// worktree exists removes it and its branch again.
-pub(crate) fn start(app: &AppHandle, engine: &Engine, l: &RemoteLaunch) -> Result<Value, AppError> {
-    let key = l.ticket.key.trim();
-    if !valid_ticket_key(key) {
-        return Err(Refusal::TicketKey.error("this ticket key cannot be used for a mission"));
+/// Start the session the person accepted. `confirmed` is the plan the card was built from;
+/// the plan is resolved again here and anything different is refused `changed` before git
+/// creates anything. `brief` is the exact text whose hash the card's fingerprint holds. A
+/// failure after the worktree exists removes it and its branch again.
+pub(crate) fn start(
+    app: &AppHandle,
+    engine: &Engine,
+    tool: AgentRuntime,
+    ticket: &TicketRef,
+    confirmed: &LocalPlan,
+    brief: &str,
+) -> Result<Value, AppError> {
+    let key = ticket.key.trim();
+    let fresh = resolve(app, &confirmed.project_id, tool, key)?;
+    if fresh != *confirmed {
+        return Err(Refusal::Changed.error("the plan changed since the card was shown"));
     }
-    check_tool(l.tool)?;
-    let (_, root) = crate::project::name_and_root(app, &l.project_id)?;
-    let host = GitHost::of(&root);
-    if host != GitHost::Native {
-        return Err(Refusal::Unsupported
-            .error("a repository inside WSL cannot be started without its git hooks yet"));
-    }
-    let seed = crate::project::session_seed(app, &l.project_id).unwrap_or_default();
-    if seed.runtime.as_deref() == Some("wsl") {
-        return Err(
-            Refusal::Unsupported.error("a WSL runtime cannot run a session of remote origin yet")
-        );
-    }
-    let known: Vec<(String, AgentRuntime)> = crate::account::known_ids(app)
-        .into_iter()
-        .map(|id| {
-            let (rt, _) = AgentRuntime::from_account_kind(crate::account::kind_of(app, &id));
-            (id, rt)
-        })
-        .collect();
-    let account = pick_account(
-        seed.account_id.as_deref(),
-        &crate::account::default_account_id(app),
-        &known,
-        l.tool,
-    )
-    .ok_or_else(|| Refusal::Unsupported.error("no account of this tool on this machine"))?;
-    // The project's model and effort belong to its own account; another account gets its defaults.
-    let same_account = seed.account_id.as_deref() == Some(account.as_str());
-
-    let git = git::NeutralGit::open(&root)?;
-    let head = git.head()?;
-    if head != l.head {
-        return Err(Refusal::Head.error("the repository moved since the card was shown"));
-    }
-    let branch = git::mission_branch(key);
-    if git.branch_exists(&branch)? {
-        return Err(Refusal::BranchExists.error(format!("the branch {branch} already exists")));
-    }
-    let dest = crate::session::worktree::compute_worktree_path(&host, &root, &branch);
-    git.add_worktree(&branch, &dest, &head)?;
+    let p = fresh;
+    let git = git::NeutralGit::open(&p.folder)?;
+    git.add_worktree(&p.branch, &p.worktree, &p.head)?;
 
     let preset = CreatePreset {
         id: None,
         kind: None,
         parent_id: None,
-        ticket: Some(l.ticket.clone()),
+        ticket: Some(ticket.clone()),
         remote: Some(RemotePreset {
             origin: RemoteOrigin {
                 marked_at: crate::session::now_ms(),
             },
             worktree: SessionWorktree {
-                branch: branch.clone(),
-                base_ref: head.clone(),
+                branch: p.branch.clone(),
+                base_ref: p.head.clone(),
                 base_resolved: None,
-                path: dest.clone(),
-                source_repo_root: root.clone(),
+                path: p.worktree.clone(),
+                source_repo_root: p.folder.clone(),
                 created_branch: true,
                 fetched: false,
                 fetch_error: None,
@@ -175,28 +293,20 @@ pub(crate) fn start(app: &AppHandle, engine: &Engine, l: &RemoteLaunch) -> Resul
     let created = ipc_result(crate::session::create_session_impl(
         app.clone(),
         engine,
-        dest.clone(),
+        p.worktree.clone(),
         Some(format!("{key} · remote")),
-        if same_account {
-            seed.model_id.clone()
-        } else {
-            None
-        },
-        if same_account {
-            seed.effort.clone()
-        } else {
-            None
-        },
+        p.model.clone(),
+        p.effort.clone(),
         None, // permissionMode: the ceiling decides (policy::clamp_create)
         Some("native".into()),
         None, // allowGit: forced off
-        Some(l.project_id.clone()),
-        Some(account),
+        Some(p.project_id.clone()),
+        Some(p.account.clone()),
         None, // worktree: already created, neutralised, from `head`
         None, // systemPrompt: the profile's is ignored
         None, // extraArgs: ignored
         None, // profileId: ignored
-        seed.response_mode.clone(),
+        p.response_mode.clone(),
         None,
         None,
         None,
@@ -206,7 +316,7 @@ pub(crate) fn start(app: &AppHandle, engine: &Engine, l: &RemoteLaunch) -> Resul
     let session = match created {
         Ok(v) => v,
         Err(e) => {
-            git.remove_worktree(&branch, &dest);
+            git.remove_worktree(&p.branch, &p.worktree);
             return Err(e);
         }
     };
@@ -215,11 +325,15 @@ pub(crate) fn start(app: &AppHandle, engine: &Engine, l: &RemoteLaunch) -> Resul
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_string();
-    let local = settings::load(app);
-    let text = brief::compose_untrusted(&l.text, local.include_jira_comments, &uuid());
-    ipc_result(do_send(app, &id, text, uuid(), SendSource::Brief))?;
-    if local.jira_start_write {
-        let _ = crate::jira::start_write(app, &l.ticket, true);
+    ipc_result(do_send(
+        app,
+        &id,
+        brief.to_string(),
+        uuid(),
+        SendSource::Brief,
+    ))?;
+    if p.jira_start_write {
+        let _ = crate::jira::start_write(app, ticket, true);
     }
     Ok(session)
 }
@@ -256,7 +370,7 @@ mod tests {
 
     #[test]
     fn only_claude_is_launchable_until_mi6_settles_codex_and_grok() {
-        assert!(check_tool(AgentRuntime::ClaudeCode).is_ok());
+        assert!(check_tool_on(AgentRuntime::ClaudeCode, true).is_ok());
         for rt in [
             AgentRuntime::Codex,
             AgentRuntime::Grok,
@@ -264,13 +378,88 @@ mod tests {
             AgentRuntime::Gemini,
             AgentRuntime::Pi,
         ] {
-            let e = check_tool(rt).unwrap_err();
+            let e = check_tool_on(rt, true).unwrap_err();
             assert_eq!(
                 super::super::reason_of(&e).as_deref(),
                 Some("unsupported"),
                 "{rt:?}"
             );
         }
+    }
+
+    #[test]
+    fn linux_and_macos_are_excluded_in_v1() {
+        let e = check_tool_on(AgentRuntime::ClaudeCode, false).unwrap_err();
+        assert_eq!(super::super::reason_of(&e).as_deref(), Some("unsupported"));
+    }
+
+    fn seed() -> crate::project::SessionSeed {
+        crate::project::SessionSeed {
+            root: "/r".into(),
+            model_id: Some("opus".into()),
+            effort: Some("high".into()),
+            permission_mode: Some("bypassPermissions".into()),
+            account_id: Some("work".into()),
+            ..Default::default()
+        }
+    }
+
+    fn inputs<'a>(
+        seed: &'a crate::project::SessionSeed,
+        known: &'a [(String, AgentRuntime)],
+    ) -> PlanInputs<'a> {
+        PlanInputs {
+            project_id: "p1",
+            root: "/r",
+            key: "DEMO-137",
+            tool: AgentRuntime::ClaudeCode,
+            seed,
+            default_account: "default",
+            known,
+            head: "abc".into(),
+            branch_exists: false,
+            worktree: "/wt/mission-DEMO-137".into(),
+            settings: settings::RemoteOriginSettings::default(),
+        }
+    }
+
+    #[test]
+    fn the_plan_is_read_only_neutralised_and_ignores_the_projects_mode() {
+        let known = vec![("work".to_string(), AgentRuntime::ClaudeCode)];
+        let s = seed();
+        let p = plan_of(inputs(&s, &known)).unwrap();
+        assert_eq!(p.mode, "plan");
+        assert_eq!(p.branch, "mission/DEMO-137");
+        assert_eq!(p.account, "work");
+        assert_eq!(p.model.as_deref(), Some("opus"));
+        assert_eq!(p.neutralisation, "claude-code-v1+git-v1");
+        assert!(p.tool_args.contains(&"--strict-mcp-config".to_string()));
+        assert!(!p.include_jira_comments && !p.jira_start_write);
+        // Deterministic: the same inputs give the same plan.
+        assert_eq!(plan_of(inputs(&s, &known)).unwrap(), p);
+    }
+
+    #[test]
+    fn another_account_does_not_inherit_the_projects_model() {
+        let known = vec![("default".to_string(), AgentRuntime::ClaudeCode)];
+        let s = seed();
+        let p = plan_of(inputs(&s, &known)).unwrap();
+        assert_eq!(p.account, "default");
+        assert_eq!(p.model, None);
+        assert_eq!(p.effort, None);
+    }
+
+    #[test]
+    fn an_existing_branch_or_no_account_is_refused() {
+        let known = vec![("work".to_string(), AgentRuntime::ClaudeCode)];
+        let s = seed();
+        let mut i = inputs(&s, &known);
+        i.branch_exists = true;
+        let e = plan_of(i).unwrap_err();
+        assert_eq!(super::super::reason_of(&e).as_deref(), Some("branchExists"));
+        let none: Vec<(String, AgentRuntime)> = vec![];
+        let e = plan_of(inputs(&s, &none)).unwrap_err();
+        assert_eq!(super::super::reason_of(&e).as_deref(), Some("unsupported"));
     }
 
     #[test]

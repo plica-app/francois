@@ -139,6 +139,30 @@ impl NeutralGit {
         Ok(o.stdout.trim().to_string())
     }
 
+    /// `commit`'s author, author date (ISO 8601) and subject — the card's "from the repository"
+    /// line. Text the repository wrote: the card shows it as plain text.
+    pub(crate) fn commit_summary(
+        &self,
+        commit: &str,
+    ) -> Result<(String, String, String), AppError> {
+        if commit.starts_with('-') {
+            return Err(Refusal::Git.error("refusing an argument that reads as an option"));
+        }
+        let o = self.run(&[
+            "log",
+            "-1",
+            "--no-show-signature",
+            "--format=%an%x00%aI%x00%s",
+            commit,
+        ])?;
+        if o.code != 0 {
+            return Err(Refusal::Head.error(format!("cannot read {commit}: {}", o.stderr)));
+        }
+        let mut it = o.stdout.trim_end_matches(['\r', '\n']).splitn(3, '\0');
+        let mut next = || it.next().unwrap_or_default().to_string();
+        Ok((next(), next(), next()))
+    }
+
     /// `refs/heads/<branch>` exists. An error other than "absent" is a refusal, never `false`.
     pub(crate) fn branch_exists(&self, branch: &str) -> Result<bool, AppError> {
         let r = format!("refs/heads/{branch}");

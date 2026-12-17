@@ -75,7 +75,6 @@ pub mod link;
 mod list;
 mod list_gate;
 pub mod mirror;
-#[allow(dead_code)] // reason: wired by mission/ (PLIC-28) in the next commit
 pub(crate) mod mission_read;
 mod named_client;
 pub mod report;

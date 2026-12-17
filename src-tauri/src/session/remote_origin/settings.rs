@@ -12,6 +12,10 @@ pub(crate) const FILE_NAME: &str = "remote-origin.json";
 #[derive(Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 pub(crate) struct RemoteOriginSettings {
+    /// Take mission offers from Hameau (`mission.offer`, PLIC-28). Default `false`: missions are
+    /// off until the person turns them on, on this machine (spec: "missions off by default,
+    /// turned on in its own settings only").
+    pub missions: bool,
     /// Include the ticket's comments in the brief. Default `false` (ticket PLIC-29: « commentaires
     /// exclus par défaut pour l'origine distante »).
     pub include_jira_comments: bool,
@@ -52,6 +56,7 @@ mod tests {
         assert_eq!(load_from(&d), RemoteOriginSettings::default());
         assert!(!load_from(&d).include_jira_comments);
         assert!(!load_from(&d).jira_start_write);
+        assert!(!load_from(&d).missions);
         let _ = std::fs::remove_dir_all(d);
     }
 
@@ -75,6 +80,9 @@ mod tests {
         .unwrap();
         let s = load_from(&d);
         assert!(s.include_jira_comments && s.jira_start_write);
+        assert!(!s.missions, "missions stay off unless named");
+        std::fs::write(d.join(FILE_NAME), r#"{"missions":true}"#).unwrap();
+        assert!(load_from(&d).missions);
         let _ = std::fs::remove_dir_all(d);
     }
 }
