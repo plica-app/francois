@@ -3069,6 +3069,20 @@ fn load_session_records(
             },
         );
     }
+    // PLIC-29 (MI-9): a remote-origin record loads under the ceiling, whatever it says.
+    for s in map.values_mut() {
+        if s.remote_origin.is_some() {
+            let rt = s.agent_runtime;
+            super::remote_origin::policy::enforce_fields(
+                rt,
+                &mut s.permission_mode,
+                &mut s.system_prompt,
+                &mut s.extra_args,
+            );
+            s.extra_args.clear();
+            s.allow_git = false;
+        }
+    }
     // orchestrator FR-24: no turn survives a restart, so every `active` step
     // fails and a fleet with queued steps loads paused.
     for s in map.values_mut() {

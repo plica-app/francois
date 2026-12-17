@@ -20,6 +20,10 @@ pub(crate) struct RemoteOriginProfile {
     /// Claude Code: appended to the turn argv (`claude -p …`). Unused by the other tools, whose
     /// argv is not built from `extraArgs`.
     pub claude_args: &'static [&'static str],
+    /// Claude Code: argv that states a mode the turn builder leaves implicit — `default` adds no
+    /// `--permission-mode`, so the turn would inherit the person's `permissions.defaultMode`
+    /// (possibly `bypassPermissions`).
+    pub explicit_mode: &'static [(&'static str, &'static [&'static str])],
     /// `true` once the list is known to stop the repository's settings, hooks and MCP servers.
     pub verified: bool,
 }
@@ -40,6 +44,8 @@ pub(crate) static CLAUDE: RemoteOriginProfile = RemoteOriginProfile {
     supported: true,
     allowed_modes: &["plan", "default"],
     claude_args: &["--setting-sources", "user", "--strict-mcp-config"],
+    // `default` is accepted by 2.1.345 (a hidden alias of `manual`) and by older CLIs.
+    explicit_mode: &[("default", &["--permission-mode", "default"])],
     verified: true,
 };
 
@@ -50,6 +56,7 @@ pub(crate) static CODEX: RemoteOriginProfile = RemoteOriginProfile {
     supported: true,
     allowed_modes: &["plan", "default"],
     claude_args: &[],
+    explicit_mode: &[],
     verified: false,
 };
 
@@ -61,6 +68,7 @@ pub(crate) static GROK: RemoteOriginProfile = RemoteOriginProfile {
     supported: true,
     allowed_modes: &["plan"],
     claude_args: &[],
+    explicit_mode: &[],
     verified: false,
 };
 
@@ -69,6 +77,7 @@ pub(crate) static UNSUPPORTED: RemoteOriginProfile = RemoteOriginProfile {
     supported: false,
     allowed_modes: &["plan"],
     claude_args: &[],
+    explicit_mode: &[],
     verified: false,
 };
 

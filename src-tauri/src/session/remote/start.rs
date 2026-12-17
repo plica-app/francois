@@ -342,6 +342,13 @@ pub fn remote_start(
     if let Err((code, msg)) = engine.require_capability(&session_id, "remoteControl") {
         return err(code, msg);
     }
+    // PLIC-29 (MI-9): the host is an interactive claude in the session's cwd that loads the
+    // repository's settings, hooks and MCP servers — never for a session of remote origin.
+    if engine.with_session(&session_id, |s| s.remote_origin.is_some()) == Some(true) {
+        return crate::session::remote_origin::Refusal::Unsupported
+            .error("Remote Control is not available on a session of remote origin")
+            .into();
+    }
     if let Some(native) = adapter::session_adapter(&engine, &session_id).and_then(|a| {
         let host = engine
             .with_session(&session_id, |s| resolve_host_name(name.clone(), &s.name))

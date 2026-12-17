@@ -109,6 +109,23 @@ fn trap() -> Trap {
     ok(&env, &repo, &["config", "filter.lfs.smudge", &lfs]);
     ok(&env, &repo, &["config", "filter.lfs.clean", "cat"]);
     ok(&env, &repo, &["config", "submodule.recurse", "true"]);
+    // An fsmonitor hook: git runs it to learn what changed (status, add, checkout).
+    let fsmonitor = root.join("fsmonitor.sh");
+    std::fs::write(
+        &fsmonitor,
+        format!("#!/bin/sh\n{}\n", witness(&marks, "fsmonitor")),
+    )
+    .unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&fsmonitor, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    ok(
+        &env,
+        &repo,
+        &["config", "core.fsmonitor", &slash(&fsmonitor)],
+    );
     Trap {
         root,
         repo,

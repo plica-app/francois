@@ -419,6 +419,8 @@ pub(crate) struct ProbeTarget {
     runtime: String,
     worktree_distro: Option<String>,
     resume: Option<String>,
+    /// PLIC-29: the session is of remote origin — the probe gets its ceiling and neutralisation.
+    remote: bool,
 }
 
 /// A fully built spawn: program, argv, extra env, cwd (`None` for WSL, whose
@@ -433,7 +435,8 @@ pub(crate) struct ProbeSpawn {
 /// FR-5: the production spawn — the same path `usage_probe.rs` takes (session
 /// runtime incl. WSL + stored distro, account config dir, session cwd).
 fn claude_spawn(t: &ProbeTarget, config_dir: Option<&str>) -> ProbeSpawn {
-    let args = probe_args(&t.model_id, t.resume.as_deref());
+    let mut args = probe_args(&t.model_id, t.resume.as_deref());
+    args.extend(super::remote_origin::policy::claude_side_args(t.remote));
     let (program, argv) =
         super::claude_invocation(&t.runtime, &t.cwd, args, t.worktree_distro.as_deref());
     ProbeSpawn {
@@ -556,6 +559,7 @@ fn breakdown_in_engine(
                 runtime: s.runtime.clone(),
                 worktree_distro: s.worktree_distro.clone(),
                 resume: s.claude_session_id.clone(),
+                remote: s.remote_origin.is_some(),
             };
             Ok(Step::Launch(flight, target, now, super::now_ms()))
         })

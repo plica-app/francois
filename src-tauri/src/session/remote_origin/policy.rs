@@ -112,13 +112,36 @@ pub(crate) fn enforce_fields(
 ) {
     *permission_mode = clamp_mode(runtime, permission_mode).to_string();
     *system_prompt = None;
-    let mut args: Vec<String> = neutralize::for_tool(runtime)
-        .claude_args
+    let profile = neutralize::for_tool(runtime);
+    let mut args: Vec<String> = profile.claude_args.iter().map(|a| a.to_string()).collect();
+    // A mode the argv builder leaves implicit (Claude's `default`) would inherit the person's
+    // `permissions.defaultMode` — which may be `bypassPermissions`. State it.
+    if let Some(pin) = profile
+        .explicit_mode
         .iter()
-        .map(|a| a.to_string())
-        .collect();
+        .find(|(mode, _)| *mode == permission_mode.as_str())
+    {
+        args.extend(pin.1.iter().map(|a| a.to_string()));
+    }
     args.extend(allowlisted_extra_args(extra_args));
     *extra_args = args;
+}
+
+/// Extra argv for a Claude side-spawn of a session in its cwd (the context-breakdown and usage
+/// probes): the ceiling and the neutralisation when the session is of remote origin, nothing
+/// otherwise.
+pub(crate) fn claude_side_args(remote: bool) -> Vec<String> {
+    if !remote {
+        return Vec::new();
+    }
+    let mut args = vec!["--permission-mode".to_string(), INITIAL_MODE.to_string()];
+    args.extend(
+        neutralize::for_tool(AgentRuntime::ClaudeCode)
+            .claude_args
+            .iter()
+            .map(|a| a.to_string()),
+    );
+    args
 }
 
 /// [`enforce_fields`] on a turn's snapshot, plus `allowGit` off.
@@ -272,5 +295,29 @@ mod tests {
         );
         enforce_fields(AgentRuntime::ClaudeCode, &mut mode, &mut sp, &mut args);
         assert_eq!(args, once);
+    }
+
+    #[test]
+    fn claudes_default_is_stated_never_inherited() {
+        let (mut mode, mut sp, mut args) = ("default".to_string(), None, Vec::new());
+        enforce_fields(AgentRuntime::ClaudeCode, &mut mode, &mut sp, &mut args);
+        assert!(args
+            .windows(2)
+            .any(|w| w == ["--permission-mode", "default"]));
+        let once = args.clone();
+        enforce_fields(AgentRuntime::ClaudeCode, &mut mode, &mut sp, &mut args);
+        assert_eq!(args, once);
+        let (mut mode, mut args) = ("plan".to_string(), Vec::new());
+        enforce_fields(AgentRuntime::ClaudeCode, &mut mode, &mut sp, &mut args);
+        assert!(!args.iter().any(|a| a == "--permission-mode"));
+    }
+
+    #[test]
+    fn side_spawns_get_the_ceiling_only_when_remote() {
+        assert!(claude_side_args(false).is_empty());
+        let a = claude_side_args(true);
+        assert!(a.windows(2).any(|w| w == ["--permission-mode", "plan"]));
+        assert!(a.windows(2).any(|w| w == ["--setting-sources", "user"]));
+        assert!(a.iter().any(|x| x == "--strict-mcp-config"));
     }
 }

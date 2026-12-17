@@ -884,5 +884,21 @@ mod tests {
         }
         assert!(args.windows(2).any(|w| w == ["--setting-sources", "user"]));
         assert!(args.iter().any(|a| a == "--strict-mcp-config"));
+        // The local widening to `default` states it, so the person's own `defaultMode` (which
+        // may be `bypassPermissions`) is never inherited.
+        engine.with_session_mut("s1", |s| s.permission_mode = "default".into());
+        let ctx = crate::session::turn::build_turn_context(
+            &engine,
+            "s1",
+            "b".into(),
+            "t".into(),
+            crate::session::TurnMode::Normal,
+        )
+        .unwrap();
+        let args = native_turn_args(&ctx);
+        assert!(args
+            .windows(2)
+            .any(|w| w == ["--permission-mode", "default"]));
+        assert_eq!(args.iter().filter(|a| *a == "--permission-mode").count(), 1);
     }
 }

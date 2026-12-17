@@ -128,7 +128,7 @@ pub fn run_probe(
             vec!["app-server".into(), "--listen".into(), "stdio://".into()],
         )
     } else {
-        let args: Vec<String> = vec![
+        let mut args: Vec<String> = vec![
             "-p".into(),
             format!("/{command}"),
             "--output-format".into(),
@@ -137,6 +137,14 @@ pub fn run_probe(
             "--model".into(),
             model_id,
         ];
+        // PLIC-29: a remote-origin session's probe runs under its ceiling and neutralisation.
+        let remote = app
+            .state::<crate::session::Engine>()
+            .with_session(&session_id, |s| s.remote_origin.is_some())
+            .unwrap_or(false);
+        args.extend(crate::session::remote_origin::policy::claude_side_args(
+            remote,
+        ));
         claude_invocation(&runtime, &cwd, args, worktree_distro.as_deref())
     };
     // multi-account FR-21/FR-24.
