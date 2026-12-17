@@ -521,18 +521,7 @@ export interface SessionMeta {
   orchestrator?: OrchestratorMarker;
   /** jira-tickets FR-19: the Jira ticket this session works; set at creation only, never edited. */
   ticket?: TicketRef;
-  /**
-   * PLIC-29 (MI-9): present ⇔ the session is of remote origin (started from a mission request).
-   * Stamped by the core at creation; no IPC input or pipe verb can set or clear it. Such a session
-   * runs under the read-only ceiling: a permission mode above it, or `allowGit`, is refused with
-   * REMOTE_ORIGIN_REFUSED.
-   */
-  remoteOrigin?: RemoteOrigin;
-}
-
-/** PLIC-29 (MI-9): the remote-origin marker. `markedAt` is when the core stamped it. */
-export interface RemoteOrigin {
-  markedAt: number; // epoch ms
+  remoteOrigin?: import('./remote-origin').RemoteOrigin; // PLIC-29 (MI-9): core-stamped, never by a caller
 }
 
 /** orchestrator FR-1: presence on SessionMeta = the session kind. Kept tiny, because SessionMeta

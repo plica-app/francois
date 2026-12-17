@@ -1,6 +1,8 @@
-//! **The one place, per tool, where a remote session cuts the repository's settings, hooks and
-//! MCP servers** (invariant 6). MI-6 (PLIC-26) establishes the exact list per tool and OS; this
-//! file is what it adjusts.
+//! **The one place, per tool, that says what a remote-origin session may do**: its permission
+//! ceiling and how the repository's settings, hooks and MCP servers are cut (invariants 6 and 7).
+//! MI-6 (PLIC-26) establishes the exact neutralisation per tool and OS; these statics are what it
+//! adjusts. Each runtime's `ProviderDescriptor.remote_origin` points at one of them, so nothing
+//! outside the descriptor names a runtime (the repo's native-boundary rule).
 //!
 //! A tool whose neutralisation is not established (`verified: false`) is refused `unsupported` at
 //! launch ([`super::launch`]) — the spec's rule "a tool for which MI-6 found no reliable way on
@@ -8,8 +10,13 @@
 
 use crate::session::AgentRuntime;
 
-/// What a remote turn adds for one tool.
-pub(crate) struct Neutralization {
+pub(crate) struct RemoteOriginProfile {
+    /// One of the spec's three tools (Claude Code, Codex, Grok). Any other runtime — an
+    /// OpenAI-compatible endpoint, Gemini, a retired Pi — never runs a remote session.
+    pub supported: bool,
+    /// The modes a person may widen a remote session to, locally. The first is the one it
+    /// starts in. Never `auto`, `acceptEdits` or `bypassPermissions` (invariant 7).
+    pub allowed_modes: &'static [&'static str],
     /// Claude Code: appended to the turn argv (`claude -p …`). Unused by the other tools, whose
     /// argv is not built from `extraArgs`.
     pub claude_args: &'static [&'static str],
@@ -17,7 +24,7 @@ pub(crate) struct Neutralization {
     pub verified: bool,
 }
 
-/// Claude Code, checked against the CLI's own `--help` (2.1.345):
+/// Claude Code, flags checked against the CLI's own `--help` (2.1.345):
 /// * `--setting-sources user` — the project's `.claude/settings.json` and
 ///   `.claude/settings.local.json` are not loaded: no repository hooks, `allow` rules,
 ///   `enabledMcpjsonServers`, plugins or `env`. The person's own `~/.claude` still applies (R4).
@@ -27,36 +34,47 @@ pub(crate) struct Neutralization {
 /// `CLAUDE.md` is still read as text (R1). Candidates for MI-6 to weigh: `--restricted` (also
 /// ignores the user's settings and refuses `bypassPermissions`, but removes Bash even after a
 /// local widening) and `--safe-mode`.
-const CLAUDE: Neutralization = Neutralization {
+///
+/// Widening: `default` asks before every edit and every command — the approval card is the gate.
+pub(crate) static CLAUDE: RemoteOriginProfile = RemoteOriginProfile {
+    supported: true,
+    allowed_modes: &["plan", "default"],
     claude_args: &["--setting-sources", "user", "--strict-mcp-config"],
     verified: true,
 };
 
-/// Codex: the repository's `.codex/` configuration and hooks — **pending MI-6**. The read-only
-/// sandbox and the user-reviewed approval policy come from the mode ceiling.
-const CODEX: Neutralization = Neutralization {
+/// Codex: `plan` and `default` are both the `read-only` sandbox with user-reviewed approvals
+/// (`codex::args::sandbox_for`, `native::startup`). The repository's `.codex/` configuration and
+/// hooks — **pending MI-6**.
+pub(crate) static CODEX: RemoteOriginProfile = RemoteOriginProfile {
+    supported: true,
+    allowed_modes: &["plan", "default"],
     claude_args: &[],
     verified: false,
 };
 
-/// Grok: the repository's `.grok/` configuration, hooks and MCP servers — **pending MI-6**.
-const GROK: Neutralization = Neutralization {
+/// Grok: `plan` is the `read-only` sandbox; `default` would be `workspace`. **OPEN (R3)**: write
+/// mode stays forbidden for a remote session until MI-6 proves Grok's sandbox is enforced on this
+/// OS, so Grok keeps `plan` only. The repository's `.grok/` configuration, hooks and MCP servers —
+/// **pending MI-6**.
+pub(crate) static GROK: RemoteOriginProfile = RemoteOriginProfile {
+    supported: true,
+    allowed_modes: &["plan"],
     claude_args: &[],
     verified: false,
 };
 
-const NONE: Neutralization = Neutralization {
+/// Every other runtime.
+pub(crate) static UNSUPPORTED: RemoteOriginProfile = RemoteOriginProfile {
+    supported: false,
+    allowed_modes: &["plan"],
     claude_args: &[],
     verified: false,
 };
 
-pub(crate) fn for_tool(runtime: AgentRuntime) -> Neutralization {
-    match runtime {
-        AgentRuntime::ClaudeCode => CLAUDE,
-        AgentRuntime::Codex => CODEX,
-        AgentRuntime::Grok => GROK,
-        _ => NONE,
-    }
+/// The profile of `runtime`, read off its descriptor.
+pub(crate) fn for_tool(runtime: AgentRuntime) -> &'static RemoteOriginProfile {
+    crate::session::adapter::descriptor::descriptor(runtime).remote_origin
 }
 
 #[cfg(test)]
@@ -66,7 +84,7 @@ mod tests {
     #[test]
     fn claude_cuts_project_settings_and_every_mcp_server() {
         let n = for_tool(AgentRuntime::ClaudeCode);
-        assert!(n.verified);
+        assert!(n.verified && n.supported);
         assert!(n
             .claude_args
             .windows(2)
@@ -82,8 +100,19 @@ mod tests {
             AgentRuntime::Grok,
             AgentRuntime::Francois,
             AgentRuntime::Gemini,
+            AgentRuntime::Pi,
         ] {
             assert!(!for_tool(rt).verified, "{rt:?}");
+        }
+    }
+
+    #[test]
+    fn every_profile_starts_in_plan_and_never_lists_a_forbidden_mode() {
+        for p in [&CLAUDE, &CODEX, &GROK, &UNSUPPORTED] {
+            assert_eq!(p.allowed_modes.first(), Some(&"plan"));
+            for m in ["auto", "acceptEdits", "bypassPermissions"] {
+                assert!(!p.allowed_modes.contains(&m));
+            }
         }
     }
 }

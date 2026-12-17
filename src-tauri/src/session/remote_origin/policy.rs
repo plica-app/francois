@@ -15,29 +15,15 @@ use crate::session::AgentRuntime;
 /// (`sandbox_for("plan")`) and Grok (`Sandbox::ReadOnly`).
 pub(crate) const INITIAL_MODE: &str = "plan";
 
-/// The tools a remote session may run on (spec: "an agent among three"). Every other runtime —
-/// an OpenAI-compatible endpoint, Gemini, a retired Pi — is refused `unsupported`.
+/// One of the spec's three tools ([`neutralize::RemoteOriginProfile::supported`]).
 pub(crate) fn supported(runtime: AgentRuntime) -> bool {
-    matches!(
-        runtime,
-        AgentRuntime::ClaudeCode | AgentRuntime::Codex | AgentRuntime::Grok
-    )
+    neutralize::for_tool(runtime).supported
 }
 
-/// The modes a person may widen a remote session to, locally, per tool. Never `auto`,
-/// `acceptEdits` or `bypassPermissions` (invariant 7).
-///
-/// * Claude: `default` asks before every edit and every command — the card is the gate.
-/// * Codex: `default` is still the `read-only` sandbox (`codex::args::sandbox_for`).
-/// * Grok: `default` is the `workspace` sandbox. **OPEN (R3)**: write mode stays forbidden for a
-///   remote session until MI-6 proves Grok's sandbox is enforced on this OS, so Grok keeps
-///   `plan` only. Change it here once MI-6 has delivered.
+/// The modes a person may widen a remote session to, locally, per tool — the table in
+/// [`neutralize`]. Never `auto`, `acceptEdits` or `bypassPermissions` (invariant 7).
 pub(crate) fn allowed_modes(runtime: AgentRuntime) -> &'static [&'static str] {
-    match runtime {
-        AgentRuntime::ClaudeCode | AgentRuntime::Codex => &["plan", "default"],
-        AgentRuntime::Grok => &["plan"],
-        _ => &[],
-    }
+    neutralize::for_tool(runtime).allowed_modes
 }
 
 /// `mode` when the tool's remote ceiling allows it, [`INITIAL_MODE`] otherwise.
