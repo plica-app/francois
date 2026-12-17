@@ -38,6 +38,11 @@ pub(crate) fn handle_request_with(
     line: &str,
     rules: Rules,
 ) -> CliResponse {
+    // PLIC-30: a key repeated anywhere makes the request malformed — serde_json would keep the
+    // last value silently, so the sender and Francois could read two different requests.
+    if has_duplicate_keys(line) {
+        return malformed();
+    }
     let Ok(Value::Object(req)) = serde_json::from_str::<Value>(line) else {
         return malformed();
     };
@@ -86,6 +91,63 @@ pub(crate) fn handle_request_with(
         Ok(result) => CliResponse::ok(id, result),
         Err(e) => CliResponse::err(id, e),
     }
+}
+
+/// `true` when an object anywhere in `line` names the same key twice (after unescaping, so
+/// `"ticket"` and `"\u0074icket"` are one key). Invalid JSON answers `false`: the parse right
+/// after refuses it.
+fn has_duplicate_keys(line: &str) -> bool {
+    use serde::de::{DeserializeSeed, Deserializer, Error, MapAccess, SeqAccess, Visitor};
+    use std::fmt;
+
+    struct Check;
+    impl<'de> DeserializeSeed<'de> for Check {
+        type Value = ();
+        fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<(), D::Error> {
+            d.deserialize_any(Check)
+        }
+    }
+    impl<'de> Visitor<'de> for Check {
+        type Value = ();
+        fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+            f.write_str("any JSON value")
+        }
+        fn visit_bool<E>(self, _: bool) -> Result<(), E> {
+            Ok(())
+        }
+        fn visit_i64<E>(self, _: i64) -> Result<(), E> {
+            Ok(())
+        }
+        fn visit_u64<E>(self, _: u64) -> Result<(), E> {
+            Ok(())
+        }
+        fn visit_f64<E>(self, _: f64) -> Result<(), E> {
+            Ok(())
+        }
+        fn visit_str<E>(self, _: &str) -> Result<(), E> {
+            Ok(())
+        }
+        fn visit_unit<E>(self) -> Result<(), E> {
+            Ok(())
+        }
+        fn visit_seq<A: SeqAccess<'de>>(self, mut a: A) -> Result<(), A::Error> {
+            while a.next_element_seed(Check)?.is_some() {}
+            Ok(())
+        }
+        fn visit_map<A: MapAccess<'de>>(self, mut m: A) -> Result<(), A::Error> {
+            let mut seen = std::collections::HashSet::new();
+            while let Some(k) = m.next_key::<String>()? {
+                if !seen.insert(k) {
+                    return Err(A::Error::custom("duplicate key"));
+                }
+                m.next_value_seed(Check)?;
+            }
+            Ok(())
+        }
+    }
+
+    let mut de = serde_json::Deserializer::from_str(line);
+    matches!(Check.deserialize(&mut de), Err(e) if e.to_string().starts_with("duplicate key"))
 }
 
 fn invalid_params() -> AppError {

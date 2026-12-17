@@ -21,6 +21,8 @@
 
 pub(crate) mod gate;
 mod methods;
+#[cfg(test)]
+mod mission_adverse_tests;
 mod resolve;
 pub(crate) mod spawn;
 mod transport;
