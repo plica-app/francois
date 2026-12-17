@@ -108,6 +108,8 @@ mod workflows;
 // worktree_list_entries, fetch_with_timeout, worktree_slug, …) instead of
 // duplicating them.
 pub(crate) mod worktree;
+// PLIC-29 (MI-9): the remote-origin policy — marker, ceiling, neutralisation, launch.
+pub(crate) mod remote_origin;
 
 // ---------------------------------------------------------------------------
 // core-architecture-wave3 FR-1: the session domain's module map.
@@ -538,6 +540,10 @@ pub struct SessionMeta {
     /// only, never edited. Omitted (never null) on every other session.
     #[serde(skip_serializing_if = "Option::is_none")]
     ticket: Option<crate::jira::TicketRef>,
+    /// PLIC-29 (MI-9): present ⇔ the session is of remote origin; stamped by the core at
+    /// creation, never edited or removed. Omitted (never null) on every other session.
+    #[serde(rename = "remoteOrigin", skip_serializing_if = "Option::is_none")]
+    remote_origin: Option<remote_origin::RemoteOrigin>,
 }
 
 #[derive(Serialize, Clone)]
@@ -1078,6 +1084,9 @@ pub struct Session {
     fleet: Option<crate::orchestrator::persist::PersistedFleet>,
     /// jira-tickets FR-19: `SessionMeta.ticket`, persisted, set at creation only.
     ticket: Option<crate::jira::TicketRef>,
+    /// PLIC-29 (MI-9): `SessionMeta.remoteOrigin`, persisted, stamped by the core at creation
+    /// only (`remote_origin::launch`). No verb sets or clears it.
+    remote_origin: Option<remote_origin::RemoteOrigin>,
 }
 
 impl Engine {
@@ -1258,6 +1267,7 @@ impl Session {
             orchestrator: None,
             fleet: None,
             ticket: None,
+            remote_origin: None,
         }
     }
 
@@ -1355,6 +1365,7 @@ impl Session {
             parent_id: self.parent_id.clone(),
             orchestrator: self.orchestrator.clone(),
             ticket: self.ticket.clone(),
+            remote_origin: self.remote_origin.clone(),
         }
     }
 

@@ -1,0 +1,228 @@
+//! Git without execution (invariant 6, spec *Launching*): the mission's branch and worktree are
+//! created from the commit shown on the card with no hook, filter, LFS smudge, fsmonitor,
+//! submodule or fetch.
+//!
+//! The profile is MI-6's `git-v1` (Hameau `spike/PLIC-26-launch-matrix`,
+//! `conformance/traps/git.ts`, proved on Windows against a trap repository): every call gets
+//! * `-c core.hooksPath=<empty folder>` — no hook, whatever `.git/config` or husky set;
+//! * `-c core.fsmonitor=false -c submodule.recurse=false -c protocol.allow=never` — no daemon, no
+//!   submodule, no transport (so no fetch, lazy or not);
+//! * `--attr-source=<empty tree>` — the repository's `.gitattributes` are not read, so no filter
+//!   or LFS driver is selected (needs git ≥ 2.40; an older git fails the call, closed);
+//! * the environment [`NEUTRAL_ENV`].
+//!
+//! Native repositories only: the environment does not cross `wsl.exe`, so a WSL repository is
+//! refused upstream (`launch`) rather than run un-neutralised.
+
+use super::Refusal;
+use crate::ipc::AppError;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+
+pub(crate) const GIT_PROFILE: &str = "git-v1";
+
+/// `git-v1`'s environment: no LFS smudge, no lazy fetch in a partial clone, no prompt, no
+/// optional lock taken behind the person's back.
+pub(crate) const NEUTRAL_ENV: [(&str, &str); 4] = [
+    ("GIT_LFS_SKIP_SMUDGE", "1"),
+    ("GIT_NO_LAZY_FETCH", "1"),
+    ("GIT_TERMINAL_PROMPT", "0"),
+    ("GIT_OPTIONAL_LOCKS", "0"),
+];
+
+/// The `-c` pairs of `git-v1`, before the subcommand.
+pub(crate) fn neutral_config(empty_hooks: &str) -> Vec<String> {
+    [
+        format!("core.hooksPath={empty_hooks}"),
+        "core.fsmonitor=false".into(),
+        "submodule.recurse=false".into(),
+        "protocol.allow=never".into(),
+    ]
+    .into_iter()
+    .flat_map(|kv| ["-c".to_string(), kv])
+    .collect()
+}
+
+/// `mission/<KEY>`. **OPEN QUESTION 6** (spec): the branch name, refused when it exists.
+pub(crate) fn mission_branch(key: &str) -> String {
+    format!("mission/{key}")
+}
+
+fn slash(p: &Path) -> String {
+    p.to_string_lossy().replace('\\', "/")
+}
+
+struct Out {
+    code: i32,
+    stdout: String,
+    stderr: String,
+}
+
+/// One repository, every call under `git-v1`. Owns its empty hooks folder and removes it on drop.
+pub(crate) struct NeutralGit {
+    root: PathBuf,
+    hooks: PathBuf,
+    empty_tree: String,
+    extra_env: Vec<(String, String)>,
+}
+
+impl NeutralGit {
+    pub(crate) fn open(root: &str) -> Result<Self, AppError> {
+        Self::open_with_env(root, Vec::new())
+    }
+
+    /// `extra_env` is for tests (an isolated `GIT_CONFIG_GLOBAL`); production passes none.
+    pub(crate) fn open_with_env(
+        root: &str,
+        extra_env: Vec<(String, String)>,
+    ) -> Result<Self, AppError> {
+        let hooks =
+            std::env::temp_dir().join(format!("francois-empty-hooks-{}", crate::session::uuid()));
+        std::fs::create_dir_all(&hooks).map_err(|e| {
+            Refusal::Git.error(format!("could not create an empty hooks folder: {e}"))
+        })?;
+        let mut git = NeutralGit {
+            root: PathBuf::from(root),
+            hooks,
+            empty_tree: String::new(),
+            extra_env,
+        };
+        // The empty tree of THIS repository's hash (sha1 or sha256), never written.
+        let o = git.raw(&["hash-object", "-t", "tree", "--stdin"], false)?;
+        if o.code != 0 || o.stdout.trim().is_empty() {
+            return Err(Refusal::Git.error(format!("git hash-object failed: {}", o.stderr)));
+        }
+        git.empty_tree = o.stdout.trim().to_string();
+        Ok(git)
+    }
+
+    /// The full argv after `git`.
+    fn argv(&self, args: &[&str], attr_source: bool) -> Vec<String> {
+        let mut argv = neutral_config(&slash(&self.hooks));
+        if attr_source {
+            argv.push(format!("--attr-source={}", self.empty_tree));
+        }
+        argv.extend(args.iter().map(|a| a.to_string()));
+        argv
+    }
+
+    fn raw(&self, args: &[&str], attr_source: bool) -> Result<Out, AppError> {
+        let out = crate::process_util::spawn("git")
+            .args(self.argv(args, attr_source))
+            .current_dir(&self.root)
+            .envs(
+                NEUTRAL_ENV
+                    .iter()
+                    .map(|(k, v)| (k.to_string(), v.to_string())),
+            )
+            .envs(self.extra_env.clone())
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|e| Refusal::Git.error(format!("could not run git: {e}")))?;
+        Ok(Out {
+            code: out.status.code().unwrap_or(-1),
+            stdout: String::from_utf8_lossy(&out.stdout).to_string(),
+            stderr: String::from_utf8_lossy(&out.stderr).trim().to_string(),
+        })
+    }
+
+    fn run(&self, args: &[&str]) -> Result<Out, AppError> {
+        self.raw(args, true)
+    }
+
+    /// The commit HEAD points at — what the card shows.
+    pub(crate) fn head(&self) -> Result<String, AppError> {
+        let o = self.run(&["rev-parse", "--verify", "HEAD^{commit}"])?;
+        if o.code != 0 {
+            return Err(Refusal::Head.error(format!("no commit at HEAD: {}", o.stderr)));
+        }
+        Ok(o.stdout.trim().to_string())
+    }
+
+    /// `refs/heads/<branch>` exists. An error other than "absent" is a refusal, never `false`.
+    pub(crate) fn branch_exists(&self, branch: &str) -> Result<bool, AppError> {
+        let r = format!("refs/heads/{branch}");
+        let o = self.run(&["show-ref", "--verify", "--quiet", &r])?;
+        match o.code {
+            0 => Ok(true),
+            1 => Ok(false),
+            _ => Err(Refusal::Git.error(format!("git show-ref failed: {}", o.stderr))),
+        }
+    }
+
+    /// `worktree add --no-track -b <branch> <dest> <commit>`. The branch must not exist (refused
+    /// `branchExists`); on failure the branch and the folder are removed again.
+    pub(crate) fn add_worktree(
+        &self,
+        branch: &str,
+        dest: &str,
+        commit: &str,
+    ) -> Result<(), AppError> {
+        if branch.starts_with('-') || commit.starts_with('-') || dest.starts_with('-') {
+            return Err(Refusal::Git.error("refusing an argument that reads as an option"));
+        }
+        if self.branch_exists(branch)? {
+            return Err(Refusal::BranchExists.error(format!("the branch {branch} already exists")));
+        }
+        let o = self.run(&["worktree", "add", "--no-track", "-b", branch, dest, commit])?;
+        if o.code == 0 {
+            return Ok(());
+        }
+        self.remove_worktree(branch, dest);
+        Err(Refusal::Git.error(if o.stderr.is_empty() {
+            "git worktree add failed".to_string()
+        } else {
+            o.stderr
+        }))
+    }
+
+    /// Best effort, neutralised: the folder, then the branch this launch created.
+    pub(crate) fn remove_worktree(&self, branch: &str, dest: &str) {
+        let _ = self.run(&["worktree", "remove", "--force", dest]);
+        let _ = self.run(&["worktree", "prune"]);
+        if self.branch_exists(branch).unwrap_or(false) {
+            let _ = self.run(&["branch", "-D", branch]);
+        }
+    }
+}
+
+impl Drop for NeutralGit {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.hooks);
+    }
+}
+
+#[cfg(test)]
+#[path = "git_trap_tests.rs"]
+mod trap_tests;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_profile_is_mi6s_git_v1() {
+        assert_eq!(GIT_PROFILE, "git-v1");
+        let c = neutral_config("C:/empty");
+        assert_eq!(
+            c,
+            [
+                "-c",
+                "core.hooksPath=C:/empty",
+                "-c",
+                "core.fsmonitor=false",
+                "-c",
+                "submodule.recurse=false",
+                "-c",
+                "protocol.allow=never"
+            ]
+        );
+        assert!(NEUTRAL_ENV.contains(&("GIT_LFS_SKIP_SMUDGE", "1")));
+        assert!(NEUTRAL_ENV.contains(&("GIT_NO_LAZY_FETCH", "1")));
+    }
+
+    #[test]
+    fn the_mission_branch_is_derived_from_the_key() {
+        assert_eq!(mission_branch("DEMO-137"), "mission/DEMO-137");
+    }
+}

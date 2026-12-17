@@ -118,6 +118,7 @@ export type ErrorCode =
   | 'PROFILE_NOT_FOUND' // session-profiles: a profileId that is not in the registry
   | 'PROFILE_ARG_DENIED' // session-profiles: extraArgs carried a denied flag (detail: { flag, reason })
   | 'SESSION_ENV_DENIED' // session-env: an `env` entry outside the allow-list / malformed (detail: SessionEnvDeniedDetail)
+  | 'REMOTE_ORIGIN_REFUSED' // PLIC-29 (MI-9): a remote-origin session refused a launch or a widening (detail: { reason })
   | 'RUNTIME_UNAVAILABLE' | 'RUNTIME_INCOMPATIBLE'
   | 'RUNTIME_PROTOCOL_ERROR'
   | 'RUNTIME_TIMEOUT'

@@ -347,6 +347,7 @@ pub fn session_compact(
         turn_response_mode,
         session_env,
         hameau_declarations,
+        remote_origin,
     ) = {
         let mut map = engine.sessions.lock().unwrap_or_else(|p| p.into_inner());
         let Some(s) = map.get_mut(&session_id) else {
@@ -387,6 +388,8 @@ pub fn session_compact(
             s.session_env.clone(),
             // session-env FR-13: and its Hameau declarations, derived now.
             s.hameau_declarations(),
+            // PLIC-29: a remote-origin /compact is clamped like its turns.
+            s.remote_origin.is_some(),
         )
     };
     // orchestrator FR-3: /compact is a claude spawn too — same mode, tool
@@ -397,6 +400,17 @@ pub fn session_compact(
         &engine,
         &session_id,
     ));
+    // PLIC-29 (MI-9): `/compact` is a claude spawn outside `build_turn_context`, so it gets the
+    // remote-origin clamp here — same ceiling, same neutralisation, no profile prompt or args.
+    let (mut permission_mode, mut system_prompt) = (permission_mode, system_prompt);
+    if remote_origin {
+        crate::session::remote_origin::policy::enforce_fields(
+            AgentRuntime::ClaudeCode,
+            &mut permission_mode,
+            &mut system_prompt,
+            &mut extra_args,
+        );
+    }
     // multi-account FR-21: a /compact turn is a claude spawn on behalf of the
     // session, so it runs under the session's account like any other.
     let account_config_dir = crate::account::config_dir_of(&app, &account_id);

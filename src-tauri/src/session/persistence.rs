@@ -523,6 +523,9 @@ pub struct PersistedMeta {
     /// jira-tickets FR-19: None on every pre-feature record; a malformed value
     /// loads as "no ticket" rather than costing the session its whole record.
     ticket: Option<crate::jira::TicketRef>,
+    /// PLIC-29: None on every pre-feature record. Fails CLOSED: a present but malformed value
+    /// still loads the session as remote-origin (see `remote_origin_of`).
+    remote_origin: Option<super::remote_origin::RemoteOrigin>,
     /// pi-models-metrics: None on every pre-feature record, and on every
     /// session that has never reported usage. A malformed value loads as
     /// "never measured" rather than costing the session its whole record.
@@ -757,6 +760,7 @@ pub fn parse_session_record(rec: &Value, now: u64) -> Option<PersistedMeta> {
             .and_then(|v| serde_json::from_value(v.clone()).ok())
             // jira-multi-account FR-17: a ref saved before it carried its site.
             .map(crate::jira::TicketRef::fill_site),
+        remote_origin: remote_origin_of(rec),
         metrics: rec
             .get("metrics")
             .filter(|v| !v.is_null())
@@ -2826,6 +2830,10 @@ fn persisted_session_records(engine: &Engine) -> Vec<Value> {
             if let Some(ticket) = &s.ticket {
                 rec["ticket"] = serde_json::to_value(ticket).unwrap_or(Value::Null);
             }
+            // PLIC-29: omit-not-null, like `ticket`.
+            if let Some(origin) = &s.remote_origin {
+                rec["remoteOrigin"] = serde_json::to_value(origin).unwrap_or(Value::Null);
+            }
             rec
         })
         .collect()
@@ -3057,6 +3065,7 @@ fn load_session_records(
                 orchestrator: m.orchestrator,
                 fleet: m.fleet,
                 ticket: m.ticket,
+                remote_origin: m.remote_origin,
             },
         );
     }
@@ -3086,6 +3095,19 @@ mod continuity_tests;
 #[cfg(test)]
 #[path = "persistence/orchestrator_tests.rs"]
 mod orchestrator_tests;
+/// PLIC-29: the record's `remoteOrigin`. Absent or null ⇒ `None`; present but malformed ⇒ still
+/// marked (`markedAt: 0`) — a damaged record never turns a remote session into a local one.
+pub(crate) fn remote_origin_of(rec: &Value) -> Option<super::remote_origin::RemoteOrigin> {
+    let v = rec.get("remoteOrigin").filter(|v| !v.is_null())?;
+    Some(
+        serde_json::from_value(v.clone())
+            .unwrap_or(super::remote_origin::RemoteOrigin { marked_at: 0 }),
+    )
+}
+
+#[cfg(test)]
+#[path = "persistence/remote_origin_tests.rs"]
+mod remote_origin_tests;
 #[cfg(test)]
 #[path = "persistence/ticket_tests.rs"]
 mod ticket_tests;

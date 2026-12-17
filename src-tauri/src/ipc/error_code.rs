@@ -229,6 +229,9 @@ pub enum ErrorCode {
     ProfileArgDenied,
     /// session-env: an `env` entry outside the allow-list or malformed (detail: { key?, reason })
     SessionEnvDenied,
+    /// PLIC-29 (MI-9): a session of remote origin refused a launch or a widening
+    /// (detail: { reason } — see `session::remote_origin::Refusal`)
+    RemoteOriginRefused,
     /// pi-runtime-boundary FR-6: the selected runtime is not installed or not selectable
     RuntimeUnavailable,
     /// pi-runtime-boundary FR-6: the runtime answered with an incompatible version/protocol
@@ -442,6 +445,7 @@ impl ErrorCode {
         ErrorCode::ProfileNotFound,
         ErrorCode::ProfileArgDenied,
         ErrorCode::SessionEnvDenied,
+        ErrorCode::RemoteOriginRefused,
         ErrorCode::RuntimeUnavailable,
         ErrorCode::RuntimeIncompatible,
         ErrorCode::RuntimeProtocolError,
@@ -606,6 +610,7 @@ impl ErrorCode {
             ErrorCode::ProfileNotFound => "PROFILE_NOT_FOUND",
             ErrorCode::ProfileArgDenied => "PROFILE_ARG_DENIED",
             ErrorCode::SessionEnvDenied => "SESSION_ENV_DENIED",
+            ErrorCode::RemoteOriginRefused => "REMOTE_ORIGIN_REFUSED",
             ErrorCode::RuntimeUnavailable => "RUNTIME_UNAVAILABLE",
             ErrorCode::RuntimeIncompatible => "RUNTIME_INCOMPATIBLE",
             ErrorCode::RuntimeProtocolError => "RUNTIME_PROTOCOL_ERROR",

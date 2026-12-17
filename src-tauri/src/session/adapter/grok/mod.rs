@@ -272,4 +272,32 @@ mod tests {
             assert_eq!(program, crate::vendor_cli::GROK.binary);
         }
     }
+
+    /// PLIC-29 acceptance (Grok): a project in `bypassPermissions` still launches a remote
+    /// session in the read-only sandbox, never `--always-approve`.
+    #[test]
+    fn plic29_a_bypass_project_still_launches_grok_read_only() {
+        use crate::session::remote_origin::acceptance_tests::tampered_remote;
+        let engine =
+            crate::session::testutil::test_engine_with(tampered_remote(AgentRuntime::Grok));
+        let ctx = crate::session::turn::build_turn_context(
+            &engine,
+            "s1",
+            "b".into(),
+            "t".into(),
+            crate::session::TurnMode::Normal,
+        )
+        .unwrap();
+        let args = grok_args(&LaunchSettings {
+            model: ctx.model_id.clone(),
+            effort: None,
+            permission_mode: ctx.permission_mode.clone(),
+        });
+        assert!(
+            args.windows(2).any(|w| w == ["--sandbox", "read-only"]),
+            "{args:?}"
+        );
+        assert!(!args.iter().any(|a| a == "--always-approve"));
+        assert!(!args.iter().any(|a| a == "off" || a == "workspace"));
+    }
 }

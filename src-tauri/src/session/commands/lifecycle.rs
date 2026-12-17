@@ -133,6 +133,7 @@ fn update_codex_settings_with(
                     "session has ended",
                 ));
             }
+            remote_guard(s, patch.permission_mode.as_deref(), patch.allow_git)?;
             let current = (
                 s.account_id.clone(),
                 s.model_id.clone(),
@@ -472,6 +473,43 @@ pub(crate) fn create_session_impl(
     env: Option<crate::session::child_env::SessionEnvVars>,
     preset: Option<super::orchestrator::CreatePreset>,
 ) -> IpcResult<Value> {
+    // PLIC-29 (MI-9): a remote-origin create ignores what the seed and the caller asked for the
+    // mode, `allowGit`, the profile, its system prompt and its `extraArgs` — the ceiling, in one
+    // place. Its worktree was created by the neutralised git sequence, never here (no fetch).
+    let remote = preset.as_ref().and_then(|p| p.remote.clone());
+    let (permission_mode, allow_git, system_prompt, extra_args, profile_id) = match &remote {
+        None => (
+            permission_mode,
+            allow_git,
+            system_prompt,
+            extra_args,
+            profile_id,
+        ),
+        Some(_) if worktree.is_some() => {
+            return err(
+                ErrorCode::InvalidInput,
+                "a remote-origin session brings its own worktree",
+            )
+        }
+        Some(_) => {
+            let k = crate::session::remote_origin::policy::clamp_create(
+                crate::session::remote_origin::policy::CreateKnobs {
+                    permission_mode,
+                    allow_git,
+                    system_prompt,
+                    extra_args,
+                    profile_id,
+                },
+            );
+            (
+                k.permission_mode,
+                k.allow_git,
+                k.system_prompt,
+                k.extra_args,
+                k.profile_id,
+            )
+        }
+    };
     let session_env = env.unwrap_or_default();
     if let Err(e) = crate::session::child_env::validate_session_env(&session_env) {
         return e.into();
@@ -668,6 +706,9 @@ pub(crate) fn create_session_impl(
                     Err(e) => return e.into(),
                 }
             }
+            if let Some(r) = &remote {
+                session_worktree = Some(r.worktree.clone());
+            }
 
             let now = now_ms();
             let id = preset
@@ -749,6 +790,8 @@ pub(crate) fn create_session_impl(
             let session = Session {
                 parent_id: preset.as_ref().and_then(|p| p.parent_id.clone()),
                 ticket: preset.as_ref().and_then(|p| p.ticket.clone()),
+                // PLIC-29: the remote-origin marker, stamped here and nowhere else.
+                remote_origin: remote.as_ref().map(|r| r.origin.clone()),
                 ..session
             };
             let meta_before = session.meta(&app);
@@ -1043,6 +1086,17 @@ pub fn parse_permission_mode(mode: &str) -> Option<&'static str> {
     }
 }
 
+/// PLIC-29 (MI-9): on a remote-origin session, a mode above the tool's ceiling or `allowGit: true`
+/// is refused; any other session passes untouched. Every settings verb calls it under its lock.
+fn remote_guard(s: &Session, mode: Option<&str>, allow_git: Option<bool>) -> Result<(), AppError> {
+    match &s.remote_origin {
+        Some(_) => {
+            crate::session::remote_origin::policy::check_change(s.agent_runtime, mode, allow_git)
+        }
+        None => Ok(()),
+    }
+}
+
 /// session-permission-mode FR-1/FR-2/FR-3: the engine half of
 /// `session_switch_permission_mode` — the status-terminal guard (a session
 /// that can take no further turn has nothing for a next-turn setting to act
@@ -1059,6 +1113,10 @@ pub fn switch_permission_mode_in_engine(
     // orchestrator FR-27: fixed at creation, by every verb.
     if engine.with_session(session_id, |s| s.is_orchestrator()) == Some(true) {
         return Err(super::orchestrator::fixed_setting("permissionMode"));
+    }
+    // PLIC-29 (MI-9): a remote-origin session widens only inside its tool's ceiling.
+    if let Some(Err(e)) = engine.with_session(session_id, |s| remote_guard(s, Some(mode), None)) {
+        return Err(e);
     }
     // Sandbox selection is independent of interactive approval cards.
     if engine.with_session(session_id, |s| s.agent_runtime == AgentRuntime::Pi) == Some(true) {
@@ -1595,6 +1653,7 @@ pub(crate) fn update_settings_in_engine(
 /// pi-runtime-boundary FR-4: a patch touching a capability the session's
 /// effective snapshot narrows is rejected WHOLE, under the mutation's lock.
 fn settings_capability_guard(s: &Session, patch: &SessionSettingsPatch) -> Result<(), AppError> {
+    remote_guard(s, patch.permission_mode.as_deref(), patch.allow_git)?;
     // Sandbox selection is independent of interactive approval support.
     if patch.permission_mode.is_some() && s.agent_runtime == AgentRuntime::Pi {
         return Err(AppError::new(

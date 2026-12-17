@@ -31,6 +31,7 @@ fn create(app: &AppHandle, engine: &Engine, plan: &HostPlan) -> Result<Value, Ap
         kind: None,
         parent_id: None,
         ticket: Some(plan.ticket.clone()),
+        remote: None,
     };
     ipc_result(super::create_session_impl(
         app.clone(),

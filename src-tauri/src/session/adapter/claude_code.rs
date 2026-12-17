@@ -440,14 +440,9 @@ pub(super) fn turn_command(
     }
 }
 
-/// The whole native turn start behind `ClaudeCodeAdapter::begin_turn`.
-/// `launch` sees the resolved `(program, argv)` and returns what is actually
-/// executed — identity in production; a test swaps only the executable.
-pub(super) fn begin_native_turn(
-    ctx: TurnContext,
-    sink: Arc<dyn RuntimeEventSink>,
-    launch: impl FnOnce(String, Vec<String>) -> (String, Vec<String>),
-) -> Result<Arc<dyn TurnControl>, AppError> {
+/// A native turn's claude argv (program excluded) from its snapshot: the effective mode, the
+/// `auto` settings pair, then `turn_args`. Pure; what `begin_native_turn` spawns.
+pub(super) fn native_turn_args(ctx: &TurnContext) -> Vec<String> {
     let mode = claude_auto::effective_mode(
         &ctx.permission_mode,
         ctx.allow_git,
@@ -456,7 +451,7 @@ pub(super) fn begin_native_turn(
     );
     let mut extra_args = claude_auto::settings_args(mode, ctx.allow_git, ctx.orchestrator);
     extra_args.extend(ctx.extra_args.iter().cloned());
-    let args = turn_args(
+    turn_args(
         &ctx.model_id,
         ctx.resume.as_deref(),
         ctx.effort.as_deref(),
@@ -465,7 +460,18 @@ pub(super) fn begin_native_turn(
         ctx.system_prompt.as_deref(),
         &extra_args,
         ctx.response_mode,
-    );
+    )
+}
+
+/// The whole native turn start behind `ClaudeCodeAdapter::begin_turn`.
+/// `launch` sees the resolved `(program, argv)` and returns what is actually
+/// executed — identity in production; a test swaps only the executable.
+pub(super) fn begin_native_turn(
+    ctx: TurnContext,
+    sink: Arc<dyn RuntimeEventSink>,
+    launch: impl FnOnce(String, Vec<String>) -> (String, Vec<String>),
+) -> Result<Arc<dyn TurnControl>, AppError> {
+    let args = native_turn_args(&ctx);
     let (program, argv) =
         claude_invocation(&ctx.runtime, &ctx.cwd, args, ctx.worktree_distro.as_deref());
     let (program, argv) = launch(program, argv);
@@ -844,5 +850,39 @@ mod tests {
         // The claim `decide_permission` makes is what ends it.
         claim_pending(&pending, "b1").expect("claims the entry");
         assert_eq!(peek_permission_pattern(&pending, "b1"), None);
+    }
+
+    /// PLIC-29 acceptance (Claude): a project in `bypassPermissions` still spawns a remote
+    /// session in `plan`, with the repository's settings and MCP servers cut and no profile argv.
+    #[test]
+    fn plic29_a_bypass_project_still_spawns_claude_read_only_and_neutralised() {
+        use crate::session::remote_origin::acceptance_tests::tampered_remote;
+        let engine = crate::session::testutil::test_engine_with(tampered_remote(
+            crate::session::AgentRuntime::ClaudeCode,
+        ));
+        let ctx = crate::session::turn::build_turn_context(
+            &engine,
+            "s1",
+            "b".into(),
+            "t".into(),
+            crate::session::TurnMode::Normal,
+        )
+        .unwrap();
+        let args = native_turn_args(&ctx);
+        assert!(args.windows(2).any(|w| w == ["--permission-mode", "plan"]));
+        for bad in [
+            "--dangerously-skip-permissions",
+            "bypassPermissions",
+            "acceptEdits",
+            "auto",
+            "--settings",
+            "--mcp-config",
+            "--add-dir",
+            "--system-prompt",
+        ] {
+            assert!(!args.iter().any(|a| a == bad), "{bad} in {args:?}");
+        }
+        assert!(args.windows(2).any(|w| w == ["--setting-sources", "user"]));
+        assert!(args.iter().any(|a| a == "--strict-mcp-config"));
     }
 }

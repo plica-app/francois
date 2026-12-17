@@ -48,6 +48,38 @@ impl crate::session::application::RuntimePort for CodexAdapter {
 mod tests {
     use super::*;
 
+    /// PLIC-29: the `codex exec` path (approval policy `never`) is test-only — its argv builder is
+    /// `#[cfg(test)]` — and the production adapter refuses to start any turn through it, a
+    /// remote-origin one included.
+    #[test]
+    fn plic29_the_exec_path_never_serves_a_real_session() {
+        use crate::session::application::{
+            ApplyOutcome, RuntimeEventEnvelope, RuntimeEventSink, RuntimePort,
+        };
+        struct Sink;
+        impl RuntimeEventSink for Sink {
+            fn publish(&self, _: RuntimeEventEnvelope) -> Result<ApplyOutcome, AppError> {
+                Ok(ApplyOutcome::Applied)
+            }
+        }
+        use crate::session::remote_origin::acceptance_tests::tampered_remote;
+        let engine =
+            crate::session::testutil::test_engine_with(tampered_remote(AgentRuntime::Codex));
+        let ctx = crate::session::turn::build_turn_context(
+            &engine,
+            "s1",
+            "b".into(),
+            "t".into(),
+            crate::session::TurnMode::Normal,
+        )
+        .unwrap();
+        let refused = match CodexAdapter.begin_turn(ctx, Arc::new(Sink)) {
+            Err(e) => e,
+            Ok(_) => panic!("the exec path started a turn"),
+        };
+        assert_eq!(refused.code, ErrorCode::RuntimeUnsupported);
+    }
+
     #[test]
     fn codex_adapter_reports_its_runtime() {
         assert_eq!(CodexAdapter.agent_runtime(), AgentRuntime::Codex);

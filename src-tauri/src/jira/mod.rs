@@ -57,7 +57,7 @@
 mod adf;
 pub mod bridge;
 pub mod bridge_settings;
-mod brief;
+pub(crate) mod brief;
 mod client;
 mod commands;
 mod connection;

@@ -170,4 +170,40 @@ mod tests {
             assert_eq!(wire["params"]["effort"], "low");
         }
     }
+
+    /// PLIC-29 acceptance (Codex): a project in `bypassPermissions` still opens a remote thread in
+    /// the read-only sandbox, user-reviewed approvals, without the profile's instructions — and the
+    /// local widening to `default` stays read-only.
+    #[test]
+    fn plic29_a_bypass_project_still_opens_a_read_only_codex_thread() {
+        use crate::session::remote_origin::acceptance_tests::tampered_remote;
+        let engine = crate::session::testutil::test_engine_with(tampered_remote(
+            crate::session::AgentRuntime::Codex,
+        ));
+        let ctx = crate::session::turn::build_turn_context(
+            &engine,
+            "s1",
+            "b".into(),
+            "t".into(),
+            crate::session::TurnMode::Normal,
+        )
+        .unwrap();
+        for mode in [ctx.permission_mode.as_str(), "default"] {
+            let s = NativeSettings {
+                cwd: "/repo",
+                model: "m",
+                effort: None,
+                system_prompt: ctx.system_prompt.as_deref(),
+                permission_mode: mode,
+            };
+            let t = s.thread_request(&RequestId::Integer(1), None).unwrap();
+            assert_eq!(t["params"]["sandbox"], "read-only", "{mode}");
+            assert_eq!(t["params"]["approvalPolicy"], "on-request", "{mode}");
+            assert!(t["params"].get("baseInstructions").is_none());
+            let w = s
+                .turn_request(&RequestId::Integer(2), "thread", "x", &[], &[])
+                .unwrap();
+            assert_eq!(w["params"]["sandboxPolicy"]["type"], "readOnly", "{mode}");
+        }
+    }
 }
