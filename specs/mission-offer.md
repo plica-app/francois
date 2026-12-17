@@ -87,3 +87,12 @@ Contract: `contract/mission-offer.ts`.
 - No Settings screen for the switch; the person edits `remote-origin.json`.
 - `argv` in the plan is the tool arguments the turn builder adds, not the full program argv.
 - Duplicate JSON keys in a pipe request are not detected (the CLI server parses into a map first).
+- Offers live in memory: after a restart `mission.wait` answers `MISSION_NOT_FOUND` (Hameau:
+  `failed francois`), even for a session that started. The spec's 24 h holds only while the app runs.
+- `finished` is seen only if a tick (a `mission.wait`, a card read) observes the turn running.
+- Any pipe caller may call the `mission.*` verbs, a session's own agent included; the card is the
+  barrier. A blocked card holds the single slot until refused or expired.
+- Through Francois only Claude Code launches today: Codex waits on `codex-v1` being applied
+  (`neutralize::CODEX.verified`), Grok is excluded on Windows.
+- `AppEnv::build`, `launch::resolve` / `start` and the React card are not run end to end in tests
+  (fakes only).
