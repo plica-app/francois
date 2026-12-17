@@ -19,7 +19,8 @@ export type RemoteOriginRefusal =
   | 'ticketKey' // the ticket key does not match the missions pattern
   | 'mode' // a permission mode above the tool's remote ceiling
   | 'allowGit' // allowGit on a remote session
-  | 'git'; // the neutralised git sequence failed (spec: failed)
+  | 'git' // the neutralised git sequence failed (spec: failed)
+  | 'changed'; // PLIC-28: the plan resolved before launch differs from the card's (spec: failed changed)
 
 export interface RemoteOriginRefusedDetail {
   reason: RemoteOriginRefusal;

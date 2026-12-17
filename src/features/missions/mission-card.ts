@@ -1,0 +1,85 @@
+// PLIC-28 (MI-8): the pure half of the mission card — what may be pressed when, and the lines
+// it shows. Every value is rendered as plain text by the component; nothing here is markup.
+
+import type { MissionCard, MissionCurrent } from '../../../contract/mission-offer';
+
+type Current = Exclude<MissionCurrent, null>;
+
+/** Start is enabled only on a ready card, shown long enough, not yet expired. */
+export function canStart(current: MissionCurrent, now: number): boolean {
+  if (!current || current.status !== 'ready') return false;
+  return now >= current.startableAt && now < current.expiresAt;
+}
+
+/**
+ * Start takes a pointer click only: a keyboard activation of the button (Enter or Space — a
+ * click event whose `detail` is 0) never starts a mission.
+ */
+export function isPointerClick(detail: number): boolean {
+  return detail > 0;
+}
+
+/** Enter and Escape refuse — Refuse is the card's default. Any other key does nothing. */
+export function keyAction(key: string): 'refuse' | null {
+  return key === 'Enter' || key === 'Escape' ? 'refuse' : null;
+}
+
+/** `m:ss` left before the offer expires, `0:00` once it has. */
+export function timeLeft(current: Current, now: number): string {
+  const s = Math.max(0, Math.ceil((current.expiresAt - now) / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** A local date-time, or `unknown`. */
+export function when(ms: number | null | undefined): string {
+  if (ms === null || ms === undefined) return 'unknown';
+  const d = new Date(ms);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+export interface CardLine {
+  label: string;
+  value: string;
+  /** Text that came from the repository, not from Francois. */
+  fromRepository?: boolean;
+  /** A line about what the session can do that deserves attention. */
+  note?: boolean;
+}
+
+/** The plan as lines, in the spec's order. */
+export function cardLines(card: MissionCard): CardLine[] {
+  const lines: CardLine[] = [
+    { label: 'Requested through', value: card.requestedThrough },
+    { label: 'Ticket', value: card.ticket.key },
+    { label: 'Project', value: card.project.name || card.project.id },
+    { label: 'Folder', value: card.folder },
+    { label: 'Commit', value: card.head.hash },
+  ];
+  if (card.head.subject || card.head.author) {
+    lines.push({
+      label: 'Commit says',
+      value: `${card.head.subject} — ${card.head.author}, ${card.head.date}`,
+      fromRepository: true,
+    });
+  }
+  lines.push(
+    { label: 'Branch to create', value: card.branch },
+    { label: 'Worktree', value: card.worktree },
+    { label: 'Tool', value: card.tool.label },
+    { label: 'Account', value: card.account.label ?? card.account.id },
+    { label: 'Model', value: card.model ?? "the tool's default" },
+    { label: 'Mode', value: `${card.mode} (read-only)` },
+  );
+  for (const n of card.tool.notes) lines.push({ label: 'Note', value: n, note: true });
+  for (const d of card.disabled) lines.push({ label: 'Off', value: d });
+  lines.push({ label: 'Your rules', value: card.yourRules });
+  lines.push({
+    label: 'Jira',
+    value: card.jira.startWrite
+      ? 'The start transition WILL be written to Jira (your local setting).'
+      : 'Nothing is written to Jira.',
+    note: card.jira.startWrite,
+  });
+  return lines;
+}

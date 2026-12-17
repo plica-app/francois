@@ -1,0 +1,67 @@
+/* PLIC-28: the mission card. Plain text everywhere; the Jira block reads as untrusted. */
+.mission-card__header {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.mission-card__clock,
+.mission-card__muted,
+.mission-card__origin {
+  color: var(--text-tertiary);
+}
+.mission-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 60vh;
+  overflow: auto;
+}
+.mission-card__lines {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+.mission-card__line {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  gap: 8px;
+}
+.mission-card__line dt {
+  color: var(--text-secondary);
+}
+.mission-card__line dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.mission-card__line--note dd {
+  color: var(--state-attention);
+}
+.mission-card__blocked {
+  color: var(--state-danger);
+}
+.mission-card__untrusted {
+  border-left: 2px solid var(--state-attention);
+  background: var(--tint-attention);
+  padding: 8px 12px;
+}
+.mission-card__untrusted-title {
+  font-weight: 600;
+}
+.mission-card__untrusted-meta {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.mission-card__text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  margin: 8px 0 0;
+  max-height: 240px;
+  overflow: auto;
+}
+.mission-card__footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

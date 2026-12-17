@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest';
+import type { MissionCard, MissionCurrent } from '../../../contract/mission-offer';
+import { canStart, cardLines, isPointerClick, keyAction, timeLeft, when } from './mission-card';
+
+const card: MissionCard = {
+  requestedThrough: 'Hameau',
+  ticket: {
+    key: 'DEMO-137',
+    url: 'https://acme.atlassian.net/browse/DEMO-137',
+    site: 'acme.atlassian.net',
+    summary: 'Fix the login',
+    description: '<b>steps</b>',
+    criteria: [],
+    author: 'Ada',
+    updatedAt: 5,
+    comments: [],
+  },
+  project: { id: 'p1', name: 'client-x' },
+  folder: 'E:\\dev\\client-x',
+  head: { hash: 'a'.repeat(40), author: 'Bob', date: '2026-12-01', subject: 'init' },
+  branch: 'mission/DEMO-137',
+  worktree: 'E:\\wt\\mission-DEMO-137',
+  tool: { provider: 'claude', label: 'Claude Code', notes: [] },
+  account: { id: 'default', label: 'Default' },
+  model: null,
+  effort: null,
+  mode: 'plan',
+  disabled: ['hooks off'],
+  yourRules: 'your rules apply',
+  jira: { comments: false, startWrite: false },
+};
+
+const ready: MissionCurrent = {
+  offerId: 'o',
+  ticket: 'DEMO-137',
+  receivedAt: 0,
+  expiresAt: 600_000,
+  status: 'ready',
+  startableAt: 2_000,
+  fingerprint: 'fp',
+  card,
+};
+
+describe('mission card', () => {
+  it('enables Start only on a ready card shown long enough and not expired', () => {
+    expect(canStart(null, 5_000)).toBe(false);
+    expect(canStart(ready, 1_999)).toBe(false);
+    expect(canStart(ready, 2_000)).toBe(true);
+    expect(canStart(ready, 600_000)).toBe(false);
+    expect(canStart({ offerId: 'o', ticket: 'T', receivedAt: 0, expiresAt: 9e9, status: 'preparing' }, 5_000)).toBe(false);
+    expect(
+      canStart({ offerId: 'o', ticket: 'T', receivedAt: 0, expiresAt: 9e9, status: 'blocked', reason: 'x' }, 5_000),
+    ).toBe(false);
+  });
+
+  it('starts on a pointer click only; Enter and Escape refuse', () => {
+    expect(isPointerClick(1)).toBe(true);
+    expect(isPointerClick(0)).toBe(false);
+    expect(keyAction('Enter')).toBe('refuse');
+    expect(keyAction('Escape')).toBe('refuse');
+    expect(keyAction(' ')).toBeNull();
+    expect(keyAction('s')).toBeNull();
+  });
+
+  it('counts down to the expiry', () => {
+    expect(timeLeft(ready as Exclude<MissionCurrent, null>, 0)).toBe('10:00');
+    expect(timeLeft(ready as Exclude<MissionCurrent, null>, 599_001)).toBe('0:01');
+    expect(timeLeft(ready as Exclude<MissionCurrent, null>, 700_000)).toBe('0:00');
+    expect(when(null)).toBe('unknown');
+  });
+
+  it('shows every value the launch uses, with the read-only mode and repository text marked', () => {
+    const lines = cardLines(card);
+    const values = lines.map((l) => l.value);
+    expect(values).toContain('DEMO-137');
+    expect(values).toContain('a'.repeat(40));
+    expect(values).toContain('mission/DEMO-137');
+    expect(values).toContain('Claude Code');
+    expect(values).toContain('Default');
+    expect(values).toContain('plan (read-only)');
+    expect(lines.find((l) => l.fromRepository)?.value).toContain('init');
+    expect(values).toContain('Nothing is written to Jira.');
+  });
+
+  it('flags a Jira write and the tool notes', () => {
+    const lines = cardLines({
+      ...card,
+      tool: { ...card.tool, notes: ['Network access is not blocked'] },
+      jira: { comments: false, startWrite: true },
+    });
+    expect(lines.filter((l) => l.note).map((l) => l.label)).toEqual(['Note', 'Jira']);
+  });
+});

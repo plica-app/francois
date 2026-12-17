@@ -9,6 +9,7 @@ import CohorteActionsMenu from '../features/cohorte/CohorteActionsMenu';
 import { initCohorteFeed } from '../features/cohorte/cohorteFeed';
 import { initJiraFeed } from '../lib/jiraStore';
 import HandBackHost from '../features/jira/HandBackDialog';
+import MissionCardHost from '../features/missions/MissionCardHost';
 import { registerCohortePaletteCommands } from '../features/cohorte/cohortePaletteCommands';
 import { useCohorteActionsShortcut } from '../features/cohorte/useCohorteActionsShortcut';
 import { useCohorteWatch } from '../features/cohorte/useCohorteWatch';
@@ -525,6 +526,7 @@ function AppShell() {
           below stand down once a session actually exists. */}
       {/* jira-tickets FR-36 (JI-8): the one Hand back modal, opened by requestHandBack() — the Ticket tab's footer. */}
       <HandBackHost />
+      <MissionCardHost />
 
       {newSessionOpen && (
         <SessionSettingsSheet
