@@ -86,7 +86,6 @@ Contract: `contract/mission-offer.ts`.
 
 - No Settings screen for the switch; the person edits `remote-origin.json`.
 - `argv` in the plan is the tool arguments the turn builder adds, not the full program argv.
-- Duplicate JSON keys in a pipe request are not detected (the CLI server parses into a map first).
 - Offers live in memory: after a restart `mission.wait` answers `MISSION_NOT_FOUND` (Hameau:
   `failed francois`), even for a session that started. The spec's 24 h holds only while the app runs.
 - `finished` is seen only if a tick (a `mission.wait`, a card read) observes the turn running.
@@ -96,3 +95,26 @@ Contract: `contract/mission-offer.ts`.
   (`neutralize::CODEX.verified`), Grok is excluded on Windows.
 - `AppEnv::build`, `launch::resolve` / `start` and the React card are not run end to end in tests
   (fakes only).
+
+## 7. Adverse tests (PLIC-30, MI-10)
+
+Kept in `cargo test`, so they run in CI on `windows-latest` and `ubuntu-22.04` (`ci.yml`) and in
+the release gate. Off Windows they assert the refusal (V1 is Windows-only), they are not skipped.
+
+| What | Where |
+|---|---|
+| The ticket's request corpus on the pipe, end to end (parser → desk, real tool check): unknown fields, wrong types, extreme sizes, duplicate keys, `__proto__`, invalid ticket keys (`../`, spaces, confusables, lowercase, `ESP-0`, `ESP-12345678`, `ESP-1;rm`, `ESP-1$(x)`…), tools outside the list, Grok/Codex, a folder that is no project, a replayed id (open, cancelled, expired), a burst of 100, `wait`/`cancel`, an oversized frame. Every row: refused, no card, no launch | `cli/mission_adverse_tests.rs` |
+| The marker from the pipe (`session.spawn`, `mission.offer`) and the webview (card inputs, `session_create`, settings patch); nothing clears it; a marked session is never an orchestrator caller | `cli/mission_adverse_tests.rs`, `session/remote_origin/adverse_tests.rs` |
+| A project in `bypassPermissions`, profile `extraArgs` and system prompt, per tool | `session/remote_origin/adverse_tests.rs` (+ MI-9's per-adapter tests) |
+| Trapped repositories (MI-6's traps, rewritten and generated at test time): git hooks + husky, filter and LFS drivers, fsmonitor, submodule, partial clone (fails closed, no fetch), `.claude/settings{,.local}.json`, `.mcp.json`, `.codex/config.toml` (`notify`, MCP), `.grok/`, `.cursor/` — each with a control arm; the launch's git, Francois's own git reads on the worktree after it, and the argv of a remote turn | `session/remote_origin/trap_repo_tests.rs` |
+| **Opt-in**: the real Claude Code CLI started in the trapped worktree with Francois's argv, temporary `CLAUDE_CONFIG_DIR`, fake key helper; only the person's own hook and key helper run | `FRANCOIS_TRAPS_CLI=1 cargo test opt_in_real_claude` (needs `claude` and `node`; not in CI) |
+
+Defects the tests found, fixed with them:
+
+- `session_trust_folder` and `mcp_decide` recorded folder trust / MCP approvals for a remote
+  session (MI-6: never). Refused `REMOTE_ORIGIN_REFUSED` `consent`; the trust banner and the MCP
+  approval row show nothing for it (`remote_origin::policy::{consent_guard, is_remote}`).
+- A pipe request repeating a key was read last-value-wins; it is malformed now
+  (`cli::methods::has_duplicate_keys`).
+- Defence in depth: a remote session is never an orchestrator caller of `session.spawn`, whatever
+  its record says (`session::orchestrator_gate::caller_kind`).
