@@ -262,7 +262,16 @@ fn serve(conn: TcpStream, seen: &Mutex<Seen>, bash_command: &str) -> std::io::Re
         "HTTP/1.1 200 OK\r\ncontent-type: {ctype}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{payload}",
         payload.len()
     )?;
-    w.flush()
+    w.flush()?;
+    // A graceful close: half-close, then wait for the client to close its side, so Windows
+    // never resets a connection the client has not finished reading.
+    let _ = w.shutdown(std::net::Shutdown::Write);
+    let _ = r
+        .get_ref()
+        .set_read_timeout(Some(std::time::Duration::from_secs(2)));
+    let mut sink = [0u8; 1024];
+    while matches!(r.read(&mut sink), Ok(n) if n > 0) {}
+    Ok(())
 }
 
 #[cfg(test)]

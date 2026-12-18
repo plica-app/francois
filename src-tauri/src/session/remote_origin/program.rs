@@ -161,6 +161,34 @@ pub(crate) fn git_candidates(env: &dyn Fn(&str) -> Option<String>) -> Vec<PathBu
     out
 }
 
+/// PLIC-31 (MI-11 N9): Git for Windows' `<Git>\cmd\git.exe` is a **launcher**: it sets up the
+/// environment and runs `<Git>\<arch>\bin\git.exe` (`mingw64`, `clangarm64` or `mingw32`).
+/// That core program is pinned beside the launcher, in the plan, so a swap of either is a
+/// `changed`. Not Windows: no launcher, `None`. A launcher outside a `cmd` folder, or with no
+/// core beside it, is not the layout the launch was proven with: `unsupported`.
+pub(crate) fn git_core(launcher: &ProgramId) -> Result<Option<ProgramId>, AppError> {
+    if !cfg!(windows) {
+        return Ok(None);
+    }
+    let refuse = || {
+        Refusal::Unsupported.error(format!(
+            "{} is not Git for Windows' launcher beside its core program",
+            launcher.path
+        ))
+    };
+    let path = Path::new(&launcher.path);
+    let root = path
+        .parent()
+        .filter(|p| p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("cmd")))
+        .and_then(Path::parent)
+        .ok_or_else(refuse)?;
+    ["mingw64", "clangarm64", "mingw32"]
+        .iter()
+        .find_map(|arch| identify(&root.join(arch).join("bin").join("git.exe")).ok())
+        .map(Some)
+        .ok_or_else(refuse)
+}
+
 /// The first candidate that is a regular executable file.
 pub(crate) fn first_known(candidates: &[PathBuf]) -> Option<ProgramId> {
     candidates.iter().find_map(|c| identify(c).ok())

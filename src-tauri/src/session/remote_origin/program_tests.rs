@@ -116,3 +116,25 @@ fn a_remote_session_runs_claude_natively_or_not_at_all() {
     }
     assert!(require_native("native").is_ok());
 }
+
+/// PLIC-31 (MI-11 N9): Git for Windows' `cmd\git.exe` is a launcher that runs
+/// `<arch>\bin\git.exe`; the plan pins that one too.
+#[cfg(windows)]
+#[test]
+fn git_s_core_program_beside_its_launcher_is_pinned_too() {
+    let d = tmp();
+    let cmd = d.join("Git").join("cmd");
+    let core = d.join("Git").join("mingw64").join("bin");
+    std::fs::create_dir_all(&cmd).unwrap();
+    let launcher = identify(&exe(&cmd, "git.exe", b"launcher")).unwrap();
+    // No core beside it: not the layout the launch was proven with.
+    let e = git_core(&launcher).unwrap_err();
+    assert_eq!(reason_of(&e).as_deref(), Some("unsupported"));
+    std::fs::create_dir_all(&core).unwrap();
+    let inner = exe(&core, "git.exe", b"core");
+    let pinned = git_core(&launcher).unwrap().unwrap();
+    assert_eq!(pinned, identify(&inner).unwrap());
+    // A launcher outside a `cmd` folder is not Git for Windows' layout either.
+    let odd = identify(&exe(&d, "git.exe", b"x")).unwrap();
+    assert!(git_core(&odd).is_err());
+}

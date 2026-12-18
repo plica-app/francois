@@ -34,6 +34,9 @@ pub(crate) struct Programs {
     /// The tool (Claude Code's native `claude.exe`).
     pub tool: ProgramId,
     pub git: ProgramId,
+    /// MI-11 N9: the program git's launcher runs (Windows: `<Git>\mingw64\bin\git.exe`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub git_core: Option<ProgramId>,
     /// `git --version`, at least [`program::GIT_MIN_VERSION`].
     pub git_version: String,
 }
@@ -211,6 +214,7 @@ pub(crate) fn test_programs() -> Programs {
     Programs {
         tool: id("C:/Users/u/.local/bin/claude.exe", 10),
         git: id("C:/Program Files/Git/cmd/git.exe", 20),
+        git_core: Some(id("C:/Program Files/Git/mingw64/bin/git.exe", 30)),
         git_version: "2.51.2".into(),
     }
 }
@@ -261,6 +265,7 @@ pub(crate) fn resolve(
     let git_version = git.checked_version()?;
     let programs = Programs {
         tool: tool_program,
+        git_core: program::git_core(git.program())?,
         git: git.program().clone(),
         git_version,
     };
