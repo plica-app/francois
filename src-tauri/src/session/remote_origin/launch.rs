@@ -272,6 +272,8 @@ pub(crate) fn resolve(
     // PLIC-31: what the session's git environment cannot override, refused before the card.
     git.check_session_config()?;
     let head = git.head()?;
+    // PLIC-31 (MI-11 H2): a git directory committed in that tree, refused (plan and Start).
+    git.check_tree(&head)?;
     let branch = git::mission_branch(key);
     let branch_exists = git.branch_exists(&branch)?;
     let worktree = crate::session::worktree::compute_worktree_path(&host, &root, &branch);

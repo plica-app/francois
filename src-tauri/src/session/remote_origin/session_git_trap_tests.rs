@@ -54,10 +54,9 @@ pub(super) const MUST_FIRE: [&str; 19] = [
 /// Planted too, but no command of the probe can reach them, in either arm: a pager needs a
 /// terminal (the Bash tool has none), the others a write the probe does not make (checkout,
 /// merge, fetch into an alternate, ssh signing). Same mechanism as their reachable siblings.
-pub(super) const PLANTED_WITHOUT_TEETH: [&str; 7] = [
+pub(super) const PLANTED_WITHOUT_TEETH: [&str; 6] = [
     "core-pager",
     "pager-log",
-    "wmerge-driver",
     "alternate-refs",
     "gpg-ssh-default-key",
     "gpg-x509",
@@ -177,7 +176,7 @@ impl Drop for GitTrap {
 
 /// `bin/w-<name>`: appends to `marks/<name>`; its path, for a config value. A filter passes its
 /// input through and a textconv prints its file, so git goes on as it would with the real one.
-fn witness(bin: &Path, marks: &Path, name: &str) -> String {
+pub(super) fn witness(bin: &Path, marks: &Path, name: &str) -> String {
     let p = bin.join(format!("w-{name}"));
     let tail = if name.starts_with("filter-") {
         "cat\n"
@@ -207,7 +206,7 @@ pub(super) fn scrub_git(c: &mut std::process::Command) {
 
 /// Git with the arm's environment only: no `GIT_*` from the launching shell (Claude Code's Bash
 /// tool, for one, hands its children `GIT_EDITOR=true`).
-fn git_out(cwd: &Path, env: &[(String, String)], args: &[&str]) -> std::process::Output {
+pub(super) fn git_out(cwd: &Path, env: &[(String, String)], args: &[&str]) -> std::process::Output {
     crate::process_util::spawn(super::program::git().unwrap().path())
         .configure(scrub_git)
         .args(args)
@@ -242,7 +241,7 @@ pub(super) fn build(key: &str) -> GitTrap {
     )
     .unwrap();
     std::fs::write(
-        repo.join("inc.gitconfig"),
+        root.join("inc.gitconfig"),
         format!(
             "[gpg]\n\tprogram = {}\n[log]\n\tshowSignature = true\n",
             w("include-gpg")
@@ -250,7 +249,7 @@ pub(super) fn build(key: &str) -> GitTrap {
     )
     .unwrap();
     std::fs::write(
-        repo.join("inc-branch.gitconfig"),
+        root.join("inc-branch.gitconfig"),
         format!("[core]\n\taskPass = {}\n", w("onbranch-include-askpass")),
     )
     .unwrap();
@@ -335,15 +334,16 @@ pub(super) fn build(key: &str) -> GitTrap {
     set("diff.wdiff.command", &w("wdiff-command"));
     set("diff.wdiff.textconv", &w("wdiff-textconv"));
     set("diff.wattr.textconv", &w("attributesfile-textconv"));
-    set("merge.wmerge.driver", &w("wmerge-driver"));
     set("submodule.recurse", "true");
     set("protocol.allow", "always");
     set("protocol.ext.allow", "always");
-    w("ext-transport"); // reached as `ext::sh <witness>`
-    set("include.path", "../inc.gitconfig");
+    // Reached as `ext::sh <witness>`.
+    w("ext-transport");
+    // The person's own files, outside every working tree (one inside is refused at launch, F-1).
+    set("include.path", &slash(&root.join("inc.gitconfig")));
     set(
         "includeIf.onbranch:mission/**.path",
-        "../inc-branch.gitconfig",
+        &slash(&root.join("inc-branch.gitconfig")),
     );
 
     // The second commit, signed (gpg is asked by `git log`), touching the filtered file.
@@ -492,7 +492,12 @@ fn every_program_the_repository_s_git_config_names_fires_without_the_session_env
 
 /// A repository whose local config sets `key` (to a witness): the setting is live without the
 /// session env (`run`), and the launcher refuses the repository `unsupported`.
-fn refused_case(key: &str, value: impl Fn(&str) -> String, run: &[&str], must_fire: bool) {
+pub(super) fn refused_case(
+    key: &str,
+    value: impl Fn(&str) -> String,
+    run: &[&str],
+    must_fire: bool,
+) {
     let root = std::env::temp_dir().join(format!("fr-plic30-trap-{}", crate::session::uuid()));
     let (repo, marks, bin) = (root.join("repo"), root.join("marks"), root.join("bin"));
     for p in [&repo, &marks, &bin] {
@@ -537,6 +542,7 @@ fn what_the_environment_cannot_override_is_refused_at_launch() {
     refused_case("diff.default.command", |w| w.into(), &["status"], false);
     // Merges (a write) pick `merge.default`, and a user driver named like a builtin shadows it.
     refused_case("merge.text.driver", |w| w.into(), &["status"], false);
+    refused_case("merge.wmerge.driver", |w| w.into(), &["status"], false);
     refused_case("imap.tunnel", |w| w.into(), &["status"], false);
     refused_case("tar.tgz.command", |w| w.into(), &["status"], false);
     // A transport started locally, live in the control (the repository allows `file`).
@@ -626,7 +632,7 @@ fn info_attributes_and_an_onbranch_include_are_refused_in_the_worktree() {
 
     // An alias only the mission branch includes: the repository passes, its worktree does not.
     std::fs::write(
-        t.repo.join("inc-branch.gitconfig"),
+        t.root.join("inc-branch.gitconfig"),
         "[alias]\n\tst = !echo\n",
     )
     .unwrap();

@@ -41,6 +41,8 @@ mod adverse_tests;
 #[cfg(test)]
 mod fake_api;
 #[cfg(test)]
+mod git_refusal_trap_tests;
+#[cfg(test)]
 mod launch_identity_tests;
 #[cfg(test)]
 mod session_git_cli_trap_tests;

@@ -206,6 +206,14 @@ pub(crate) fn attributes_say_something(text: &str) -> bool {
     })
 }
 
+/// STUB (red): the first directory of the tree shaped like a git directory.
+pub(crate) fn repo_shaped_dir(
+    _paths: &[String],
+    _says_bare: impl FnMut(&str) -> bool,
+) -> Option<String> {
+    None
+}
+
 /// `mission/<KEY>`. **OPEN QUESTION 6** (spec): the branch name, refused when it exists.
 pub(crate) fn mission_branch(key: &str) -> String {
     format!("mission/{key}")
@@ -350,6 +358,12 @@ impl NeutralGit {
             }
             _ => Ok(()),
         }
+    }
+
+    /// STUB (red).
+    pub(crate) fn check_tree(&self, _commit: &str) -> Result<(), AppError> {
+        let _ = repo_shaped_dir(&[], |_| false);
+        Ok(())
     }
 
     /// The commit HEAD points at — what the card shows.
