@@ -334,7 +334,9 @@ by analogy:
   the plan's commit, names compared case-insensitively, the root included. A directory is refused
   when it holds `HEAD` beside any of `config`, `config.worktree`, `commondir`, `objects/…`,
   `refs/…`; or `config` beside `objects/…` or `refs/…` (a common dir needs no `HEAD`: a `HEAD`
-  plus `commondir` elsewhere, or `GIT_COMMON_DIR`, reads it — proven); or a `config` that git
+  plus `commondir` elsewhere, or `GIT_COMMON_DIR`, reads it — proven; `objects` / `refs` count
+  as a leaf too, since a gitlink or a symlink of that name is checked out as a folder — Hameau's
+  probe); or a `config` that git
   itself reads as `core.bare=true` (`git config --blob <commit>:<path> --type=bool core.bare`; a
   blob git cannot read refuses). Checked when the plan is resolved, so at the card and at Start
   (`NeutralGit::check_tree`). An ordinary tree with a `src/objects/` folder or a file named

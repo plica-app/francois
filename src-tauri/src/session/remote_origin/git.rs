@@ -215,7 +215,8 @@ pub(crate) fn attributes_say_something(text: &str) -> bool {
 /// `--git-dir`, `GIT_DIR`, `GIT_COMMON_DIR` or a `commondir` file — and whose own configuration
 /// would then be read, out of reach of every refusal (they read the main repository's). Names
 /// compared case-insensitively (NTFS). A directory is refused when it holds
-/// * R1: `HEAD` beside any of `config`, `config.worktree`, `commondir`, `objects/…`, `refs/…`;
+/// * R1: `HEAD` beside any of `config`, `config.worktree`, `commondir`, `objects`, `refs` (a
+///   folder, or a leaf: a gitlink or a symlink is checked out as one);
 /// * R2: `config` beside `objects/…` or `refs/…` (a common dir needs no `HEAD`, proven);
 /// * R3: a `config` that `says_bare` (given its path as listed).
 pub(crate) fn repo_shaped_dir(
@@ -238,7 +239,8 @@ pub(crate) fn repo_shaped_dir(
             let hit = matches!(
                 (name.as_str(), last),
                 ("head" | "config" | "config.worktree" | "commondir", true)
-                    | ("objects" | "refs", false)
+                    // A leaf too: a gitlink or a symlink is checked out as a folder.
+                    | ("objects" | "refs", _)
             );
             if !hit {
                 continue;
