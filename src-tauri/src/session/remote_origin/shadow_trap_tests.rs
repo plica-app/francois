@@ -72,17 +72,14 @@ fn run(claude: &str, cwd: &Path, home: &Path, config: &Path, env: &[(String, Str
     let mut child = crate::process_util::spawn(claude)
         .args(remote_claude_argv(cwd))
         .current_dir(cwd)
+        // First: the arm's own variables only, never the launching shell's.
+        .configure(super::trap_repo_tests::scrub_harness)
         .env("CLAUDE_CONFIG_DIR", config)
         .env("HOME", home)
         .env("USERPROFILE", home)
         // Never let the trap update the person's install (PLIC-31 MI-11 N1-b).
         .env("DISABLE_AUTOUPDATER", "1")
         .envs(env.to_vec())
-        .configure(|c| {
-            c.env_remove("NoDefaultCurrentDirectoryInExePath")
-                .env_remove("ANTHROPIC_API_KEY")
-                .env_remove("CLAUDE_CODE_OAUTH_TOKEN");
-        })
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .start()

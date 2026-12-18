@@ -615,6 +615,24 @@ fn codex_grok_and_every_os_but_windows_are_refused_before_git_runs() {
 
 // ---------- opt-in: the real Claude Code CLI ----------
 
+/// Remove from a trap's child every variable a launching harness could hand it — Claude Code's
+/// own (`CLAUDECODE`, `CLAUDE_CODE_*`, `CLAUDE_*`), `ANTHROPIC_*`, Francois's caller identity,
+/// Hameau's markers and `NoDefaultCurrentDirectoryInExePath` — so an arm sees only what it sets
+/// (the suite may itself run inside a Claude Code session, whose variables change Claude Code's
+/// behaviour).
+pub(super) fn scrub_harness(c: &mut std::process::Command) {
+    for (k, _) in std::env::vars_os() {
+        let name = k.to_string_lossy().to_ascii_uppercase();
+        if ["CLAUDE", "ANTHROPIC", "FRANCOIS_", "HAMEAU_"]
+            .iter()
+            .any(|p| name.starts_with(p))
+            || name == "NODEFAULTCURRENTDIRECTORYINEXEPATH"
+        {
+            c.env_remove(&k);
+        }
+    }
+}
+
 pub(super) fn cli_opted_in() -> bool {
     std::env::var("FRANCOIS_TRAPS_CLI").is_ok_and(|v| v == "1")
 }
@@ -673,11 +691,8 @@ fn run_until_init(claude: &str, args: &[String], cwd: &Path, config: &Path) -> O
     let mut child = crate::process_util::spawn(claude)
         .args(args)
         .current_dir(cwd)
+        .configure(scrub_harness)
         .env("CLAUDE_CONFIG_DIR", config)
-        .configure(|c| {
-            c.env_remove("ANTHROPIC_API_KEY")
-                .env_remove("CLAUDE_CODE_OAUTH_TOKEN");
-        })
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .start()

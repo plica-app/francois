@@ -298,22 +298,8 @@ fn run(claude: &str, f: &Fixture, env: Vec<(String, String)>, api: &FakeApi) -> 
     let mut child = crate::process_util::spawn(claude)
         .args(remote_claude_argv(&f.wt))
         .current_dir(&f.wt)
-        .configure(|c| {
-            // Before `envs`: the arm's own environment decides, never the machine's.
-            for k in [
-                "NoDefaultCurrentDirectoryInExePath",
-                "ANTHROPIC_API_KEY",
-                "ANTHROPIC_AUTH_TOKEN",
-                "CLAUDE_CODE_OAUTH_TOKEN",
-                "ANTHROPIC_BASE_URL",
-                "CLAUDE_CODE_USE_BEDROCK",
-                "CLAUDE_CODE_USE_VERTEX",
-                "FRANCOIS_SOCKET",
-                "FRANCOIS_SESSION_TOKEN",
-            ] {
-                c.env_remove(k);
-            }
-        })
+        // Before `envs`: the arm's own environment decides, never the launching shell's.
+        .configure(super::trap_repo_tests::scrub_harness)
         .envs(env)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -410,9 +396,7 @@ fn run_hook_directly(f: &Fixture, api: &FakeApi, no_cwd_search: bool) -> Vec<Str
     let out = crate::process_util::spawn(bash.to_string_lossy().to_string())
         .args(["-c", &f.hook])
         .current_dir(&f.wt)
-        .configure(|c| {
-            c.env_remove("NoDefaultCurrentDirectoryInExePath");
-        })
+        .configure(super::trap_repo_tests::scrub_harness)
         .envs(env)
         .output()
         .expect("run the hook through Git Bash");
