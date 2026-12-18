@@ -31,6 +31,12 @@
 //! * Both arms: the three scripted tools must have returned a non-error result, so the tool phase
 //!   really ran.
 //!
+//! What reaches each shadow: `node` and `git` the hook and the Bash probe (through `cmd` too);
+//! `rg` Grep/Glob and the probe; `where`, `cygpath`, `gh` the probe (Git Bash's lookup, and
+//! `cmd` for `gh`); `powershell` the hook's own command line (Git Bash's lookup); `bash` Claude
+//! Code's own lookup of Git Bash for the Bash tool; `cmd` Git Bash's lookup from the hook and
+//! the probe. `pwsh` is not invoked by anything here: its shadow proves nothing.
+//!
 //! The DLL arm has no control: which library names a program would look up in its current folder
 //! is not known in advance. It proves only that none of the planted names was loaded from the
 //! worktree root during the run (the witness library is checked to fire when loaded).
@@ -106,8 +112,8 @@ endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & \"%_prog%\"  \
 
 /// The read-only command the scripted Bash runs: bare names resolved by Git Bash, and by
 /// `cmd.exe` started from the worktree.
-const BASH_PROBE: &str =
-    "git --version; where git; cygpath -w .; rg --version; cmd //c \"git --version\"; true";
+const BASH_PROBE: &str = "git --version; where git; cygpath -w .; rg --version; \
+     gh --version; cmd //c \"git --version\"; cmd //c \"gh --version\"; true";
 
 /// A library that leaves `marks/dll-<pid>` when it is loaded.
 fn dll_source(marks: &Path) -> String {

@@ -163,6 +163,24 @@ pub(crate) fn in_supervised_job(
     windows::in_any_job(process)
 }
 
+/// A job around a process Francois started outside [`CommandBuilder`] (a PTY child), so it
+/// counts as a supervised tree on the CLI pipe (PLIC-31 MI-11 N2). Dropping it closes the job,
+/// killing what is left of the tree. A no-op off Windows.
+pub(crate) struct PidJob {
+    #[cfg(windows)]
+    _job: windows::Job,
+}
+
+/// [`PidJob`] around `pid`.
+pub(crate) fn contain_pid(
+    #[cfg_attr(not(windows), allow(unused_variables))] pid: u32,
+) -> io::Result<PidJob> {
+    Ok(PidJob {
+        #[cfg(windows)]
+        _job: windows::Job::attach_pid(pid)?,
+    })
+}
+
 /// A child started in its own job ([`CommandBuilder::start_in_job`]): its stdio stays the
 /// caller's, the job is closed — killing whatever is left of its tree — when this is dropped.
 pub(crate) struct JobChild {
@@ -336,7 +354,27 @@ mod windows {
     }
 
     impl Job {
+        /// A job around the process `pid` started elsewhere (a PTY child).
+        pub fn attach_pid(pid: u32) -> io::Result<Self> {
+            use windows_sys::Win32::System::Threading::{
+                OpenProcess, PROCESS_SET_QUOTA, PROCESS_TERMINATE,
+            };
+            // SAFETY: plain call; a null result is checked, the handle closed below.
+            let process = unsafe { OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, 0, pid) };
+            if process.is_null() {
+                return Err(io::Error::last_os_error());
+            }
+            let job = Self::around(process);
+            // SAFETY: `process` was opened above and is closed exactly once.
+            unsafe { CloseHandle(process) };
+            job
+        }
+
         pub fn attach(child: &Child) -> io::Result<Self> {
+            Self::around(child.as_raw_handle() as HANDLE)
+        }
+
+        fn around(process: HANDLE) -> io::Result<Self> {
             unsafe {
                 let handle = CreateJobObjectW(std::ptr::null(), std::ptr::null());
                 if handle.is_null() {
@@ -352,7 +390,7 @@ mod windows {
                     &limits as *const _ as *const _,
                     std::mem::size_of_val(&limits) as u32,
                 ) == 0
-                    || AssignProcessToJobObject(handle, child.as_raw_handle()) == 0
+                    || AssignProcessToJobObject(handle, process) == 0
                 {
                     return Err(io::Error::last_os_error());
                 }

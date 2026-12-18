@@ -248,3 +248,32 @@ fn a_supervised_tree_is_recognised_by_its_job_and_nothing_else_is() {
     let _ = plain.wait();
     drop(in_job);
 }
+
+/// PLIC-31 (MI-11 N2): a process started elsewhere (a PTY child) is contained by its pid — then
+/// found in a supervised job — and dropping the job ends its tree.
+#[cfg(windows)]
+#[test]
+fn a_process_contained_by_pid_is_supervised_and_dies_with_its_job() {
+    use std::os::windows::io::AsRawHandle;
+    let mut plain = crate::process_util::spawn(std::env::current_exe().unwrap())
+        .args([
+            "--ignored",
+            "--exact",
+            "process_util::supervision::tests::native_child_fixture",
+        ])
+        .env("FRANCOIS_NATIVE_TEST_MODE", "sleep")
+        .start()
+        .unwrap();
+    assert!(!in_supervised_job(plain.as_raw_handle() as _).unwrap());
+    let job = contain_pid(plain.id()).unwrap();
+    assert!(in_supervised_job(plain.as_raw_handle() as _).unwrap());
+    drop(job);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while plain.try_wait().unwrap().is_none() {
+        assert!(
+            Instant::now() < deadline,
+            "the contained process outlived its job"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}

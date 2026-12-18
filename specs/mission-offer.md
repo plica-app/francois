@@ -56,8 +56,8 @@ Contract: `contract/mission-offer.ts`.
   Windows the server reads the client's process id from the OS (`GetNamedPipeClientProcessId`),
   opens it, requires a creation time no later than the connection (a reused id is not placed),
   and refuses it when it is in a job Francois created for a supervised child — every agent
-  process (turns, `/compact`, Codex, ACP, the OpenAI runtime's tool commands) starts in one, with
-  no breakaway, so whatever an agent starts is in it too. A client the system will not answer
+  process (turns, `/compact`, Codex, ACP, the OpenAI runtime's tool commands, the Remote Control
+  host in its PTY) starts in one, with no breakaway, so whatever an agent starts is in it too. A client the system will not answer
   for is refused as well; other OSes place nothing (missions are Windows-only).
   `cli::Caller::AnonymousUnplaced`, `cli::transport_windows::peer_origin`. Checks in order: params, `MISSION_DISABLED` (missions off, the default, or locked out),
   `MISSION_UNKNOWN_PROJECT` (`cwd` equals no project root, lexical comparison, no link followed),
@@ -160,8 +160,11 @@ Contract: `contract/mission-offer.ts`.
   having a process created **outside** the job on the agent's behalf (WMI
   `Win32_Process.Create`, the Task Scheduler, a running Explorer asked to open a file, a
   service); a client that exits right after connecting and whose id is reused by an older
-  process (bounded by the creation-time check). A Hameau daemon started from inside a session
-  would be refused too (and is killed with that session's job). The card remains the barrier.
+  process (bounded by the creation-time check). Not in a job, so not refused from there: the
+  SHELL tab (the person's own terminal), the `claude --teleport` run of a cloud adoption, Cohorte
+  runs, the account login, and the usage / context probes (slash commands, no tool use). A
+  Hameau daemon started from inside a session would be refused too (and is killed with that
+  session's job). The card remains the barrier.
   Mutual proof (spec open question 4) is not implemented: nothing Hameau holds is unreadable to
   an agent running under the same account. A blocked card holds the single slot until refused or
   expired.
