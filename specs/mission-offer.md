@@ -51,8 +51,15 @@ Contract: `contract/mission-offer.ts`.
   pattern), `provider` (`claude`/`codex`/`grok`), `cwd` (absolute), `ttlMs` (integer 1 000…600 000).
   Any other param — mode, prompt, model, account, profile, branch… — or value is `INVALID_INPUT`.
 - **FR-2** Only the pipe's anonymous caller reaches the desk: an authenticated session (an agent
-  Francois runs) is refused `CLI_CAPABILITY_DENIED` on all three verbs (PLIC-31). Checks in
-  order: params, `MISSION_DISABLED` (missions off, the default, or locked out),
+  Francois runs) is refused `CLI_CAPABILITY_DENIED` on all three verbs (PLIC-31). So is a client
+  without a `caller` that the pipe does not place outside every session (PLIC-31 MI-11 N2): on
+  Windows the server reads the client's process id from the OS (`GetNamedPipeClientProcessId`),
+  opens it, requires a creation time no later than the connection (a reused id is not placed),
+  and refuses it when it is in a job Francois created for a supervised child — every agent
+  process (turns, `/compact`, Codex, ACP, the OpenAI runtime's tool commands) starts in one, with
+  no breakaway, so whatever an agent starts is in it too. A client the system will not answer
+  for is refused as well; other OSes place nothing (missions are Windows-only).
+  `cli::Caller::AnonymousUnplaced`, `cli::transport_windows::peer_origin`. Checks in order: params, `MISSION_DISABLED` (missions off, the default, or locked out),
   `MISSION_UNKNOWN_PROJECT` (`cwd` equals no project root, lexical comparison, no link followed),
   `MISSION_PROVIDER_UNAVAILABLE` (tool not proven on this OS, or no account of it),
   `INVALID_INPUT` (offerId already used), `MISSION_BUSY` (an offer is awaiting approval or accepted,
@@ -71,7 +78,7 @@ Contract: `contract/mission-offer.ts`.
 - **FR-5** Fingerprint = `hex(SHA-256(JCS(plan)))`, plan = `v, offer, ticket, provider, francois,
   requestedThrough, project, folder, head, branch, worktree, account, model, effort,
   responseMode, mode, neutralisation, argv, neutralisationArgs, env {session, perSession, git},
-  programs {tool, git, gitVersion}, brief (SHA-256), includeJiraComments, jiraStartWrite`.
+  programs {tool, git, gitCore, gitVersion}, brief (SHA-256), includeJiraComments, jiraStartWrite`.
   `argv` is the first turn's whole argument vector, program included, built by the turn builder
   itself (`adapter::native_args`); `programs` are identified by path, size, modification time and
   file id. Start is refused unless it carries the shown card's fingerprint; the launch
@@ -82,10 +89,14 @@ Contract: `contract/mission-offer.ts`.
   Final states are kept 24 h.
 - **FR-7** (PLIC-31) Local caps, defaults the spec's and named once (`mission::desk::Limits`),
   lowered only by `cardsPerHour` / `refusalsBeforeLockout` in `remote-origin.json`: at most 6
-  cards per rolling hour; 3 refusals in a row (Refuse, or a card left to expire) turn missions off
-  — `missions: false` written to `remote-origin.json`, or held in memory until restart when it
-  cannot be written. A started session resets the count; `busy`, the cap and Hameau's cancel do
-  not count.
+  cards per rolling hour; 3 refusals in a row (Refuse, a card left to expire, or a cancel of a
+  card the person saw — FR-9) turn missions off — `missions: false` written to
+  `remote-origin.json`; when that cannot be written, the desk holds the lockout itself. A started
+  session resets the count; `busy`, the cap and a cancel of a card never shown do not count.
+  MI-11 N2: the cards of the last hour, the refusals in a row and an unwritten lockout are saved
+  in `<app data>/mission-desk.json` (`mission::counters`) and read back at start, so a restart
+  resets none of them. That file unreadable → the desk starts locked out (fail closed); a saved
+  lockout is written to `remote-origin.json` again at start and released once it is there.
 - **FR-8** (PLIC-31) Programs (What MI-9 must apply): claude and git at their known install paths
   (`~/.local/bin/claude.exe`; Git for Windows under Program Files or the per-user Programs
   folder) — never PATH, never a `.cmd`/`.bat` shim (`remote_origin::program`); git older than
@@ -95,8 +106,29 @@ Contract: `contract/mission-offer.ts`.
   afterwards the path alone, so Claude Code updating itself does not end an accepted session
   (`program::pinned_claude`). Remote Control stays refused for a remote session. A first turn
   that is not the plan's removes the worktree and its branch again.
-- **FR-9** (PLIC-31) A cancel of a card the person had on screen counts as a refusal (FR-7), so
-  cancelling each card just before it expires does not avoid the lockout.
+  MI-11 N8: every one of those spawns refuses a runtime other than `native`
+  (`program::remote_claude`): the pin is a Windows path that only a native spawn applies, so a
+  record saying `wsl` (or anything else) fails the turn instead of running another claude.
+  MI-11 N9: the pinned `<Git>\cmd\git.exe` is Git for Windows' **launcher**; the program it runs,
+  `<Git>\<arch>\bin\git.exe` (`mingw64`, `clangarm64` or `mingw32`), is pinned beside it
+  (`programs.gitCore`, `program::git_core`) and compared again at Start. A launcher without its
+  core beside it is refused `unsupported`. git's own helpers (`git-*.exe`, `sh.exe` for a hook —
+  hooks are off) are not pinned one by one.
+- **FR-8b** (PLIC-31 MI-11 N1, N1-b) The environment of every claude a remote session spawns —
+  turn, `/compact`, context and usage probes — is finished last by `remote_origin::env::apply`:
+  `NoDefaultCurrentDirectoryInExePath=1` (always, whatever the machine or the person set: a hook
+  or status line of the person's own that goes through `cmd.exe` then never runs a program
+  committed at the worktree root), `DISABLE_AUTOUPDATER=1` (the pinned, proven Claude Code stays
+  the one running), and no caller identity (`FRANCOIS_SOCKET`, `FRANCOIS_SESSION_ID`,
+  `FRANCOIS_SESSION_TOKEN`: a remote session has no use for Francois's pipe — hygiene, not a
+  boundary, since the pipe's name derives from the app id and the user name). Proven version:
+  **Claude Code 2.1.345**, Git for Windows 2.51.2, Windows 11 (§7). No worktree is refused for
+  the programs at its root: no trap arm saw one run (should one ever, the rule is to refuse
+  `unsupported` a worktree whose root holds `*.exe`/`*.com`/`*.bat`/`*.cmd`/`*.ps1`/`*.dll`).
+- **FR-9** (PLIC-31) A cancel of a card the person **saw at least once** counts as a refusal
+  (FR-7) — even if it was hidden again before the cancel (MI-11 N2) — so cancelling each card just
+  before it expires, or once the window is minimised, does not avoid the lockout. A cancel of a
+  card never shown does not count; the hourly cap bounds those.
 
 ## 5. Decisions on open questions (one place each)
 
@@ -117,15 +149,30 @@ Contract: `contract/mission-offer.ts`.
 - No Settings screen for the switch; the person edits `remote-origin.json`.
 - `env` in the plan names, without values, what exists only once the session does: its caller
   identity (`FRANCOIS_SOCKET`/`_SESSION_ID`/`_SESSION_TOKEN`) and, with Hameau installed, the
-  derived `HAMEAU_ROLE`/`_TEAM`/`_MISSION` declarations. The cap's window and the refusal count
-  live in memory (a restart resets them; a written lockout survives it).
+  derived `HAMEAU_ROLE`/`_TEAM`/`_MISSION` declarations. (A remote session's own environment
+  carries no caller identity — FR-8b.)
 - Offers live in memory: after a restart `mission.wait` answers `MISSION_NOT_FOUND` (Hameau:
   `failed francois`), even for a session that started. The spec's 24 h holds only while the app runs.
 - `finished` is seen only if a tick (a `mission.wait`, a card read) observes the turn running.
-- Only the anonymous caller may call the `mission.*` verbs, but nothing on the pipe proves it is
-  Hameau: a program of the same account that omits a session token — an agent's child included —
-  is anonymous too. The card remains the barrier (mutual proof: spec open question 4). A blocked
-  card holds the single slot until refused or expired.
+- Only an anonymous caller placed outside every session's job may call the `mission.*` verbs
+  (FR-2), but nothing on the pipe proves it is Hameau. The job check places a process, it does
+  not authenticate one. Known ways around it, each needing a command the person approved (R4):
+  having a process created **outside** the job on the agent's behalf (WMI
+  `Win32_Process.Create`, the Task Scheduler, a running Explorer asked to open a file, a
+  service); a client that exits right after connecting and whose id is reused by an older
+  process (bounded by the creation-time check). A Hameau daemon started from inside a session
+  would be refused too (and is killed with that session's job). The card remains the barrier.
+  Mutual proof (spec open question 4) is not implemented: nothing Hameau holds is unreadable to
+  an agent running under the same account. A blocked card holds the single slot until refused or
+  expired.
+- Claude Code 2.1.345 under a remote session's argv (`--permission-mode plan`,
+  `--permission-prompt-tool stdio`) sends a `Bash` call to its own auto-mode permission
+  classifier (one more Messages API request, on the session's account) and does **not** ask
+  through the control channel: no approval card is shown for it, whether the classifier allows or
+  blocks it (seen in the tool-phase trap, §7, with a fake API answering the classifier and a
+  temporary configuration that sets no permission defaults). The
+  read-only ceiling therefore rests, for `Bash`, on Claude Code's plan mode and that classifier,
+  not on an approval by the person. Not changed here; to decide.
 - Through Francois only Claude Code launches today: Codex waits on `codex-v1` being applied
   (`neutralize::CODEX.verified`), Grok is excluded on Windows.
 - `AppEnv::build`, `launch::resolve` / `start` and the React card are not run end to end in tests
@@ -145,6 +192,8 @@ the release gate. Off Windows they assert the refusal (V1 is Windows-only), they
 | **Opt-in**: the real Claude Code CLI started in the trapped worktree with Francois's argv, temporary `CLAUDE_CONFIG_DIR`, fake key helper; only the person's own hook and key helper run | `FRANCOIS_TRAPS_CLI=1 cargo test opt_in_real_claude` (needs `claude` and `node`; not in CI) |
 | **Opt-in** (PLIC-31): the shadowing binary — `git.exe`/`git.com`/`rg.exe`/`node.exe`/`git.cmd`/`git.bat`/`git.ps1` committed at the worktree root, the real `claude.exe`, `NoDefaultCurrentDirectoryInExePath` removed; control arm: the witness first on `PATH` fires. Claude Code 2.1.345: control 9 `git` calls, shadows none — no root-binary refusal needed | `FRANCOIS_TRAPS_CLI=1 cargo test shadow` (needs `claude.exe` and `rustc`; not in CI) |
 | PLIC-31: session callers refused on `mission.*`; caps and lockout; Start from visibility; `version` without missions when off; the plan's argv = the builder's first turn; a forged pin; every remote claude spawn through the pin; git ≥ 2.51.2 | `cli/methods.rs`, `mission/desk_tests.rs`, `session/remote_origin/{launch_identity,program}_tests.rs` |
+| **Opt-in** (PLIC-31 MI-11 N1, N1-b): past start-up. Root witnesses `node`, `git`, `rg`, `where`, `cmd`, `bash`, `cygpath`, `powershell`, `pwsh`, `gh` (`.exe`, plus `node.com`/`git.com`), `git.cmd`/`.bat`/`.ps1`, a witness library under 8 DLL names; a user hook (temporary `CLAUDE_CONFIG_DIR`) that runs a global npm tool — a `.cmd` shim with no `node.exe` beside it — through PowerShell and `cmd /c`, plus `cmd /c git`; a fake Messages API on `127.0.0.1` (key that is not one) scripting `Grep`, `Glob` and a read-only `Bash` (`git`, `where`, `cygpath`, `rg`, `cmd //c git`). Control arm, the hook alone without the variable: the worktree's `node.com` and `git.com` run. Claude Code 2.1.345 with the variable removed from its environment: nothing under the worktree runs — it sets the variable for its hook children itself. Francois's remote environment: nothing runs, the hook's `node` comes from `PATH` through both shells, the three tools return non-error results, no library is loaded (no control for the DLL names: it proves only those names). `DISABLE_AUTOUPDATER=1` in every arm | `FRANCOIS_TRAPS_CLI=1 cargo test tool_trap` (needs `claude.exe`, `rustc`, Git for Windows, PowerShell; not in CI) |
+| PLIC-31 MI-11: a PowerShell pipe client inside a supervised job refused on `mission.offer`, served elsewhere, the same client outside reaches the desk; job membership of `start_owned` / `start_in_job` children; counters across a restart, unreadable counters locked out, a cancel after the card was seen and hidden; the remote env on turn / `/compact` / probes; a non-native runtime refused; git's core pinned | `cli/transport_windows.rs`, `process_util/supervision_tests.rs`, `mission/{desk_tests,counters}.rs`, `session/adapter/claude_code/session_env_tests.rs`, `session/remote_origin/{env,program_tests}.rs` |
 
 Defects the tests found, fixed with them:
 
