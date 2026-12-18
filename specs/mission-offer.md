@@ -402,5 +402,9 @@ Differences that remain, each on purpose:
 | `includeIf.*` | read, the check run again in the worktree | refused | same keys refused; Hameau refuses more repositories |
 | `GIT_EDITOR`, `GIT_SEQUENCE_EDITOR`, `GIT_CONFIG_PARAMETERS` | set (`:`, `:`, empty) | not set | none: Hameau's session env is an allow-list, so none of them is inherited |
 | `protocol.<x>.allow`, `remote.<x>.vcs`, any `submodule.<x>.update` | not refused (no protocol is allowed at all) | refused | none for Francois: the transport block covers them |
+| `core.hooksPath` | `/dev/null` | an empty folder of its own | same: no hook runs (both proven) |
+| `core.attributesFile` | empty | an empty file of its own | same: no attribute read |
+| `GIT_ALLOW_PROTOCOL` | empty | not set | Hameau's `protocol.<x>.allow` list decides alone |
+| `protocol.git.allow` | not set (`protocol.allow=never` and the empty `GIT_ALLOW_PROTOCOL` cover it) | `never` | same: no `git://`, so no `core.gitProxy` |
 | Planned mission worktree in the include check | at Start, after `worktree add` (listed by `git worktree list`) | at the plan too | same refusal, earlier on Hameau |
 
