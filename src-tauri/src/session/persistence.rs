@@ -3072,6 +3072,8 @@ fn load_session_records(
     // PLIC-29 (MI-9): a remote-origin record loads under the ceiling, whatever it says.
     for s in map.values_mut() {
         if s.remote_origin.is_some() {
+            // PLIC-31: Francois's own git reads its worktree under the session's git env.
+            super::remote_origin::worktrees::register(&s.cwd);
             let rt = s.agent_runtime;
             super::remote_origin::policy::enforce_fields(
                 rt,

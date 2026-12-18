@@ -32,6 +32,7 @@ pub(crate) mod neutralize;
 pub(crate) mod policy;
 pub(crate) mod program;
 pub(crate) mod settings;
+pub(crate) mod worktrees;
 
 #[cfg(test)]
 pub(crate) mod acceptance_tests;
@@ -41,6 +42,8 @@ mod adverse_tests;
 mod fake_api;
 #[cfg(test)]
 mod launch_identity_tests;
+#[cfg(test)]
+mod session_git_cli_trap_tests;
 #[cfg(test)]
 mod session_git_trap_tests;
 #[cfg(test)]

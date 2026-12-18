@@ -396,6 +396,8 @@ pub(crate) fn start(
         git.remove_worktree(&p.branch, &p.worktree);
         return Err(e);
     }
+    // Francois's own git reads it under the session's git environment from now on.
+    super::worktrees::register(&p.worktree);
 
     let preset = CreatePreset {
         id: None,

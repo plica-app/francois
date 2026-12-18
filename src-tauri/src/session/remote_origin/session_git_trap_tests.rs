@@ -138,7 +138,6 @@ impl GitTrap {
 
     /// The probe as one Git Bash line (the CLI trap's `Bash` tool): every command, each
     /// followed by `<name>=<exit code>`; reads print their first line too.
-    #[allow(dead_code)] // the CLI trap's
     pub(super) fn bash_probe(&self) -> String {
         let mut s = String::new();
         for (n, a) in READS {
@@ -653,4 +652,31 @@ fn a_sha256_repository_is_refused() {
         "{e:?}"
     );
     let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn francois_s_own_background_git_on_the_mission_worktree_runs_none_of_them() {
+    if !cfg!(windows) {
+        return;
+    }
+    let t = build("ESP-45");
+    // Control: the same reads on a worktree Francois does not know as a mission's.
+    let _ = crate::diff::compute_summary(&slash(&t.wt)).unwrap();
+    assert!(
+        t.marks().iter().any(|m| m == "fsmonitor"),
+        "{:?}",
+        t.marks()
+    );
+    t.clear();
+    super::worktrees::register(&slash(&t.wt)); // what the launch and the load do
+    let summary = crate::diff::compute_summary(&slash(&t.wt)).unwrap();
+    let wire = serde_json::to_value(&summary).unwrap().to_string();
+    let _ = crate::diff::compute_file_diff(&slash(&t.wt), "a.trap");
+    eprintln!("summary {wire}\nmarks {:?}", t.marks());
+    assert!(wire.contains("a.trap"), "{wire}");
+    assert_eq!(
+        t.marks(),
+        Vec::<String>::new(),
+        "Francois's own git ran a repository program"
+    );
 }

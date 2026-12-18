@@ -21,6 +21,8 @@ pub fn git(cwd: &str, args: &[&str]) -> std::io::Result<GitOut> {
         .args(args)
         .current_dir(cwd)
         .env(BACKGROUND_GIT_ENV.0, BACKGROUND_GIT_ENV.1)
+        // PLIC-31: in a mission worktree, the session's git environment — no repository program.
+        .envs(crate::session::remote_origin::worktrees::git_env_for(cwd))
         .output()?;
     Ok(GitOut {
         code: out.status.code().unwrap_or(-1),

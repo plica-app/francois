@@ -12,6 +12,10 @@
 //! * **The tool phase.** Grep / Glob (ripgrep), the Bash tool (Git Bash, `cygpath`, `where`) and
 //!   whatever they start, with the worktree as their folder.
 //!
+//! This trap plants **programs** at the root; it plants no git configuration. The repository's
+//! git settings during the session (`core.fsmonitor`, husky's `core.hooksPath`, drivers, …) are
+//! [`super::session_git_cli_trap_tests`]'s.
+//!
 //! Opt-in (`FRANCOIS_TRAPS_CLI=1`, Windows; needs the real `claude.exe` at its known path and
 //! `rustc` to build the witnesses). The real CLI runs with Francois's remote argv, a temporary
 //! `CLAUDE_CONFIG_DIR` / `HOME` / `USERPROFILE` / `HOMEDRIVE` / `HOMEPATH`, an
