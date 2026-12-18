@@ -202,23 +202,31 @@ fn a_pin_that_is_not_the_known_install_is_never_followed() {
     }
 }
 
-/// Every claude spawn a remote-origin session makes goes through the pinned program.
+/// Every claude spawn a remote-origin session makes goes through the pinned program, natively
+/// (MI-11 N8: `remote_claude` refuses any other runtime), with the finished environment (N1).
 #[test]
 fn every_remote_claude_spawn_runs_the_pinned_program() {
     let turn = include_str!("../turn.rs");
-    assert!(turn.contains("remote_origin::program::pinned_claude(pin.as_ref(), first)"));
+    assert!(
+        turn.contains("remote_origin::program::remote_claude(pin.as_ref(), first, &ctx.runtime)")
+    );
+    assert!(turn.contains("ctx.execution.remote_env = true;"));
     let adapter = include_str!("../adapter/claude_code.rs");
     assert!(adapter.contains("(Some(pinned), \"native\") => pinned.clone(),"));
+    assert!(adapter.contains("(Some(_), _) => {"));
+    assert!(adapter.contains("program_override.is_some(),"));
     assert!(
         adapter.contains("let program = program_override.map(String::from).unwrap_or(program);")
     );
     let compact = include_str!("../commands/turn.rs");
-    assert!(compact.contains("program::pinned_claude(pin.as_ref(), false)"));
+    assert!(compact.contains("program::remote_claude(pin.as_ref(), false, &runtime)"));
     assert!(compact.contains("program_override.as_deref(),"));
     let usage = include_str!("../usage_probe.rs");
-    assert!(usage.contains("program::pinned_claude(p.as_ref(), false)"));
+    assert!(usage.contains("program::remote_claude(p.as_ref(), false, &runtime)"));
+    assert!(usage.contains("remote_origin::env::apply_if("));
     let context = include_str!("../context_breakdown.rs");
-    assert!(context.contains("program::pinned_claude(p.as_ref(), false)"));
+    assert!(context.contains("program::remote_claude(p.as_ref(), false, &runtime)"));
+    assert!(context.contains("remote_origin::env::apply_if("));
     assert!(context.contains("let program = t.program.clone().unwrap_or(program);"));
     let create = include_str!("../commands/lifecycle.rs");
     assert!(create.contains(".and_then(|r| r.origin.program.as_ref())"));

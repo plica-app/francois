@@ -164,6 +164,8 @@ pub fn run_compact(
     hameau_declarations: &crate::session::child_env::SessionEnvVars,
     caller_env: &[(String, String)],
     limit: u64,
+    // `Some` ⇔ a session of remote origin: its pinned claude (PLIC-31 M3), and its environment
+    // finished by `remote_origin::env::apply` (MI-11 N1).
     program_override: Option<&str>,
 ) -> Option<u64> {
     let args = turn_args(
@@ -189,6 +191,7 @@ pub fn run_compact(
             hameau_declarations,
             caller_env,
             crate::session::child_env::hameau_detected(),
+            program_override.is_some(),
         ))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped());
@@ -216,7 +219,9 @@ pub fn run_compact(
 /// `/compact`'s spawn environment: the same as a turn's — account home, then
 /// the session's own variables and the Hameau marker (session-env FR-8), then
 /// the caller identity (cli-companion FR-10, `caller_env` as built by
-/// `caller_identity`), then the advisor switch. Pure; unit-tested.
+/// `caller_identity`), then the advisor switch. `remote` (a session of remote origin, PLIC-31
+/// MI-11 N1): finished by `remote_origin::env::apply` last. Pure; unit-tested.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn compact_env(
     account_config_dir: Option<&str>,
     advisor: Option<&str>,
@@ -225,6 +230,7 @@ pub(super) fn compact_env(
     hameau_declarations: &crate::session::child_env::SessionEnvVars,
     caller_env: &[(String, String)],
     hameau_detected: bool,
+    remote: bool,
 ) -> Vec<(String, String)> {
     let env = crate::session::child_env::with_session_env(
         account_env(account_config_dir, runtime, &[]),
@@ -234,7 +240,7 @@ pub(super) fn compact_env(
         runtime,
     );
     let env = crate::caller_identity::with_caller_vars(env, caller_env.to_vec(), runtime);
-    advisor_env(env, advisor, runtime)
+    crate::session::remote_origin::env::apply_if(remote, advisor_env(env, advisor, runtime))
 }
 
 /// The context figure of a `/compact` run's stdout, by the turn's own rules
@@ -505,10 +511,15 @@ pub(super) fn begin_native_turn(
     let args = native_turn_args(&ctx);
     let (program, argv) =
         claude_invocation(&ctx.runtime, &ctx.cwd, args, ctx.worktree_distro.as_deref());
-    // PLIC-31 (M3): a remote-origin turn runs the pinned absolute program, never a PATH lookup.
+    // PLIC-31 (M3): a remote-origin turn runs the pinned absolute program, never a PATH lookup;
+    // MI-11 N8: and never under another runtime, where the pin would not apply.
     let program = match (&ctx.execution.program, ctx.runtime.as_str()) {
         (Some(pinned), "native") => pinned.clone(),
-        _ => program,
+        (Some(_), _) => {
+            return Err(crate::session::remote_origin::Refusal::Unsupported
+                .error("a session of remote origin runs Claude Code natively only"))
+        }
+        (None, _) => program,
     };
     let (program, argv) = launch(program, argv);
     let command = turn_command(&ctx, program, argv);

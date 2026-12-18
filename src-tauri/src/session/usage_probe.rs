@@ -149,8 +149,9 @@ pub fn run_probe(
         ));
         let (program, argv) = claude_invocation(&runtime, &cwd, args, worktree_distro.as_deref());
         // PLIC-31 (M3): and the program pinned at launch, never a PATH lookup.
-        match pin.map(|p| crate::session::remote_origin::program::pinned_claude(p.as_ref(), false))
-        {
+        match pin.map(|p| {
+            crate::session::remote_origin::program::remote_claude(p.as_ref(), false, &runtime)
+        }) {
             None => (program, argv),
             Some(Ok(p)) => (p.path().to_string(), argv),
             Some(Err(e)) => {
@@ -174,7 +175,15 @@ pub fn run_probe(
             &[],
         )
     } else {
-        account_env(account_config_dir.as_deref(), &runtime, &[])
+        // PLIC-31 (MI-11 N1): a remote session's probe gets the same finished environment.
+        let remote = app
+            .state::<crate::session::Engine>()
+            .with_session(&session_id, |s| s.remote_origin.is_some())
+            .unwrap_or(false);
+        crate::session::remote_origin::env::apply_if(
+            remote,
+            account_env(account_config_dir.as_deref(), &runtime, &[]),
+        )
     };
     let mut cmd = crate::process_util::spawn(program)
         .args(argv)

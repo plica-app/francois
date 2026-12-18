@@ -407,7 +407,7 @@ pub fn session_compact(
     let is_remote = remote_pin.is_some();
     let mut program_override: Option<String> = None;
     if let Some(pin) = remote_pin {
-        match crate::session::remote_origin::program::pinned_claude(pin.as_ref(), false) {
+        match crate::session::remote_origin::program::remote_claude(pin.as_ref(), false, &runtime) {
             Ok(p) => program_override = Some(p.path().to_string()),
             Err(e) => {
                 crate::session::turn::fail_session_error(&app, &session_id, e);

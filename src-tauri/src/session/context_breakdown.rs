@@ -445,7 +445,11 @@ fn claude_spawn(t: &ProbeTarget, config_dir: Option<&str>) -> ProbeSpawn {
     ProbeSpawn {
         program,
         argv,
-        env: super::account_env(config_dir, &t.runtime, &[]),
+        // PLIC-31 (MI-11 N1): a remote session's probe gets the same finished environment.
+        env: super::remote_origin::env::apply_if(
+            t.remote,
+            super::account_env(config_dir, &t.runtime, &[]),
+        ),
         cwd: (t.runtime != "wsl").then(|| t.cwd.clone()),
     }
 }
@@ -544,15 +548,19 @@ fn breakdown_in_engine(
 ) -> Result<ContextBreakdownResponse, AppError> {
     // PLIC-31 (M3): a remote session's probe runs its pinned program. Resolved before anything
     // is reserved (and outside the sessions lock), so a refusal leaves no flight behind.
-    let pin = engine
+    let (pin, runtime) = engine
         .with_session(session_id, |s| {
-            s.remote_origin.as_ref().map(|o| o.program.clone())
+            (
+                s.remote_origin.as_ref().map(|o| o.program.clone()),
+                s.runtime.clone(),
+            )
         })
-        .flatten();
+        .unwrap_or((None, String::new()));
     let program = match pin {
         None => None,
+        // MI-11 N8: natively only.
         Some(p) => Some(
-            super::remote_origin::program::pinned_claude(p.as_ref(), false)?
+            super::remote_origin::program::remote_claude(p.as_ref(), false, &runtime)?
                 .path()
                 .to_string(),
         ),

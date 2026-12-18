@@ -1,0 +1,119 @@
+//! PLIC-31 (MI-11 N1, N1-b, N2): **the environment** of every claude a session of remote origin
+//! spawns — its turns, `/compact`, the context probe and the usage probe. One function, applied
+//! last, so nothing composed before it (account, session env, Hameau marker, advisor) can take
+//! these values back.
+//!
+//! * `NoDefaultCurrentDirectoryInExePath=1`: Windows' `cmd.exe` (and `SearchPath`/`CreateProcess`
+//!   callers that honour it) stop looking a bare program name up in the current folder. A
+//!   mission runs in a worktree whose content the requester chose; without it, a hook or a
+//!   status line of the person's own configuration that goes through `cmd` (an npm global
+//!   `.cmd` shim falls back to a bare `node` when no `node.exe` sits beside it) runs the
+//!   repository's `node.exe` / `git.com`. Always set to `1`, whatever the machine or the person
+//!   set: never removed.
+//! * `DISABLE_AUTOUPDATER=1`: the Claude Code that was proven (and pinned on the card) stays the
+//!   one that runs; it must not replace itself during a mission.
+//! * The caller identity (`FRANCOIS_SOCKET`, `FRANCOIS_SESSION_ID`, `FRANCOIS_SESSION_TOKEN`) is
+//!   dropped: a session of remote origin never needs to talk to Francois's pipe. This is
+//!   hygiene, not a boundary — the pipe's name derives from the app id and the user name.
+
+use crate::caller_identity::{ENV_SESSION_ID, ENV_SOCKET, ENV_TOKEN};
+use crate::process_util::env_name_eq;
+
+/// Windows: no lookup of a bare program name in the current folder.
+pub(crate) const NO_CWD_SEARCH: &str = "NoDefaultCurrentDirectoryInExePath";
+/// Claude Code: no self-update while the session runs.
+pub(crate) const NO_AUTOUPDATE: &str = "DISABLE_AUTOUPDATER";
+
+/// The variables a remote session always carries, with their values.
+pub(crate) const FORCED: [(&str, &str); 2] = [(NO_CWD_SEARCH, "1"), (NO_AUTOUPDATE, "1")];
+
+/// `env` made fit for a claude of a remote-origin session: the forced variables last (any
+/// earlier spelling of them removed, case-insensitively on Windows) and no caller identity.
+pub(crate) fn apply(env: Vec<(String, String)>) -> Vec<(String, String)> {
+    let dropped = |k: &str| {
+        FORCED.iter().any(|(f, _)| env_name_eq(f, k))
+            || [ENV_SOCKET, ENV_SESSION_ID, ENV_TOKEN]
+                .iter()
+                .any(|c| env_name_eq(c, k))
+    };
+    let mut out: Vec<(String, String)> = env.into_iter().filter(|(k, _)| !dropped(k)).collect();
+    out.extend(FORCED.iter().map(|(k, v)| (k.to_string(), v.to_string())));
+    out
+}
+
+/// `apply` when `remote`, `env` unchanged otherwise.
+pub(crate) fn apply_if(remote: bool, env: Vec<(String, String)>) -> Vec<(String, String)> {
+    if remote {
+        apply(env)
+    } else {
+        env
+    }
+}
+
+/// The value the child will see for `key` (last spelling wins, as `Command::env` does).
+#[cfg(test)]
+pub(crate) fn value_of<'a>(env: &'a [(String, String)], key: &str) -> Option<&'a str> {
+    env.iter()
+        .rev()
+        .find(|(k, _)| env_name_eq(k, key))
+        .map(|(_, v)| v.as_str())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kv(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+        pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn both_variables_are_set_to_one_and_nothing_earlier_takes_them_back() {
+        let env = apply(kv(&[
+            ("CLAUDE_CONFIG_DIR", "C:/acc"),
+            (NO_CWD_SEARCH, "0"),
+            ("DISABLE_AUTOUPDATER", ""),
+        ]));
+        assert_eq!(value_of(&env, NO_CWD_SEARCH), Some("1"));
+        assert_eq!(value_of(&env, NO_AUTOUPDATE), Some("1"));
+        assert_eq!(value_of(&env, "CLAUDE_CONFIG_DIR"), Some("C:/acc"));
+        assert_eq!(
+            env.iter()
+                .filter(|(k, _)| env_name_eq(k, NO_CWD_SEARCH))
+                .count(),
+            1
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn another_casing_of_the_name_is_replaced_too_on_windows() {
+        let env = apply(kv(&[("nodefaultcurrentdirectoryinexepath", "0")]));
+        assert_eq!(value_of(&env, NO_CWD_SEARCH), Some("1"));
+        assert_eq!(env.len(), FORCED.len());
+    }
+
+    #[test]
+    fn the_caller_identity_never_reaches_a_remote_session() {
+        let env = apply(kv(&[
+            (ENV_SOCKET, r"\\.\pipe\francois-me"),
+            (ENV_SESSION_ID, "s1"),
+            (ENV_TOKEN, "t"),
+            ("HAMEAU_HOST", "francois"),
+        ]));
+        for k in [ENV_SOCKET, ENV_SESSION_ID, ENV_TOKEN] {
+            assert_eq!(value_of(&env, k), None, "{k}");
+        }
+        assert_eq!(value_of(&env, "HAMEAU_HOST"), Some("francois"));
+    }
+
+    #[test]
+    fn an_ordinary_session_is_untouched() {
+        let base = kv(&[(ENV_SOCKET, "x"), (NO_CWD_SEARCH, "0")]);
+        assert_eq!(apply_if(false, base.clone()), base);
+        assert_ne!(apply_if(true, base.clone()), base);
+    }
+}

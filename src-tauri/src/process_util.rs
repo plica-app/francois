@@ -376,7 +376,7 @@ pub(crate) use supervision::FrameReader;
 pub(crate) use supervision::{FrameStream, OwnedChild};
 mod env;
 
-pub use env::{scrub_env, ENV_ALLOWLIST};
+pub use env::{env_name_eq, scrub_env, ENV_ALLOWLIST};
 
 /// A `Command` with the four spawn concerns already applied. Build it with
 /// [`spawn`]; every method mirrors the `Command` method of the same name, so a

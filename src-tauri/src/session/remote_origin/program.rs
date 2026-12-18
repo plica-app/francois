@@ -215,6 +215,30 @@ pub(crate) fn pinned_claude(pin: Option<&ProgramId>, strict: bool) -> Result<Pro
     }
 }
 
+/// PLIC-31 (MI-11 N8): a remote-origin session runs claude **natively** — the only runtime the
+/// pin (a Windows path) applies to and the launch was proven on. Any other runtime (`wsl`, a
+/// record edited on disk) would spawn a claude found by another route, so it is refused.
+pub(crate) fn require_native(runtime: &str) -> Result<(), AppError> {
+    if runtime == "native" {
+        Ok(())
+    } else {
+        Err(Refusal::Unsupported.error(format!(
+            "a session of remote origin runs Claude Code natively only, not under `{runtime}`"
+        )))
+    }
+}
+
+/// The claude every spawn of a remote-origin session runs: [`require_native`], then
+/// [`pinned_claude`].
+pub(crate) fn remote_claude(
+    pin: Option<&ProgramId>,
+    strict: bool,
+    runtime: &str,
+) -> Result<ProgramId, AppError> {
+    require_native(runtime)?;
+    pinned_claude(pin, strict)
+}
+
 /// `git --version`'s text is at least [`GIT_MIN_VERSION`]: the version (`2.51.2`) or `unsupported`.
 pub(crate) fn check_git_version(text: &str) -> Result<String, AppError> {
     match parse_git_version(text) {

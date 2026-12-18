@@ -105,3 +105,14 @@ fn git_older_than_the_proven_version_is_refused() {
         assert_eq!(reason_of(&e).as_deref(), Some("unsupported"), "{old}");
     }
 }
+
+#[test]
+fn a_remote_session_runs_claude_natively_or_not_at_all() {
+    // PLIC-31 (MI-11 N8): the pin is only ever applied to a native spawn, so any other runtime
+    // is refused before the pin is even read — whatever the record says.
+    for runtime in ["wsl", "", "Native", "docker"] {
+        let e = remote_claude(None, false, runtime).unwrap_err();
+        assert_eq!(reason_of(&e).as_deref(), Some("unsupported"), "{runtime}");
+    }
+    assert!(require_native("native").is_ok());
+}

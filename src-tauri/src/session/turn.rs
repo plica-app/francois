@@ -145,7 +145,8 @@ pub fn begin_turn(
                 )
             })
             .unwrap_or((None, true));
-        match remote_origin::program::pinned_claude(pin.as_ref(), first) {
+        // MI-11 N8: and natively, on the runtime that will actually spawn.
+        match remote_origin::program::remote_claude(pin.as_ref(), first, &ctx.runtime) {
             Ok(p) => ctx.execution.program = Some(p.path().to_string()),
             Err(e) => {
                 fail_session_error(app, session_id, e);
@@ -153,6 +154,7 @@ pub fn begin_turn(
             }
         }
         remote_origin::policy::enforce_turn(&mut ctx, agent_runtime);
+        ctx.execution.remote_env = true;
     }
 
     if let Err(e) = adapter.preflight(app, &ctx) {

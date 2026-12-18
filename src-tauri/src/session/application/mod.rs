@@ -31,6 +31,10 @@ pub(crate) struct ExecutionConfig {
     /// PLIC-31 (M3): the absolute program a remote-origin turn runs instead of the bare `claude`
     /// (`remote_origin::program::pinned_claude`). `None` for every other session.
     pub program: Option<String>,
+    /// PLIC-31 (MI-11 N1): the session is of remote origin — its environment is finished by
+    /// `remote_origin::env::apply` (no caller identity, no current-folder program lookup, no
+    /// self-update) instead of getting the caller identity.
+    pub remote_env: bool,
 }
 #[derive(Clone, Default, PartialEq, Eq)]
 pub(crate) struct ExecutionIdentity {

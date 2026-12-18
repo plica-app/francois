@@ -25,6 +25,7 @@
 //! named in its doc comment (`OPEN QUESTION`).
 
 pub(crate) mod brief;
+pub(crate) mod env;
 pub(crate) mod git;
 pub(crate) mod launch;
 pub(crate) mod neutralize;
