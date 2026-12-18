@@ -318,6 +318,10 @@ fn the_repo_shape_rules() {
         Some("y/z")
     );
     assert_eq!(shaped(&["HEAD", "objects/a"]).as_deref(), Some(""));
+    // `objects` / `refs` committed as a gitlink or a symlink: a leaf in `ls-tree -r`, a folder
+    // once checked out (Hameau's probe, git 2.51.2).
+    assert_eq!(shaped(&["x/HEAD", "x/objects"]).as_deref(), Some("x"));
+    assert_eq!(shaped(&["y/config", "y/refs"]).as_deref(), Some("y"));
     // A file named like a git directory's part, alone or not beside the others: kept.
     assert_eq!(shaped(&["x/HEAD", "y/objects/a", "z/refs/b"]), None);
     assert_eq!(shaped(&["x/objects/a", "x/refs/b"]), None);
