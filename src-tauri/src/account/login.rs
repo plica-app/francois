@@ -127,6 +127,13 @@ pub fn spawn_login(
         )
     })?;
     drop(pair.slave);
+    // PLIC-31 (MI-11 M-c): contained like every other agent process, or not started.
+    let child = crate::process_util::contain_pty_child(child).map_err(|e| {
+        AppError::new(
+            ErrorCode::SpawnFailed,
+            format!("could not contain claude: {e}"),
+        )
+    })?;
 
     let killer = child.clone_killer();
     let writer = pair.master.take_writer().map_err(|e| {

@@ -120,18 +120,11 @@ impl CommandBuilder {
             self.cmd.process_group(0);
         }
         self.cmd.stderr(Stdio::piped());
-        let mut child = self.cmd.spawn()?;
-        #[cfg(test)]
-        before_attach();
+        // PLIC-31 (MI-11 M-c): created suspended and resumed once in its job (Windows).
         #[cfg(windows)]
-        let job = match windows::Job::attach(&child) {
-            Ok(job) => job,
-            Err(error) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(error);
-            }
-        };
+        let (mut child, job) = windows::spawn_in_job(&mut self.cmd)?;
+        #[cfg(not(windows))]
+        let mut child = self.cmd.spawn()?;
         let diagnostic = Arc::new(Mutex::new(DiagnosticTail::default()));
         let stderr = child.stderr.take().map(|mut reader| {
             let tail = diagnostic.clone();
@@ -197,20 +190,12 @@ impl CommandBuilder {
     /// processes that read their own output (PLIC-31 MI-11 N2: they must count as a session's
     /// tree on the CLI pipe).
     pub(crate) fn start_in_job(mut self) -> io::Result<JobChild> {
-        // `mut`: killed when the job cannot be attached (Windows only).
-        #[cfg_attr(not(windows), allow(unused_mut))]
-        let mut child = self.cmd.spawn()?;
-        #[cfg(test)]
-        before_attach();
+        // PLIC-31 (MI-11 M-c): created suspended and resumed once in its job (Windows), so
+        // nothing it runs — nor anything it starts — is ever outside the job.
         #[cfg(windows)]
-        let job = match windows::Job::attach(&child) {
-            Ok(job) => job,
-            Err(error) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(error);
-            }
-        };
+        let (child, job) = windows::spawn_in_job(&mut self.cmd)?;
+        #[cfg(not(windows))]
+        let child = self.cmd.spawn()?;
         Ok(JobChild {
             child,
             #[cfg(windows)]
@@ -357,6 +342,70 @@ mod windows {
         Ok(false)
     }
 
+    /// `cmd` created suspended, put in a new job, then resumed: no instruction of the child runs
+    /// outside the job. Killed when any step fails.
+    pub(crate) fn spawn_in_job(cmd: &mut std::process::Command) -> io::Result<(Child, Job)> {
+        use std::os::windows::process::CommandExt;
+        use windows_sys::Win32::System::Threading::{CREATE_NO_WINDOW, CREATE_SUSPENDED};
+        cmd.creation_flags(CREATE_NO_WINDOW | CREATE_SUSPENDED);
+        let mut child = cmd.spawn()?;
+        #[cfg(test)]
+        super::before_attach();
+        match Job::attach(&child).and_then(|job| resume(child.id()).map(|()| job)) {
+            Ok(job) => Ok((child, job)),
+            Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                Err(error)
+            }
+        }
+    }
+
+    /// Resume every thread of the suspended process `pid` (one, freshly created).
+    fn resume(pid: u32) -> io::Result<()> {
+        use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+        use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+            CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32,
+        };
+        use windows_sys::Win32::System::Threading::{
+            OpenThread, ResumeThread, THREAD_SUSPEND_RESUME,
+        };
+        // SAFETY: the snapshot and each thread handle are checked, then closed exactly once;
+        // `entry` is sized as the API requires.
+        unsafe {
+            let snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+            if snap == INVALID_HANDLE_VALUE {
+                return Err(io::Error::last_os_error());
+            }
+            let mut entry: THREADENTRY32 = std::mem::zeroed();
+            entry.dwSize = std::mem::size_of::<THREADENTRY32>() as u32;
+            let (mut resumed, mut failed) = (0, None);
+            let mut more = Thread32First(snap, &mut entry) != 0;
+            while more {
+                if entry.th32OwnerProcessID == pid {
+                    let thread = OpenThread(THREAD_SUSPEND_RESUME, 0, entry.th32ThreadID);
+                    if thread.is_null() {
+                        failed = Some(io::Error::last_os_error());
+                    } else {
+                        if ResumeThread(thread) == u32::MAX {
+                            failed = Some(io::Error::last_os_error());
+                        } else {
+                            resumed += 1;
+                        }
+                        CloseHandle(thread);
+                    }
+                }
+                more = Thread32Next(snap, &mut entry) != 0;
+            }
+            CloseHandle(snap);
+            match failed {
+                Some(error) => Err(error),
+                None if resumed == 0 => Err(io::Error::other("no thread to resume")),
+                None => Ok(()),
+            }
+        }
+    }
+
     impl Job {
         /// A job around the process `pid` started elsewhere (a PTY child).
         pub fn attach_pid(pid: u32) -> io::Result<Self> {
@@ -431,12 +480,66 @@ fn before_attach() {
     }
 }
 
-/// STUB (red): the PTY child, unchanged.
-#[allow(dead_code)]
+/// A PTY child and the job around it ([`contain_pty_child`]).
+struct ContainedPty {
+    inner: Box<dyn portable_pty::Child + Send + Sync>,
+    _job: PidJob,
+}
+
+impl std::fmt::Debug for ContainedPty {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.inner.fmt(f)
+    }
+}
+
+impl portable_pty::ChildKiller for ContainedPty {
+    fn kill(&mut self) -> io::Result<()> {
+        self.inner.kill()
+    }
+    fn clone_killer(&self) -> Box<dyn portable_pty::ChildKiller + Send + Sync> {
+        self.inner.clone_killer()
+    }
+}
+
+impl portable_pty::Child for ContainedPty {
+    fn try_wait(&mut self) -> io::Result<Option<portable_pty::ExitStatus>> {
+        self.inner.try_wait()
+    }
+    fn wait(&mut self) -> io::Result<portable_pty::ExitStatus> {
+        self.inner.wait()
+    }
+    fn process_id(&self) -> Option<u32> {
+        self.inner.process_id()
+    }
+    #[cfg(windows)]
+    fn as_raw_handle(&self) -> Option<std::os::windows::io::RawHandle> {
+        self.inner.as_raw_handle()
+    }
+}
+
+/// PLIC-31 (MI-11 M-c): a PTY child (an agent CLI) in a job of its own, so it — and whatever it
+/// starts — counts as a supervised tree on the CLI pipe. The job lives as long as the returned
+/// child; dropping it ends what is left of the tree. Not contained → killed and refused. The
+/// PTY layer creates the process itself, so the job comes right after `spawn_command`: a short
+/// window the suspended creation of [`CommandBuilder::start_in_job`] does not have (SECURITY.md).
 pub(crate) fn contain_pty_child(
-    child: Box<dyn portable_pty::Child + Send + Sync>,
+    mut child: Box<dyn portable_pty::Child + Send + Sync>,
 ) -> io::Result<Box<dyn portable_pty::Child + Send + Sync>> {
-    Ok(child)
+    let job = child
+        .process_id()
+        .ok_or_else(|| io::Error::other("no process id"))
+        .and_then(contain_pid);
+    match job {
+        Ok(job) => Ok(Box::new(ContainedPty {
+            inner: child,
+            _job: job,
+        })),
+        Err(error) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            Err(error)
+        }
+    }
 }
 
 #[cfg(test)]

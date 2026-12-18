@@ -200,6 +200,13 @@ pub fn start(
         .spawn_command(cmd)
         .map_err(|e| AppError::new(ErrorCode::PtyError, format!("could not start cohorte: {e}")))?;
     drop(pair.slave);
+    // PLIC-31 (MI-11 M-c): contained like every other agent process, or not started.
+    child = crate::process_util::contain_pty_child(child).map_err(|e| {
+        AppError::new(
+            ErrorCode::PtyError,
+            format!("could not contain cohorte: {e}"),
+        )
+    })?;
     let killer = child.clone_killer();
     let writer = pair
         .master

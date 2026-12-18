@@ -375,7 +375,7 @@ mod supervision;
 pub(crate) use supervision::in_supervised_job;
 #[cfg(any(test, feature = "harness"))]
 pub(crate) use supervision::FrameReader;
-pub(crate) use supervision::{contain_pid, FrameStream, OwnedChild, PidJob};
+pub(crate) use supervision::{contain_pid, contain_pty_child, FrameStream, OwnedChild, PidJob};
 mod env;
 
 pub use env::{env_name_eq, scrub_env, ENV_ALLOWLIST};
