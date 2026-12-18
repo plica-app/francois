@@ -177,6 +177,8 @@ impl CommandBuilder {
     /// processes that read their own output (PLIC-31 MI-11 N2: they must count as a session's
     /// tree on the CLI pipe).
     pub(crate) fn start_in_job(mut self) -> io::Result<JobChild> {
+        // `mut`: killed when the job cannot be attached (Windows only).
+        #[cfg_attr(not(windows), allow(unused_mut))]
         let mut child = self.cmd.spawn()?;
         #[cfg(windows)]
         let job = match windows::Job::attach(&child) {

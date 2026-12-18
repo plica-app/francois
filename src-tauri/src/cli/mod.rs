@@ -54,8 +54,11 @@ pub(crate) struct CliHello {
 }
 
 /// PLIC-31 (MI-11 N2): where the transport placed the client **process** of a connection —
-/// established by the OS, not by anything the client sends.
+/// established by the OS, not by anything the client sends. Only the Windows transport places a
+/// client today (missions are Windows-only in V1); elsewhere every connection is `Unknown`, so
+/// the two other variants are built by tests only there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) enum PeerOrigin {
     /// Outside every process tree Francois supervises (Windows: in none of its jobs).
     Outside,
