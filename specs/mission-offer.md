@@ -148,10 +148,9 @@ Contract: `contract/mission-offer.ts`.
 ## 6. Known gaps
 
 - No Settings screen for the switch; the person edits `remote-origin.json`.
-- `env` in the plan names, without values, what exists only once the session does: its caller
-  identity (`FRANCOIS_SOCKET`/`_SESSION_ID`/`_SESSION_TOKEN`) and, with Hameau installed, the
-  derived `HAMEAU_ROLE`/`_TEAM`/`_MISSION` declarations. (A remote session's own environment
-  carries no caller identity — FR-8b.)
+- `env.perSession` in the plan names, without values, what exists only once the session does:
+  with Hameau installed, the derived `HAMEAU_ROLE`/`_TEAM`/`_MISSION` declarations. A remote
+  session has no caller identity, and `env.session` carries FR-8b's two switches.
 - Offers live in memory: after a restart `mission.wait` answers `MISSION_NOT_FOUND` (Hameau:
   `failed francois`), even for a session that started. The spec's 24 h holds only while the app runs.
 - `finished` is seen only if a tick (a `mission.wait`, a card read) observes the turn running.

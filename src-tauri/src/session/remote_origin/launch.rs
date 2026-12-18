@@ -81,8 +81,8 @@ pub(crate) struct LocalPlan {
     /// What Francois sets in the session's environment, names and values (the inherited
     /// environment is not included) …
     pub env: Vec<(String, String)>,
-    /// … and the names it sets per session, whose values only exist once the session does (its
-    /// caller identity, the Hameau declarations derived from it).
+    /// … and the names it sets per session, whose values only exist once the session does (the
+    /// Hameau declarations derived from it; a remote session has no caller identity).
     pub env_per_session: Vec<String>,
 }
 
@@ -153,14 +153,9 @@ pub(crate) fn plan_of(i: PlanInputs<'_>) -> Result<LocalPlan, AppError> {
         },
     ));
     let mut env = crate::session::account_env((i.account_home)(&account).as_deref(), "native", &[]);
-    let mut env_per_session: Vec<String> = [
-        crate::caller_identity::ENV_SOCKET,
-        crate::caller_identity::ENV_SESSION_ID,
-        crate::caller_identity::ENV_TOKEN,
-    ]
-    .iter()
-    .map(|k| k.to_string())
-    .collect();
+    // MI-11 N1/N2: a remote session gets no caller identity — nothing per session but the
+    // Hameau declarations.
+    let mut env_per_session: Vec<String> = Vec::new();
     if i.hameau_detected {
         env.push((
             crate::session::child_env::HAMEAU_CONTROL_VAR.into(),
@@ -176,6 +171,8 @@ pub(crate) fn plan_of(i: PlanInputs<'_>) -> Result<LocalPlan, AppError> {
                 .map(|k| k.to_string()),
         );
     }
+    // MI-11 N1: finished as every claude of the session will be (`remote_origin::env`).
+    let env = super::env::apply(env);
     Ok(LocalPlan {
         project_id: i.project_id.to_string(),
         folder: i.root.to_string(),

@@ -107,18 +107,22 @@ fn a_first_turn_that_is_not_the_plans_is_refused() {
 #[test]
 fn the_plans_env_names_what_francois_sets() {
     let p = plan(false);
+    let kv = |k: &str, v: &str| (k.to_string(), v.to_string());
+    // MI-11 N1: the two switches every remote claude gets, and no caller identity.
     assert_eq!(
         p.env,
-        [(
-            "CLAUDE_CONFIG_DIR".to_string(),
-            "C:/accounts/acc".to_string()
-        )]
+        [
+            kv("CLAUDE_CONFIG_DIR", "C:/accounts/acc"),
+            kv("NoDefaultCurrentDirectoryInExePath", "1"),
+            kv("DISABLE_AUTOUPDATER", "1"),
+        ]
     );
     for k in [
+        crate::caller_identity::ENV_SOCKET,
         crate::caller_identity::ENV_SESSION_ID,
         crate::caller_identity::ENV_TOKEN,
     ] {
-        assert!(p.env_per_session.iter().any(|n| n == k), "{k}");
+        assert!(!p.env_per_session.iter().any(|n| n == k), "{k}");
     }
     let with = plan(true);
     assert!(with
@@ -153,6 +157,9 @@ fn the_plans_env_is_what_execution_resolves_for_the_session() {
             hameau,
         )
         .unwrap();
+        // As `turn.rs` marks a remote turn, then `start_runtime` finishes its environment.
+        ctx.execution.remote_env = true;
+        crate::session::runtime_bridge::finish_environment(&mut ctx);
         for kv in &p.env {
             assert!(
                 ctx.execution.environment.contains(kv),
