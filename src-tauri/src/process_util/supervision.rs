@@ -153,6 +153,48 @@ impl CommandBuilder {
         })
     }
 }
+/// PLIC-31 (MI-11 N2): is `process` (opened with `PROCESS_QUERY_LIMITED_INFORMATION`) inside a
+/// job Francois created for a child it supervises — a session's agent, or anything that agent
+/// started? `Err` when the system could not answer.
+#[cfg(windows)]
+pub(crate) fn in_supervised_job(
+    process: windows_sys::Win32::Foundation::HANDLE,
+) -> io::Result<bool> {
+    windows::in_any_job(process)
+}
+
+/// A child started in its own job ([`CommandBuilder::start_in_job`]): its stdio stays the
+/// caller's, the job is closed — killing whatever is left of its tree — when this is dropped.
+pub(crate) struct JobChild {
+    pub child: Child,
+    #[cfg(windows)]
+    _job: windows::Job,
+}
+
+impl CommandBuilder {
+    /// `start`, plus (Windows) a job object around the child — the same containment
+    /// [`start_owned`](Self::start_owned) gives — without taking its stderr. For agent-driven
+    /// processes that read their own output (PLIC-31 MI-11 N2: they must count as a session's
+    /// tree on the CLI pipe).
+    pub(crate) fn start_in_job(mut self) -> io::Result<JobChild> {
+        let mut child = self.cmd.spawn()?;
+        #[cfg(windows)]
+        let job = match windows::Job::attach(&child) {
+            Ok(job) => job,
+            Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(error);
+            }
+        };
+        Ok(JobChild {
+            child,
+            #[cfg(windows)]
+            _job: job,
+        })
+    }
+}
+
 impl OwnedChild {
     pub fn take_stdin(&self) -> Option<ChildStdin> {
         self.child.lock().unwrap().stdin.take()
@@ -259,10 +301,38 @@ mod windows {
     use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
     use windows_sys::Win32::System::JobObjects::*;
-    pub(super) struct Job(HANDLE);
+    pub(crate) struct Job(HANDLE);
     // Job handles are kernel-owned and the APIs used here are thread-safe.
     unsafe impl Send for Job {}
     unsafe impl Sync for Job {}
+
+    /// PLIC-31 (MI-11 N2): every live job handle, so the CLI pipe can tell whether a client
+    /// process descends from a child Francois supervises (a session's agent). A job's members
+    /// stay members — their descendants included — since no job here allows breakaway. The
+    /// lock is held while a handle is queried and while it is closed, so a query never reads a
+    /// closed handle.
+    static LIVE: Mutex<Vec<usize>> = Mutex::new(Vec::new());
+
+    fn live() -> std::sync::MutexGuard<'static, Vec<usize>> {
+        LIVE.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Is `process` (a handle with `PROCESS_QUERY_LIMITED_INFORMATION`) in any live job?
+    /// `Err` when the system could not answer for one of them.
+    pub(crate) fn in_any_job(process: HANDLE) -> io::Result<bool> {
+        for &job in live().iter() {
+            let mut member = 0;
+            // SAFETY: `job` is live while the lock is held; `process` is the caller's handle.
+            if unsafe { IsProcessInJob(process, job as HANDLE, &mut member) } == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            if member != 0 {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     impl Job {
         pub fn attach(child: &Child) -> io::Result<Self> {
             unsafe {
@@ -270,6 +340,7 @@ mod windows {
                 if handle.is_null() {
                     return Err(io::Error::last_os_error());
                 }
+                live().push(handle as usize);
                 let job = Self(handle);
                 let mut limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
                 limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
@@ -296,6 +367,8 @@ mod windows {
     }
     impl Drop for Job {
         fn drop(&mut self) {
+            let mut live = live();
+            live.retain(|h| *h != self.0 as usize);
             unsafe { CloseHandle(self.0) };
         }
     }

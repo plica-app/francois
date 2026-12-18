@@ -371,6 +371,8 @@ mod path_filter_tests {
 // Concern 3's data — the allowlist and how environment names compare — lives
 // in `env.rs`; the methods that apply it are below.
 mod supervision;
+#[cfg(windows)]
+pub(crate) use supervision::in_supervised_job;
 #[cfg(any(test, feature = "harness"))]
 pub(crate) use supervision::FrameReader;
 pub(crate) use supervision::{FrameStream, OwnedChild};

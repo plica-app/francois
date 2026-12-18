@@ -198,3 +198,53 @@ fn last_lines_skips_blanks_and_keeps_order() {
     assert_eq!(tail.last_lines(2).as_deref(), Some("b\nc"));
     assert_eq!(DiagnosticTail::default().last_lines(3), None);
 }
+
+/// PLIC-31 (MI-11 N2): a supervised child — and its own children — is found in a live job; this
+/// test process is not; once the child's job is gone, nothing is.
+#[cfg(windows)]
+#[test]
+fn a_supervised_tree_is_recognised_by_its_job_and_nothing_else_is() {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::System::Threading::GetCurrentProcess;
+    let me = unsafe { GetCurrentProcess() };
+    assert!(
+        !in_supervised_job(me).unwrap(),
+        "the test process is in no job of ours"
+    );
+    let owned = fixture("sleep");
+    let raw = owned.child.lock().unwrap().as_raw_handle();
+    assert!(in_supervised_job(raw as _).unwrap(), "start_owned's child");
+    let in_job = crate::process_util::spawn(std::env::current_exe().unwrap())
+        .args([
+            "--ignored",
+            "--exact",
+            "process_util::supervision::tests::native_child_fixture",
+        ])
+        .env("FRANCOIS_NATIVE_TEST_MODE", "sleep")
+        .start_in_job()
+        .unwrap();
+    let raw2 = in_job.child.as_raw_handle();
+    assert!(
+        in_supervised_job(raw2 as _).unwrap(),
+        "start_in_job's child"
+    );
+    let _ = owned.terminate();
+    drop(owned);
+    let plain = crate::process_util::spawn(std::env::current_exe().unwrap())
+        .args([
+            "--ignored",
+            "--exact",
+            "process_util::supervision::tests::native_child_fixture",
+        ])
+        .env("FRANCOIS_NATIVE_TEST_MODE", "sleep")
+        .start()
+        .unwrap();
+    assert!(
+        !in_supervised_job(plain.as_raw_handle() as _).unwrap(),
+        "a plain start is in no job"
+    );
+    let mut plain = plain;
+    let _ = plain.kill();
+    let _ = plain.wait();
+    drop(in_job);
+}

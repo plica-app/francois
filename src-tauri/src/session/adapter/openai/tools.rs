@@ -438,10 +438,13 @@ pub fn bash(cwd: &Path, args: &Value, env: &[(String, String)]) -> String {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
 
-    let mut child = match cmd.start() {
+    // PLIC-31 (MI-11 N2): in a job, like every other agent process — what the command starts
+    // stays recognisable as this session's tree on the CLI pipe, and dies with it.
+    let mut contained = match cmd.start_in_job() {
         Ok(c) => c,
         Err(e) => return format!("Could not start the shell: {e}"),
     };
+    let child = &mut contained.child;
 
     let Some(stdout) = child.stdout.take() else {
         return "Could not capture the command's stdout.".to_string();

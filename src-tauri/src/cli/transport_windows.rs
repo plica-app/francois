@@ -10,7 +10,8 @@
 //! for the user's SID (FR-2), `PIPE_REJECT_REMOTE_CLIENTS`, and the first
 //! instance carries `FILE_FLAG_FIRST_PIPE_INSTANCE` (FR-3).
 
-use super::transport::{pipe_name, Bind, IDLE_TIMEOUT};
+use super::transport::{pipe_name, Bind, Peer, IDLE_TIMEOUT};
+use super::PeerOrigin;
 use std::ffi::c_void;
 use std::io;
 use std::ptr::{null, null_mut};
@@ -29,11 +30,12 @@ use windows_sys::Win32::Storage::FileSystem::{
     ReadFile, WriteFile, FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAG_OVERLAPPED, PIPE_ACCESS_DUPLEX,
 };
 use windows_sys::Win32::System::Pipes::{
-    ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS,
-    PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
+    ConnectNamedPipe, CreateNamedPipeW, GetNamedPipeClientProcessId, PIPE_READMODE_BYTE,
+    PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
 };
 use windows_sys::Win32::System::Threading::{
-    CreateEventW, GetCurrentProcess, OpenProcessToken, ResetEvent, WaitForSingleObject, INFINITE,
+    CreateEventW, GetCurrentProcess, GetProcessTimes, OpenProcess, OpenProcessToken, ResetEvent,
+    WaitForSingleObject, INFINITE, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows_sys::Win32::System::WindowsProgramming::GetUserNameW;
 use windows_sys::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
@@ -302,12 +304,15 @@ impl Listener {
             Err(e) if e.raw_os_error() == Some(ERROR_PIPE_CONNECTED as i32) => {}
             Err(e) => return Err(e),
         }
+        // PLIC-31 (MI-11 N2): placed now, before anything the client sends is read.
+        let origin = peer_origin(pipe.0, now_filetime());
         // Top the idle set back up BEFORE the connected one is handed off. Failing
         // here is not fatal to this connection; the next `accept` retries.
         self.fill(2);
         Ok(Conn {
             pipe,
             event: new_event()?,
+            origin,
         })
     }
 }
@@ -315,6 +320,67 @@ impl Listener {
 pub(crate) struct Conn {
     pipe: Handle,
     event: Handle,
+    origin: PeerOrigin,
+}
+
+impl Peer for Conn {
+    fn origin(&self) -> PeerOrigin {
+        self.origin
+    }
+}
+
+/// Now, as a FILETIME count (100 ns since 1601-01-01 UTC).
+fn now_filetime() -> u64 {
+    const EPOCH_DIFF_100NS: u64 = 116_444_736_000_000_000;
+    let since_unix = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    EPOCH_DIFF_100NS + (since_unix.as_nanos() / 100) as u64
+}
+
+/// PLIC-31 (MI-11 N2): where the client process of a connected pipe instance stands. The OS
+/// names the process that opened the client end (`GetNamedPipeClientProcessId`); it is opened
+/// for a limited query and must have been created before `connected_at` — a process created
+/// later only reuses the id of a client that is gone, and is not placed. Then: inside a job
+/// Francois created for a supervised child (a session's agent and everything it started — no
+/// job here allows breakaway) → [`PeerOrigin::SessionTree`]; in none → `Outside`; anything
+/// the system would not answer → `Unknown`.
+pub(crate) fn peer_origin(pipe: HANDLE, connected_at: u64) -> PeerOrigin {
+    let mut pid = 0u32;
+    // SAFETY: `pipe` is a connected server instance; `pid` is a local out-parameter.
+    if unsafe { GetNamedPipeClientProcessId(pipe, &mut pid) } == 0 {
+        return PeerOrigin::Unknown;
+    }
+    // SAFETY: plain call; a null result is checked.
+    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+    if process.is_null() {
+        return PeerOrigin::Unknown;
+    }
+    let process = Handle(process);
+    process_origin(process.0, connected_at)
+}
+
+/// [`peer_origin`] once the process is open (split out so a test can place any process).
+pub(crate) fn process_origin(process: HANDLE, connected_at: u64) -> PeerOrigin {
+    use windows_sys::Win32::Foundation::FILETIME;
+    let zero = FILETIME {
+        dwLowDateTime: 0,
+        dwHighDateTime: 0,
+    };
+    let (mut created, mut exited, mut kernel, mut user) = (zero, zero, zero, zero);
+    // SAFETY: `process` is open with PROCESS_QUERY_LIMITED_INFORMATION; out-params are locals.
+    if unsafe { GetProcessTimes(process, &mut created, &mut exited, &mut kernel, &mut user) } == 0 {
+        return PeerOrigin::Unknown;
+    }
+    let created = (u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime);
+    if created > connected_at {
+        return PeerOrigin::Unknown;
+    }
+    match crate::process_util::in_supervised_job(process) {
+        Ok(true) => PeerOrigin::SessionTree,
+        Ok(false) => PeerOrigin::Outside,
+        Err(_) => PeerOrigin::Unknown,
+    }
 }
 
 fn idle_ms() -> u32 {
@@ -388,6 +454,69 @@ mod tests {
             .write(true)
             .open(address)
             .unwrap()
+    }
+
+    /// One hello + one request from a PowerShell pipe client; its first answer line.
+    fn powershell_client(address: &str, request: &str) -> crate::process_util::CommandBuilder {
+        let name = address.trim_start_matches(r"\\.\pipe\");
+        let script = format!(
+            "$p = New-Object System.IO.Pipes.NamedPipeClientStream('.', '{name}', \
+             [System.IO.Pipes.PipeDirection]::InOut); $p.Connect(5000); \
+             $w = New-Object System.IO.StreamWriter($p); $w.AutoFlush = $true; \
+             $w.WriteLine('{{\"protocol\":1}}'); $w.WriteLine('{request}'); \
+             $r = New-Object System.IO.StreamReader($p); [Console]::Out.WriteLine($r.ReadLine())"
+        );
+        crate::process_util::spawn("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+            .stdout(std::process::Stdio::piped())
+    }
+
+    /// PLIC-31 (MI-11 N2): a client without `caller` that runs inside a job Francois supervises
+    /// (a session's agent, or anything it started) never reaches the mission desk; the same
+    /// client outside every job does (here: missions off, `MISSION_DISABLED` — past the check).
+    #[test]
+    fn a_pipe_client_inside_a_session_job_never_reaches_the_mission_desk() {
+        use std::io::Read;
+        let address = test_address();
+        serve_on(&address);
+        let offer = r#"{"id":1,"method":"mission.offer","params":{}}"#;
+
+        let inside = powershell_client(&address, offer).start_owned().unwrap();
+        let mut answer = String::new();
+        inside
+            .take_stdout()
+            .unwrap()
+            .read_to_string(&mut answer)
+            .unwrap();
+        let _ = inside.close();
+        assert!(answer.contains("CLI_CAPABILITY_DENIED"), "{answer}");
+        assert!(answer.contains("inside a Francois session"), "{answer}");
+
+        let outside = powershell_client(&address, offer).output().unwrap();
+        let answer = String::from_utf8_lossy(&outside.stdout);
+        assert!(answer.contains("MISSION_DISABLED"), "{answer}");
+
+        // Every other verb is still served to the client inside a job.
+        let inside = powershell_client(&address, r#"{"id":2,"method":"version"}"#)
+            .start_owned()
+            .unwrap();
+        let mut answer = String::new();
+        inside
+            .take_stdout()
+            .unwrap()
+            .read_to_string(&mut answer)
+            .unwrap();
+        let _ = inside.close();
+        assert!(answer.contains(r#""protocol":1"#), "{answer}");
+    }
+
+    #[test]
+    fn a_process_created_after_the_connection_is_not_placed() {
+        use windows_sys::Win32::System::Threading::GetCurrentProcess;
+        // SAFETY: the pseudo-handle of this process, valid for the call.
+        let me = unsafe { GetCurrentProcess() };
+        assert_eq!(process_origin(me, now_filetime()), PeerOrigin::Outside);
+        assert_eq!(process_origin(me, 0), PeerOrigin::Unknown);
     }
 
     #[test]

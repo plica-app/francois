@@ -53,11 +53,29 @@ pub(crate) struct CliHello {
     pub caller: Option<Value>,
 }
 
+/// PLIC-31 (MI-11 N2): where the transport placed the client **process** of a connection —
+/// established by the OS, not by anything the client sends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PeerOrigin {
+    /// Outside every process tree Francois supervises (Windows: in none of its jobs).
+    Outside,
+    /// Inside the tree of a child Francois supervises — a session's agent or what it started.
+    SessionTree,
+    /// Could not be established (the client is gone, the system refused, or this OS has no
+    /// check yet).
+    Unknown,
+}
+
 /// Who a request runs as (FR-13). `Invalid` refuses every request of the
 /// connection with `CLI_CALLER_INVALID` — never a silent downgrade.
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) enum Caller {
+    /// No `caller`, from a process placed outside every session's tree.
     Anonymous,
+    /// PLIC-31 (MI-11 N2): no `caller`, but the process could not be placed outside every
+    /// session's tree ([`PeerOrigin::SessionTree`] or [`PeerOrigin::Unknown`]). Served like
+    /// `Anonymous` except for `mission.*`, which it never reaches.
+    AnonymousUnplaced,
     Session(String),
     Invalid,
 }
@@ -80,6 +98,16 @@ impl Caller {
             Caller::Session(id.to_string())
         } else {
             Caller::Invalid
+        }
+    }
+    /// The caller as the transport placed its process: an anonymous caller not placed
+    /// [`PeerOrigin::Outside`] becomes [`Caller::AnonymousUnplaced`]. A session caller is
+    /// already identified by its token, and an invalid one stays invalid.
+    pub fn placed(self, origin: PeerOrigin) -> Self {
+        match (self, origin) {
+            (Caller::Anonymous, PeerOrigin::Outside) => Caller::Anonymous,
+            (Caller::Anonymous, _) => Caller::AnonymousUnplaced,
+            (other, _) => other,
         }
     }
     pub fn session_id(&self) -> Option<&str> {

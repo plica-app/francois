@@ -78,13 +78,21 @@ pub(crate) fn handle_request_with(
             spawn::session_spawn(host.spawn_gate(), me.as_ref(), params)
         }
         // PLIC-28 (MI-8): offers from Hameau. None of them starts anything: Start is the card's,
-        // a Tauri command, never a pipe verb. PLIC-31 (M2): only the pipe's anonymous caller
-        // (Hameau's role) reaches the desk; an authenticated caller is a session Francois runs —
-        // an agent — and is refused.
+        // a Tauri command, never a pipe verb. PLIC-31 (M2, MI-11 N2): only an anonymous caller
+        // whose process the pipe placed outside every session's tree reaches the desk. Refused:
+        // a caller presenting a session token, and a client without one that runs inside a
+        // session's tree (an agent omitting its token, or what it started) or that could not be
+        // placed at all. This is a check on the process, not a proof that the caller is Hameau:
+        // a program of the person's account started outside Francois's jobs passes it.
         "mission.offer" | "mission.wait" | "mission.cancel" => match mission_requester(caller) {
             None => Err(AppError::new(
                 ErrorCode::CliCapabilityDenied,
-                "a session cannot offer, wait for or cancel a mission",
+                if *caller == Caller::AnonymousUnplaced {
+                    "this pipe client runs inside a Francois session, or could not be placed \
+                     outside one: it cannot offer, wait for or cancel a mission"
+                } else {
+                    "a session cannot offer, wait for or cancel a mission"
+                },
             )),
             Some(via) => with_desk(host, |d| match method {
                 "mission.offer" => crate::mission::offer(&d, params, via),
@@ -190,7 +198,7 @@ fn version(host: &dyn Host) -> Value {
 fn mission_requester(caller: &Caller) -> Option<crate::mission::desk::Requester> {
     match caller {
         Caller::Anonymous => Some(crate::mission::desk::Requester::AnonymousPipe),
-        Caller::Session(_) | Caller::Invalid => None,
+        Caller::AnonymousUnplaced | Caller::Session(_) | Caller::Invalid => None,
     }
 }
 
@@ -295,6 +303,37 @@ mod tests {
 
     fn call_as(caller: &Caller, line: &str) -> Value {
         serde_json::to_value(handle_request_with(&host(), caller, line, CS)).unwrap()
+    }
+
+    /// PLIC-31 (MI-11 N2): an anonymous caller the pipe could not place outside every session's
+    /// tree reaches no mission verb — and still every other one.
+    #[test]
+    fn an_unplaced_anonymous_caller_reaches_no_mission_verb() {
+        for m in ["mission.offer", "mission.wait", "mission.cancel"] {
+            let r = call_as(
+                &Caller::AnonymousUnplaced,
+                &format!(r#"{{"id":3,"method":"{m}","params":{{}}}}"#),
+            );
+            assert_eq!(r["error"]["code"], "CLI_CAPABILITY_DENIED", "{m}: {r}");
+        }
+        let r = call_as(&Caller::AnonymousUnplaced, r#"{"id":1,"method":"version"}"#);
+        assert_eq!(r["result"]["protocol"], 1);
+        assert!(call_as(
+            &Caller::AnonymousUnplaced,
+            r#"{"id":1,"method":"sessions.list"}"#
+        )
+        .get("result")
+        .is_some());
+    }
+
+    #[test]
+    fn only_an_anonymous_caller_placed_outside_stays_anonymous() {
+        use super::super::PeerOrigin::*;
+        assert!(Caller::Anonymous.placed(Outside) == Caller::Anonymous);
+        assert!(Caller::Anonymous.placed(SessionTree) == Caller::AnonymousUnplaced);
+        assert!(Caller::Anonymous.placed(Unknown) == Caller::AnonymousUnplaced);
+        assert!(Caller::Invalid.placed(Outside) == Caller::Invalid);
+        assert!(Caller::Session("s1".into()).placed(SessionTree) == Caller::Session("s1".into()));
     }
 
     #[test]
