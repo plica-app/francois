@@ -535,6 +535,14 @@ fn what_the_environment_cannot_override_is_refused_at_launch() {
     }
     // Live in a control, refused at launch.
     refused_case("diff.external", |w| w.into(), &["diff"], true);
+    // The `default` diff driver needs no attribute: `GIT_ATTR_SOURCE` does not cut it, and its
+    // only neutral textconv (empty) makes every diff fatal.
+    refused_case("diff.default.textconv", |w| w.into(), &["diff"], true);
+    refused_case("diff.default.command", |w| w.into(), &["status"], false);
+    // Merges (a write) pick `merge.default`, and a user driver named like a builtin shadows it.
+    refused_case("merge.default", |_| "w".into(), &["status"], false);
+    refused_case("merge.text.driver", |w| w.into(), &["status"], false);
+    refused_case("imap.tunnel", |w| w.into(), &["status"], false);
     refused_case("alias.st", |w| format!("!{w}"), &["st"], true);
     refused_case(
         "alias.lg",
