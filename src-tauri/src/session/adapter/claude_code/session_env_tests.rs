@@ -640,3 +640,37 @@ fn a_remote_compact_carries_the_switches_and_no_caller() {
         Some("1")
     );
 }
+
+/// PLIC-31 (MI-11 N8): a turn carrying a remote session's pin under any runtime but `native`
+/// fails before anything is spawned — the pin would not apply, so another claude would run.
+#[test]
+fn a_pinned_turn_under_another_runtime_fails_before_spawning() {
+    use crate::session::application::{ApplyOutcome, RuntimeEventEnvelope, RuntimeEventSink};
+    struct Sink;
+    impl RuntimeEventSink for Sink {
+        fn publish(&self, _: RuntimeEventEnvelope) -> Result<ApplyOutcome, crate::ipc::AppError> {
+            Ok(ApplyOutcome::Applied)
+        }
+    }
+    let mut ctx = resolved(
+        &SessionEnvVars::new(),
+        false,
+        AccountKind::ClaudeCodeOauth,
+        "wsl",
+        None,
+    );
+    ctx.execution.program = Some("C:/Users/u/.local/bin/claude.exe".into());
+    let spawned = std::sync::atomic::AtomicBool::new(false);
+    let e = match super::begin_native_turn(ctx, std::sync::Arc::new(Sink), |p, a| {
+        spawned.store(true, std::sync::atomic::Ordering::SeqCst);
+        (p, a)
+    }) {
+        Err(e) => e,
+        Ok(_) => panic!("a pinned turn under wsl must fail"),
+    };
+    assert_eq!(
+        crate::session::remote_origin::reason_of(&e).as_deref(),
+        Some("unsupported")
+    );
+    assert!(!spawned.load(std::sync::atomic::Ordering::SeqCst));
+}

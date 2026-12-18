@@ -279,11 +279,16 @@ pub fn probe_claude_binary(
     program: Option<&str>,
 ) -> Result<(), AppError> {
     let (probe, probe_args) = claude_invocation(runtime, cwd, vec!["--version".to_string()], None);
-    // PLIC-31 (M3): a remote-origin session is probed with the program pinned at launch.
+    // PLIC-31 (M3): a remote-origin session (`program` is its pin) is probed with the program
+    // pinned at launch; MI-11 N8: natively only; N1: under the remote session's environment.
+    let remote = program.is_some();
+    if remote {
+        crate::session::remote_origin::program::require_native(runtime)?;
+    }
     let probe = program.map(String::from).unwrap_or(probe);
-    let probe_cmd = crate::process_util::spawn(&probe)
-        .args(&probe_args)
-        .envs(account_env(config_dir, runtime, &[]));
+    let probe_cmd = crate::process_util::spawn(&probe).args(&probe_args).envs(
+        crate::session::remote_origin::env::apply_if(remote, account_env(config_dir, runtime, &[])),
+    );
     match probe_cmd.status() {
         Ok(s) if s.success() => Ok(()),
         Ok(_) if runtime == "wsl" => Err(AppError::new(ErrorCode::SpawnFailed, "Claude Code CLI failed inside WSL. Run `claude` once in your WSL distro to install and authenticate it.")),

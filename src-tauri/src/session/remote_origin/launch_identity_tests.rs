@@ -230,6 +230,8 @@ fn every_remote_claude_spawn_runs_the_pinned_program() {
     assert!(context.contains("let program = t.program.clone().unwrap_or(program);"));
     let create = include_str!("../commands/lifecycle.rs");
     assert!(create.contains(".and_then(|r| r.origin.program.as_ref())"));
+    assert!(create.contains("remote_origin::program::require_native(runtime)?;"));
+    assert!(create.contains("remote_origin::env::apply_if("));
     // Remote Control (an interactive claude) is refused outright for a remote session.
     let rc = include_str!("../remote/start.rs");
     let guard = rc

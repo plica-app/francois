@@ -115,7 +115,8 @@ Contract: `contract/mission-offer.ts`.
   core beside it is refused `unsupported`. git's own helpers (`git-*.exe`, `sh.exe` for a hook —
   hooks are off) are not pinned one by one.
 - **FR-8b** (PLIC-31 MI-11 N1, N1-b) The environment of every claude a remote session spawns —
-  turn, `/compact`, context and usage probes — is finished last by `remote_origin::env::apply`:
+  turn, `/compact`, context and usage probes, create probe — is finished last by
+  `remote_origin::env::apply`:
   `NoDefaultCurrentDirectoryInExePath=1` (always, whatever the machine or the person set: a hook
   or status line of the person's own that goes through `cmd.exe` then never runs a program
   committed at the worktree root), `DISABLE_AUTOUPDATER=1` (the pinned, proven Claude Code stays
