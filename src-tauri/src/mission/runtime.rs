@@ -189,6 +189,15 @@ impl MissionEnv for AppEnv {
     fn lock_out(&self) -> bool {
         settings::turn_missions_off(&self.0)
     }
+    fn load_counters(&self) -> Result<super::counters::Counters, ()> {
+        let dir = self.0.path().app_data_dir().map_err(|_| ())?;
+        super::counters::load_from(&dir)
+    }
+    fn save_counters(&self, c: &super::counters::Counters) {
+        if let Ok(dir) = self.0.path().app_data_dir() {
+            let _ = super::counters::save_in(&dir, c);
+        }
+    }
 }
 
 /// `main.rs`'s `.setup()`: put the desk in place before the CLI server can take an offer.

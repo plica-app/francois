@@ -16,6 +16,7 @@
 //! the launch or the ticket's text.
 
 pub(crate) mod card;
+pub(crate) mod counters;
 pub(crate) mod desk;
 pub(crate) mod fingerprint;
 pub(crate) mod params;

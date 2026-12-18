@@ -418,3 +418,94 @@ fn cancelling_a_card_already_shown_counts_toward_the_lockout() {
     assert_eq!(env.lockouts.load(Ordering::SeqCst), 1);
     assert!(!desk.enabled());
 }
+
+// ---------- PLIC-31 (MI-11 N2): the counters survive a restart ----------
+
+/// The same machine, Francois restarted: a new desk on the same environment.
+fn restart(env: &Arc<FakeEnv>) -> Desk {
+    Desk::new(env.clone())
+}
+
+#[test]
+fn the_hourly_cap_survives_a_restart() {
+    let (env, desk) = desk();
+    for n in 0..6 {
+        desk.offer(offer_params(&nth_id(n), 600_000)).unwrap();
+        desk.cancel(&nth_id(n)).unwrap();
+        env.advance(60_000);
+    }
+    drop(desk);
+    let desk = restart(&env);
+    let e = desk.offer(offer_params(&nth_id(6), 600_000)).unwrap_err();
+    assert_eq!(e.code, ErrorCode::MissionBusy, "the six cards still count");
+    env.advance(3_600_000 - 6 * 60_000);
+    desk.offer(offer_params(&nth_id(7), 600_000)).unwrap();
+}
+
+#[test]
+fn the_refusals_in_a_row_survive_a_restart() {
+    let (env, desk) = desk();
+    for n in 0..2 {
+        desk.offer(offer_params(&nth_id(n), 600_000)).unwrap();
+        desk.decline(&nth_id(n)).unwrap();
+    }
+    drop(desk);
+    let desk = restart(&env);
+    desk.offer(offer_params(&nth_id(2), 600_000)).unwrap();
+    desk.decline(&nth_id(2)).unwrap();
+    assert_eq!(
+        env.lockouts.load(Ordering::SeqCst),
+        1,
+        "the third refusal locks out"
+    );
+    assert!(!desk.enabled());
+}
+
+#[test]
+fn an_unwritten_lockout_survives_a_restart_and_is_written_when_it_can_be() {
+    let (env, desk) = desk();
+    env.lock_out_ok.store(false, Ordering::SeqCst);
+    for n in 0..3 {
+        desk.offer(offer_params(&nth_id(n), 600_000)).unwrap();
+        desk.decline(&nth_id(n)).unwrap();
+    }
+    drop(desk);
+    let desk = restart(&env);
+    assert!(!desk.enabled(), "still locked after a restart");
+    drop(desk);
+    env.lock_out_ok.store(true, Ordering::SeqCst);
+    let desk = restart(&env);
+    assert!(
+        !env.enabled.load(Ordering::SeqCst),
+        "written to the settings now"
+    );
+    // The person turns missions back on: the lockout was handed to the settings, not kept.
+    env.enabled.store(true, Ordering::SeqCst);
+    assert!(desk.enabled());
+}
+
+#[test]
+fn unreadable_counters_start_locked_out() {
+    let env = Arc::new(FakeEnv::default());
+    env.load_fails.store(true, Ordering::SeqCst);
+    let desk = Desk::new(env.clone());
+    assert_eq!(env.lockouts.load(Ordering::SeqCst), 1);
+    assert!(!desk.enabled());
+}
+
+/// A cancel counts once the person has seen the card — even if it was hidden again since
+/// (window minimised just before the cancel).
+#[test]
+fn cancelling_a_card_seen_once_then_hidden_counts_toward_the_lockout() {
+    let (env, desk) = desk();
+    for n in 0..3 {
+        let id = nth_id(n);
+        desk.offer(offer_params(&id, 600_000)).unwrap();
+        desk.prepare(&id);
+        desk.shown(&id, true).unwrap();
+        env.advance(1_000);
+        desk.shown(&id, false).unwrap();
+        desk.cancel(&id).unwrap();
+    }
+    assert_eq!(env.lockouts.load(Ordering::SeqCst), 1);
+}

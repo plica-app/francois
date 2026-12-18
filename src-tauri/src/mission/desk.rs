@@ -179,8 +179,15 @@ pub(crate) trait MissionEnv: Send + Sync {
         Limits::DEFAULT
     }
     /// Turn missions off on this machine after a lockout, as the person would. `false` when it
-    /// could not be written: the desk then holds the lockout in memory until Francois restarts.
+    /// could not be written: the desk then holds the lockout itself (in its saved counters).
     fn lock_out(&self) -> bool;
+    /// PLIC-31 (MI-11 N2): the counters the last run saved. `Err`: present but unreadable —
+    /// the desk starts locked out (fail closed).
+    fn load_counters(&self) -> Result<super::counters::Counters, ()> {
+        Ok(super::counters::Counters::default())
+    }
+    /// Save the counters (best effort: a failed write keeps them in memory).
+    fn save_counters(&self, _: &super::counters::Counters) {}
 }
 
 #[derive(Clone)]
@@ -211,6 +218,8 @@ struct Offer {
     local_error: Option<String>,
     /// The person closed the card after Start (its outcome was seen).
     dismissed: bool,
+    /// PLIC-31 (MI-11 N2): the webview reported this card visible at least once.
+    ever_shown: bool,
 }
 
 #[derive(Default)]
@@ -221,7 +230,8 @@ struct Inner {
     card_times: Vec<u64>,
     /// The person's refusals since the last started session.
     refusals_in_row: u32,
-    /// A lockout that could not be written to the settings: no offer until a restart.
+    /// A lockout that could not be written to the settings: no offer until it can be (saved, so
+    /// a restart keeps it).
     locked: bool,
 }
 
@@ -251,12 +261,38 @@ fn result(o: &Offer) -> Value {
 }
 
 impl Desk {
+    /// The desk, with the counters the last run saved (PLIC-31 MI-11 N2). Unreadable counters
+    /// are a lockout. A lockout the settings did not take is offered to them again now; once
+    /// they hold it, the desk lets it go (the person turns missions back on there).
     pub(crate) fn new(env: Arc<dyn MissionEnv>) -> Self {
-        Self {
-            env,
-            inner: Mutex::new(Inner::default()),
-            signal: Condvar::new(),
+        let mut inner = Inner::default();
+        match env.load_counters() {
+            Ok(c) => {
+                inner.card_times = c.card_times;
+                inner.refusals_in_row = c.refusals_in_row;
+                inner.locked = c.locked;
+            }
+            Err(()) => inner.locked = true,
         }
+        if inner.locked && env.lock_out() {
+            inner.locked = false;
+        }
+        let desk = Self {
+            env,
+            inner: Mutex::new(inner),
+            signal: Condvar::new(),
+        };
+        desk.save(&desk.lock());
+        desk
+    }
+
+    /// Hand the counters to the environment to keep.
+    fn save(&self, inner: &Inner) {
+        self.env.save_counters(&super::counters::Counters {
+            card_times: inner.card_times.clone(),
+            refusals_in_row: inner.refusals_in_row,
+            locked: inner.locked,
+        });
     }
 
     /// Missions are on here and would take an offer (what `version` announces).
@@ -269,6 +305,7 @@ impl Desk {
         let n = {
             let mut inner = self.lock();
             inner.refusals_in_row += 1;
+            self.save(&inner);
             inner.refusals_in_row
         };
         if n < self.env.limits().refusals_before_lockout {
@@ -278,6 +315,7 @@ impl Desk {
         let mut inner = self.lock();
         inner.refusals_in_row = 0;
         inner.locked |= !written;
+        self.save(&inner);
         self.bump(&mut inner);
         drop(inner);
         self.env.changed();
@@ -423,6 +461,7 @@ impl Desk {
             ));
         }
         inner.card_times.push(now);
+        self.save(&inner);
         let offer = Offer {
             seed: OfferSeed {
                 offer_id: p.offer_id,
@@ -442,6 +481,7 @@ impl Desk {
             card: Card::Preparing,
             local_error: None,
             dismissed: false,
+            ever_shown: false,
         };
         let r = result(&offer);
         inner.offers.push(offer);
@@ -527,14 +567,9 @@ impl Desk {
         let changed = o.state == OfferState::AwaitingApproval;
         // PLIC-31 (M2): the person had this card on screen — a cancel then stands for the card
         // left unanswered, so it counts like an expiry (else a caller could cancel each card
-        // just before it expires and never reach the lockout).
-        let seen = matches!(
-            o.card,
-            Card::Ready {
-                shown_at: Some(_),
-                ..
-            }
-        );
+        // just before it expires and never reach the lockout). MI-11 N2: on screen at least
+        // once, not necessarily at the moment of the cancel.
+        let seen = o.ever_shown;
         if changed {
             Self::set(o, OfferState::Cancelled, now);
         }
@@ -678,6 +713,7 @@ impl Desk {
         };
         let before = *shown_at;
         *shown_at = if visible { before.or(Some(now)) } else { None };
+        o.ever_shown |= visible;
         if *shown_at != before {
             self.bump(&mut inner);
             drop(inner);
@@ -733,6 +769,7 @@ impl Desk {
                     o.session_id = Some(session_id);
                     Self::set(o, OfferState::Started, now);
                     inner.refusals_in_row = 0;
+                    self.save(&inner);
                 }
                 Err((code, message)) => {
                     o.code = Some(code);

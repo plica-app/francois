@@ -19,6 +19,10 @@ pub(crate) struct FakeEnv {
     /// How many lockouts were asked for, and whether writing them "succeeds".
     pub lockouts: AtomicUsize,
     pub lock_out_ok: AtomicBool,
+    /// The desk's counters as saved (survives a `Desk::new` on the same env: a restart).
+    pub saved: Mutex<Option<super::counters::Counters>>,
+    /// The saved counters cannot be read.
+    pub load_fails: AtomicBool,
 }
 
 impl Default for FakeEnv {
@@ -33,6 +37,8 @@ impl Default for FakeEnv {
             phase: Mutex::new(SessionPhase::Busy),
             lockouts: AtomicUsize::new(0),
             lock_out_ok: AtomicBool::new(true),
+            saved: Mutex::new(None),
+            load_fails: AtomicBool::new(false),
         }
     }
 }
@@ -78,6 +84,15 @@ impl MissionEnv for FakeEnv {
         *self.phase.lock().unwrap()
     }
     fn changed(&self) {}
+    fn load_counters(&self) -> Result<super::counters::Counters, ()> {
+        if self.load_fails.load(Ordering::SeqCst) {
+            return Err(());
+        }
+        Ok(self.saved.lock().unwrap().clone().unwrap_or_default())
+    }
+    fn save_counters(&self, c: &super::counters::Counters) {
+        *self.saved.lock().unwrap() = Some(c.clone());
+    }
     fn lock_out(&self) -> bool {
         self.lockouts.fetch_add(1, Ordering::SeqCst);
         let ok = self.lock_out_ok.load(Ordering::SeqCst);
