@@ -61,8 +61,8 @@ Contract: `contract/mission-offer.ts`.
   process (turns, `/compact`, Codex, ACP, the OpenAI runtime's tool commands, the context probe)
   is **created suspended**, put in its job, then resumed (`process_util::supervision`
   `spawn_in_job`), so not one instruction of it runs outside the job; the PTY launches (the
-  Remote Control host, the `claude --teleport` of a cloud adoption, the account login, Cohorte's
-  confirm runs) are put in one right after the PTY creates them (`contain_pty_child`); no job
+  Remote Control host, the `claude --teleport` of a cloud adoption, the account
+  login) are put in one right after the PTY creates them (`contain_pty_child`); no job
   allows breakaway, so whatever an agent starts is in it too. A client the system will not answer
   for is refused as well; other OSes place nothing (missions are Windows-only).
   `cli::Caller::AnonymousUnplaced`, `cli::transport_windows::peer_origin`. Checks in order: params, `MISSION_DISABLED` (missions off, the default, or locked out),
@@ -168,7 +168,10 @@ Contract: `contract/mission-offer.ts`.
   created **outside** the job by a broker — WMI `Win32_Process.Create`, the Task Scheduler
   (`schtasks`), a running Explorer or shell asked to open a file, a service — and offers from
   there; a client that exits right after connecting and whose id is reused by an older process
-  (bounded by the creation-time check). The PTY launches keep a window of a few instructions
+  (bounded by the creation-time check). Not in a job, and so not refused: Cohorte's confirm runs
+  and Cohorte's runs through its CLI, with the background drives they hand off to (`--detach`),
+  which must outlive the run that started them and which a kill-on-close job would end. The PTY
+  launches keep a window of a few instructions
   between `spawn_command` and the job (the PTY layer creates the process; the agent CLI has not
   read its arguments yet). Not in a job by design: the SHELL tab (the person's own terminal; a
   Hameau started there must be able to offer) and the usage probe (no session folder, no tool
@@ -191,7 +194,9 @@ Contract: `contract/mission-offer.ts`.
 - `AppEnv::build`, `launch::resolve` / `start` and the React card are not run end to end in tests
   (fakes only).
 - `git-session-v2` (§8) binds git through its environment. A `git -c …` or `--config-env` the
-  agent writes itself comes after it and wins, like any program the agent chooses to run: the
+  agent writes itself comes after it and wins — so do the variables it sets on its own command
+  line (`GIT_CONFIG_GLOBAL` / `GIT_CONFIG` naming a committed file, `-c include.path=<committed
+  file>`, `GIT_DIR` on a git directory it unpacked or cloned), like any program the agent chooses to run: the
   gate there is the session's mode (and, for `Bash` in `plan`, Claude Code's classifier above).
   It also overrides the person's own global settings for the session — their credential helper,
   signing program, pager, editor, global hooks and attributes file — and a widening does not lift
@@ -338,9 +343,10 @@ by analogy:
   as a leaf too, since a gitlink or a symlink of that name is checked out as a folder — Hameau's
   probe); or a `config` that git
   itself reads as `core.bare=true` (`git config --blob <commit>:<path> --type=bool core.bare`; a
-  blob git cannot read refuses). Checked when the plan is resolved, so at the card and at Start
-  (`NeutralGit::check_tree`). An ordinary tree with a `src/objects/` folder or a file named
-  `config` passes.
+  `config` git cannot parse — ssh, YAML — answers 1 and passes, since git cannot open it as a
+  repository either; any other failure refuses). Checked when the plan is resolved, so at the
+  card and at Start (`NeutralGit::check_tree`). An ordinary tree with a `src/objects/` folder,
+  or a file named `config` beside neither `HEAD`, `objects` nor `refs`, passes.
 - A sha256 repository: the session's attribute source is sha1's empty tree.
 
 Not neutralised, because they come from outside the repository: the person's environment

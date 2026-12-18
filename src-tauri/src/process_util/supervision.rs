@@ -481,13 +481,13 @@ mod windows {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 thread_local! {
     /// Run between creating a child and attaching its job (tests: a late attach).
     static BEFORE_ATTACH: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
         const { std::cell::RefCell::new(None) };
 }
-#[cfg(test)]
+#[cfg(all(test, windows))]
 fn before_attach() {
     if let Some(f) = BEFORE_ATTACH.with(|h| h.borrow_mut().take()) {
         f();

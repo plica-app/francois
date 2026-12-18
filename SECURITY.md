@@ -36,7 +36,7 @@ limits; it cannot raise them.
 **Who may ask.** Only a program that presents no session token and that Windows shows running
 **outside** every process tree Francois supervises can offer a mission on Francois's local pipe.
 An agent session Francois runs, and anything that agent starts, is refused, token or not: every
-agent process is created suspended inside its job and only then resumed, and the ones a terminal
+agent session's process is created suspended inside its job and only then resumed, and the ones a terminal
 layer (PTY) creates are put in a job right after. This places a process; it does not prove who
 it is (R6).
 
@@ -59,7 +59,10 @@ it is (R6).
   driver, a config-defined hook, a difftool/mergetool/viewer command, a non-empty
   `info/attributes`, an include of a file inside a working tree…) is refused before the card.
   So is a commit whose tree holds a git directory (a committed bare repository, for one): opened
-  explicitly (`git --git-dir=…`), git would read that directory's own configuration. For the session, this
+  explicitly (`git --git-dir=…`), git would read that directory's own configuration. A git
+  command the agent writes with its own options or variables (`-c …`, `GIT_CONFIG_GLOBAL=…`,
+  `--git-dir` on something it unpacked) is not held by this list: the read-only mode and R5 are
+  what gate it. For the session, this
   also sets aside your own global credential helper, signing program, pager, editor and global
   hooks. Proven with Claude Code 2.1.345 and Git for Windows 2.51.2.
 - The programs Francois starts run from their known install paths (`~/.local/bin/claude.exe`,
@@ -108,7 +111,8 @@ These remain, by design or until a later version. Read them before turning missi
   instructions after Windows creates it. What still holds: the card, labelled "by the pipe, not
   identified", a Start that only your pointer click gives, 6 cards per hour, and the lockout
   after 3 refusals. Programs you run yourself in a SHELL tab are outside every job on purpose
-  (your terminal), so a Hameau you start there can offer missions.
+  (your terminal), so a Hameau you start there can offer missions. Cohorte's runs and the
+  background drives they start are outside every job too: those drives must outlive the run.
 
 **Out of scope.** A malicious program already running under your own Windows account. It can do
 what you can, including talk to Francois's local pipe as if it were Hameau. The confirmation card

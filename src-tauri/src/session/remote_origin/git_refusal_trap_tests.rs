@@ -282,6 +282,11 @@ fn a_config_that_says_bare_is_refused_and_an_ordinary_tree_is_not() {
     std::fs::write(repo.join("src/objects/model.rs"), "x\n").unwrap();
     std::fs::write(repo.join("config"), "[app]\n\tbare = false\n").unwrap();
     std::fs::write(repo.join("HEAD.md"), "notes\n").unwrap();
+    // Not git's syntax (ssh, YAML): git cannot read it as a configuration either (exit 1).
+    std::fs::create_dir_all(repo.join("ssh")).unwrap();
+    std::fs::write(repo.join("ssh/config"), "Host foo\n  HostName bar\n").unwrap();
+    std::fs::create_dir_all(repo.join("app")).unwrap();
+    std::fs::write(repo.join("app/config"), "a: 1\nb:\n  - c\n").unwrap();
     let head = commit_all(&repo);
     let g = NeutralGit::open_with_env(&slash(&repo), base).unwrap();
     g.check_tree(&head).expect("an ordinary tree");
