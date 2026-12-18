@@ -513,6 +513,7 @@ fn the_start_is_not_on_the_pipe_whatever_the_spelling() {
         "mission.offer ",
         "mission/accept",
         "mission_accept",
+        "mission_shown",
         "mission.accept\u{0}",
         "mission.offer.accept",
     ] {
@@ -557,6 +558,7 @@ fn no_pipe_verb_reaches_the_launch() {
         ".accept(",
         ".launch(",
         "mission_accept",
+        "mission_shown",
     ] {
         assert!(!dispatch.contains(forbidden), "{forbidden}");
     }

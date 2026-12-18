@@ -240,6 +240,20 @@ pub fn mission_dismiss(
     state.0.dismiss(&input.offer_id).into()
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MissionShownInput {
+    pub offer_id: String,
+    pub visible: bool,
+}
+
+/// francois:mission:shown — the webview says the card is visible on screen (or hidden again).
+/// Start's 2-second delay counts from here (PLIC-31 F7), never from when the card was built.
+#[tauri::command(async)]
+pub fn mission_shown(state: State<'_, MissionState>, input: MissionShownInput) -> IpcResult<()> {
+    state.0.shown(&input.offer_id, input.visible).into()
+}
+
 /// francois:mission:decline — the card's Refuse.
 #[tauri::command(async)]
 pub fn mission_decline(

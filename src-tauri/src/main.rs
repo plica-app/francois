@@ -178,6 +178,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             francois::mission::runtime::mission_current,
             francois::mission::runtime::mission_accept,
+            francois::mission::runtime::mission_shown,
             francois::mission::runtime::mission_decline,
             francois::mission::runtime::mission_dismiss,
             shell::commands::shell_ensure,

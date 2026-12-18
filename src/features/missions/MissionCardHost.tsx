@@ -6,10 +6,20 @@
 
 import { useCallback, useEffect, useState, type MouseEvent } from 'react';
 import type { MissionCurrent } from '../../../contract/mission-offer';
-import { missionAccept, missionCurrent, missionDecline, missionDismiss, onMissionEvent } from '../../lib/api';
+import { missionAccept, missionCurrent, missionDecline, missionDismiss, missionShown, onMissionEvent } from '../../lib/api';
 import { Button } from '../../ui/Button';
 import { Modal } from '../../ui/Modal';
-import { canStart, cardLines, isPointerClick, isWaiting, keyAction, timeLeft, untrustedMeta, when } from './mission-card';
+import {
+  canStart,
+  cardLines,
+  isPointerClick,
+  isWaiting,
+  keyAction,
+  timeLeft,
+  untrustedMeta,
+  visibilityReport,
+  when,
+} from './mission-card';
 import './missions.css';
 
 export default function MissionCardHost(): JSX.Element | null {
@@ -44,6 +54,20 @@ export default function MissionCardHost(): JSX.Element | null {
     if (!offerId) return;
     void (waiting ? missionDecline({ offerId }) : missionDismiss({ offerId })).then(refresh);
   }, [offerId, waiting, refresh]);
+
+  // PLIC-31 (F7): tell the core when the ready card is on screen and when it is hidden again
+  // (window minimised, another desktop) — Start's delay counts from the core's own clock.
+  const readyId = current?.status === 'ready' ? current.offerId : null;
+  useEffect(() => {
+    if (!readyId) return;
+    const report = () => {
+      const visible = visibilityReport('ready', document.visibilityState);
+      if (visible !== null) void missionShown({ offerId: readyId, visible }).then(refresh);
+    };
+    report();
+    document.addEventListener('visibilitychange', report);
+    return () => document.removeEventListener('visibilitychange', report);
+  }, [readyId, refresh]);
 
   useEffect(() => {
     if (!offerId) return;

@@ -8,7 +8,8 @@
 //! * an offer still waiting at its expiry becomes `expired`, and an expired offer cannot be
 //!   accepted;
 //! * Start is taken only with the fingerprint of the card the person saw, after the card has
-//!   been ready for [`START_DELAY_MS`];
+//!   been **visible** for [`START_DELAY_MS`] — the webview reports when it is shown and hidden
+//!   ([`Desk::shown`], PLIC-31 F7); hidden again, the delay starts over;
 //! * states only move forward; final ones are kept [`RETAIN_MS`], then forgotten;
 //! * PLIC-31 (M2): at most [`Limits::cards_per_hour`] cards in a rolling hour (`MISSION_BUSY`),
 //!   and [`Limits::refusals_before_lockout`] refusals in a row (Refuse, or a card left to expire)
@@ -185,8 +186,14 @@ pub(crate) trait MissionEnv: Send + Sync {
 #[derive(Clone)]
 enum Card {
     Preparing,
-    Ready { prepared: Prepared, ready_at: u64 },
-    Blocked { reason: String },
+    /// `shown_at`: since when the webview has reported the card visible, without a break.
+    Ready {
+        prepared: Prepared,
+        shown_at: Option<u64>,
+    },
+    Blocked {
+        reason: String,
+    },
 }
 
 struct Offer {
@@ -458,7 +465,7 @@ impl Desk {
         let card = match self.env.prepare(&seed) {
             Ok(prepared) => Card::Ready {
                 prepared,
-                ready_at: self.env.now_ms(),
+                shown_at: None,
             },
             Err(reason) => Card::Blocked { reason },
         };
@@ -580,9 +587,9 @@ impl Desk {
                 v["status"] = json!("blocked");
                 v["reason"] = json!(reason);
             }
-            Card::Ready { prepared, ready_at } => {
+            Card::Ready { prepared, shown_at } => {
                 v["status"] = json!("ready");
-                v["startableAt"] = json!(ready_at + START_DELAY_MS);
+                v["startableAt"] = json!(shown_at.map(|t| t + START_DELAY_MS));
                 v["fingerprint"] = json!(prepared.fingerprint);
                 v["card"] = prepared.card.clone();
             }
@@ -624,10 +631,10 @@ impl Desk {
         if o.state != OfferState::AwaitingApproval || now >= o.expires_at {
             return Err(invalid("this mission offer is no longer waiting"));
         }
-        let Card::Ready { prepared, ready_at } = &o.card else {
+        let Card::Ready { prepared, shown_at } = &o.card else {
             return Err(invalid("this mission offer cannot be started"));
         };
-        if now < ready_at + START_DELAY_MS {
+        if shown_at.is_none_or(|t| now < t + START_DELAY_MS) {
             return Err(invalid("the card has not been shown long enough"));
         }
         if prepared.fingerprint != fingerprint {
@@ -637,6 +644,32 @@ impl Desk {
         self.bump(&mut inner);
         drop(inner);
         self.env.changed();
+        Ok(())
+    }
+
+    /// The webview reports the ready card of a waiting offer visible (`true`) or hidden. The
+    /// delay of Start counts from the first "visible" after the last "hidden".
+    pub(crate) fn shown(&self, offer_id: &str, visible: bool) -> Result<(), AppError> {
+        let now = self.env.now_ms();
+        let mut inner = self.lock();
+        let o = inner
+            .offers
+            .iter_mut()
+            .find(|o| o.seed.offer_id == offer_id)
+            .ok_or_else(not_found)?;
+        if o.state != OfferState::AwaitingApproval {
+            return Err(invalid("this mission offer is no longer waiting"));
+        }
+        let Card::Ready { shown_at, .. } = &mut o.card else {
+            return Err(invalid("this mission offer has no card to show"));
+        };
+        let before = *shown_at;
+        *shown_at = if visible { before.or(Some(now)) } else { None };
+        if *shown_at != before {
+            self.bump(&mut inner);
+            drop(inner);
+            self.env.changed();
+        }
         Ok(())
     }
 

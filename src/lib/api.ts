@@ -40,7 +40,13 @@ import type {
   SetCriterionInput,
   TicketWork,
 } from '../../contract/jira-tickets';
-import type { MissionAcceptInput, MissionCurrent, MissionDeclineInput, MissionEvent } from '../../contract/mission-offer';
+import type {
+  MissionAcceptInput,
+  MissionCurrent,
+  MissionDeclineInput,
+  MissionEvent,
+  MissionShownInput,
+} from '../../contract/mission-offer';
 import type { CohorteDraftData, CohorteDraftInput, CohorteHostInput, JiraCohorteSettings } from '../../contract/jira-cohorte-bridge';
 import type { OpenTargetRequest, OpenTargetResponse } from '../../contract/open-target';
 import type { SessionProjectHealthResponse, SessionTrustFolderResponse } from '../../contract/claude-project-health';
@@ -586,6 +592,8 @@ export const orchestratorSetLimits = (input: SetLimitsInput) =>
 export const missionCurrent = () => ipc<Result<MissionCurrent>>('mission_current');
 /** PLIC-28: the card's Start — the fingerprint of the card shown. */
 export const missionAccept = (input: MissionAcceptInput) => ipc<Result<null>>('mission_accept', { input });
+/** PLIC-31 (F7): the card is visible on screen, or hidden again — Start's delay counts from here. */
+export const missionShown = (input: MissionShownInput) => ipc<Result<null>>('mission_shown', { input });
 /** PLIC-28: the card's Refuse. */
 export const missionDecline = (input: MissionDeclineInput) => ipc<Result<null>>('mission_decline', { input });
 /** PLIC-28: close the card of an offer already started (or failed). */

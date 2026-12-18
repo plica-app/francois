@@ -5,10 +5,25 @@ import type { MissionCard, MissionCurrent } from '../../../contract/mission-offe
 
 type Current = Exclude<MissionCurrent, null>;
 
-/** Start is enabled only on a ready card, shown long enough, not yet expired. */
+/**
+ * Start is enabled only on a ready card the core has seen visible long enough (`startableAt` is
+ * null until the webview reported it visible — PLIC-31 F7), not yet expired.
+ */
 export function canStart(current: MissionCurrent, now: number): boolean {
-  if (!current || current.status !== 'ready') return false;
+  if (!current || current.status !== 'ready' || current.startableAt === null) return false;
   return now >= current.startableAt && now < current.expiresAt;
+}
+
+/**
+ * What to tell the core about the card on screen (PLIC-31 F7): a ready card is reported visible
+ * or hidden with the page; anything else has nothing to start, so nothing is reported.
+ */
+export function visibilityReport(
+  status: string | undefined,
+  visibility: DocumentVisibilityState,
+): boolean | null {
+  if (status !== 'ready') return null;
+  return visibility === 'visible';
 }
 
 /**

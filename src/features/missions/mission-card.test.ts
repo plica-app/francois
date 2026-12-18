@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MissionCard, MissionCurrent } from '../../../contract/mission-offer';
-import { canStart, cardLines, isPointerClick, isWaiting, keyAction, timeLeft, untrustedMeta, when } from './mission-card';
+import { canStart, cardLines, isPointerClick, isWaiting, keyAction, timeLeft, untrustedMeta, visibilityReport, when } from './mission-card';
 
 const card: MissionCard = {
   requestedThrough: 'Hameau',
@@ -115,5 +115,19 @@ describe('the untrusted block (PLIC-31 F8)', () => {
     expect(untrustedMeta({ ...card.ticket, reporter: null, updatedAt: null })).toBe(
       'DEMO-137 · Jira reporter: unknown · last modified: unknown',
     );
+  });
+});
+
+describe('visibility (PLIC-31 F7)', () => {
+  it('never enables Start before the core has seen the card visible', () => {
+    expect(canStart({ ...ready, startableAt: null }, 5_000)).toBe(false);
+  });
+
+  it('reports a ready card visible or hidden, and nothing else', () => {
+    expect(visibilityReport(ready.status, 'visible')).toBe(true);
+    expect(visibilityReport(ready.status, 'hidden')).toBe(false);
+    expect(visibilityReport(undefined, 'visible')).toBeNull();
+    expect(visibilityReport('preparing', 'visible')).toBeNull();
+    expect(visibilityReport('started', 'visible')).toBeNull();
   });
 });

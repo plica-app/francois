@@ -37,6 +37,7 @@ fn an_offer_waits_for_the_person_and_launches_nothing() {
     let r = desk.offer(offer_params(ID, 600_000)).unwrap();
     assert_eq!(r, json!({ "offerId": ID, "state": "awaitingApproval" }));
     desk.prepare(ID);
+    let _ = desk.shown(ID, true);
     assert_eq!(desk.current().unwrap()["status"], "ready");
     assert_eq!(env.launches.load(Ordering::SeqCst), 0);
 }
@@ -46,6 +47,7 @@ fn without_a_click_nothing_starts_for_the_whole_ttl_then_it_expires() {
     let (env, desk) = desk();
     desk.offer(offer_params(ID, 600_000)).unwrap();
     desk.prepare(ID);
+    let _ = desk.shown(ID, true);
     // Walk the whole lifetime of the offer: every read and tick along the way launches nothing.
     for _ in 0..600 {
         env.advance(1_000);
@@ -69,6 +71,7 @@ fn start_needs_the_shown_fingerprint_after_two_seconds() {
     desk.offer(offer_params(ID, 600_000)).unwrap();
     assert!(desk.accept(ID, "fp").is_err(), "not ready yet");
     desk.prepare(ID);
+    let _ = desk.shown(ID, true);
     assert!(desk.accept(ID, "fp").is_err(), "shown for less than 2 s");
     env.advance(START_DELAY_MS);
     assert!(desk.accept(ID, "other").is_err(), "not the card shown");
@@ -97,6 +100,7 @@ fn a_launch_that_fails_carries_only_a_code() {
         Err((FailCode::Changed, "HEAD moved to /secret/path".into()));
     desk.offer(offer_params(ID, 600_000)).unwrap();
     desk.prepare(ID);
+    let _ = desk.shown(ID, true);
     env.advance(START_DELAY_MS);
     desk.accept(ID, "fp").unwrap();
     desk.launch(ID);
@@ -120,6 +124,7 @@ fn the_card_follows_a_started_offer_until_closed_and_a_waiting_one_cannot_be_dis
     desk.offer(offer_params(ID, 600_000)).unwrap();
     assert!(desk.dismiss(ID).is_err());
     desk.prepare(ID);
+    let _ = desk.shown(ID, true);
     env.advance(START_DELAY_MS);
     desk.accept(ID, "fp").unwrap();
     assert_eq!(desk.current().unwrap()["status"], "starting");
@@ -137,6 +142,7 @@ fn a_blocked_card_can_only_be_refused() {
     env.prepare_ok.store(false, Ordering::SeqCst);
     desk.offer(offer_params(ID, 600_000)).unwrap();
     desk.prepare(ID);
+    let _ = desk.shown(ID, true);
     let c = desk.current().unwrap();
     assert_eq!(c["status"], "blocked");
     assert!(c.get("fingerprint").is_none());
@@ -194,6 +200,7 @@ fn cancel_closes_a_waiting_offer_only() {
     );
     desk.offer(offer_params(ID2, 600_000)).unwrap();
     desk.prepare(ID2);
+    let _ = desk.shown(ID2, true);
     env.advance(START_DELAY_MS);
     desk.accept(ID2, "fp").unwrap();
     desk.launch(ID2);
@@ -205,6 +212,7 @@ fn a_started_offer_finishes_when_its_turn_settles_or_the_session_goes() {
     let (env, desk) = desk();
     desk.offer(offer_params(ID, 600_000)).unwrap();
     desk.prepare(ID);
+    let _ = desk.shown(ID, true);
     env.advance(START_DELAY_MS);
     desk.accept(ID, "fp").unwrap();
     desk.launch(ID);
@@ -345,6 +353,7 @@ fn a_started_session_resets_the_refusals_and_cancel_or_busy_do_not_count() {
     // Started: the count goes back to zero.
     desk.offer(offer_params(&nth_id(4), 600_000)).unwrap();
     desk.prepare(&nth_id(4));
+    let _ = desk.shown(&nth_id(4), true);
     env.advance(START_DELAY_MS);
     desk.accept(&nth_id(4), "fp").unwrap();
     desk.launch(&nth_id(4));
@@ -363,4 +372,32 @@ fn the_offer_remembers_who_brought_it() {
     desk.offer_from(offer_params(ID, 600_000), Requester::AnonymousPipe)
         .unwrap();
     assert_eq!(desk.seed_of(ID).unwrap().via, Requester::AnonymousPipe);
+}
+
+// ---------- PLIC-31 (MI-11 F7): the delay counts from visibility ----------
+
+#[test]
+fn the_two_seconds_count_from_when_the_card_is_visible() {
+    let (env, desk) = desk();
+    desk.offer(offer_params(ID, 600_000)).unwrap();
+    assert!(desk.shown(ID, true).is_err(), "no card to see yet");
+    desk.prepare(ID);
+    env.advance(10_000); // ready, but the window was hidden all along
+    assert!(desk.accept(ID, "fp").is_err(), "never seen");
+    assert!(desk.current().unwrap()["startableAt"].is_null());
+    desk.shown(ID, true).unwrap();
+    let at = env.now_ms() + START_DELAY_MS;
+    assert_eq!(desk.current().unwrap()["startableAt"], at);
+    env.advance(START_DELAY_MS - 1);
+    assert!(desk.accept(ID, "fp").is_err(), "seen for less than 2 s");
+    // Hidden, then visible again: the delay starts again.
+    desk.shown(ID, false).unwrap();
+    env.advance(1);
+    desk.shown(ID, true).unwrap();
+    assert!(desk.accept(ID, "fp").is_err(), "hidden in between");
+    // A repeated "visible" does not push it back.
+    env.advance(1_000);
+    desk.shown(ID, true).unwrap();
+    env.advance(START_DELAY_MS - 1_000);
+    desk.accept(ID, "fp").unwrap();
 }

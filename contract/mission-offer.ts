@@ -118,11 +118,19 @@ export type MissionCurrent =
     } & (
       | { status: 'preparing' }
       | { status: 'blocked'; reason: string } // only Refuse
-      | { status: 'ready'; startableAt: number; fingerprint: string; card: MissionCard }
+      // startableAt: null until the webview reported the card visible (`mission_shown`), then
+      // that moment + 2 s; hidden again, null again (PLIC-31 F7).
+      | { status: 'ready'; startableAt: number | null; fingerprint: string; card: MissionCard }
       | { status: 'starting' }
       | { status: 'started'; sessionId: SessionId | null }
       | { status: 'failed'; code: MissionFailCode | null; reason: string }
     );
+
+/** `francois:mission:shown` — the card is visible on screen (`true`) or hidden again (PLIC-31 F7). */
+export interface MissionShownInput {
+  offerId: string;
+  visible: boolean;
+}
 
 /** `francois:mission:accept` — Start. Refused unless `fingerprint` is the shown card's. */
 export interface MissionAcceptInput {
