@@ -71,6 +71,9 @@ impl MissionEnv for Env {
         self.0.session_phase(id)
     }
     fn changed(&self) {}
+    fn lock_out(&self) -> bool {
+        self.0.lock_out()
+    }
 }
 
 struct Pipe {

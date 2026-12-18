@@ -85,7 +85,7 @@ export interface MissionTicketText {
 
 /** Everything the launch uses, resolved by Francois once; the fingerprint covers the same plan. */
 export interface MissionCard {
-  requestedThrough: 'Hameau';
+  requestedThrough: string; // what the pipe established about who asked (PLIC-31 M2) — never a name it cannot prove
   ticket: MissionTicketText;
   project: { id: string; name: string };
   folder: string;

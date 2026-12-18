@@ -9,7 +9,10 @@
 //!   accepted;
 //! * Start is taken only with the fingerprint of the card the person saw, after the card has
 //!   been ready for [`START_DELAY_MS`];
-//! * states only move forward; final ones are kept [`RETAIN_MS`], then forgotten.
+//! * states only move forward; final ones are kept [`RETAIN_MS`], then forgotten;
+//! * PLIC-31 (M2): at most [`Limits::cards_per_hour`] cards in a rolling hour (`MISSION_BUSY`),
+//!   and [`Limits::refusals_before_lockout`] refusals in a row (Refuse, or a card left to expire)
+//!   turn missions off, on disk when it can be written, in memory otherwise.
 
 use super::params::OfferParams;
 use crate::ipc::{AppError, ErrorCode};
@@ -26,6 +29,66 @@ pub(crate) const START_DELAY_MS: u64 = 2_000;
 pub(crate) const RETAIN_MS: u64 = 24 * 60 * 60 * 1_000;
 /// A waiting `mission.wait` re-checks the clock this often, so an expiry is seen without a signal.
 const BACKSTOP: Duration = Duration::from_millis(500);
+/// The window of [`Limits::cards_per_hour`].
+const HOUR_MS: u64 = 60 * 60 * 1_000;
+
+/// Local caps (spec *Local caps and lockout*). **The one place their values are named**: the
+/// defaults are the spec's (N = 6, K = 3), and a local setting may only lower them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Limits {
+    /// Cards shown per rolling hour, whole machine (N).
+    pub cards_per_hour: u32,
+    /// The person's refusals in a row — Refuse clicked, or the card left to expire — before
+    /// missions are turned off (K). A started session resets the count; `busy`, a capped offer
+    /// and Hameau's cancel do not count.
+    pub refusals_before_lockout: u32,
+}
+
+impl Limits {
+    pub(crate) const DEFAULT: Limits = Limits {
+        cards_per_hour: 6,
+        refusals_before_lockout: 3,
+    };
+
+    /// The defaults, lowered by the local setting where it asks for less. Never raised; a
+    /// lockout needs at least one refusal.
+    pub(crate) fn lowered(cards: Option<u32>, refusals: Option<u32>) -> Limits {
+        let d = Self::DEFAULT;
+        Limits {
+            cards_per_hour: cards.map_or(d.cards_per_hour, |c| c.min(d.cards_per_hour)),
+            refusals_before_lockout: refusals.map_or(d.refusals_before_lockout, |r| {
+                r.clamp(1, d.refusals_before_lockout)
+            }),
+        }
+    }
+}
+
+/// Who brought an offer to the desk, as the pipe established it (PLIC-31 M2). Only the pipe's
+/// **anonymous** caller may — never an authenticated session (an agent Francois runs). The pipe
+/// is this user's alone, but nothing on it proves that the anonymous caller is Hameau (the
+/// spec's open question 4, a mutual proof), so the card says what is known, not more.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Requester {
+    AnonymousPipe,
+}
+
+impl Requester {
+    /// In the plan (so in the fingerprint).
+    pub(crate) fn id(self) -> &'static str {
+        match self {
+            Requester::AnonymousPipe => "pipe-anonymous",
+        }
+    }
+    /// On the card.
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Requester::AnonymousPipe => {
+                "Francois's local pipe, by a program of your account that did not identify \
+                 itself (normally Hameau)"
+            }
+        }
+    }
+}
 
 /// `MissionOfferState` (spec `mission.wait`).
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,6 +135,8 @@ pub(crate) struct OfferSeed {
     pub provider: String,
     pub tool: AgentRuntime,
     pub project_id: String,
+    /// Who brought it (PLIC-31 M2).
+    pub via: Requester,
 }
 
 /// The card, ready: what the person sees, the fingerprint of the plan it was built from, and
@@ -108,6 +173,13 @@ pub(crate) trait MissionEnv: Send + Sync {
     fn session_phase(&self, session_id: &str) -> SessionPhase;
     /// Something on the desk changed (the card follows).
     fn changed(&self);
+    /// The caps in force ([`Limits::lowered`] by the local setting).
+    fn limits(&self) -> Limits {
+        Limits::DEFAULT
+    }
+    /// Turn missions off on this machine after a lockout, as the person would. `false` when it
+    /// could not be written: the desk then holds the lockout in memory until Francois restarts.
+    fn lock_out(&self) -> bool;
 }
 
 #[derive(Clone)]
@@ -138,6 +210,12 @@ struct Offer {
 struct Inner {
     offers: Vec<Offer>,
     generation: u64,
+    /// When each card of the last hour arrived ([`Limits::cards_per_hour`]).
+    card_times: Vec<u64>,
+    /// The person's refusals since the last started session.
+    refusals_in_row: u32,
+    /// A lockout that could not be written to the settings: no offer until a restart.
+    locked: bool,
 }
 
 pub(crate) struct Desk {
@@ -176,7 +254,26 @@ impl Desk {
 
     /// Missions are on here and would take an offer (what `version` announces).
     pub(crate) fn enabled(&self) -> bool {
-        self.env.enabled()
+        !self.lock().locked && self.env.enabled()
+    }
+
+    /// One more refusal by the person; at K in a row, missions are turned off.
+    fn refused(&self) {
+        let n = {
+            let mut inner = self.lock();
+            inner.refusals_in_row += 1;
+            inner.refusals_in_row
+        };
+        if n < self.env.limits().refusals_before_lockout {
+            return;
+        }
+        let written = self.env.lock_out();
+        let mut inner = self.lock();
+        inner.refusals_in_row = 0;
+        inner.locked |= !written;
+        self.bump(&mut inner);
+        drop(inner);
+        self.env.changed();
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
@@ -215,10 +312,12 @@ impl Desk {
             .collect();
         let mut inner = self.lock();
         let mut changed = false;
+        let mut expired = 0;
         for o in inner.offers.iter_mut() {
             if o.state == OfferState::AwaitingApproval && now >= o.expires_at {
                 Self::set(o, OfferState::Expired, now);
                 changed = true;
+                expired += 1;
             }
             if o.state == OfferState::Started {
                 let phase = o
@@ -252,13 +351,33 @@ impl Desk {
         if changed {
             self.env.changed();
         }
+        // A card left to expire is the person's refusal too (spec *Local caps and lockout*).
+        for _ in 0..expired {
+            self.refused();
+        }
         changed
     }
 
-    /// `mission.offer`: checks, then one offer waiting for the person. Launches nothing.
+    /// [`Desk::offer_from`] by the pipe's anonymous caller — the tests' shorthand.
+    #[cfg(test)]
     pub(crate) fn offer(&self, p: OfferParams) -> Result<Value, AppError> {
+        self.offer_from(p, Requester::AnonymousPipe)
+    }
+
+    /// What an offer named, for tests.
+    #[cfg(test)]
+    pub(crate) fn seed_of(&self, offer_id: &str) -> Option<OfferSeed> {
+        self.lock()
+            .offers
+            .iter()
+            .find(|o| o.seed.offer_id == offer_id)
+            .map(|o| o.seed.clone())
+    }
+
+    /// `mission.offer`: checks, then one offer waiting for the person. Launches nothing.
+    pub(crate) fn offer_from(&self, p: OfferParams, via: Requester) -> Result<Value, AppError> {
         self.tick();
-        if !self.env.enabled() {
+        if !self.enabled() {
             return Err(AppError::new(
                 ErrorCode::MissionDisabled,
                 "missions are off in this Francois",
@@ -273,6 +392,7 @@ impl Desk {
         self.env
             .provider_ready(p.tool, &project_id)
             .map_err(|e| AppError::new(ErrorCode::MissionProviderUnavailable, e.message))?;
+        let limits = self.env.limits();
         let now = self.env.now_ms();
         let mut inner = self.lock();
         if inner.offers.iter().any(|o| o.seed.offer_id == p.offer_id) {
@@ -284,6 +404,18 @@ impl Desk {
                 "another mission offer is open",
             ));
         }
+        // Answered `MISSION_BUSY`, which Hameau reports as `busy`: it never reached a person,
+        // so it is not a refusal.
+        inner
+            .card_times
+            .retain(|t| now.saturating_sub(*t) < HOUR_MS);
+        if inner.card_times.len() >= limits.cards_per_hour as usize {
+            return Err(AppError::new(
+                ErrorCode::MissionBusy,
+                "too many mission cards in the last hour",
+            ));
+        }
+        inner.card_times.push(now);
         let offer = Offer {
             seed: OfferSeed {
                 offer_id: p.offer_id,
@@ -291,6 +423,7 @@ impl Desk {
                 provider: p.provider,
                 tool: p.tool,
                 project_id,
+                via,
             },
             state: OfferState::AwaitingApproval,
             code: None,
@@ -524,6 +657,7 @@ impl Desk {
         self.bump(&mut inner);
         drop(inner);
         self.env.changed();
+        self.refused();
         Ok(())
     }
 
@@ -552,6 +686,7 @@ impl Desk {
                 Ok(session_id) => {
                     o.session_id = Some(session_id);
                     Self::set(o, OfferState::Started, now);
+                    inner.refusals_in_row = 0;
                 }
                 Err((code, message)) => {
                     o.code = Some(code);

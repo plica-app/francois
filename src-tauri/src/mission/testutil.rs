@@ -16,6 +16,9 @@ pub(crate) struct FakeEnv {
     pub launch_result: Mutex<Result<String, (FailCode, String)>>,
     pub launches: AtomicUsize,
     pub phase: Mutex<SessionPhase>,
+    /// How many lockouts were asked for, and whether writing them "succeeds".
+    pub lockouts: AtomicUsize,
+    pub lock_out_ok: AtomicBool,
 }
 
 impl Default for FakeEnv {
@@ -28,6 +31,8 @@ impl Default for FakeEnv {
             launch_result: Mutex::new(Ok("s1".into())),
             launches: AtomicUsize::new(0),
             phase: Mutex::new(SessionPhase::Busy),
+            lockouts: AtomicUsize::new(0),
+            lock_out_ok: AtomicBool::new(true),
         }
     }
 }
@@ -73,4 +78,13 @@ impl MissionEnv for FakeEnv {
         *self.phase.lock().unwrap()
     }
     fn changed(&self) {}
+    fn lock_out(&self) -> bool {
+        self.lockouts.fetch_add(1, Ordering::SeqCst);
+        let ok = self.lock_out_ok.load(Ordering::SeqCst);
+        if ok {
+            // As the real one: missions off in the settings file.
+            self.enabled.store(false, Ordering::SeqCst);
+        }
+        ok
+    }
 }

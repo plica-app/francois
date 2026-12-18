@@ -24,6 +24,7 @@ pub(crate) fn plan(seed: &OfferSeed, local: &LocalPlan, brief: &str) -> Value {
         "ticket": seed.ticket,
         "provider": seed.provider,
         "francois": true,
+        "requestedThrough": seed.via.id(),
         "project": local.project_id,
         "folder": local.folder,
         "head": local.head,
@@ -76,7 +77,7 @@ pub(crate) fn card(
         Vec::new()
     };
     json!({
-        "requestedThrough": "Hameau",
+        "requestedThrough": seed.via.label(),
         "ticket": {
             "key": ticket.ticket.key,
             "url": ticket.ticket.url,
@@ -121,6 +122,7 @@ pub(crate) fn card(
 mod tests {
     use super::*;
     use crate::jira::{JiraComment, TicketRef};
+    use crate::mission::desk::Requester;
     use crate::mission::fingerprint::fingerprint;
     use crate::session::AgentRuntime;
 
@@ -131,6 +133,7 @@ mod tests {
             provider: "claude".into(),
             tool: AgentRuntime::ClaudeCode,
             project_id: "p1".into(),
+            via: crate::mission::desk::Requester::AnonymousPipe,
         }
     }
 
@@ -251,6 +254,13 @@ mod tests {
         assert_eq!(c["mode"], "plan");
         assert_eq!(c["account"]["id"], "default");
         assert_eq!(c["tool"]["label"], "Claude Code");
+        // PLIC-31 (M2): what the pipe established, not a name it cannot prove.
+        assert_eq!(c["requestedThrough"], Requester::AnonymousPipe.label());
+        assert_ne!(c["requestedThrough"], "Hameau");
+        assert_eq!(
+            plan(&seed(), &local(), "b")["requestedThrough"],
+            "pipe-anonymous"
+        );
         // PLIC-31 (F8): Jira's reporter is named as such, never as the text's author.
         assert_eq!(c["ticket"]["reporter"], "Ada");
         assert!(c["ticket"].get("author").is_none());

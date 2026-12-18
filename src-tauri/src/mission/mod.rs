@@ -30,12 +30,16 @@ use std::sync::Arc;
 /// `VersionResult.missions`: the version of the mission protocol this Francois speaks.
 pub(crate) const MISSIONS_PROTOCOL: u64 = 1;
 
-/// `mission.offer`, then — off the pipe — the card's preparation and the expiry timer.
-pub(crate) fn offer(desk: &Arc<Desk>, params: Value) -> Result<Value, crate::ipc::AppError> {
+/// `mission.offer` from `via`, then — off the pipe — the card's preparation and the expiry timer.
+pub(crate) fn offer(
+    desk: &Arc<Desk>,
+    params: Value,
+    via: desk::Requester,
+) -> Result<Value, crate::ipc::AppError> {
     let p = params::offer(params)?;
     let id = p.offer_id.clone();
     let ttl = p.ttl_ms;
-    let r = desk.offer(p)?;
+    let r = desk.offer_from(p, via)?;
     let d = desk.clone();
     let _ = std::thread::Builder::new()
         .name("mission-prepare".into())

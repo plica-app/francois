@@ -246,3 +246,121 @@ fn a_wait_returns_when_the_person_answers() {
     assert_eq!(r["state"], "declined");
     assert_eq!(r["timedOut"], false);
 }
+
+// ---------- PLIC-31 (MI-11 M2): local caps and lockout, Francois's side ----------
+
+/// A distinct offer id per round (UUID v4, lowercase).
+fn nth_id(n: u64) -> String {
+    format!("8f14e45f-ceea-467a-a866-{n:012x}")
+}
+
+#[test]
+fn the_caps_are_the_specs_and_a_local_setting_only_lowers_them() {
+    assert_eq!(Limits::DEFAULT.cards_per_hour, 6);
+    assert_eq!(Limits::DEFAULT.refusals_before_lockout, 3);
+    assert_eq!(Limits::lowered(None, None), Limits::DEFAULT);
+    let l = Limits::lowered(Some(60), Some(30));
+    assert_eq!(l, Limits::DEFAULT, "raising is ignored");
+    let l = Limits::lowered(Some(2), Some(1));
+    assert_eq!((l.cards_per_hour, l.refusals_before_lockout), (2, 1));
+    assert_eq!(Limits::lowered(None, Some(0)).refusals_before_lockout, 1);
+}
+
+#[test]
+fn at_most_n_cards_per_rolling_hour_then_busy_and_uncounted() {
+    let (env, desk) = desk();
+    for n in 0..6 {
+        let id = nth_id(n);
+        desk.offer(offer_params(&id, 600_000)).unwrap();
+        desk.cancel(&id).unwrap(); // Hameau's cancel: not a person's refusal
+        env.advance(60_000);
+    }
+    let e = desk.offer(offer_params(&nth_id(6), 600_000)).unwrap_err();
+    assert_eq!(e.code, ErrorCode::MissionBusy);
+    assert!(desk.current().is_none(), "no card for a capped offer");
+    assert!(desk.enabled(), "the cap is not a lockout");
+    // The first card leaves the window an hour after it came.
+    env.advance(3_600_000 - 6 * 60_000);
+    desk.offer(offer_params(&nth_id(7), 600_000)).unwrap();
+    assert_eq!(env.lockouts.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn k_refusals_in_a_row_lock_missions_out() {
+    let (env, desk) = desk();
+    // Refuse clicked, the card expired unanswered, Refuse again: three in a row.
+    desk.offer(offer_params(&nth_id(0), 600_000)).unwrap();
+    desk.decline(&nth_id(0)).unwrap();
+    desk.offer(offer_params(&nth_id(1), 1_000)).unwrap();
+    env.advance(1_000);
+    desk.tick();
+    assert_eq!(state(&desk, &nth_id(1)), "expired");
+    assert_eq!(env.lockouts.load(Ordering::SeqCst), 0);
+    desk.offer(offer_params(&nth_id(2), 600_000)).unwrap();
+    desk.decline(&nth_id(2)).unwrap();
+    assert_eq!(env.lockouts.load(Ordering::SeqCst), 1, "turned off on disk");
+    assert!(!desk.enabled());
+    let e = desk.offer(offer_params(&nth_id(3), 600_000)).unwrap_err();
+    assert_eq!(e.code, ErrorCode::MissionDisabled);
+    // The person turns missions back on, on the machine: the count starts again.
+    env.enabled.store(true, Ordering::SeqCst);
+    assert!(desk.enabled());
+    desk.offer(offer_params(&nth_id(4), 600_000)).unwrap();
+    desk.decline(&nth_id(4)).unwrap();
+    assert_eq!(env.lockouts.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn a_lockout_that_cannot_be_written_holds_in_memory() {
+    let (env, desk) = desk();
+    env.lock_out_ok.store(false, Ordering::SeqCst);
+    for n in 0..3 {
+        desk.offer(offer_params(&nth_id(n), 600_000)).unwrap();
+        desk.decline(&nth_id(n)).unwrap();
+    }
+    assert!(env.enabled.load(Ordering::SeqCst), "the file still says on");
+    assert!(!desk.enabled(), "but this Francois takes no offer");
+    let e = desk.offer(offer_params(&nth_id(3), 600_000)).unwrap_err();
+    assert_eq!(e.code, ErrorCode::MissionDisabled);
+}
+
+#[test]
+fn a_started_session_resets_the_refusals_and_cancel_or_busy_do_not_count() {
+    let (env, desk) = desk();
+    let refuse = |n: u64| {
+        desk.offer(offer_params(&nth_id(n), 600_000)).unwrap();
+        desk.decline(&nth_id(n)).unwrap();
+    };
+    refuse(0);
+    refuse(1);
+    // Busy (another open card) and Hameau's cancel are not refusals by the person.
+    desk.offer(offer_params(&nth_id(2), 600_000)).unwrap();
+    assert_eq!(
+        desk.offer(offer_params(&nth_id(3), 600_000))
+            .unwrap_err()
+            .code,
+        ErrorCode::MissionBusy
+    );
+    desk.cancel(&nth_id(2)).unwrap();
+    // Started: the count goes back to zero.
+    desk.offer(offer_params(&nth_id(4), 600_000)).unwrap();
+    desk.prepare(&nth_id(4));
+    env.advance(START_DELAY_MS);
+    desk.accept(&nth_id(4), "fp").unwrap();
+    desk.launch(&nth_id(4));
+    assert_eq!(state(&desk, &nth_id(4)), "started");
+    *env.phase.lock().unwrap() = SessionPhase::Gone;
+    desk.tick();
+    refuse(5);
+    refuse(6);
+    assert_eq!(env.lockouts.load(Ordering::SeqCst), 0);
+    assert!(desk.enabled());
+}
+
+#[test]
+fn the_offer_remembers_who_brought_it() {
+    let (_env, desk) = desk();
+    desk.offer_from(offer_params(ID, 600_000), Requester::AnonymousPipe)
+        .unwrap();
+    assert_eq!(desk.seed_of(ID).unwrap().via, Requester::AnonymousPipe);
+}

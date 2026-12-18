@@ -78,10 +78,20 @@ pub(crate) fn handle_request_with(
             spawn::session_spawn(host.spawn_gate(), me.as_ref(), params)
         }
         // PLIC-28 (MI-8): offers from Hameau. None of them starts anything: Start is the card's,
-        // a Tauri command, never a pipe verb.
-        "mission.offer" => with_desk(host, |d| crate::mission::offer(&d, params)),
-        "mission.wait" => with_desk(host, |d| crate::mission::wait(&d, params)),
-        "mission.cancel" => with_desk(host, |d| crate::mission::cancel(&d, params)),
+        // a Tauri command, never a pipe verb. PLIC-31 (M2): only the pipe's anonymous caller
+        // (Hameau's role) reaches the desk; an authenticated caller is a session Francois runs —
+        // an agent — and is refused.
+        "mission.offer" | "mission.wait" | "mission.cancel" => match mission_requester(caller) {
+            None => Err(AppError::new(
+                ErrorCode::CliCapabilityDenied,
+                "a session cannot offer, wait for or cancel a mission",
+            )),
+            Some(via) => with_desk(host, |d| match method {
+                "mission.offer" => crate::mission::offer(&d, params, via),
+                "mission.wait" => crate::mission::wait(&d, params),
+                _ => crate::mission::cancel(&d, params),
+            }),
+        },
         other => Err(AppError::new(
             ErrorCode::InvalidInput,
             format!("unknown method: {other}"),
@@ -173,6 +183,15 @@ fn version(host: &dyn Host) -> Value {
         v["missions"] = json!(crate::mission::MISSIONS_PROTOCOL);
     }
     v
+}
+
+/// Who may bring a mission to the desk, from what the pipe established about the caller: the
+/// anonymous caller only. Nothing on the pipe proves it is Hameau — the card says so.
+fn mission_requester(caller: &Caller) -> Option<crate::mission::desk::Requester> {
+    match caller {
+        Caller::Anonymous => Some(crate::mission::desk::Requester::AnonymousPipe),
+        Caller::Session(_) | Caller::Invalid => None,
+    }
 }
 
 fn with_desk(
@@ -605,6 +624,34 @@ mod tests {
             .unwrap();
         assert_eq!(r["result"]["state"], "awaitingApproval");
         assert_eq!(r["result"]["timedOut"], true);
+    }
+
+    /// PLIC-31 (M2): an authenticated session — an agent Francois runs — never offers, waits
+    /// for or cancels a mission. Only the pipe's anonymous caller (Hameau's role) does.
+    #[test]
+    fn a_session_caller_cannot_offer_wait_or_cancel_a_mission() {
+        let (env, host) = mission_host();
+        let me = Caller::Session("s1".into());
+        let id = "8f14e45f-ceea-467a-a866-051f0dd1c2a9";
+        for (method, params) in [
+            ("mission.offer", offer_params(project_cwd())),
+            ("mission.wait", json!({ "offerId": id, "timeoutMs": 1000 })),
+            ("mission.cancel", json!({ "offerId": id })),
+        ] {
+            let line = json!({ "id": 9, "method": method, "params": params }).to_string();
+            let r = serde_json::to_value(handle_request_with(&host, &me, &line, CS)).unwrap();
+            assert_eq!(r["error"]["code"], "CLI_CAPABILITY_DENIED", "{method}");
+        }
+        assert!(
+            host.missions.as_ref().unwrap().current().is_none(),
+            "no card"
+        );
+        assert_eq!(env.launches.load(std::sync::atomic::Ordering::SeqCst), 0);
+        // The same offer from the anonymous caller is taken, and the card says through what.
+        let r = mission_call(&host, offer_params(project_cwd()));
+        assert_eq!(r["result"]["state"], "awaitingApproval");
+        let seed = host.missions.as_ref().unwrap().seed_of(id).unwrap();
+        assert_eq!(seed.via, crate::mission::desk::Requester::AnonymousPipe);
     }
 
     #[test]

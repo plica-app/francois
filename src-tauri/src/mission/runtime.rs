@@ -2,7 +2,7 @@
 //! commands. Start and Refuse are **only** here — no pipe verb reaches them.
 
 use super::card::{self, HeadInfo, Labels};
-use super::desk::{Desk, FailCode, MissionEnv, OfferSeed, Prepared, SessionPhase};
+use super::desk::{Desk, FailCode, Limits, MissionEnv, OfferSeed, Prepared, SessionPhase};
 use super::fingerprint::fingerprint;
 use crate::ipc::{AppError, ErrorCode, IpcResult};
 use crate::jira::mission_read::MissionTicket;
@@ -181,6 +181,13 @@ impl MissionEnv for AppEnv {
     }
     fn changed(&self) {
         let _ = self.0.emit(EVENT_CHANNEL, json!({ "type": "changed" }));
+    }
+    fn limits(&self) -> Limits {
+        let s = settings::load(&self.0);
+        Limits::lowered(s.cards_per_hour, s.refusals_before_lockout)
+    }
+    fn lock_out(&self) -> bool {
+        settings::turn_missions_off(&self.0)
     }
 }
 
