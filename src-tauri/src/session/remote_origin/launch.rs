@@ -378,6 +378,10 @@ pub(crate) fn start(
     }
     let p = fresh;
     let git = git::NeutralGit::open(&p.folder)?;
+    // PLIC-31 (M3): the git that creates the worktree is the one the card showed.
+    if *git.program() != p.programs.git {
+        return Err(Refusal::Changed.error("git is not the program the card showed"));
+    }
     git.add_worktree(&p.branch, &p.worktree, &p.head)?;
 
     let preset = CreatePreset {
@@ -443,6 +447,8 @@ pub(crate) fn start(
     // nothing is sent.
     if let Err(e) = check_first_turn(engine, &id, &p) {
         crate::session::turn::fail_session_error(app, &id, e.clone());
+        // Nothing ran: the worktree and its branch go, so a new offer is not `branchExists`.
+        git.remove_worktree(&p.branch, &p.worktree);
         return Err(e);
     }
     ipc_result(do_send(

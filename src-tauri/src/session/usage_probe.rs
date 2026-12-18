@@ -149,7 +149,8 @@ pub fn run_probe(
         ));
         let (program, argv) = claude_invocation(&runtime, &cwd, args, worktree_distro.as_deref());
         // PLIC-31 (M3): and the program pinned at launch, never a PATH lookup.
-        match pin.map(|p| crate::session::remote_origin::program::pinned_claude(p.as_ref())) {
+        match pin.map(|p| crate::session::remote_origin::program::pinned_claude(p.as_ref(), false))
+        {
             None => (program, argv),
             Some(Ok(p)) => (p.path().to_string(), argv),
             Some(Err(e)) => {

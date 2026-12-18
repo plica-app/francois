@@ -136,12 +136,16 @@ pub fn begin_turn(
             return;
         }
         // PLIC-31 (M3): the known claude, never PATH, and only while it is the pinned file.
-        let pin = engine
+        // Strict (the very file the card showed) until the first turn has a thread.
+        let (pin, first) = engine
             .with_session(session_id, |s| {
-                s.remote_origin.as_ref().and_then(|o| o.program.clone())
+                (
+                    s.remote_origin.as_ref().and_then(|o| o.program.clone()),
+                    s.claude_session_id.is_none(),
+                )
             })
-            .flatten();
-        match remote_origin::program::pinned_claude(pin.as_ref()) {
+            .unwrap_or((None, true));
+        match remote_origin::program::pinned_claude(pin.as_ref(), first) {
             Ok(p) => ctx.execution.program = Some(p.path().to_string()),
             Err(e) => {
                 fail_session_error(app, session_id, e);

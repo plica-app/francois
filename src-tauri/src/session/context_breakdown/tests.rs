@@ -546,3 +546,31 @@ fn a_failed_session_bumps_the_epoch() {
     crate::session::turn::apply_fail_session(&mut s, "boom", 1);
     assert_eq!(s.context.turn_epoch, 1);
 }
+
+/// PLIC-31 (M3): a remote session whose pinned program is refused gets the refusal — and no
+/// flight is left behind for the next call to join until it times out.
+#[test]
+fn a_refused_pin_leaves_no_flight_behind() {
+    let mut s = test_session();
+    s.remote_origin = Some(crate::session::remote_origin::RemoteOrigin {
+        marked_at: 1,
+        program: Some(crate::session::remote_origin::program::ProgramId {
+            path: std::env::temp_dir()
+                .join("not-claude.exe")
+                .to_string_lossy()
+                .into_owned(),
+            size: 1,
+            modified_ms: 1,
+            file_id: "x".into(),
+        }),
+    });
+    let engine = test_engine_with(s);
+    for _ in 0..2 {
+        let e = breakdown_in_engine(&engine, "s1", true, PROBE_TIMEOUT, no_spawn).unwrap_err();
+        assert_eq!(e.code, ErrorCode::RemoteOriginRefused);
+        assert_eq!(
+            engine.with_session("s1", |s| s.context.flight.is_some()),
+            Some(false)
+        );
+    }
+}

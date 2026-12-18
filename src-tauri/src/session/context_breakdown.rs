@@ -542,6 +542,21 @@ fn breakdown_in_engine(
     timeout: Duration,
     make_spawn: impl FnOnce(&ProbeTarget) -> ProbeSpawn,
 ) -> Result<ContextBreakdownResponse, AppError> {
+    // PLIC-31 (M3): a remote session's probe runs its pinned program. Resolved before anything
+    // is reserved (and outside the sessions lock), so a refusal leaves no flight behind.
+    let pin = engine
+        .with_session(session_id, |s| {
+            s.remote_origin.as_ref().map(|o| o.program.clone())
+        })
+        .flatten();
+    let program = match pin {
+        None => None,
+        Some(p) => Some(
+            super::remote_origin::program::pinned_claude(p.as_ref(), false)?
+                .path()
+                .to_string(),
+        ),
+    };
     let step = engine
         .with_session_mut(session_id, |s| {
             if s.agent_runtime != AgentRuntime::ClaudeCode {
@@ -563,14 +578,7 @@ fn breakdown_in_engine(
                 worktree_distro: s.worktree_distro.clone(),
                 resume: s.claude_session_id.clone(),
                 remote: s.remote_origin.is_some(),
-                program: match &s.remote_origin {
-                    None => None,
-                    Some(o) => Some(
-                        super::remote_origin::program::pinned_claude(o.program.as_ref())?
-                            .path()
-                            .to_string(),
-                    ),
-                },
+                program: program.clone(),
             };
             Ok(Step::Launch(flight, target, now, super::now_ms()))
         })

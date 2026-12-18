@@ -42,9 +42,10 @@ cannot raise them.
 - The repository's Claude Code settings, hooks and MCP servers are turned off for the session.
 - Francois's git runs with hooks, filters, LFS, fsmonitor and submodules off, never fetches, and
   never reuses an existing branch.
-- Programs run from their known install paths (`~/.local/bin/claude.exe`, Git for Windows),
-  never from a `PATH` lookup or a `.cmd` shim. Their identity is part of what the card confirms,
-  and git older than 2.51.2 is refused.
+- The programs Francois starts run from their known install paths (`~/.local/bin/claude.exe`,
+  Git for Windows), never from a `PATH` lookup or a `.cmd` shim. Their identity is part of what
+  the card confirms, and git older than 2.51.2 is refused. The tools themselves still find their
+  own helpers (Claude Code runs `git`, for instance) through your `PATH`.
 - Nothing is written to Jira unless the person allowed it in the local settings.
 
 ## Residual risks

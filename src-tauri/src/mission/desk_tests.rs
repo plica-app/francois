@@ -401,3 +401,20 @@ fn the_two_seconds_count_from_when_the_card_is_visible() {
     env.advance(START_DELAY_MS - 1_000);
     desk.accept(ID, "fp").unwrap();
 }
+
+/// A cancel of a card the person had on screen counts as a refusal: otherwise a caller could
+/// cancel just before each expiry and never reach the lockout.
+#[test]
+fn cancelling_a_card_already_shown_counts_toward_the_lockout() {
+    let (env, desk) = desk();
+    for n in 0..3 {
+        let id = nth_id(n);
+        desk.offer(offer_params(&id, 600_000)).unwrap();
+        desk.prepare(&id);
+        desk.shown(&id, true).unwrap();
+        env.advance(599_000);
+        desk.cancel(&id).unwrap();
+    }
+    assert_eq!(env.lockouts.load(Ordering::SeqCst), 1);
+    assert!(!desk.enabled());
+}

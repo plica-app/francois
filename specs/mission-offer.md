@@ -90,8 +90,13 @@ Contract: `contract/mission-offer.ts`.
   (`~/.local/bin/claude.exe`; Git for Windows under Program Files or the per-user Programs
   folder) — never PATH, never a `.cmd`/`.bat` shim (`remote_origin::program`); git older than
   2.51.2 is refused `unsupported`. The session's marker pins the tool; every claude spawn of a
-  remote session (turn, `/compact`, usage and context probes, create probe) runs that path only
-  while it is still the pinned file (`program::pinned_claude`).
+  remote session (turn, `/compact`, usage and context probes, create probe) runs the known path
+  only: until its first turn has a thread, only while it is still the very file the card showed;
+  afterwards the path alone, so Claude Code updating itself does not end an accepted session
+  (`program::pinned_claude`). Remote Control stays refused for a remote session. A first turn
+  that is not the plan's removes the worktree and its branch again.
+- **FR-9** (PLIC-31) A cancel of a card the person had on screen counts as a refusal (FR-7), so
+  cancelling each card just before it expires does not avoid the lockout.
 
 ## 5. Decisions on open questions (one place each)
 

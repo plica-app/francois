@@ -39,9 +39,9 @@ const HOUR_MS: u64 = 60 * 60 * 1_000;
 pub(crate) struct Limits {
     /// Cards shown per rolling hour, whole machine (N).
     pub cards_per_hour: u32,
-    /// The person's refusals in a row — Refuse clicked, or the card left to expire — before
-    /// missions are turned off (K). A started session resets the count; `busy`, a capped offer
-    /// and Hameau's cancel do not count.
+    /// The person's refusals in a row — Refuse clicked, the card left to expire, or a card the
+    /// person had on screen cancelled — before missions are turned off (K). A started session
+    /// resets the count; `busy`, a capped offer and the cancel of a card never shown do not.
     pub refusals_before_lockout: u32,
 }
 
@@ -525,6 +525,16 @@ impl Desk {
             .find(|o| o.seed.offer_id == offer_id)
             .ok_or_else(not_found)?;
         let changed = o.state == OfferState::AwaitingApproval;
+        // PLIC-31 (M2): the person had this card on screen — a cancel then stands for the card
+        // left unanswered, so it counts like an expiry (else a caller could cancel each card
+        // just before it expires and never reach the lockout).
+        let seen = matches!(
+            o.card,
+            Card::Ready {
+                shown_at: Some(_),
+                ..
+            }
+        );
         if changed {
             Self::set(o, OfferState::Cancelled, now);
         }
@@ -533,6 +543,9 @@ impl Desk {
             self.bump(&mut inner);
             drop(inner);
             self.env.changed();
+            if seen {
+                self.refused();
+            }
         }
         Ok(r)
     }

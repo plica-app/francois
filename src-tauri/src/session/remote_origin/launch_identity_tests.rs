@@ -128,6 +128,46 @@ fn the_plans_env_names_what_francois_sets() {
     assert_ne!(with, p, "Hameau's presence changes the plan");
 }
 
+/// The environment the plan names is the one execution resolution gives the created session.
+#[test]
+fn the_plans_env_is_what_execution_resolves_for_the_session() {
+    for hameau in [false, true] {
+        let p = plan(hameau);
+        let engine = test_engine_with(created_from(&p));
+        let mut ctx = crate::session::turn::build_turn_context(
+            &engine,
+            "s1",
+            String::new(),
+            String::new(),
+            crate::session::TurnMode::Normal,
+        )
+        .unwrap();
+        crate::session::runtime_bridge::resolve_execution_with(
+            &mut ctx,
+            AgentRuntime::ClaudeCode,
+            (
+                crate::account::AccountKind::ClaudeCodeOauth,
+                Some("C:/accounts/acc".into()),
+            ),
+            |_, _| true,
+            hameau,
+        )
+        .unwrap();
+        for kv in &p.env {
+            assert!(
+                ctx.execution.environment.contains(kv),
+                "{kv:?} (hameau {hameau})"
+            );
+        }
+        for (k, _) in &ctx.execution.environment {
+            assert!(
+                p.env.iter().any(|(pk, _)| pk == k) || p.env_per_session.contains(k),
+                "{k} is set but not in the plan (hameau {hameau})"
+            );
+        }
+    }
+}
+
 #[test]
 fn a_pin_that_is_not_the_known_install_is_never_followed() {
     // A record edited on disk naming another program: refused whether or not Claude Code is
@@ -141,33 +181,53 @@ fn a_pin_that_is_not_the_known_install_is_never_followed() {
         modified_ms: 1,
         file_id: "x".into(),
     };
-    let e = pinned_claude(Some(&forged)).unwrap_err();
-    assert!(matches!(
-        reason_of(&e).as_deref(),
-        Some("changed") | Some("unsupported")
-    ));
+    for strict in [true, false] {
+        let e = pinned_claude(Some(&forged), strict).unwrap_err();
+        assert!(matches!(
+            reason_of(&e).as_deref(),
+            Some("changed") | Some("unsupported")
+        ));
+    }
+    // On a machine where Claude Code is installed at its known path: the launch holds the very
+    // file; later turns hold the path, so an update of the same install is followed.
+    if let Ok(real) = super::program::claude() {
+        assert_eq!(pinned_claude(Some(&real), true).unwrap(), real);
+        let updated_since = ProgramId {
+            size: real.size + 1,
+            ..real.clone()
+        };
+        let e = pinned_claude(Some(&updated_since), true).unwrap_err();
+        assert_eq!(reason_of(&e).as_deref(), Some("changed"));
+        assert_eq!(pinned_claude(Some(&updated_since), false).unwrap(), real);
+    }
 }
 
 /// Every claude spawn a remote-origin session makes goes through the pinned program.
 #[test]
 fn every_remote_claude_spawn_runs_the_pinned_program() {
     let turn = include_str!("../turn.rs");
-    assert!(turn.contains("remote_origin::program::pinned_claude(pin.as_ref())"));
+    assert!(turn.contains("remote_origin::program::pinned_claude(pin.as_ref(), first)"));
     let adapter = include_str!("../adapter/claude_code.rs");
     assert!(adapter.contains("(Some(pinned), \"native\") => pinned.clone(),"));
     assert!(
         adapter.contains("let program = program_override.map(String::from).unwrap_or(program);")
     );
     let compact = include_str!("../commands/turn.rs");
-    assert!(compact.contains("program::pinned_claude(pin.as_ref())"));
+    assert!(compact.contains("program::pinned_claude(pin.as_ref(), false)"));
     assert!(compact.contains("program_override.as_deref(),"));
     let usage = include_str!("../usage_probe.rs");
-    assert!(usage.contains("program::pinned_claude(p.as_ref())"));
+    assert!(usage.contains("program::pinned_claude(p.as_ref(), false)"));
     let context = include_str!("../context_breakdown.rs");
-    assert!(context.contains("program::pinned_claude(o.program.as_ref())"));
+    assert!(context.contains("program::pinned_claude(p.as_ref(), false)"));
     assert!(context.contains("let program = t.program.clone().unwrap_or(program);"));
     let create = include_str!("../commands/lifecycle.rs");
     assert!(create.contains(".and_then(|r| r.origin.program.as_ref())"));
+    // Remote Control (an interactive claude) is refused outright for a remote session.
+    let rc = include_str!("../remote/start.rs");
+    let guard = rc
+        .find("Remote Control is not available on a session of remote origin")
+        .unwrap();
+    assert!(guard < rc.find("claude_invocation(").unwrap());
     // git: never the bare name.
     let git = include_str!("git.rs");
     assert!(git.contains("crate::process_util::spawn(&self.program.path)"));

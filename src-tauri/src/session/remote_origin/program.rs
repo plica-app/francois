@@ -198,14 +198,16 @@ pub(crate) fn parse_git_version(text: &str) -> Option<(u32, u32, u32)> {
     Some((next()?, next()?, next()?))
 }
 
-/// The claude a remote-origin session spawns: always the known install path — never PATH —
-/// and, when the session pinned one at launch, only while it is still that very file. A pin
-/// naming another path (a record edited on disk) is refused, never followed.
-pub(crate) fn pinned_claude(pin: Option<&ProgramId>) -> Result<ProgramId, AppError> {
+/// The claude a remote-origin session spawns: always the known install path — never PATH. A
+/// pin naming another path (a record edited on disk) is refused, never followed. `strict` (the
+/// launch, up to the session's first turn): only while the file is still the very one the card
+/// showed. Afterwards the path alone is held, so Claude Code updating itself does not end a
+/// session the person already accepted.
+pub(crate) fn pinned_claude(pin: Option<&ProgramId>, strict: bool) -> Result<ProgramId, AppError> {
     let known = claude()?;
     match pin {
         None => Ok(known),
-        Some(p) if *p == known => Ok(known),
+        Some(p) if *p == known || (!strict && p.path == known.path) => Ok(known),
         Some(p) => Err(Refusal::Changed.error(format!(
             "{} is not the Claude Code this session was started with",
             p.path

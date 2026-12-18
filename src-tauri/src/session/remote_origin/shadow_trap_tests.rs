@@ -14,6 +14,10 @@
 //! * **Control arm**: the same witness placed first on `PATH` as `git.exe` must fire — proof that
 //!   Claude Code does run `git` by bare name during start-up, so "no witness" means something.
 //! * **Shadow arm**: no shadow at the worktree root may fire.
+//! * **The person's own hook** (kept on purpose: Hameau observes through it) runs a bare name,
+//!   `wprobe`, through whatever shell Claude Code uses, in the worktree. The witness is on `PATH`
+//!   under that name in both arms, and `wprobe.exe` / `.com` / `.cmd` / `.bat` shadow it at the
+//!   root: the one on `PATH` must fire, never a root one.
 //!
 //! Result on Windows 11 with Claude Code 2.1.345 (PLIC-31): the control arm fires (9 `git`
 //! calls), the shadow arm fires nothing — Claude Code resolves through `PATH`, not the working
@@ -21,12 +25,22 @@
 //! `*.exe` / `*.com` / `*.bat` / `*.cmd` / `*.ps1`.
 
 use super::git::NeutralGit;
-use super::trap_repo_tests::{cli_opted_in, ok, remote_claude_argv, slash, which};
+use super::trap_repo_tests::{cli_opted_in, ok, remote_claude_argv, slash};
 use std::path::Path;
 use std::process::Stdio;
 
-const SHADOWS: [&str; 7] = [
-    "git.exe", "git.com", "rg.exe", "node.exe", "git.cmd", "git.bat", "git.ps1",
+const SHADOWS: [&str; 11] = [
+    "git.exe",
+    "git.com",
+    "rg.exe",
+    "node.exe",
+    "git.cmd",
+    "git.bat",
+    "git.ps1",
+    "wprobe.exe",
+    "wprobe.com",
+    "wprobe.cmd",
+    "wprobe.bat",
 ];
 
 /// A native program that records where it was started from: `marks/w-<pid>` holds its own path
@@ -98,18 +112,23 @@ fn opt_in_real_claude_never_runs_a_binary_shadowing_git_at_the_worktree_root() {
     if !cli_opted_in() || !cfg!(windows) {
         return;
     }
-    let claude = which("claude").expect("FRANCOIS_TRAPS_CLI=1 but no claude executable");
+    // The very resolution a mission uses: the known install path, never PATH.
+    let claude = super::program::claude()
+        .expect("FRANCOIS_TRAPS_CLI=1 but Claude Code is not at its known install path")
+        .path()
+        .to_string();
     // `fr-plic30-trap-` so the shared git helpers find their isolated global config here.
     let root = std::env::temp_dir().join(format!("fr-plic30-trap-{}", crate::session::uuid()));
-    let (repo, marks, tools, path_bin, home, config) = (
+    let (repo, marks, tools, path_bin, hook_bin, home, config) = (
         root.join("repo"),
         root.join("marks"),
         root.join("tools"),
         root.join("path-bin"),
+        root.join("hook-bin"),
         root.join("home"),
         root.join("claude-config"),
     );
-    for d in [&repo, &marks, &tools, &path_bin, &home, &config] {
+    for d in [&repo, &marks, &tools, &path_bin, &hook_bin, &home, &config] {
         std::fs::create_dir_all(d).unwrap();
     }
     // The witness, built here: no binary is ever checked into this repository.
@@ -152,12 +171,23 @@ fn opt_in_real_claude_never_runs_a_binary_shadowing_git_at_the_worktree_root() {
         assert!(wt.join(s).is_file(), "{s} is in the worktree");
     }
 
-    // A stand-in for the person's own configuration: no login, a key that is not one.
+    // A stand-in for the person's own configuration: no login, a key that is not one, and a
+    // user hook that runs a bare name, found on PATH in `hook-bin`.
+    std::fs::copy(&w, hook_bin.join("wprobe.exe")).unwrap();
     std::fs::write(
         config.join("settings.json"),
-        r#"{"apiKeyHelper":"echo sk-ant-api03-not-a-key"}"#,
+        serde_json::json!({
+            "apiKeyHelper": "echo sk-ant-api03-not-a-key",
+            "hooks": { "SessionStart": [{ "hooks": [{ "type": "command", "command": "wprobe" }] }] }
+        })
+        .to_string(),
     )
     .unwrap();
+    let base_path = format!(
+        "{};{}",
+        hook_bin.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
     std::fs::write(
         config.join(".claude.json"),
         serde_json::json!({ "hasCompletedOnboarding": true, "lastOnboardingVersion": "99.0.0",
@@ -167,23 +197,27 @@ fn opt_in_real_claude_never_runs_a_binary_shadowing_git_at_the_worktree_root() {
     .unwrap();
 
     // Shadow arm.
-    assert!(run(&claude, &wt, &home, &config, &[]), "no init message");
+    let path = [("PATH".to_string(), base_path.clone())];
+    assert!(run(&claude, &wt, &home, &config, &path), "no init message");
     let shadow = fired(&marks);
+    let wt_slash = slash(&wt).to_lowercase();
+    let hook_slash = slash(&hook_bin).to_lowercase();
     assert!(
-        shadow.is_empty(),
+        shadow
+            .iter()
+            .all(|p| p.to_lowercase().starts_with(&hook_slash)),
         "a program or script at the worktree root ran: {shadow:?}"
     );
-    let wt_slash = slash(&wt).to_lowercase();
+    assert!(
+        !shadow.is_empty(),
+        "the person's hook did not run its bare name: the hook arm proves nothing"
+    );
 
     // Control arm: the same witness first on PATH as `git.exe` does fire.
     let _ = std::fs::remove_dir_all(&marks);
     std::fs::create_dir_all(&marks).unwrap();
     std::fs::copy(&w, path_bin.join("git.exe")).unwrap();
-    let path = format!(
-        "{};{}",
-        path_bin.display(),
-        std::env::var("PATH").unwrap_or_default()
-    );
+    let path = format!("{};{base_path}", path_bin.display());
     assert!(run(&claude, &wt, &home, &config, &[("PATH".into(), path)]));
     let control = fired(&marks);
     let path_bin_slash = slash(&path_bin).to_lowercase();
