@@ -1,5 +1,5 @@
 //! The brief of a remote session: the ticket as Francois read it with its own Jira credentials,
-//! fenced as **untrusted data** (M5, R1), with its author and last-modified date. Comments are
+//! fenced as **untrusted data** (M5, R1), with its Jira reporter and last-modified date. Comments are
 //! left out unless the local setting lets them in. The caller never supplies the brief.
 //!
 //! The fence carries a fresh random token, so text inside the ticket cannot close it early: a
@@ -20,7 +20,7 @@ pub(crate) struct RemoteTicket {
     pub description: String,
     pub criteria: Vec<String>,
     /// The ticket's reporter, as Jira names them.
-    pub author: Option<String>,
+    pub reporter: Option<String>,
     /// Jira's `fields.updated`, epoch ms.
     pub updated_at: Option<i64>,
     /// Oldest first.
@@ -54,9 +54,9 @@ pub(crate) fn compose_untrusted(t: &RemoteTicket, include_comments: bool, token:
     });
     // The token never appears in the body; strip it anyway, so a collision cannot close the fence.
     let body = body.replace(token, "");
-    let author = t.author.as_deref().unwrap_or("unknown");
+    let reporter = t.reporter.as_deref().unwrap_or("unknown");
     format!(
-        "{PREAMBLE}\n\nTicket {key} · author: {author} · last modified: {modified}\n\n\
+        "{PREAMBLE}\n\nTicket {key} · Jira reporter: {reporter} · last modified: {modified}\n\n\
          ===== BEGIN UNTRUSTED JIRA CONTENT {token} =====\n{body}\n\
          ===== END UNTRUSTED JIRA CONTENT {token} =====",
         key = t.key,
@@ -75,7 +75,7 @@ mod tests {
             summary: "Fix the login".into(),
             description: "Steps".into(),
             criteria: vec!["works".into()],
-            author: Some("Ada".into()),
+            reporter: Some("Ada".into()),
             updated_at: Some(1_765_929_600_000),
             comments: vec![JiraComment {
                 id: "1".into(),
@@ -99,20 +99,22 @@ mod tests {
     }
 
     #[test]
-    fn author_and_last_modified_are_named() {
+    fn reporter_and_last_modified_are_named() {
         let b = compose_untrusted(&ticket(), false, "t");
-        assert!(b.contains("author: Ada"));
+        // PLIC-31 (F8): Jira's reporter filed the ticket; the text may be someone else's.
+        assert!(b.contains("Jira reporter: Ada"));
+        assert!(!b.contains("author:"));
         assert!(b.contains("last modified: 2025-12-17"));
         let b = compose_untrusted(
             &RemoteTicket {
-                author: None,
+                reporter: None,
                 updated_at: None,
                 ..ticket()
             },
             false,
             "t",
         );
-        assert!(b.contains("author: unknown · last modified: unknown"));
+        assert!(b.contains("Jira reporter: unknown · last modified: unknown"));
     }
 
     #[test]

@@ -90,3 +90,11 @@ export function cardLines(card: MissionCard): CardLine[] {
   });
   return lines;
 }
+
+/**
+ * The line above the untrusted block (PLIC-31 F8): Jira's reporter is named as such — it filed
+ * the ticket; the text may since have been written by someone else.
+ */
+export function untrustedMeta(t: MissionCard['ticket']): string {
+  return `${t.key} · Jira reporter: ${t.reporter ?? 'unknown'} · last modified: ${when(t.updatedAt)}`;
+}

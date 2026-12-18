@@ -84,7 +84,7 @@ pub(crate) fn card(
             "summary": ticket.ticket.summary,
             "description": ticket.description,
             "criteria": ticket.criteria,
-            "author": ticket.author,
+            "reporter": ticket.reporter,
             "updatedAt": ticket.updated_at,
             "comments": comments,
         },
@@ -166,7 +166,7 @@ mod tests {
             },
             description: "<script>alert(1)</script>".into(),
             criteria: vec![],
-            author: Some("Ada".into()),
+            reporter: Some("Ada".into()),
             updated_at: Some(5),
             comments: vec![JiraComment {
                 id: "1".into(),
@@ -251,7 +251,9 @@ mod tests {
         assert_eq!(c["mode"], "plan");
         assert_eq!(c["account"]["id"], "default");
         assert_eq!(c["tool"]["label"], "Claude Code");
-        assert_eq!(c["ticket"]["author"], "Ada");
+        // PLIC-31 (F8): Jira's reporter is named as such, never as the text's author.
+        assert_eq!(c["ticket"]["reporter"], "Ada");
+        assert!(c["ticket"].get("author").is_none());
         assert_eq!(c["ticket"]["updatedAt"], 5);
         assert_eq!(c["ticket"]["comments"], json!([]));
         let with = card(

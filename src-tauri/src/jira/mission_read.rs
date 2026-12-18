@@ -20,8 +20,8 @@ pub struct MissionTicket {
     /// The description with the criteria section removed.
     pub description: String,
     pub criteria: Vec<String>,
-    /// The reporter's display name.
-    pub author: Option<String>,
+    /// The reporter's display name — who filed the ticket, not necessarily who wrote its text.
+    pub reporter: Option<String>,
     /// Jira's `fields.updated`, epoch ms.
     pub updated_at: Option<i64>,
     /// Oldest first; empty unless asked for.
@@ -107,7 +107,7 @@ pub fn read(
         },
         description: criteria::description_without_criteria(&issue, &source),
         criteria: criteria::extract_criteria(&issue, &source),
-        author: issue.reporter.as_ref().map(|u| u.display_name.clone()),
+        reporter: issue.reporter.as_ref().map(|u| u.display_name.clone()),
         updated_at,
         comments,
     })
@@ -201,7 +201,7 @@ mod tests {
         let t = read(&r, "DEMO-137", "p1", false).unwrap();
         assert_eq!(t.ticket.key, "DEMO-137");
         assert_eq!(t.ticket.site.as_deref(), Some("a.atlassian.net"));
-        assert_eq!(t.author.as_deref(), Some("Ada"));
+        assert_eq!(t.reporter.as_deref(), Some("Ada"));
         assert!(t.updated_at.is_some());
         assert!(t.comments.is_empty(), "comments are not read unless asked");
         assert_eq!(f.calls(), ["issue DEMO-137"]);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MissionCard, MissionCurrent } from '../../../contract/mission-offer';
-import { canStart, cardLines, isPointerClick, isWaiting, keyAction, timeLeft, when } from './mission-card';
+import { canStart, cardLines, isPointerClick, isWaiting, keyAction, timeLeft, untrustedMeta, when } from './mission-card';
 
 const card: MissionCard = {
   requestedThrough: 'Hameau',
@@ -11,7 +11,7 @@ const card: MissionCard = {
     summary: 'Fix the login',
     description: '<b>steps</b>',
     criteria: [],
-    author: 'Ada',
+    reporter: 'Ada',
     updatedAt: 5,
     comments: [],
   },
@@ -104,5 +104,16 @@ describe('mission card', () => {
       jira: { comments: false, startWrite: true },
     });
     expect(lines.filter((l) => l.note).map((l) => l.label)).toEqual(['Note', 'Jira']);
+  });
+});
+
+describe('the untrusted block (PLIC-31 F8)', () => {
+  it("names Jira's reporter as such, never as the text's author", () => {
+    const meta = untrustedMeta(card.ticket);
+    expect(meta).toBe(`DEMO-137 · Jira reporter: Ada · last modified: ${when(5)}`);
+    expect(meta).not.toMatch(/author/i);
+    expect(untrustedMeta({ ...card.ticket, reporter: null, updatedAt: null })).toBe(
+      'DEMO-137 · Jira reporter: unknown · last modified: unknown',
+    );
   });
 });

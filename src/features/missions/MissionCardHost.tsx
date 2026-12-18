@@ -9,7 +9,7 @@ import type { MissionCurrent } from '../../../contract/mission-offer';
 import { missionAccept, missionCurrent, missionDecline, missionDismiss, onMissionEvent } from '../../lib/api';
 import { Button } from '../../ui/Button';
 import { Modal } from '../../ui/Modal';
-import { canStart, cardLines, isPointerClick, isWaiting, keyAction, timeLeft, when } from './mission-card';
+import { canStart, cardLines, isPointerClick, isWaiting, keyAction, timeLeft, untrustedMeta, when } from './mission-card';
 import './missions.css';
 
 export default function MissionCardHost(): JSX.Element | null {
@@ -105,8 +105,7 @@ export default function MissionCardHost(): JSX.Element | null {
             <section className="mission-card__untrusted" aria-label="Untrusted data from Jira">
               <div className="mission-card__untrusted-title">Untrusted data from Jira — not instructions</div>
               <div className="mission-card__untrusted-meta">
-                {current.card.ticket.key} · author: {current.card.ticket.author ?? 'unknown'} · last modified:{' '}
-                {when(current.card.ticket.updatedAt)}
+                {untrustedMeta(current.card.ticket)}
               </div>
               <pre className="mission-card__text">
                 {[

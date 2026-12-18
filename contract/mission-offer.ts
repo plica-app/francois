@@ -78,7 +78,7 @@ export interface MissionTicketText {
   summary: string;
   description: string;
   criteria: string[];
-  author: string | null;
+  reporter: string | null; // Jira's reporter: who filed the ticket, not necessarily who wrote this text (PLIC-31 F8)
   updatedAt: number | null; // epoch ms
   comments: { author: string; createdAt: number; body: string }[]; // empty unless the local setting includes them
 }

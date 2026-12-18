@@ -64,7 +64,7 @@ fn remote_ticket(t: &MissionTicket) -> RemoteTicket {
         summary: t.ticket.summary.clone(),
         description: t.description.clone(),
         criteria: t.criteria.clone(),
-        author: t.author.clone(),
+        reporter: t.reporter.clone(),
         updated_at: t.updated_at,
         comments: t.comments.clone(),
     }
