@@ -101,8 +101,9 @@ pub(crate) const SESSION_CONFIG: [(&str, &str); 23] = [
     // No transport (`GIT_ALLOW_PROTOCOL` too): no `ext::`, helper, ssh, proxy or fetch.
     ("protocol.allow", "never"),
     ("protocol.ext.allow", "never"),
-    // A bare repository committed inside the tree is not opened (its `config` would be
-    // committed content).
+    // A bare repository committed inside the tree is not *discovered* (`git -C inner.git`). An
+    // explicit `--git-dir` / `GIT_DIR` / `GIT_COMMON_DIR` still opens it and reads its committed
+    // `config`: such a tree is refused at the plan instead ([`NeutralGit::check_tree`], MI-11 H2).
     ("safe.bareRepository", "explicit"),
 ];
 

@@ -42,7 +42,7 @@ Contract: `contract/mission-offer.ts`.
    PLIC-31), takes a pointer click only, and carries the card's fingerprint.
 4. On Start the plan is resolved again; any difference refuses `failed changed`. Otherwise the
    worktree is created under `git-v1` (refused `unsupported` if its configuration holds what §8
-   cannot override), every git of the session then runs under `git-session-v1` (§8), the session
+   cannot override), every git of the session then runs under `git-session-v2` (§8), the session
    starts read-only with the fenced brief whose
    hash the card held, and nothing is written to Jira unless `jiraStartWrite` is set locally.
 5. Hameau long-polls `mission.wait` until a final state; it may `mission.cancel` a waiting offer.
@@ -58,8 +58,12 @@ Contract: `contract/mission-offer.ts`.
   Windows the server reads the client's process id from the OS (`GetNamedPipeClientProcessId`),
   opens it, requires a creation time no later than the connection (a reused id is not placed),
   and refuses it when it is in a job Francois created for a supervised child — every agent
-  process (turns, `/compact`, Codex, ACP, the OpenAI runtime's tool commands, the Remote Control
-  host in its PTY) starts in one, with no breakaway, so whatever an agent starts is in it too. A client the system will not answer
+  process (turns, `/compact`, Codex, ACP, the OpenAI runtime's tool commands, the context probe)
+  is **created suspended**, put in its job, then resumed (`process_util::supervision`
+  `spawn_in_job`), so not one instruction of it runs outside the job; the PTY launches (the
+  Remote Control host, the `claude --teleport` of a cloud adoption, the account login, Cohorte's
+  confirm runs) are put in one right after the PTY creates them (`contain_pty_child`); no job
+  allows breakaway, so whatever an agent starts is in it too. A client the system will not answer
   for is refused as well; other OSes place nothing (missions are Windows-only).
   `cli::Caller::AnonymousUnplaced`, `cli::transport_windows::peer_origin`. Checks in order: params, `MISSION_DISABLED` (missions off, the default, or locked out),
   `MISSION_UNKNOWN_PROJECT` (`cwd` equals no project root, lexical comparison, no link followed),
@@ -137,8 +141,8 @@ Contract: `contract/mission-offer.ts`.
 
 | Question | Choice | Where |
 |---|---|---|
-| OS scope (Antoine) | Windows only in V1 | `remote_origin::launch::check_tool_on` |
-| Codex / Grok with Francois | Refused (`MISSION_PROVIDER_UNAVAILABLE`) until MI-9 applies `codex-v1` (`verified: false`); Grok excluded on Windows | `neutralize::{CODEX,GROK}.verified` |
+| OS scope (Antoine) | **V1: Windows only** | `remote_origin::launch::check_tool_on` |
+| Tools (Antoine, D1, 2026-12-18) | **V1: Claude Code only. Codex and Grok are excluded from V1, with or without Francois** — refused `MISSION_PROVIDER_UNAVAILABLE` (`verified: false`); not a pending proof, a decision | `neutralize::{CODEX,GROK}.verified` |
 | Spec OQ 5 ticket pattern | Strict missions pattern | `launch::valid_ticket_key` |
 | Spec OQ 6 branch | `mission/<KEY>`, refused when it exists | `git::mission_branch` |
 | Missions switch | `missions` in `remote-origin.json`, off by default | `remote_origin::settings` |
@@ -156,17 +160,21 @@ Contract: `contract/mission-offer.ts`.
 - Offers live in memory: after a restart `mission.wait` answers `MISSION_NOT_FOUND` (Hameau:
   `failed francois`), even for a session that started. The spec's 24 h holds only while the app runs.
 - `finished` is seen only if a tick (a `mission.wait`, a card read) observes the turn running.
-- Only an anonymous caller placed outside every session's job may call the `mission.*` verbs
-  (FR-2), but nothing on the pipe proves it is Hameau. The job check places a process, it does
-  not authenticate one. Known ways around it, each needing a command the person approved (R4):
-  having a process created **outside** the job on the agent's behalf (WMI
-  `Win32_Process.Create`, the Task Scheduler, a running Explorer asked to open a file, a
-  service); a client that exits right after connecting and whose id is reused by an older
-  process (bounded by the creation-time check). Not in a job, so not refused from there: the
-  SHELL tab (the person's own terminal), the `claude --teleport` run of a cloud adoption, Cohorte
-  runs, the account login, and the usage / context probes (slash commands, no tool use). A
-  Hameau daemon started from inside a session would be refused too (and is killed with that
-  session's job). The card remains the barrier.
+- **Accepted risk, to be validated by Antoine (MI-11 M-c): the job check is a mitigation, not
+  a boundary.** Only an anonymous caller placed outside every session's job may call the
+  `mission.*` verbs (FR-2), but nothing on the pipe proves it is Hameau. The job check places a
+  process, it does not authenticate one. Ways around it that stay open: an agent whose command
+  is allowed (in `plan`, by Claude Code's classifier; widened, by the person) has a process
+  created **outside** the job by a broker — WMI `Win32_Process.Create`, the Task Scheduler
+  (`schtasks`), a running Explorer or shell asked to open a file, a service — and offers from
+  there; a client that exits right after connecting and whose id is reused by an older process
+  (bounded by the creation-time check). The PTY launches keep a window of a few instructions
+  between `spawn_command` and the job (the PTY layer creates the process; the agent CLI has not
+  read its arguments yet). Not in a job by design: the SHELL tab (the person's own terminal; a
+  Hameau started there must be able to offer) and the usage probe (no session folder, no tool
+  use). What bounds the bypass: the card (labelled "by the pipe, not identified"), Start by a
+  human pointer click, 6 cards per hour, lockout after 3 refusals. A Hameau daemon started from
+  inside a session would be refused (and is killed with that session's job).
   Mutual proof (spec open question 4) is not implemented: nothing Hameau holds is unreadable to
   an agent running under the same account. A blocked card holds the single slot until refused or
   expired.
@@ -178,11 +186,11 @@ Contract: `contract/mission-offer.ts`.
   temporary configuration that sets no permission defaults). The
   read-only ceiling therefore rests, for `Bash`, on Claude Code's plan mode and that classifier,
   not on an approval by the person. Not changed here; to decide.
-- Through Francois only Claude Code launches today: Codex waits on `codex-v1` being applied
-  (`neutralize::CODEX.verified`), Grok is excluded on Windows.
+- **V1: Windows, Claude Code only (D1). Codex and Grok are excluded**, through Francois and
+  without it (Hameau refuses them on its own launch path too).
 - `AppEnv::build`, `launch::resolve` / `start` and the React card are not run end to end in tests
   (fakes only).
-- `git-session-v1` (§8) binds git through its environment. A `git -c …` or `--config-env` the
+- `git-session-v2` (§8) binds git through its environment. A `git -c …` or `--config-env` the
   agent writes itself comes after it and wins, like any program the agent chooses to run: the
   gate there is the session's mode (and, for `Bash` in `plan`, Claude Code's classifier above).
   It also overrides the person's own global settings for the session — their credential helper,
@@ -190,9 +198,13 @@ Contract: `contract/mission-offer.ts`.
   it: after the person moves the session to `default`, an approved `git commit` runs no husky
   hook, fails if the person signs commits (`commit.gpgSign=true`: no signing program), and
   push / fetch stay off. The SHELL tab of a mission worktree carries it too.
-- The refused keys are checked at launch (repository, then worktree). An `include.path` that
-  points into the main checkout reads that file at each git call, so a later change there (a
-  pull in the person's own checkout) could bring in a refused key during the session.
+- The refused keys are checked at launch (repository, then worktree), on what the configuration
+  says then. An include into a working tree, which a pull could change during the session, is
+  refused (§8, MI-11 F-1); an include of a file elsewhere (the person's own, outside every
+  working tree) is read again on every call and could change too — the person's own file, R4.
+- A git directory delivered some other way than as committed files (an archive the agent
+  unpacks, a clone it makes) is not seen by the tree check (§8); it needs a write, which `plan`
+  does not allow.
 
 ## 7. Adverse tests (PLIC-30, MI-10)
 
@@ -210,6 +222,7 @@ the release gate. Off Windows they assert the refusal (V1 is Windows-only), they
 | PLIC-31: session callers refused on `mission.*`; caps and lockout; Start from visibility; `version` without missions when off; the plan's argv = the builder's first turn; a forged pin; every remote claude spawn through the pin; git ≥ 2.51.2 | `cli/methods.rs`, `mission/desk_tests.rs`, `session/remote_origin/{launch_identity,program}_tests.rs` |
 | **Opt-in** (PLIC-31 MI-11 N1, N1-b): past start-up. Root witnesses `node`, `git`, `rg`, `where`, `cmd`, `bash`, `cygpath`, `powershell`, `pwsh`, `gh` (`.exe`, plus `node.com`/`git.com`), `git.cmd`/`.bat`/`.ps1`, a witness library under 8 DLL names; a user hook (temporary `CLAUDE_CONFIG_DIR`) that runs a global npm tool — a `.cmd` shim with no `node.exe` beside it — through PowerShell and `cmd /c`, plus `cmd /c git`; a fake Messages API on `127.0.0.1` (key that is not one) scripting `Grep`, `Glob` and a read-only `Bash` (`git`, `where`, `cygpath`, `rg`, `cmd //c git`). Control arm, the hook alone without the variable: the worktree's `node.com` and `git.com` run. Claude Code 2.1.345 with the variable removed from its environment: nothing under the worktree runs — it sets the variable for its hook children itself. Francois's remote environment: nothing runs, the hook's `node` comes from `PATH` through both shells, the three tools return non-error results, no library is loaded (no control for the DLL names: it proves only those names). `DISABLE_AUTOUPDATER=1` in every arm | `FRANCOIS_TRAPS_CLI=1 cargo test tool_trap` (needs `claude.exe`, `rustc`, Git for Windows, PowerShell; not in CI) |
 | PLIC-31 MI-11: a PowerShell pipe client inside a supervised job refused on `mission.offer`, served elsewhere, the same client outside reaches the desk; job membership of `start_owned` / `start_in_job` children; counters across a restart, unreadable counters locked out, a cancel after the card was seen and hidden; the remote env on turn / `/compact` / probes; a non-native runtime refused; git's core pinned | `cli/transport_windows.rs`, `process_util/supervision_tests.rs`, `mission/{desk_tests,counters}.rs`, `session/adapter/claude_code/session_env_tests.rs`, `session/remote_origin/{env,program_tests}.rs` |
+| PLIC-31 MI-11 M-c: a child of `start_in_job` / `start_owned` whose first act writes a file has not written it when its job is attached 1.5 s late (created suspended); a PTY child through `contain_pty_child` is in a supervised job; a ratchet over the sources: every `spawn_command` outside the SHELL tab holds a job | `process_util/supervision_containment_tests.rs` |
 
 Defects the tests found, fixed with them:
 
@@ -225,7 +238,11 @@ Defects the tests found, fixed with them:
 - Defence in depth: a remote session is never an orchestrator caller of `session.spawn`, whatever
   its record says (`session::orchestrator_gate::caller_kind`).
 
-## 8. Git during the session (`git-session-v1`, PLIC-31)
+## 8. Git during the session (`git-session-v2`, PLIC-31)
+
+`git-session-v2` (MI-11, second verification) is `git-session-v1` without `merge.default=text`,
+with the refusals below extended to every `merge.<x>.*` and `merge.default`, `hook.*`, includes
+into a working tree, and a git directory committed in the tree. Same id as Hameau's.
 
 Claude Code 2.1.345 runs read-only git commands without asking, even in `plan` (its start-up, the
 `Bash` tool through its classifier), and so may the person's hooks. Each reads the repository's
@@ -262,22 +279,22 @@ by analogy:
 | `core.sshCommand` | `ssh` | git's default; behind the transport block, not proven alone |
 | `core.alternateRefsCommand` | empty | behind the transport block, not proven alone (an empty command runs nothing) |
 | `core.attributesFile`, `attr.tree` | empty, the empty tree + `GIT_ATTR_NOSYSTEM=1` | no attributes file (the person's and the system's included), no tree the configuration names |
-| `merge.default` | `text` | git's own merge for a path with no attribute |
 | `help.autoCorrect` | `never` | a mistyped command is not run under a guessed name |
 | `submodule.recurse` | `false` | no submodule |
 | `protocol.allow`, `protocol.ext.allow` | `never` + `GIT_ALLOW_PROTOCOL=` (empty) | no transport at all — `ext::`, ssh, `core.gitProxy` (first match wins, cannot be overridden), `remote.<x>.uploadpack` / `receivepack` / `vcs`, `url.<x>.insteadOf`, fetch, lazy fetch (`GIT_NO_LAZY_FETCH=1`) |
-| `safe.bareRepository` | `explicit` | a bare repository committed in the tree (its `config`, `info/attributes`, hooks) is not opened |
+| `safe.bareRepository` | `explicit` | a bare repository committed in the tree is not **discovered** (`git -C inner.git …`). It does not stop an explicit `--git-dir` / `GIT_DIR` / `GIT_COMMON_DIR`, which reads that directory's own configuration: such a tree is refused (below, MI-11 H2) |
 
 **Pattern keys, covered by a mechanism**:
 
-- `filter.<x>.*` (`clean`, `smudge`, `process`), `diff.<x>.{textconv,command}`,
-  `merge.<x>.driver` run only when an attribute selects them. `GIT_ATTR_SOURCE` at the empty
+- `filter.<x>.*` (`clean`, `smudge`, `process`), `diff.<x>.{textconv,command}` run only when an
+  attribute selects them. `GIT_ATTR_SOURCE` at the empty
   tree cuts the worktree's and the index's `.gitattributes`. `core.attributesFile` is empty, and
   an `info/attributes` that says anything is refused (git reads it whatever `GIT_ATTR_SOURCE`
   says).
 - `include.path` / `includeIf.*`: an include runs nothing itself. What it brings is the same
   repository-scope configuration, overridden or refused like the rest. The check runs again in
-  the worktree, where `onbranch:` / `gitdir:` conditions apply.
+  the worktree, where `onbranch:` / `gitdir:` conditions apply. One whose file lies in a working
+  tree is refused (below).
 - `alias.*`: git never runs an alias that shadows a builtin, so `status`, `diff` and the rest are
   untouched. Any other alias runs only when someone types it, and it can carry `-c`, which beats
   the environment. Refused.
@@ -289,8 +306,13 @@ by analogy:
 - `diff.default.textconv` / `diff.default.command`: the `default` driver is every path's when no
   `diff` attribute is set — all of them under `GIT_ATTR_SOURCE` — and an empty textconv makes
   `diff`, `log -p`, `show` and `blame` fatal.
-- `merge.{text,binary,union}.driver`: a user driver named like a builtin shadows git's own, so
-  `merge.default=text` would pick it.
+- Every `merge.<x>.*` and `merge.default` (MI-11 M-a). `merge.default=text` given on the
+  command scope made git look a driver named `text` up among the repository's first
+  (`merge.text.driver`, and `merge.text.recursive` naming another on a criss-cross history),
+  proven with `git merge-tree`; it is gone, so a path with no attribute takes git's own text
+  merge, and the repository's drivers and default are refused.
+- `hook.*` (MI-11 F-2): hooks defined in configuration. git 2.51.2 does not run them; a newer git
+  would, and `core.hooksPath` would not stop it. Refused now rather than capped by version.
 - `imap.tunnel` (`git imap-send`), `tar.<x>.command` (`git archive`).
 - `remote.<x>.uploadpack` / `receivepack`: read once, the first value wins, so a later one
   cannot override them. No protocol is allowed anyway.
@@ -302,6 +324,21 @@ by analogy:
   `gc.recentObjectsHook`.
 - `submodule.<x>.update` starting with `!`.
 - A non-empty `info/attributes`.
+- An `include.path` / `includeIf.*.path` whose file lies in a working tree of the repository and
+  outside its git dir (MI-11 F-1): git reads it again on every call, so a pull during the session
+  could bring a key the launch never saw. Resolved like git (`--type=path` expands `~/`, a relative
+  path from the including file's folder), compared lexically and then canonically — a file that
+  does not exist yet is refused too. Working trees are `git worktree list`'s, so the check in the
+  mission worktree covers the mission worktree itself (refused there, the worktree is removed).
+- A **git directory committed in the tree** (MI-11 H2), from `git ls-tree -r -z --name-only` of
+  the plan's commit, names compared case-insensitively, the root included. A directory is refused
+  when it holds `HEAD` beside any of `config`, `config.worktree`, `commondir`, `objects/…`,
+  `refs/…`; or `config` beside `objects/…` or `refs/…` (a common dir needs no `HEAD`: a `HEAD`
+  plus `commondir` elsewhere, or `GIT_COMMON_DIR`, reads it — proven); or a `config` that git
+  itself reads as `core.bare=true` (`git config --blob <commit>:<path> --type=bool core.bare`; a
+  blob git cannot read refuses). Checked when the plan is resolved, so at the card and at Start
+  (`NeutralGit::check_tree`). An ordinary tree with a `src/objects/` folder or a file named
+  `config` passes.
 - A sha256 repository: the session's attribute source is sha1's empty tree.
 
 Not neutralised, because they come from outside the repository: the person's environment
@@ -318,14 +355,44 @@ Traps:
   is refused, `info/attributes` is shown live first, and an `onbranch` include is refused only
   in the worktree. A husky repository is not refused. Francois's own Changes-panel git is
   checked on a registered mission worktree.
+- `session/remote_origin/git_refusal_trap_tests.rs`, plain git (MI-11, second verification):
+  a committed `inner.git` with `diff.default.textconv` fires under the session env through
+  `git --git-dir=inner.git log -p` and `GIT_DIR=inner.git`, and through a split `HEAD` +
+  `commondir` and `GIT_DIR` + `GIT_COMMON_DIR` — every shape refused by the tree check, the
+  shared trap's `evil/` included; `merge.text.driver` and `merge.text.recursive` → `merge.wrec`
+  fire under `git merge-tree --write-tree` on a criss-cross history with `merge.default=text`
+  and not under `git-session-v2`; `hook.*`, `merge.*` and includes into a working tree (missing
+  file, tracked file, absolute path, `includeIf`, a linked worktree) refused, includes elsewhere
+  (`~/`, an absolute path outside, the git dir) kept.
 - `session/remote_origin/session_git_cli_trap_tests.rs` (opt-in, `FRANCOIS_TRAPS_CLI=1`): the
   same repository under the real Claude Code 2.1.345. A loopback API stand-in makes the `Bash`
   tool run the probe. Control: 16 witnesses fire through Claude Code. Real: none fire, and the
   six reads exit 0.
 
 Without a terminal no pager runs (the Bash tool has none), and the probe makes no write, so
-neither trap reaches `core.pager`, `pager.<cmd>`, `merge.<x>.driver`,
-`core.alternateRefsCommand` or `gpg.ssh.*`. They are planted and overridden all the same.
+neither trap reaches `core.pager`, `pager.<cmd>`, `core.alternateRefsCommand` or `gpg.ssh.*`
+(the shared trap no longer plants `merge.<x>.driver`: it is refused). They are planted and overridden all the same.
 `core.editor`, `sequence.editor` and the smudge filter fire in the plain-git control (`commit`,
 `rebase -i`). Through Claude Code the editor cannot fire: its `Bash` tool hands children
 `GIT_EDITOR=true`.
+
+### The two lists, Francois and Hameau (MI-11 F-3)
+
+Hameau (`server/mission-profiles.ts`, branch `fix/PLIC-31-hameau-4`) and Francois apply the same
+rules for H1/H2/M-a/F-1/F-2, agreed between the two sessions on 2026-12-18: `diff.default.*`
+except `xfuncname` refused; the git-directory shapes above (R1 `HEAD` + one of
+`config`/`config.worktree`/`commondir`/`objects/`/`refs/`, R2 `config` + `objects/`/`refs/`, R3
+`core.bare` read by git), at the plan and at Start; every local `merge.<x>.*` and `merge.default`
+refused, no `merge.default` on the command scope; `hook.*` refused; includes into a working tree
+refused with the same resolution; sha256 repositories refused; profile id `git-session-v2`.
+Differences that remain, each on purpose:
+
+| | Francois | Hameau | Effect |
+|---|---|---|---|
+| `alias.*` | refused | emptied on the command scope | same result (no alias runs); Hameau accepts more repositories |
+| Transports | none (`protocol.allow=never`, `GIT_ALLOW_PROTOCOL=` empty) | `http`, `https`, `ssh`; `file` at `user` (git's default) | Francois: no fetch at all; Hameau keeps fetch/push for a widened session |
+| `includeIf.*` | read, the check run again in the worktree | refused | same keys refused; Hameau refuses more repositories |
+| `GIT_EDITOR`, `GIT_SEQUENCE_EDITOR`, `GIT_CONFIG_PARAMETERS` | set (`:`, `:`, empty) | not set | none: Hameau's session env is an allow-list, so none of them is inherited |
+| `protocol.<x>.allow`, `remote.<x>.vcs`, any `submodule.<x>.update` | not refused (no protocol is allowed at all) | refused | none for Francois: the transport block covers them |
+| Planned mission worktree in the include check | at Start, after `worktree add` (listed by `git worktree list`) | at the plan too | same refusal, earlier on Hameau |
+

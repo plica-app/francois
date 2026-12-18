@@ -16,9 +16,9 @@ machine can cause Francois to start an agent, so it is the boundary this section
 `remote-origin.json` in Francois's app data folder. No remote party, IPC call or pipe request can
 turn them on.
 
-**Windows only, Claude Code only, in V1.** Missions are refused on macOS and Linux until the launch
-is proven there. Through Francois only Claude Code launches. Codex waits until its neutralisation
-is proven inside Francois. Grok is excluded on Windows.
+**V1: Windows, Claude Code only; Codex and Grok excluded.** Missions are refused on macOS and
+Linux. The only tool a mission can start is Claude Code: Codex and Grok are excluded from V1,
+with or without Francois (Antoine's decision, D1).
 
 **A person confirms every launch, on this machine.** An offer starts nothing. Francois shows a
 card built from what it resolves locally: the project and folder, the exact commit, the branch
@@ -35,7 +35,10 @@ limits; it cannot raise them.
 
 **Who may ask.** Only a program that presents no session token and that Windows shows running
 **outside** every process tree Francois supervises can offer a mission on Francois's local pipe.
-An agent session Francois runs, and anything that agent starts, is refused, token or not.
+An agent session Francois runs, and anything that agent starts, is refused, token or not: every
+agent process is created suspended inside its job and only then resumed, and the ones a terminal
+layer (PTY) creates are put in a job right after. This places a process; it does not prove who
+it is (R6).
 
 **What the repository and the request cannot do:**
 
@@ -52,8 +55,11 @@ An agent session Francois runs, and anything that agent starts, is refused, toke
   every repository setting that names a program overridden through the environment. Its
   `.gitattributes` drivers are not read, and no transport is allowed. Reads (`status`, `diff`,
   `log`, `show`, `blame`, `grep`) work as usual. A repository whose own configuration sets what
-  the environment cannot override (`diff.external`, an alias, a difftool/mergetool/viewer
-  command, a non-empty `info/attributes`…) is refused before the card. For the session, this
+  the environment cannot override (`diff.external`, the `default` diff driver, an alias, a merge
+  driver, a config-defined hook, a difftool/mergetool/viewer command, a non-empty
+  `info/attributes`, an include of a file inside a working tree…) is refused before the card.
+  So is a commit whose tree holds a git directory (a committed bare repository, for one): opened
+  explicitly (`git --git-dir=…`), git would read that directory's own configuration. For the session, this
   also sets aside your own global credential helper, signing program, pager, editor and global
   hooks. Proven with Claude Code 2.1.345 and Git for Windows 2.51.2.
 - The programs Francois starts run from their known install paths (`~/.local/bin/claude.exe`,
@@ -92,8 +98,18 @@ These remain, by design or until a later version. Read them before turning missi
   instead of asking you. Plan mode and that classifier, not
   your click, are what keep such a command read-only.
 
+- **R6: an agent can get a process started outside its job, and offer a mission from there.**
+  *Accepted risk, pending Antoine's validation.* The check on who may ask places a process in
+  or out of Francois's jobs; it is not a proof of identity. An agent whose shell command is
+  allowed (by Claude Code's classifier in the read-only mode, or by you once widened) can ask a
+  broker that is not in its job to start a program — WMI (`Win32_Process.Create`), the Task
+  Scheduler (`schtasks`), Explorer or a shell asked to open a file, a service — and that program
+  passes the check. A program terminal (PTY) Francois opens for an agent is put in its job a few
+  instructions after Windows creates it. What still holds: the card, labelled "by the pipe, not
+  identified", a Start that only your pointer click gives, 6 cards per hour, and the lockout
+  after 3 refusals. Programs you run yourself in a SHELL tab are outside every job on purpose
+  (your terminal), so a Hameau you start there can offer missions.
+
 **Out of scope.** A malicious program already running under your own Windows account. It can do
-what you can, including talk to Francois's local pipe as if it were Hameau. An agent session
-whose command you approved is such a program: it can have Windows start a process outside its
-own tree (a scheduled task, for example) and offer a mission from there. The confirmation card
+what you can, including talk to Francois's local pipe as if it were Hameau. The confirmation card
 is still required for any launch.
