@@ -39,6 +39,8 @@ mod adverse_tests;
 #[cfg(test)]
 mod launch_identity_tests;
 #[cfg(test)]
+mod shadow_trap_tests;
+#[cfg(test)]
 mod trap_repo_tests;
 
 use crate::ipc::{AppError, ErrorCode};

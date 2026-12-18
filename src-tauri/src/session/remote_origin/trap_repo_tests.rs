@@ -47,7 +47,7 @@ impl Drop for Kit {
     }
 }
 
-fn slash(p: &Path) -> String {
+pub(super) fn slash(p: &Path) -> String {
     p.to_string_lossy().replace('\\', "/")
 }
 
@@ -81,7 +81,7 @@ fn git_in(cwd: &Path, args: &[&str]) -> std::process::Output {
         .unwrap()
 }
 
-fn ok(cwd: &Path, args: &[&str]) {
+pub(super) fn ok(cwd: &Path, args: &[&str]) {
     let o = git_in(cwd, args);
     assert!(
         o.status.success(),
@@ -541,7 +541,7 @@ fn a_partial_clone_fails_closed_instead_of_fetching() {
 /// The argv of a remote Claude turn in the trapped worktree, built by Francois's own turn
 /// builder from a session whose record holds the worst values (project `bypassPermissions`,
 /// `allowGit`, a profile system prompt and `extraArgs` pointing at the repository's settings).
-fn remote_claude_argv(cwd: &Path) -> Vec<String> {
+pub(super) fn remote_claude_argv(cwd: &Path) -> Vec<String> {
     let mut s = super::acceptance_tests::tampered_remote(AgentRuntime::ClaudeCode);
     s.cwd = slash(cwd);
     let engine = crate::session::testutil::test_engine_with(s);
@@ -615,11 +615,11 @@ fn codex_grok_and_every_os_but_windows_are_refused_before_git_runs() {
 
 // ---------- opt-in: the real Claude Code CLI ----------
 
-fn cli_opted_in() -> bool {
+pub(super) fn cli_opted_in() -> bool {
     std::env::var("FRANCOIS_TRAPS_CLI").is_ok_and(|v| v == "1")
 }
 
-fn which(program: &str) -> Option<String> {
+pub(super) fn which(program: &str) -> Option<String> {
     if let Ok(p) = std::env::var(format!("FRANCOIS_TRAPS_{}", program.to_ascii_uppercase())) {
         return Some(p);
     }
