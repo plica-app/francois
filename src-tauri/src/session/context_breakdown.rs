@@ -485,9 +485,12 @@ fn run_probe(
     if let Some(cwd) = &spawn.cwd {
         cmd = cmd.current_dir(cwd);
     }
-    let mut child = cmd
-        .start()
-        .map_err(|e| unavailable(&format!("Could not start Claude Code ({e}).")))?;
+    // PLIC-31 (MI-11 M-c): a claude in the session's folder, in a job like every agent launch;
+    // the job outlives the probe's reaping (`_job` lives to the end of this function).
+    let (mut child, _job) = cmd
+        .start_in_job()
+        .map_err(|e| unavailable(&format!("Could not start Claude Code ({e}).")))?
+        .split();
     let stdout = child.stdout.take();
     let mut stdin = child.stdin.take();
     *flight.child.lock().unwrap_or_else(|p| p.into_inner()) = Some(child);

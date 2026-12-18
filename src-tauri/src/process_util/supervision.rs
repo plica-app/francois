@@ -204,6 +204,20 @@ impl CommandBuilder {
     }
 }
 
+impl JobChild {
+    /// The child and its job apart (a caller that keeps a plain [`Child`]); the job must be kept
+    /// as long as the child should count as supervised.
+    pub(crate) fn split(self) -> (Child, PidJob) {
+        (
+            self.child,
+            PidJob {
+                #[cfg(windows)]
+                _job: self._job,
+            },
+        )
+    }
+}
+
 impl OwnedChild {
     pub fn take_stdin(&self) -> Option<ChildStdin> {
         self.child.lock().unwrap().stdin.take()
