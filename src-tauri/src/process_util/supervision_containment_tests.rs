@@ -11,7 +11,7 @@ use std::path::Path;
 fn nothing_of_the_child_runs_before_it_is_in_its_job() {
     use std::cell::Cell;
     use std::rc::Rc;
-    let dir = std::env::temp_dir().join(format!("fr-plic31-window-{}", crate::session::uuid()));
+    let dir = std::env::temp_dir().join(format!("fr-plic31-window-{}", crate::ids::uuid()));
     std::fs::create_dir_all(&dir).unwrap();
     for (i, owned) in [false, true].into_iter().enumerate() {
         let marker = dir.join(format!("ran-{i}"));
