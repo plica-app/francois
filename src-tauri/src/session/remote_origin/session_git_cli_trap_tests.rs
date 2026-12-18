@@ -17,11 +17,11 @@
 //!
 //! Result on Windows 11, Claude Code 2.1.345, Git for Windows 2.51.2 (PLIC-31, 2026-12-18):
 //!
-//! * control: 17 witnesses fire through Claude Code — `fsmonitor` and husky's
+//! * control: 16 witnesses fire through Claude Code — `fsmonitor` and husky's
 //!   `post-index-change` already from Claude Code's own start-up `git`, then `filter-clean`,
 //!   `filter-smudge`, `wdiff-command`, `wdiff-textconv`, `attributesfile-textconv`,
 //!   `include-gpg`, `onbranch-include-askpass`, `credential-helper`, `credential-url-helper`,
-//!   `ssh-command`, `git-proxy`, `ext-transport`, `uploadpack`, `interactive-difffilter`,
+//!   `ssh-command`, `git-proxy`, `ext-transport`, `interactive-difffilter`,
 //!   `bare-textconv`. The six reads exit 0.
 //! * real: no witness; `status`, `diff`, `log -p`, `show`, `blame`, `grep` exit 0 with output;
 //!   the transports exit 128 (no protocol allowed), `git -C evil log -p` 128

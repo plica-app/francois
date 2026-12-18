@@ -313,14 +313,14 @@ Traps:
 
 - `session/remote_origin/session_git_trap_tests.rs`, plain git, in `cargo test` on Windows. One
   repository plants every row above, each with its own witness, plus a signed commit and a
-  dirty filtered file. The control arm fires 20 witnesses. Under the session env none fire, and
+  dirty filtered file. The control arm fires 19 witnesses. Under the session env none fire, and
   `status`, `diff`, `log -p`, `show`, `blame` and `grep` exit 0 with output. Every refused key
   is refused, `info/attributes` is shown live first, and an `onbranch` include is refused only
   in the worktree. A husky repository is not refused. Francois's own Changes-panel git is
   checked on a registered mission worktree.
 - `session/remote_origin/session_git_cli_trap_tests.rs` (opt-in, `FRANCOIS_TRAPS_CLI=1`): the
   same repository under the real Claude Code 2.1.345. A loopback API stand-in makes the `Bash`
-  tool run the probe. Control: 17 witnesses fire through Claude Code. Real: none fire, and the
+  tool run the probe. Control: 16 witnesses fire through Claude Code. Real: none fire, and the
   six reads exit 0.
 
 Without a terminal no pager runs (the Bash tool has none), and the probe makes no write, so
