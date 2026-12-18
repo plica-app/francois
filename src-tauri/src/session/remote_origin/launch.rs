@@ -329,6 +329,12 @@ pub(crate) fn check_tool_on(tool: AgentRuntime, windows: bool) -> Result<(), App
     if !policy::supported(tool) {
         return Err(Refusal::Unsupported.error("this tool cannot run a session of remote origin"));
     }
+    // Decision D1 (Antoine, PLIC-31): V1 is Claude Code only. Codex and Grok are excluded, with
+    // or without Francois — a decision, not a proof still to come.
+    if tool != AgentRuntime::ClaudeCode {
+        return Err(Refusal::Unsupported
+            .error("missions run Claude Code only in V1: Codex and Grok are excluded"));
+    }
     if !neutralize::for_tool(tool).verified {
         return Err(Refusal::Unsupported.error(
             "the repository's settings, hooks and MCP servers cannot be neutralised for this tool yet",
