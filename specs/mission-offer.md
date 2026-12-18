@@ -186,7 +186,13 @@ Contract: `contract/mission-offer.ts`.
   agent writes itself comes after it and wins, like any program the agent chooses to run: the
   gate there is the session's mode (and, for `Bash` in `plan`, Claude Code's classifier above).
   It also overrides the person's own global settings for the session — their credential helper,
-  signing program, pager, editor, global hooks and attributes file.
+  signing program, pager, editor, global hooks and attributes file — and a widening does not lift
+  it: after the person moves the session to `default`, an approved `git commit` runs no husky
+  hook, fails if the person signs commits (`commit.gpgSign=true`: no signing program), and
+  push / fetch stay off. The SHELL tab of a mission worktree carries it too.
+- The refused keys are checked at launch (repository, then worktree). An `include.path` that
+  points into the main checkout reads that file at each git call, so a later change there (a
+  pull in the person's own checkout) could bring in a refused key during the session.
 
 ## 7. Adverse tests (PLIC-30, MI-10)
 
@@ -230,8 +236,9 @@ shadow-session trap saw `core.fsmonitor` and husky's `core.hooksPath` fire that 
 widens it.
 
 Every claude of a remote session (`remote_origin::env::apply`: turns, `/compact`, probes) and
-Francois's own git in a mission worktree (`diff::git::git`, through `remote_origin::worktrees`)
-carry `git::session_env()`. Children inherit it, so every git the session starts does. It is in
+Francois's own git in a mission worktree (`diff::git::git`, through `remote_origin::worktrees`:
+the Changes panel, the code explorer, blame, the GitHub page, the repository brief) and the SHELL
+tab opened there carry `git::session_env()`. Children inherit it, so every git the session starts does. It is in
 the plan's `env` and `gitEnv`, so the card's fingerprint covers it. The launcher's own git
 (`git-v1`) runs under it too: one list. Proven against git 2.51.2.windows.1 and Claude Code
 2.1.345.
@@ -247,11 +254,11 @@ by analogy:
 | `core.pager`, `pager.<cmd>` | `cat` + `GIT_PAGER=cat` | `cat` is git's "no pager"; `GIT_PAGER` beats every `pager.<cmd>` |
 | `core.editor`, `sequence.editor` | `:` + `GIT_EDITOR=:` / `GIT_SEQUENCE_EDITOR=:` | `:` is git's "no editor" |
 | `core.askPass` | empty | git skips an empty askpass |
-| `credential.helper`, `credential.<url>.helper` | `credential.helper` empty | an empty value clears the helpers read so far, url-scoped ones included |
+| `credential.helper`, `credential.<url>.helper` | `credential.helper` empty | an empty value clears the helpers read so far, url-scoped ones included — proven with `git credential fill`, no transport involved |
 | `gpg.program`, `gpg.{openpgp,x509,ssh}.program`, `gpg.ssh.defaultKeyCommand` | empty | no program; a signed commit reads with a "cannot spawn" line |
 | `log.showSignature` | `false` | `git log` no longer asks gpg |
 | `interactive.diffFilter` | empty | `add -p` fails rather than run a filter |
-| `core.sshCommand`, `core.alternateRefsCommand` | empty | nothing, should a transport ever be reached |
+| `core.sshCommand`, `core.alternateRefsCommand` | empty | behind the transport block, not proven alone (an empty command runs nothing) |
 | `core.attributesFile` | empty | no attributes file, the person's included |
 | `submodule.recurse` | `false` | no submodule |
 | `protocol.allow`, `protocol.ext.allow` | `never` + `GIT_ALLOW_PROTOCOL=` (empty) | no transport at all — `ext::`, ssh, `core.gitProxy` (first match wins, cannot be overridden), `remote.<x>.uploadpack` / `receivepack` / `vcs`, `url.<x>.insteadOf`, fetch, lazy fetch (`GIT_NO_LAZY_FETCH=1`) |
@@ -275,6 +282,12 @@ by analogy:
 `worktree` scope (`git::refused_repo_key`):
 
 - `diff.external`: its only neutral value, empty, makes `git diff` fatal.
+- `diff.default.textconv` / `diff.default.command`: the `default` driver is every path's when no
+  `diff` attribute is set — all of them under `GIT_ATTR_SOURCE` — and an empty textconv makes
+  `diff`, `log -p`, `show` and `blame` fatal.
+- `merge.default`, `merge.{text,binary,union}.driver`: a merge (a write) picks them with no
+  attribute.
+- `imap.tunnel` (`git imap-send`).
 - `alias.*`.
 - `difftool.<x>.{cmd,path}`, `mergetool.<x>.{cmd,path}`, `man.<x>.{cmd,path}`,
   `browser.<x>.{cmd,path}` and `guitool.<x>.cmd`: tools that `difftool`, `mergetool`, `help` and

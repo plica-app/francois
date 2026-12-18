@@ -455,7 +455,8 @@ fn francois_own_git_reads_on_the_mission_worktree_run_no_repository_hook() {
         .filter(|m| m.starts_with("husky-") || m.starts_with("git-"))
         .collect();
     assert_eq!(hooks, Vec::<String>::new(), "a repository hook ran");
-    // Control: the worktree's hooks are live — the agent's own commit later runs them (R4).
+    // Control: the worktree's hooks are live for a git without the session's environment (a
+    // session's own git, even after a widening, runs them no more: `git-session-v1`).
     ok(&wt, &["add", "-A"]);
     ok(&wt, &["commit", "-q", "-m", "agent"]);
     assert!(
