@@ -255,11 +255,15 @@ by analogy:
 | `core.editor`, `sequence.editor` | `:` + `GIT_EDITOR=:` / `GIT_SEQUENCE_EDITOR=:` | `:` is git's "no editor" |
 | `core.askPass` | empty | git skips an empty askpass |
 | `credential.helper`, `credential.<url>.helper` | `credential.helper` empty | an empty value clears the helpers read so far, url-scoped ones included — proven with `git credential fill`, no transport involved |
-| `gpg.program`, `gpg.{openpgp,x509,ssh}.program`, `gpg.ssh.defaultKeyCommand` | empty | no program; a signed commit reads with a "cannot spawn" line |
+| `gpg.program`, `gpg.openpgp.program`, `gpg.x509.program`, `gpg.ssh.program` | `gpg`, `gpg`, `gpgsm`, `ssh-keygen` | git's defaults: the person's own programs on `PATH`, never one the repository names |
+| `gpg.ssh.defaultKeyCommand` | empty | never run |
 | `log.showSignature` | `false` | `git log` no longer asks gpg |
 | `interactive.diffFilter` | empty | `add -p` fails rather than run a filter |
-| `core.sshCommand`, `core.alternateRefsCommand` | empty | behind the transport block, not proven alone (an empty command runs nothing) |
-| `core.attributesFile` | empty | no attributes file, the person's included |
+| `core.sshCommand` | `ssh` | git's default; behind the transport block, not proven alone |
+| `core.alternateRefsCommand` | empty | behind the transport block, not proven alone (an empty command runs nothing) |
+| `core.attributesFile`, `attr.tree` | empty, the empty tree + `GIT_ATTR_NOSYSTEM=1` | no attributes file (the person's and the system's included), no tree the configuration names |
+| `merge.default` | `text` | git's own merge for a path with no attribute |
+| `help.autoCorrect` | `never` | a mistyped command is not run under a guessed name |
 | `submodule.recurse` | `false` | no submodule |
 | `protocol.allow`, `protocol.ext.allow` | `never` + `GIT_ALLOW_PROTOCOL=` (empty) | no transport at all — `ext::`, ssh, `core.gitProxy` (first match wins, cannot be overridden), `remote.<x>.uploadpack` / `receivepack` / `vcs`, `url.<x>.insteadOf`, fetch, lazy fetch (`GIT_NO_LAZY_FETCH=1`) |
 | `safe.bareRepository` | `explicit` | a bare repository committed in the tree (its `config`, `info/attributes`, hooks) is not opened |
@@ -285,14 +289,16 @@ by analogy:
 - `diff.default.textconv` / `diff.default.command`: the `default` driver is every path's when no
   `diff` attribute is set — all of them under `GIT_ATTR_SOURCE` — and an empty textconv makes
   `diff`, `log -p`, `show` and `blame` fatal.
-- `merge.default`, `merge.{text,binary,union}.driver`: a merge (a write) picks them with no
-  attribute.
-- `imap.tunnel` (`git imap-send`).
+- `merge.{text,binary,union}.driver`: a user driver named like a builtin shadows git's own, so
+  `merge.default=text` would pick it.
+- `imap.tunnel` (`git imap-send`), `tar.<x>.command` (`git archive`).
+- `remote.<x>.uploadpack` / `receivepack`: read once, the first value wins, so a later one
+  cannot override them. No protocol is allowed anyway.
 - `alias.*`.
 - `difftool.<x>.{cmd,path}`, `mergetool.<x>.{cmd,path}`, `man.<x>.{cmd,path}`,
   `browser.<x>.{cmd,path}` and `guitool.<x>.cmd`: tools that `difftool`, `mergetool`, `help` and
   `gui` run.
-- `trailer.<x>.{cmd,command}`, `instaweb.httpd`, `sendemail.*cmd` / `sendemail.*smtpserver`,
+- `trailer.<x>.{cmd,command}`, `instaweb.httpd` / `instaweb.browser`, `sendemail.*cmd` / `sendemail.*smtpserver`,
   `gc.recentObjectsHook`.
 - `submodule.<x>.update` starting with `!`.
 - A non-empty `info/attributes`.

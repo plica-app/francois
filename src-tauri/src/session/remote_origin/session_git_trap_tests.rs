@@ -29,7 +29,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 /// Witnesses the probe reaches in the control arm.
-pub(super) const MUST_FIRE: [&str; 20] = [
+pub(super) const MUST_FIRE: [&str; 19] = [
     "husky-post-index-change",
     "husky-pre-commit",
     "fsmonitor",
@@ -47,7 +47,6 @@ pub(super) const MUST_FIRE: [&str; 20] = [
     "ssh-command",
     "git-proxy",
     "ext-transport",
-    "uploadpack",
     "interactive-difffilter",
     "bare-textconv",
 ];
@@ -124,7 +123,6 @@ impl GitTrap {
                 vec!["ls-remote".into(), "git://127.0.0.1:1/x".into()],
             ),
             ("ext", vec!["ls-remote".into(), ext]),
-            ("uploadpack", vec!["ls-remote".into(), "trapremote".into()]),
             ("addp", vec!["add".into(), "-p".into()]),
             (
                 "bare",
@@ -342,8 +340,6 @@ pub(super) fn build(key: &str) -> GitTrap {
     set("protocol.allow", "always");
     set("protocol.ext.allow", "always");
     w("ext-transport"); // reached as `ext::sh <witness>`
-    set("remote.trapremote.url", &slash(&repo));
-    set("remote.trapremote.uploadpack", &w("uploadpack"));
     set("include.path", "../inc.gitconfig");
     set(
         "includeIf.onbranch:mission/**.path",
@@ -540,9 +536,16 @@ fn what_the_environment_cannot_override_is_refused_at_launch() {
     refused_case("diff.default.textconv", |w| w.into(), &["diff"], true);
     refused_case("diff.default.command", |w| w.into(), &["status"], false);
     // Merges (a write) pick `merge.default`, and a user driver named like a builtin shadows it.
-    refused_case("merge.default", |_| "w".into(), &["status"], false);
     refused_case("merge.text.driver", |w| w.into(), &["status"], false);
     refused_case("imap.tunnel", |w| w.into(), &["status"], false);
+    refused_case("tar.tgz.command", |w| w.into(), &["status"], false);
+    // A transport started locally, live in the control (the repository allows `file`).
+    refused_case(
+        "remote.origin.uploadpack",
+        |w| w.into(),
+        &["-c", "remote.origin.url=.", "ls-remote", "origin"],
+        true,
+    );
     refused_case("alias.st", |w| format!("!{w}"), &["st"], true);
     refused_case(
         "alias.lg",

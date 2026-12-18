@@ -61,50 +61,59 @@ pub(crate) const EMPTY_TREE_SHA1: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee49
 /// git reads after `.git/config`, `config.worktree` and whatever they include. Each value was
 /// chosen by test (`session_git_trap_tests`), not by analogy: an empty `diff.external`, for one,
 /// makes `git diff` fatal, so it is refused instead ([`refused_repo_key`]).
-pub(crate) const SESSION_CONFIG: [(&str, &str); 21] = [
+pub(crate) const SESSION_CONFIG: [(&str, &str); 24] = [
     // Hooks, husky's `core.hooksPath=.husky` included; a path that holds none.
     ("core.hooksPath", "/dev/null"),
     // No fsmonitor hook or daemon.
     ("core.fsmonitor", "false"),
+    // The person's attributes file is not read either, nor a tree the configuration names: with
+    // `GIT_ATTR_SOURCE` at the empty tree, `GIT_ATTR_NOSYSTEM` and `info/attributes` refused when
+    // it says anything, no filter, textconv, diff or merge driver is selected by an attribute.
+    ("core.attributesFile", ""),
+    ("attr.tree", EMPTY_TREE_SHA1),
+    // The merge driver of a path with no attribute: git's own (a user driver named like a
+    // builtin is refused, [`refused_repo_key`]).
+    ("merge.default", "text"),
     // `cat` is git's "no pager" (`GIT_PAGER` also says so and beats every `pager.<cmd>`).
     ("core.pager", "cat"),
     // `:` is git's "no editor": nothing is launched.
     ("core.editor", ":"),
     ("sequence.editor", ":"),
-    // Empty: no askpass program (git skips an empty one).
+    // git's defaults: the person's own programs found on `PATH`, never one the repository names.
+    // Transport is closed below anyway.
+    ("core.sshCommand", "ssh"),
+    ("gpg.program", "gpg"),
+    ("gpg.openpgp.program", "gpg"),
+    ("gpg.x509.program", "gpgsm"),
+    ("gpg.ssh.program", "ssh-keygen"),
+    // Empty: none (git skips an empty askpass; an empty key command is never run).
+    ("gpg.ssh.defaultKeyCommand", ""),
     ("core.askPass", ""),
-    // Transport is closed below; an empty command runs nothing should it ever be reached.
-    ("core.sshCommand", ""),
-    ("core.alternateRefsCommand", ""),
     // An empty value clears the list of helpers read so far, url-scoped ones included.
     ("credential.helper", ""),
-    // No signature program, and `git log` no longer asks for one.
-    ("gpg.program", ""),
-    ("gpg.openpgp.program", ""),
-    ("gpg.x509.program", ""),
-    ("gpg.ssh.program", ""),
-    ("gpg.ssh.defaultKeyCommand", ""),
+    // `git log` does not ask gpg.
     ("log.showSignature", "false"),
     ("interactive.diffFilter", ""),
-    // The person's attributes file is not read either: with `GIT_ATTR_SOURCE` at the empty tree
-    // and `info/attributes` refused when it says anything, no filter, textconv, diff or merge
-    // driver can be selected — so `filter.<x>.*`, `diff.<x>.*`, `merge.<x>.*` never run.
-    ("core.attributesFile", ""),
+    ("core.alternateRefsCommand", ""),
     ("submodule.recurse", "false"),
+    // A mistyped command is not run under a guessed name.
+    ("help.autoCorrect", "never"),
     // No transport (`GIT_ALLOW_PROTOCOL` too): no `ext::`, helper, ssh, proxy or fetch.
     ("protocol.allow", "never"),
     ("protocol.ext.allow", "never"),
     // A bare repository committed inside the tree is not opened (its `config` would be
-    // committed content): git looks further up, to the mission's worktree.
+    // committed content).
     ("safe.bareRepository", "explicit"),
 ];
 
 /// The variables, beside `GIT_CONFIG_*`, that hold git to [`SESSION_CONFIG`].
-pub(crate) const SESSION_VARS: [(&str, &str); 6] = [
+pub(crate) const SESSION_VARS: [(&str, &str); 7] = [
     // No `-c` inherited from whatever started Francois (they would come after ours).
     ("GIT_CONFIG_PARAMETERS", ""),
     // `.gitattributes` of the worktree and the index are not read.
     ("GIT_ATTR_SOURCE", EMPTY_TREE_SHA1),
+    // Nor the system's attributes file.
+    ("GIT_ATTR_NOSYSTEM", "1"),
     // An empty allow-list: no protocol, whatever `protocol.<name>.allow` says.
     ("GIT_ALLOW_PROTOCOL", ""),
     ("GIT_PAGER", "cat"),
@@ -143,7 +152,7 @@ pub(crate) fn is_session_var(name: &str) -> bool {
 /// A repository-scope setting (`local` or `worktree`, includes followed) that names a program
 /// the environment cannot override: a pattern key (`alias.*`, `difftool.<tool>.cmd`, …), one
 /// whose only neutral value breaks reading (`diff.external`, `diff.default.textconv`), or one an
-/// attribute does not gate (`merge.default`). `key` as `git config --list`
+/// attribute does not gate (`diff.default.*`). `key` as `git config --list`
 /// prints it (section and name lowercased). The launch is refused `unsupported` on any.
 pub(crate) fn refused_repo_key(key: &str, value: &str) -> bool {
     let k = key.to_ascii_lowercase();
@@ -156,16 +165,19 @@ pub(crate) fn refused_repo_key(key: &str, value: &str) -> bool {
         // under `GIT_ATTR_SOURCE` — and an empty textconv makes every diff fatal.
         "diff" => k == "diff.external" || (subsection == "default" && name != "xfuncname"),
         // A merge (a write) picks `merge.default`; a user driver named like a builtin shadows it.
-        "merge" => {
-            k == "merge.default"
-                || (name == "driver" && matches!(subsection, "text" | "binary" | "union"))
-        }
+        // A user driver named like a builtin shadows git's own (`merge.default=text`).
+        "merge" => name == "driver" && matches!(subsection, "text" | "binary" | "union"),
         "imap" => name == "tunnel",
+        // `git archive`'s compressors.
+        "tar" => sub && name == "command",
+        // A transport started locally: the first value wins, a later one is ignored (closed
+        // anyway: no protocol is allowed).
+        "remote" => sub && matches!(name, "uploadpack" | "receivepack"),
         "alias" => true,
         "difftool" | "mergetool" | "man" | "browser" => sub && matches!(name, "cmd" | "path"),
         "guitool" => sub && name == "cmd",
         "trailer" => sub && matches!(name, "cmd" | "command"),
-        "instaweb" => name == "httpd",
+        "instaweb" => matches!(name, "httpd" | "browser"),
         "sendemail" => name.ends_with("cmd") || name == "smtpserver",
         "submodule" => sub && name == "update" && value.trim_start().starts_with('!'),
         "gc" => k == "gc.recentobjectshook",
