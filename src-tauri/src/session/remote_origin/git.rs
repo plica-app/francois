@@ -129,7 +129,6 @@ pub(crate) fn session_env() -> Vec<(String, String)> {
 }
 
 /// A variable [`session_env`] owns: an earlier spelling of it is dropped before it is set.
-#[allow(dead_code)]
 pub(crate) fn is_session_var(name: &str) -> bool {
     let n = name.to_ascii_uppercase();
     NEUTRAL_ENV

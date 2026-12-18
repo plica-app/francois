@@ -108,15 +108,16 @@ fn a_first_turn_that_is_not_the_plans_is_refused() {
 fn the_plans_env_names_what_francois_sets() {
     let p = plan(false);
     let kv = |k: &str, v: &str| (k.to_string(), v.to_string());
-    // MI-11 N1: the two switches every remote claude gets, and no caller identity.
-    assert_eq!(
-        p.env,
-        [
-            kv("CLAUDE_CONFIG_DIR", "C:/accounts/acc"),
-            kv("NoDefaultCurrentDirectoryInExePath", "1"),
-            kv("DISABLE_AUTOUPDATER", "1"),
-        ]
-    );
+    // MI-11 N1: the two switches every remote claude gets, and no caller identity; PLIC-31:
+    // then git's own environment (`git-session-v1`), so the card's fingerprint covers it.
+    let mut expected = vec![
+        kv("CLAUDE_CONFIG_DIR", "C:/accounts/acc"),
+        kv("NoDefaultCurrentDirectoryInExePath", "1"),
+        kv("DISABLE_AUTOUPDATER", "1"),
+    ];
+    expected.extend(super::git::session_env());
+    assert_eq!(p.env, expected);
+    assert_eq!(p.git_env, super::git::session_env());
     for k in [
         crate::caller_identity::ENV_SOCKET,
         crate::caller_identity::ENV_SESSION_ID,

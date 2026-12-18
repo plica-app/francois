@@ -607,7 +607,7 @@ mod tests {
         assert_eq!(p.branch, "mission/DEMO-137");
         assert_eq!(p.account, "work");
         assert_eq!(p.model.as_deref(), Some("opus"));
-        assert_eq!(p.neutralisation, "claude-code-v1+git-v1");
+        assert_eq!(p.neutralisation, "claude-code-v1+git-v1+git-session-v1");
         assert!(p.tool_args.contains(&"--strict-mcp-config".to_string()));
         assert!(!p.include_jira_comments && !p.jira_start_write);
         // Deterministic: the same inputs give the same plan.

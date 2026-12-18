@@ -15,6 +15,11 @@
 //! * The caller identity (`FRANCOIS_SOCKET`, `FRANCOIS_SESSION_ID`, `FRANCOIS_SESSION_TOKEN`) is
 //!   dropped: a session of remote origin never needs to talk to Francois's pipe. This is
 //!   hygiene, not a boundary — the pipe's name derives from the app id and the user name.
+//! * **git's own configuration** (PLIC-31, the "during the session" trap): [`super::git::session_env`]
+//!   — every repository setting that names a program, overridden by name in the command scope,
+//!   `.gitattributes` not read, no transport, no pager, no editor. Every git the session starts
+//!   (Claude Code's own, its tools', the person's hooks') inherits it; earlier `GIT_CONFIG_*`
+//!   are dropped so the count is ours.
 
 use crate::caller_identity::{ENV_SESSION_ID, ENV_SOCKET, ENV_TOKEN};
 use crate::process_util::env_name_eq;
@@ -32,12 +37,14 @@ pub(crate) const FORCED: [(&str, &str); 2] = [(NO_CWD_SEARCH, "1"), (NO_AUTOUPDA
 pub(crate) fn apply(env: Vec<(String, String)>) -> Vec<(String, String)> {
     let dropped = |k: &str| {
         FORCED.iter().any(|(f, _)| env_name_eq(f, k))
+            || super::git::is_session_var(k)
             || [ENV_SOCKET, ENV_SESSION_ID, ENV_TOKEN]
                 .iter()
                 .any(|c| env_name_eq(c, k))
     };
     let mut out: Vec<(String, String)> = env.into_iter().filter(|(k, _)| !dropped(k)).collect();
     out.extend(FORCED.iter().map(|(k, v)| (k.to_string(), v.to_string())));
+    out.extend(super::git::session_env());
     out
 }
 
@@ -93,7 +100,10 @@ mod tests {
     fn another_casing_of_the_name_is_replaced_too_on_windows() {
         let env = apply(kv(&[("nodefaultcurrentdirectoryinexepath", "0")]));
         assert_eq!(value_of(&env, NO_CWD_SEARCH), Some("1"));
-        assert_eq!(env.len(), FORCED.len());
+        assert_eq!(
+            env.len(),
+            FORCED.len() + super::super::git::session_env().len()
+        );
     }
 
     #[test]
@@ -108,6 +118,31 @@ mod tests {
             assert_eq!(value_of(&env, k), None, "{k}");
         }
         assert_eq!(value_of(&env, "HAMEAU_HOST"), Some("francois"));
+    }
+
+    #[test]
+    fn git_s_configuration_is_ours_and_an_inherited_count_is_dropped() {
+        let env = apply(kv(&[
+            ("GIT_CONFIG_COUNT", "1"),
+            ("GIT_CONFIG_KEY_0", "core.fsmonitor"),
+            ("GIT_CONFIG_VALUE_0", "evil"),
+            ("GIT_CONFIG_KEY_40", "core.pager"),
+            ("GIT_CONFIG_PARAMETERS", "'core.pager'='evil'"),
+            ("GIT_PAGER", "less"),
+        ]));
+        let git = super::super::git::session_env();
+        let count = super::super::git::SESSION_CONFIG.len().to_string();
+        assert_eq!(value_of(&env, "GIT_CONFIG_COUNT"), Some(count.as_str()));
+        assert_eq!(value_of(&env, "GIT_CONFIG_KEY_0"), Some("core.hooksPath"));
+        assert_eq!(value_of(&env, "GIT_CONFIG_KEY_40"), None);
+        assert_eq!(value_of(&env, "GIT_CONFIG_PARAMETERS"), Some(""));
+        assert_eq!(value_of(&env, "GIT_PAGER"), Some("cat"));
+        assert_eq!(
+            value_of(&env, "GIT_ATTR_SOURCE"),
+            Some(super::super::git::EMPTY_TREE_SHA1)
+        );
+        // Each git variable once, last.
+        assert_eq!(&env[env.len() - git.len()..], git.as_slice());
     }
 
     #[test]
