@@ -31,13 +31,15 @@ Contract: `contract/mission-offer.ts`.
 
 ## 3. Flow
 
-1. Hameau calls `version` (`missions: 1` present), then `mission.offer {offerId, ticket,
+1. Hameau calls `version` (`missions: 1` present only while missions are on — PLIC-31), then
+   `mission.offer {offerId, ticket,
    provider, cwd, ttlMs}`. Francois answers `awaitingApproval` at once, or an error code.
 2. Off the pipe, Francois resolves the plan (project, HEAD, `mission/<KEY>` free, account,
    model, mode, neutralisation, worktree path, local Jira settings) and reads the ticket with its
    own Jira account (the one mapping the key's Jira project to that project, no fallback).
 3. The card appears. Refuse is focused; Enter and Escape refuse. Start is enabled 2 s after the
-   card is ready, takes a pointer click only, and carries the card's fingerprint.
+   webview reported the card **visible** (`mission_shown`; hidden again, the delay starts over —
+   PLIC-31), takes a pointer click only, and carries the card's fingerprint.
 4. On Start the plan is resolved again; any difference refuses `failed changed`. Otherwise the
    worktree is created under `git-v1`, the session starts read-only with the fenced brief whose
    hash the card held, and nothing is written to Jira unless `jiraStartWrite` is set locally.
@@ -48,25 +50,48 @@ Contract: `contract/mission-offer.ts`.
 - **FR-1** `mission.offer` params are exactly `offerId` (UUID v4, lowercase), `ticket` (missions
   pattern), `provider` (`claude`/`codex`/`grok`), `cwd` (absolute), `ttlMs` (integer 1 000…600 000).
   Any other param — mode, prompt, model, account, profile, branch… — or value is `INVALID_INPUT`.
-- **FR-2** Checks in order: params, `MISSION_DISABLED` (missions off, the default),
+- **FR-2** Only the pipe's anonymous caller reaches the desk: an authenticated session (an agent
+  Francois runs) is refused `CLI_CAPABILITY_DENIED` on all three verbs (PLIC-31). Checks in
+  order: params, `MISSION_DISABLED` (missions off, the default, or locked out),
   `MISSION_UNKNOWN_PROJECT` (`cwd` equals no project root, lexical comparison, no link followed),
   `MISSION_PROVIDER_UNAVAILABLE` (tool not proven on this OS, or no account of it),
-  `INVALID_INPUT` (offerId already used), `MISSION_BUSY` (an offer is awaiting approval or accepted).
+  `INVALID_INPUT` (offerId already used), `MISSION_BUSY` (an offer is awaiting approval or accepted,
+  or the hourly cap is reached — never counted as a refusal).
 - **FR-3** An offer launches nothing. Only the card's Start (Tauri `mission_accept`) accepts it;
   no pipe verb accepts, starts or refuses. An offer still waiting at `ttlMs` becomes `expired`.
 - **FR-4** The card shows, from local data: ticket key, project and folder, HEAD's full hash (its
   author, date and subject marked "from the repository"), the branch to create, the worktree,
   the tool and its notes, the account, model and effective mode, what is off, the user's own
   rules, whether Jira is written, receipt time and time left, and the ticket text in a block
-  titled "Untrusted data from Jira" with its author and last-modified date. Plain text only.
+  titled "Untrusted data from Jira" with its **Jira reporter** (not "author": the text may be
+  someone else's) and last-modified date. Plain text only. PLIC-31: also what the pipe
+  established about who asked (`requestedThrough`: an anonymous program of this account on
+  Francois's pipe, normally Hameau — never a name it cannot prove), and the tool and git by
+  absolute path with git's version.
 - **FR-5** Fingerprint = `hex(SHA-256(JCS(plan)))`, plan = `v, offer, ticket, provider, francois,
-  project, folder, head, branch, worktree, account, model, effort, responseMode, mode,
-  neutralisation, argv, env, brief (SHA-256), includeJiraComments, jiraStartWrite`. Start is
-  refused unless it carries the shown card's fingerprint; the launch re-resolves and refuses any
-  difference (`changed`).
+  requestedThrough, project, folder, head, branch, worktree, account, model, effort,
+  responseMode, mode, neutralisation, argv, neutralisationArgs, env {session, perSession, git},
+  programs {tool, git, gitVersion}, brief (SHA-256), includeJiraComments, jiraStartWrite`.
+  `argv` is the first turn's whole argument vector, program included, built by the turn builder
+  itself (`adapter::native_args`); `programs` are identified by path, size, modification time and
+  file id. Start is refused unless it carries the shown card's fingerprint; the launch
+  re-resolves and refuses any difference (`changed`), and refuses a first turn whose program or
+  argv is not the plan's before the brief is sent (`launch::check_first_turn`).
 - **FR-6** `mission.wait` answers `{timedOut, offerId, state, code?, sessionId?}` — never a path,
   branch, message or ticket text. `mission.cancel` cancels a waiting offer, else answers its state.
   Final states are kept 24 h.
+- **FR-7** (PLIC-31) Local caps, defaults the spec's and named once (`mission::desk::Limits`),
+  lowered only by `cardsPerHour` / `refusalsBeforeLockout` in `remote-origin.json`: at most 6
+  cards per rolling hour; 3 refusals in a row (Refuse, or a card left to expire) turn missions off
+  — `missions: false` written to `remote-origin.json`, or held in memory until restart when it
+  cannot be written. A started session resets the count; `busy`, the cap and Hameau's cancel do
+  not count.
+- **FR-8** (PLIC-31) Programs (What MI-9 must apply): claude and git at their known install paths
+  (`~/.local/bin/claude.exe`; Git for Windows under Program Files or the per-user Programs
+  folder) — never PATH, never a `.cmd`/`.bat` shim (`remote_origin::program`); git older than
+  2.51.2 is refused `unsupported`. The session's marker pins the tool; every claude spawn of a
+  remote session (turn, `/compact`, usage and context probes, create probe) runs that path only
+  while it is still the pinned file (`program::pinned_claude`).
 
 ## 5. Decisions on open questions (one place each)
 
@@ -85,12 +110,17 @@ Contract: `contract/mission-offer.ts`.
 ## 6. Known gaps
 
 - No Settings screen for the switch; the person edits `remote-origin.json`.
-- `argv` in the plan is the tool arguments the turn builder adds, not the full program argv.
+- `env` in the plan names, without values, what exists only once the session does: its caller
+  identity (`FRANCOIS_SOCKET`/`_SESSION_ID`/`_SESSION_TOKEN`) and, with Hameau installed, the
+  derived `HAMEAU_ROLE`/`_TEAM`/`_MISSION` declarations. The cap's window and the refusal count
+  live in memory (a restart resets them; a written lockout survives it).
 - Offers live in memory: after a restart `mission.wait` answers `MISSION_NOT_FOUND` (Hameau:
   `failed francois`), even for a session that started. The spec's 24 h holds only while the app runs.
 - `finished` is seen only if a tick (a `mission.wait`, a card read) observes the turn running.
-- Any pipe caller may call the `mission.*` verbs, a session's own agent included; the card is the
-  barrier. A blocked card holds the single slot until refused or expired.
+- Only the anonymous caller may call the `mission.*` verbs, but nothing on the pipe proves it is
+  Hameau: a program of the same account that omits a session token — an agent's child included —
+  is anonymous too. The card remains the barrier (mutual proof: spec open question 4). A blocked
+  card holds the single slot until refused or expired.
 - Through Francois only Claude Code launches today: Codex waits on `codex-v1` being applied
   (`neutralize::CODEX.verified`), Grok is excluded on Windows.
 - `AppEnv::build`, `launch::resolve` / `start` and the React card are not run end to end in tests
@@ -108,6 +138,8 @@ the release gate. Off Windows they assert the refusal (V1 is Windows-only), they
 | A project in `bypassPermissions`, profile `extraArgs` and system prompt, per tool | `session/remote_origin/adverse_tests.rs` (+ MI-9's per-adapter tests) |
 | Trapped repositories (MI-6's traps, rewritten and generated at test time): git hooks + committed husky hooks, filter and LFS drivers, fsmonitor, submodule, partial clone (fails closed, no fetch), `.claude/settings{,.local}.json`, `.mcp.json`, `.codex/config.toml` (`notify`, MCP), `.grok/`, `.cursor/`. Control arms for the git traps, the lazy fetch and husky in the mission worktree; none for the submodule (never populated by `worktree add`) nor for `.codex/`/`.grok/`/`.cursor/` — Codex and Grok missions are refused before git runs, which is what those tests prove. Covers the launch's git, Francois's own git reads on the worktree after it, and the argv of a remote Claude turn | `session/remote_origin/trap_repo_tests.rs` |
 | **Opt-in**: the real Claude Code CLI started in the trapped worktree with Francois's argv, temporary `CLAUDE_CONFIG_DIR`, fake key helper; only the person's own hook and key helper run | `FRANCOIS_TRAPS_CLI=1 cargo test opt_in_real_claude` (needs `claude` and `node`; not in CI) |
+| **Opt-in** (PLIC-31): the shadowing binary — `git.exe`/`git.com`/`rg.exe`/`node.exe`/`git.cmd`/`git.bat`/`git.ps1` committed at the worktree root, the real `claude.exe`, `NoDefaultCurrentDirectoryInExePath` removed; control arm: the witness first on `PATH` fires. Claude Code 2.1.345: control 9 `git` calls, shadows none — no root-binary refusal needed | `FRANCOIS_TRAPS_CLI=1 cargo test shadow` (needs `claude.exe` and `rustc`; not in CI) |
+| PLIC-31: session callers refused on `mission.*`; caps and lockout; Start from visibility; `version` without missions when off; the plan's argv = the builder's first turn; a forged pin; every remote claude spawn through the pin; git ≥ 2.51.2 | `cli/methods.rs`, `mission/desk_tests.rs`, `session/remote_origin/{launch_identity,program}_tests.rs` |
 
 Defects the tests found, fixed with them:
 
