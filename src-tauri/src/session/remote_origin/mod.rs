@@ -38,9 +38,13 @@ pub(crate) mod acceptance_tests;
 #[cfg(test)]
 mod adverse_tests;
 #[cfg(test)]
+mod fake_api;
+#[cfg(test)]
 mod launch_identity_tests;
 #[cfg(test)]
 mod shadow_trap_tests;
+#[cfg(test)]
+mod tool_trap_tests;
 #[cfg(test)]
 mod trap_repo_tests;
 

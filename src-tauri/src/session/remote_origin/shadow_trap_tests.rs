@@ -45,7 +45,7 @@ const SHADOWS: [&str; 11] = [
 
 /// A native program that records where it was started from: `marks/w-<pid>` holds its own path
 /// and its arguments.
-fn witness_source(marks: &Path) -> String {
+pub(super) fn witness_source(marks: &Path) -> String {
     format!(
         "fn main() {{\n\
          let exe = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default();\n\
@@ -57,7 +57,7 @@ fn witness_source(marks: &Path) -> String {
 }
 
 /// The marks left so far: the path of the program that wrote each.
-fn fired(marks: &Path) -> Vec<String> {
+pub(super) fn fired(marks: &Path) -> Vec<String> {
     std::fs::read_dir(marks)
         .unwrap()
         .filter_map(|e| std::fs::read_to_string(e.unwrap().path()).ok())
@@ -75,6 +75,8 @@ fn run(claude: &str, cwd: &Path, home: &Path, config: &Path, env: &[(String, Str
         .env("CLAUDE_CONFIG_DIR", config)
         .env("HOME", home)
         .env("USERPROFILE", home)
+        // Never let the trap update the person's install (PLIC-31 MI-11 N1-b).
+        .env("DISABLE_AUTOUPDATER", "1")
         .envs(env.to_vec())
         .configure(|c| {
             c.env_remove("NoDefaultCurrentDirectoryInExePath")
