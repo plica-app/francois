@@ -47,6 +47,15 @@ An agent session Francois runs, and anything that agent starts, is refused, toke
 - The repository's Claude Code settings, hooks and MCP servers are turned off for the session.
 - Francois's git runs with hooks, filters, LFS, fsmonitor and submodules off, never fetches, and
   never reuses an existing branch.
+- **During the session**, too, the repository's git configuration runs nothing. Every git the
+  session starts — Claude Code's own, its tools', your hooks', Francois's Changes panel — runs with
+  every repository setting that names a program overridden through the environment. Its
+  `.gitattributes` drivers are not read, and no transport is allowed. Reads (`status`, `diff`,
+  `log`, `show`, `blame`, `grep`) work as usual. A repository whose own configuration sets what
+  the environment cannot override (`diff.external`, an alias, a difftool/mergetool/viewer
+  command, a non-empty `info/attributes`…) is refused before the card. For the session, this
+  also sets aside your own global credential helper, signing program, pager, editor and global
+  hooks. Proven with Claude Code 2.1.345 and Git for Windows 2.51.2.
 - The programs Francois starts run from their known install paths (`~/.local/bin/claude.exe`,
   Git for Windows: its `cmd\git.exe` launcher and the `bin\git.exe` it runs), never from a `PATH`
   lookup or a `.cmd` shim. Their identity is part of what the card confirms, and git older than

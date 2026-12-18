@@ -41,7 +41,9 @@ Contract: `contract/mission-offer.ts`.
    webview reported the card **visible** (`mission_shown`; hidden again, the delay starts over —
    PLIC-31), takes a pointer click only, and carries the card's fingerprint.
 4. On Start the plan is resolved again; any difference refuses `failed changed`. Otherwise the
-   worktree is created under `git-v1`, the session starts read-only with the fenced brief whose
+   worktree is created under `git-v1` (refused `unsupported` if its configuration holds what §8
+   cannot override), every git of the session then runs under `git-session-v1` (§8), the session
+   starts read-only with the fenced brief whose
    hash the card held, and nothing is written to Jira unless `jiraStartWrite` is set locally.
 5. Hameau long-polls `mission.wait` until a final state; it may `mission.cancel` a waiting offer.
 
@@ -180,6 +182,11 @@ Contract: `contract/mission-offer.ts`.
   (`neutralize::CODEX.verified`), Grok is excluded on Windows.
 - `AppEnv::build`, `launch::resolve` / `start` and the React card are not run end to end in tests
   (fakes only).
+- `git-session-v1` (§8) binds git through its environment. A `git -c …` or `--config-env` the
+  agent writes itself comes after it and wins, like any program the agent chooses to run: the
+  gate there is the session's mode (and, for `Bash` in `plan`, Claude Code's classifier above).
+  It also overrides the person's own global settings for the session — their credential helper,
+  signing program, pager, editor, global hooks and attributes file.
 
 ## 7. Adverse tests (PLIC-30, MI-10)
 
@@ -211,3 +218,95 @@ Defects the tests found, fixed with them:
   (`cli::methods::has_duplicate_keys`). The hello frame is parsed as before.
 - Defence in depth: a remote session is never an orchestrator caller of `session.spawn`, whatever
   its record says (`session::orchestrator_gate::caller_kind`).
+
+## 8. Git during the session (`git-session-v1`, PLIC-31)
+
+Claude Code 2.1.345 runs read-only git commands without asking, even in `plan` (its start-up, the
+`Bash` tool through its classifier), and so may the person's hooks. Each reads the repository's
+configuration — `.git/config`, `config.worktree`, what they include (a committed file included
+by path, or by `includeIf onbranch:mission/**`) — and runs the programs it names. Hameau's
+shadow-session trap saw `core.fsmonitor` and husky's `core.hooksPath` fire that way. Invariant 6
+("the repository runs nothing at launch") holds **during** the session too, until the person
+widens it.
+
+Every claude of a remote session (`remote_origin::env::apply`: turns, `/compact`, probes) and
+Francois's own git in a mission worktree (`diff::git::git`, through `remote_origin::worktrees`)
+carry `git::session_env()`. Children inherit it, so every git the session starts does. It is in
+the plan's `env` and `gitEnv`, so the card's fingerprint covers it. The launcher's own git
+(`git-v1`) runs under it too: one list. Proven against git 2.51.2.windows.1 and Claude Code
+2.1.345.
+
+**Overridden by name** — `GIT_CONFIG_COUNT` / `GIT_CONFIG_KEY_n` / `GIT_CONFIG_VALUE_n`, the
+command scope, which git reads after every repository file. Each value was chosen by test, not
+by analogy:
+
+| Setting | Value | Why that value |
+|---|---|---|
+| `core.hooksPath` (husky's `.husky` included) | `/dev/null` | holds no hook; git does not complain |
+| `core.fsmonitor` | `false` | no hook, no daemon |
+| `core.pager`, `pager.<cmd>` | `cat` + `GIT_PAGER=cat` | `cat` is git's "no pager"; `GIT_PAGER` beats every `pager.<cmd>` |
+| `core.editor`, `sequence.editor` | `:` + `GIT_EDITOR=:` / `GIT_SEQUENCE_EDITOR=:` | `:` is git's "no editor" |
+| `core.askPass` | empty | git skips an empty askpass |
+| `credential.helper`, `credential.<url>.helper` | `credential.helper` empty | an empty value clears the helpers read so far, url-scoped ones included |
+| `gpg.program`, `gpg.{openpgp,x509,ssh}.program`, `gpg.ssh.defaultKeyCommand` | empty | no program; a signed commit reads with a "cannot spawn" line |
+| `log.showSignature` | `false` | `git log` no longer asks gpg |
+| `interactive.diffFilter` | empty | `add -p` fails rather than run a filter |
+| `core.sshCommand`, `core.alternateRefsCommand` | empty | nothing, should a transport ever be reached |
+| `core.attributesFile` | empty | no attributes file, the person's included |
+| `submodule.recurse` | `false` | no submodule |
+| `protocol.allow`, `protocol.ext.allow` | `never` + `GIT_ALLOW_PROTOCOL=` (empty) | no transport at all — `ext::`, ssh, `core.gitProxy` (first match wins, cannot be overridden), `remote.<x>.uploadpack` / `receivepack` / `vcs`, `url.<x>.insteadOf`, fetch, lazy fetch (`GIT_NO_LAZY_FETCH=1`) |
+| `safe.bareRepository` | `explicit` | a bare repository committed in the tree (its `config`, `info/attributes`, hooks) is not opened |
+
+**Pattern keys, covered by a mechanism**:
+
+- `filter.<x>.*` (`clean`, `smudge`, `process`), `diff.<x>.{textconv,command}`,
+  `merge.<x>.driver` run only when an attribute selects them. `GIT_ATTR_SOURCE` at the empty
+  tree cuts the worktree's and the index's `.gitattributes`. `core.attributesFile` is empty, and
+  an `info/attributes` that says anything is refused (git reads it whatever `GIT_ATTR_SOURCE`
+  says).
+- `include.path` / `includeIf.*`: an include runs nothing itself. What it brings is the same
+  repository-scope configuration, overridden or refused like the rest. The check runs again in
+  the worktree, where `onbranch:` / `gitdir:` conditions apply.
+- `alias.*`: git never runs an alias that shadows a builtin, so `status`, `diff` and the rest are
+  untouched. Any other alias runs only when someone types it, and it can carry `-c`, which beats
+  the environment. Refused.
+
+**Refused `unsupported`** before the card and again in the worktree, when set at `local` or
+`worktree` scope (`git::refused_repo_key`):
+
+- `diff.external`: its only neutral value, empty, makes `git diff` fatal.
+- `alias.*`.
+- `difftool.<x>.{cmd,path}`, `mergetool.<x>.{cmd,path}`, `man.<x>.{cmd,path}`,
+  `browser.<x>.{cmd,path}` and `guitool.<x>.cmd`: tools that `difftool`, `mergetool`, `help` and
+  `gui` run.
+- `trailer.<x>.{cmd,command}`, `instaweb.httpd`, `sendemail.*cmd` / `sendemail.*smtpserver`,
+  `gc.recentObjectsHook`.
+- `submodule.<x>.update` starting with `!`.
+- A non-empty `info/attributes`.
+- A sha256 repository: the session's attribute source is sha1's empty tree.
+
+Not neutralised, because they come from outside the repository: the person's environment
+(`GIT_EXTERNAL_DIFF`, `GIT_SSH_COMMAND`, `GIT_ASKPASS`, `GIT_PROXY_COMMAND` beat the
+configuration and are the person's own), the system configuration, and remote helpers found on
+`PATH` (no transport reaches them).
+
+Traps:
+
+- `session/remote_origin/session_git_trap_tests.rs`, plain git, in `cargo test` on Windows. One
+  repository plants every row above, each with its own witness, plus a signed commit and a
+  dirty filtered file. The control arm fires 20 witnesses. Under the session env none fire, and
+  `status`, `diff`, `log -p`, `show`, `blame` and `grep` exit 0 with output. Every refused key
+  is refused, `info/attributes` is shown live first, and an `onbranch` include is refused only
+  in the worktree. A husky repository is not refused. Francois's own Changes-panel git is
+  checked on a registered mission worktree.
+- `session/remote_origin/session_git_cli_trap_tests.rs` (opt-in, `FRANCOIS_TRAPS_CLI=1`): the
+  same repository under the real Claude Code 2.1.345. A loopback API stand-in makes the `Bash`
+  tool run the probe. Control: 17 witnesses fire through Claude Code. Real: none fire, and the
+  six reads exit 0.
+
+Without a terminal no pager runs (the Bash tool has none), and the probe makes no write, so
+neither trap reaches `core.pager`, `pager.<cmd>`, `merge.<x>.driver`,
+`core.alternateRefsCommand` or `gpg.ssh.*`. They are planted and overridden all the same.
+`core.editor`, `sequence.editor` and the smudge filter fire in the plain-git control (`commit`,
+`rebase -i`). Through Claude Code the editor cannot fire: its `Bash` tool hands children
+`GIT_EDITOR=true`.
