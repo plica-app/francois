@@ -64,11 +64,12 @@ pub(crate) struct LocalPlan {
     pub response_mode: Option<String>,
     /// The mode the session starts in ([`policy::INITIAL_MODE`]).
     pub mode: String,
-    /// `<tool profile>+git-v1`.
+    /// `<tool profile>+git-v1+git-session-v1`.
     pub neutralisation: String,
     /// What the turn builder appends for this tool under the ceiling ([`policy::enforce_fields`]).
     pub tool_args: Vec<String>,
-    /// The environment the git calls set (`git-v1`); the session's own is the app's.
+    /// The environment the launcher's git calls set (`git-v1` and, under it, the session's
+    /// `git-session-v1`, which [`Self::env`] carries too).
     pub git_env: Vec<(String, String)>,
     pub include_jira_comments: bool,
     pub jira_start_write: bool,
@@ -184,12 +185,14 @@ pub(crate) fn plan_of(i: PlanInputs<'_>) -> Result<LocalPlan, AppError> {
         effort,
         response_mode: i.seed.response_mode.clone(),
         mode,
-        neutralisation: format!("{}+{}", neutralize::for_tool(i.tool).id, git::GIT_PROFILE),
+        neutralisation: format!(
+            "{}+{}+{}",
+            neutralize::for_tool(i.tool).id,
+            git::GIT_PROFILE,
+            git::SESSION_GIT_PROFILE
+        ),
         tool_args,
-        git_env: git::NEUTRAL_ENV
-            .iter()
-            .map(|(k, v)| (k.to_string(), v.to_string()))
-            .collect(),
+        git_env: git::session_env(),
         include_jira_comments: i.settings.include_jira_comments,
         jira_start_write: i.settings.jira_start_write,
         programs: i.programs,
@@ -266,6 +269,8 @@ pub(crate) fn resolve(
         git: git.program().clone(),
         git_version,
     };
+    // PLIC-31: what the session's git environment cannot override, refused before the card.
+    git.check_session_config()?;
     let head = git.head()?;
     let branch = git::mission_branch(key);
     let branch_exists = git.branch_exists(&branch)?;
@@ -385,6 +390,12 @@ pub(crate) fn start(
         return Err(Refusal::Changed.error("git is not the program the card showed"));
     }
     git.add_worktree(&p.branch, &p.worktree, &p.head)?;
+    // Again in the worktree: an `includeIf onbranch:mission/**` or `gitdir:` include only
+    // applies there.
+    if let Err(e) = git::NeutralGit::open(&p.worktree).and_then(|w| w.check_session_config()) {
+        git.remove_worktree(&p.branch, &p.worktree);
+        return Err(e);
+    }
 
     let preset = CreatePreset {
         id: None,

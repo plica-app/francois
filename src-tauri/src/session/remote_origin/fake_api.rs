@@ -197,6 +197,14 @@ fn serve(conn: TcpStream, seen: &Mutex<Seen>, bash_command: &str) -> std::io::Re
         .unwrap()
         .requests
         .push(format!("{method} {path}"));
+    // A git remote that wants a password: git asks its credential helpers, then its askpass
+    // (the session git trap's teeth for both).
+    if path.starts_with("/git-auth/") {
+        return write!(
+            w,
+            "HTTP/1.1 401 Unauthorized\r\nwww-authenticate: Basic realm=\"trap\"\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+        );
+    }
     let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
     let (ctype, payload) = if method == "POST" && path.starts_with("/v1/messages/count_tokens") {
         (

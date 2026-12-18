@@ -42,6 +42,8 @@ mod fake_api;
 #[cfg(test)]
 mod launch_identity_tests;
 #[cfg(test)]
+mod session_git_trap_tests;
+#[cfg(test)]
 mod shadow_trap_tests;
 #[cfg(test)]
 mod tool_trap_tests;
