@@ -121,6 +121,8 @@ impl CommandBuilder {
         }
         self.cmd.stderr(Stdio::piped());
         let mut child = self.cmd.spawn()?;
+        #[cfg(test)]
+        before_attach();
         #[cfg(windows)]
         let job = match windows::Job::attach(&child) {
             Ok(job) => job,
@@ -198,6 +200,8 @@ impl CommandBuilder {
         // `mut`: killed when the job cannot be attached (Windows only).
         #[cfg_attr(not(windows), allow(unused_mut))]
         let mut child = self.cmd.spawn()?;
+        #[cfg(test)]
+        before_attach();
         #[cfg(windows)]
         let job = match windows::Job::attach(&child) {
             Ok(job) => job,
@@ -414,6 +418,30 @@ mod windows {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Run between creating a child and attaching its job (tests: a late attach).
+    static BEFORE_ATTACH: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
+        const { std::cell::RefCell::new(None) };
+}
+#[cfg(test)]
+fn before_attach() {
+    if let Some(f) = BEFORE_ATTACH.with(|h| h.borrow_mut().take()) {
+        f();
+    }
+}
+
+/// STUB (red): the PTY child, unchanged.
+#[allow(dead_code)]
+pub(crate) fn contain_pty_child(
+    child: Box<dyn portable_pty::Child + Send + Sync>,
+) -> io::Result<Box<dyn portable_pty::Child + Send + Sync>> {
+    Ok(child)
+}
+
+#[cfg(test)]
+#[path = "supervision_containment_tests.rs"]
+mod containment_tests;
 #[cfg(test)]
 #[path = "supervision_tests.rs"]
 mod tests;
