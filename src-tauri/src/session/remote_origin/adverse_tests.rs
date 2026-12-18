@@ -286,3 +286,19 @@ fn profile_extra_args_never_reach_a_remote_turn() {
         assert_eq!(ctx.system_prompt, None, "{tool:?}");
     }
 }
+
+// ---------- PLIC-31 (MI-11): every turn asks the launch's gate ----------
+
+/// F10: a remote turn (and `/compact`) is refused unless the launch itself would be allowed now
+/// — the tool, a proven neutralisation and this OS — not only "one of the three tools".
+#[test]
+fn every_remote_turn_asks_the_launch_gate_not_only_the_tool_list() {
+    let turn = include_str!("../turn.rs");
+    assert!(turn.contains("remote_origin::launch::check_tool(agent_runtime)"));
+    assert!(!turn.contains("policy::supported("));
+    let compact = include_str!("../commands/turn.rs");
+    assert!(compact.contains("remote_origin::launch::check_tool(AgentRuntime::ClaudeCode)"));
+    // What the stricter gate adds: Codex is one of the three, without a proven neutralisation.
+    assert!(policy::supported(AgentRuntime::Codex));
+    assert!(check_tool_on(AgentRuntime::Codex, true).is_err());
+}

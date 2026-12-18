@@ -404,6 +404,12 @@ pub fn session_compact(
     // remote-origin clamp here — same ceiling, same neutralisation, no profile prompt or args.
     let (mut permission_mode, mut system_prompt) = (permission_mode, system_prompt);
     if remote_origin {
+        // PLIC-31 (F10): the launch's own gate, on every claude spawn of the session.
+        if let Err(e) = crate::session::remote_origin::launch::check_tool(AgentRuntime::ClaudeCode)
+        {
+            crate::session::turn::fail_session_error(&app, &session_id, e);
+            return ok(None);
+        }
         crate::session::remote_origin::policy::enforce_fields(
             AgentRuntime::ClaudeCode,
             &mut permission_mode,

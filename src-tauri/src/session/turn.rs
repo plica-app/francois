@@ -128,15 +128,11 @@ pub fn begin_turn(
             app, &engine, session_id,
         ));
     // PLIC-29 (MI-9): again after every addition, on the runtime that will actually spawn (the
-    // account's, not the stored field) — and a tool outside the three never runs remotely.
+    // account's, not the stored field) — and only a tool the launch itself would accept now
+    // (proven neutralisation, this OS) runs remotely (PLIC-31 F10).
     if engine.with_session(session_id, |s| s.remote_origin.is_some()) == Some(true) {
-        if !remote_origin::policy::supported(agent_runtime) {
-            fail_session_error(
-                app,
-                session_id,
-                remote_origin::Refusal::Unsupported
-                    .error("this tool cannot run a session of remote origin"),
-            );
+        if let Err(e) = remote_origin::launch::check_tool(agent_runtime) {
+            fail_session_error(app, session_id, e);
             return;
         }
         remote_origin::policy::enforce_turn(&mut ctx, agent_runtime);
