@@ -45,7 +45,12 @@ fn neither_folder_trust_nor_an_mcp_approval_is_recorded_for_a_remote_session() {
 fn body<'a>(src: &'a str, name: &str) -> &'a str {
     let start = src.find(&format!("pub fn {name}(")).expect(name);
     let rest = &src[start..];
-    &rest[..rest.find("\n}\n").expect(name)]
+    // A CRLF checkout (`core.autocrlf=true`) ends the body with `\n}\r\n`.
+    let end = rest
+        .find("\n}\n")
+        .or_else(|| rest.find("\n}\r\n"))
+        .expect(name);
+    &rest[..end]
 }
 
 #[test]
