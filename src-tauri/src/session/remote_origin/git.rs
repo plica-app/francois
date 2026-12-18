@@ -49,7 +49,7 @@ pub(crate) fn neutral_config(empty_hooks: &str) -> Vec<String> {
 
 /// The session's git profile (PLIC-31, the "during the session" trap): every git the session
 /// starts — Claude Code's own, its tools', the person's hooks' — inherits [`session_env`].
-pub(crate) const SESSION_GIT_PROFILE: &str = "git-session-v1";
+pub(crate) const SESSION_GIT_PROFILE: &str = "git-session-v2";
 
 /// The empty tree of a sha1 repository: `GIT_ATTR_SOURCE` for the whole session. A sha256
 /// repository is refused at launch ([`NeutralGit::check_session_config`]) rather than given an
@@ -61,7 +61,7 @@ pub(crate) const EMPTY_TREE_SHA1: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee49
 /// git reads after `.git/config`, `config.worktree` and whatever they include. Each value was
 /// chosen by test (`session_git_trap_tests`), not by analogy: an empty `diff.external`, for one,
 /// makes `git diff` fatal, so it is refused instead ([`refused_repo_key`]).
-pub(crate) const SESSION_CONFIG: [(&str, &str); 24] = [
+pub(crate) const SESSION_CONFIG: [(&str, &str); 23] = [
     // Hooks, husky's `core.hooksPath=.husky` included; a path that holds none.
     ("core.hooksPath", "/dev/null"),
     // No fsmonitor hook or daemon.
@@ -71,9 +71,9 @@ pub(crate) const SESSION_CONFIG: [(&str, &str); 24] = [
     // it says anything, no filter, textconv, diff or merge driver is selected by an attribute.
     ("core.attributesFile", ""),
     ("attr.tree", EMPTY_TREE_SHA1),
-    // The merge driver of a path with no attribute: git's own (a user driver named like a
-    // builtin is refused, [`refused_repo_key`]).
-    ("merge.default", "text"),
+    // No `merge.default` (PLIC-31 MI-11 M-a): unset, a path with no attribute gets git's own
+    // text merge directly; set to `text`, git would look up a repository driver named `text`
+    // first. The repository's own `merge.default` and drivers are refused ([`refused_repo_key`]).
     // `cat` is git's "no pager" (`GIT_PAGER` also says so and beats every `pager.<cmd>`).
     ("core.pager", "cat"),
     // `:` is git's "no editor": nothing is launched.
@@ -164,9 +164,12 @@ pub(crate) fn refused_repo_key(key: &str, value: &str) -> bool {
         // `diff.default.*` is the driver of every path without a `diff` attribute — all of them
         // under `GIT_ATTR_SOURCE` — and an empty textconv makes every diff fatal.
         "diff" => k == "diff.external" || (subsection == "default" && name != "xfuncname"),
-        // A merge (a write) picks `merge.default`; a user driver named like a builtin shadows it.
-        // A user driver named like a builtin shadows git's own (`merge.default=text`).
-        "merge" => name == "driver" && matches!(subsection, "text" | "binary" | "union"),
+        // Every driver of the repository's, whatever its name (`merge.text.recursive` names
+        // another one), and the default that would pick one (PLIC-31 MI-11 M-a).
+        "merge" => sub || k == "merge.default",
+        // Hooks defined in configuration: not honoured by git 2.51.2, honoured by a newer git,
+        // which `core.hooksPath` would not stop (PLIC-31 MI-11 F-2).
+        "hook" => true,
         "imap" => name == "tunnel",
         // `git archive`'s compressors.
         "tar" => sub && name == "command",
@@ -206,12 +209,110 @@ pub(crate) fn attributes_say_something(text: &str) -> bool {
     })
 }
 
-/// STUB (red): the first directory of the tree shaped like a git directory.
+/// PLIC-31 (MI-11 H2): the first directory of a tree (`git ls-tree -r --name-only` paths, `/`
+/// separated; `""` is the root) that git could open as a git directory when named explicitly —
+/// `--git-dir`, `GIT_DIR`, `GIT_COMMON_DIR` or a `commondir` file — and whose own configuration
+/// would then be read, out of reach of every refusal (they read the main repository's). Names
+/// compared case-insensitively (NTFS). A directory is refused when it holds
+/// * R1: `HEAD` beside any of `config`, `config.worktree`, `commondir`, `objects/…`, `refs/…`;
+/// * R2: `config` beside `objects/…` or `refs/…` (a common dir needs no `HEAD`, proven);
+/// * R3: a `config` that `says_bare` (given its path as listed).
 pub(crate) fn repo_shaped_dir(
-    _paths: &[String],
-    _says_bare: impl FnMut(&str) -> bool,
+    paths: &[String],
+    mut says_bare: impl FnMut(&str) -> bool,
 ) -> Option<String> {
-    None
+    #[derive(Default)]
+    struct Seen {
+        head: bool,
+        config: Option<String>,
+        other_file: bool,
+        tree: bool,
+    }
+    let mut dirs: std::collections::BTreeMap<String, (String, Seen)> = Default::default();
+    for p in paths {
+        let parts: Vec<&str> = p.split('/').collect();
+        for (i, part) in parts.iter().enumerate() {
+            let last = i + 1 == parts.len();
+            let name = part.to_ascii_lowercase();
+            let hit = matches!(
+                (name.as_str(), last),
+                ("head" | "config" | "config.worktree" | "commondir", true)
+                    | ("objects" | "refs", false)
+            );
+            if !hit {
+                continue;
+            }
+            let dir = parts[..i].join("/");
+            let (_, seen) = dirs
+                .entry(dir.to_ascii_lowercase())
+                .or_insert_with(|| (dir, Seen::default()));
+            match name.as_str() {
+                "head" => seen.head = true,
+                "config" => seen.config = Some(p.clone()),
+                "objects" | "refs" => seen.tree = true,
+                _ => seen.other_file = true,
+            }
+        }
+    }
+    let shaped = |s: &Seen| {
+        (s.head && (s.config.is_some() || s.other_file || s.tree)) || (s.config.is_some() && s.tree)
+    };
+    if let Some((dir, _)) = dirs.values().find(|(_, s)| shaped(s)) {
+        return Some(dir.clone());
+    }
+    dirs.values()
+        .find(|(_, s)| s.config.as_deref().is_some_and(&mut says_bare))
+        .map(|(dir, _)| dir.clone())
+}
+
+/// `path` with `.` and `..` resolved lexically, then canonicalised as far as it exists (a file a
+/// pull could create later is still placed), `\\?\` dropped; lowercase with `/` separators
+/// on Windows, for comparison.
+fn placed(path: &Path) -> String {
+    use std::path::Component;
+    let mut lexical = PathBuf::new();
+    for c in path.components() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                lexical.pop();
+            }
+            other => lexical.push(other),
+        }
+    }
+    let mut existing = lexical.clone();
+    let mut rest = Vec::new();
+    while !existing.exists() {
+        match (
+            existing.file_name().map(|n| n.to_os_string()),
+            existing.parent(),
+        ) {
+            (Some(name), Some(parent)) => {
+                rest.push(name);
+                existing = parent.to_path_buf();
+            }
+            _ => break,
+        }
+    }
+    let mut full = std::fs::canonicalize(&existing).unwrap_or(existing);
+    for name in rest.into_iter().rev() {
+        full.push(name);
+    }
+    let s = full.to_string_lossy().replace('\\', "/");
+    let s = s
+        .strip_prefix("//?/")
+        .unwrap_or(&s)
+        .trim_end_matches('/')
+        .to_string();
+    if cfg!(windows) {
+        s.to_lowercase()
+    } else {
+        s
+    }
+}
+
+fn is_within(path: &str, dir: &str) -> bool {
+    path == dir || path.starts_with(&format!("{dir}/"))
 }
 
 /// `mission/<KEY>`. **OPEN QUESTION 6** (spec): the branch name, refused when it exists.
@@ -340,6 +441,7 @@ impl NeutralGit {
                 "the repository's configuration sets {key}, which would run a program"
             )));
         }
+        self.check_includes()?;
         let o = self.run(&[
             "rev-parse",
             "--path-format=absolute",
@@ -360,9 +462,100 @@ impl NeutralGit {
         }
     }
 
-    /// STUB (red).
-    pub(crate) fn check_tree(&self, _commit: &str) -> Result<(), AppError> {
-        let _ = repo_shaped_dir(&[], |_| false);
+    /// PLIC-31 (MI-11 H2): `commit`'s tree holds no git directory ([`repo_shaped_dir`]), refused
+    /// `unsupported` otherwise. Run when the plan is resolved, so at the card and again at Start.
+    pub(crate) fn check_tree(&self, commit: &str) -> Result<(), AppError> {
+        if commit.starts_with('-') {
+            return Err(Refusal::Git.error("refusing an argument that reads as an option"));
+        }
+        let o = self.run(&["ls-tree", "-r", "-z", "--name-only", commit])?;
+        if o.code != 0 {
+            return Err(Refusal::Git.error(format!("git ls-tree failed: {}", o.stderr)));
+        }
+        let paths: Vec<String> = o
+            .stdout
+            .split('\0')
+            .filter(|p| !p.is_empty())
+            .map(String::from)
+            .collect();
+        // git's own parser decides `core.bare`: 0 and "true" is bare, 1 is unset, anything else
+        // (unreadable, not a configuration) refuses.
+        let says_bare = |path: &str| match self.run(&[
+            "config",
+            "--blob",
+            &format!("{commit}:{path}"),
+            "--type=bool",
+            "core.bare",
+        ]) {
+            Ok(o) if o.code == 0 => o.stdout.trim() == "true",
+            Ok(o) if o.code == 1 => false,
+            _ => true,
+        };
+        match repo_shaped_dir(&paths, says_bare) {
+            None => Ok(()),
+            Some(dir) => Err(Refusal::Unsupported.error(format!(
+                "the commit holds a git directory ({}), whose configuration git would read if \
+                 asked to open it",
+                if dir.is_empty() { "at its root" } else { &dir }
+            ))),
+        }
+    }
+
+    /// PLIC-31 (MI-11 F-1): an `include.path` / `includeIf.*.path` of the repository's own
+    /// configuration whose file lies in one of its working trees (outside its git dir): it is
+    /// re-read on every git call, so a pull during the session could bring a key the launch
+    /// never saw. Refused `unsupported`, whether the file exists yet or not.
+    fn check_includes(&self) -> Result<(), AppError> {
+        let o = self.run(&[
+            "config",
+            "--type=path",
+            "--show-origin",
+            "--show-scope",
+            "--includes",
+            "-z",
+            "--get-regexp",
+            r"^include(if\..*)?\.path$",
+        ])?;
+        let listing = match o.code {
+            0 => o.stdout,
+            1 => return Ok(()),
+            _ => return Err(Refusal::Git.error(format!("git config failed: {}", o.stderr))),
+        };
+        let o = self.run(&["worktree", "list", "--porcelain", "-z"])?;
+        if o.code != 0 {
+            return Err(Refusal::Git.error(format!("git worktree list failed: {}", o.stderr)));
+        }
+        let trees: Vec<String> = o
+            .stdout
+            .split('\0')
+            .filter_map(|l| l.strip_prefix("worktree "))
+            .map(|p| placed(Path::new(p)))
+            .collect();
+        let o = self.run(&["rev-parse", "--path-format=absolute", "--git-common-dir"])?;
+        if o.code != 0 {
+            return Err(Refusal::Git.error(format!("git rev-parse failed: {}", o.stderr)));
+        }
+        let git_dir = placed(Path::new(o.stdout.trim()));
+        let mut it = listing.split('\0');
+        while let (Some(scope), Some(origin), Some(entry)) = (it.next(), it.next(), it.next()) {
+            if !matches!(scope, "local" | "worktree") {
+                continue;
+            }
+            let (key, value) = entry.split_once('\n').unwrap_or((entry, ""));
+            let Some(file) = origin.strip_prefix("file:") else {
+                return Err(Refusal::Unsupported
+                    .error(format!("{key} comes from {origin}, which cannot be placed")));
+            };
+            let from = self.root.join(file);
+            let target = from.parent().unwrap_or(&self.root).join(value);
+            let target = placed(&target);
+            if !is_within(&target, &git_dir) && trees.iter().any(|t| is_within(&target, t)) {
+                return Err(Refusal::Unsupported.error(format!(
+                    "the repository's configuration includes {value} ({key}) from a working \
+                     tree: git would read it again on every call"
+                )));
+            }
+        }
         Ok(())
     }
 

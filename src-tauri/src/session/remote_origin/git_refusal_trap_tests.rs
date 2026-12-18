@@ -267,7 +267,7 @@ fn a_split_git_directory_is_refused_too() {
     let g = NeutralGit::open_with_env(&slash(&repo), base.clone()).unwrap();
     assert_unsupported(g.check_tree(&head), "a split git directory");
     // `d2` alone (no HEAD anywhere) is refused on its own.
-    ok(&repo, &["rm", "-q", "-r", "--cached", "d1"]);
+    std::fs::remove_dir_all(&d1).unwrap();
     let head = commit_all(&repo);
     assert_unsupported(g.check_tree(&head), "a headless common dir");
 }

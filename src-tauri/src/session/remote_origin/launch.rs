@@ -64,12 +64,12 @@ pub(crate) struct LocalPlan {
     pub response_mode: Option<String>,
     /// The mode the session starts in ([`policy::INITIAL_MODE`]).
     pub mode: String,
-    /// `<tool profile>+git-v1+git-session-v1`.
+    /// `<tool profile>+git-v1+git-session-v2`.
     pub neutralisation: String,
     /// What the turn builder appends for this tool under the ceiling ([`policy::enforce_fields`]).
     pub tool_args: Vec<String>,
     /// The environment the launcher's git calls set (`git-v1` and, under it, the session's
-    /// `git-session-v1`, which [`Self::env`] carries too).
+    /// `git-session-v2`, which [`Self::env`] carries too).
     pub git_env: Vec<(String, String)>,
     pub include_jira_comments: bool,
     pub jira_start_write: bool,
@@ -611,7 +611,7 @@ mod tests {
         assert_eq!(p.branch, "mission/DEMO-137");
         assert_eq!(p.account, "work");
         assert_eq!(p.model.as_deref(), Some("opus"));
-        assert_eq!(p.neutralisation, "claude-code-v1+git-v1+git-session-v1");
+        assert_eq!(p.neutralisation, "claude-code-v1+git-v1+git-session-v2");
         assert!(p.tool_args.contains(&"--strict-mcp-config".to_string()));
         assert!(!p.include_jira_comments && !p.jira_start_write);
         // Deterministic: the same inputs give the same plan.

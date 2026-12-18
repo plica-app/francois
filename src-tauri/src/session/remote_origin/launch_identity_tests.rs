@@ -109,7 +109,7 @@ fn the_plans_env_names_what_francois_sets() {
     let p = plan(false);
     let kv = |k: &str, v: &str| (k.to_string(), v.to_string());
     // MI-11 N1: the two switches every remote claude gets, and no caller identity; PLIC-31:
-    // then git's own environment (`git-session-v1`), so the card's fingerprint covers it.
+    // then git's own environment (`git-session-v2`), so the card's fingerprint covers it.
     let mut expected = vec![
         kv("CLAUDE_CONFIG_DIR", "C:/accounts/acc"),
         kv("NoDefaultCurrentDirectoryInExePath", "1"),
