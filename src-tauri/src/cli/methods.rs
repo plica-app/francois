@@ -162,13 +162,17 @@ fn parse_params<T: for<'de> Deserialize<'de> + Default>(params: Value) -> Result
 }
 
 fn version(host: &dyn Host) -> Value {
-    // `missions`: Hameau's support probe (spec *Detecting support*) — present whether or not
-    // the person turned missions on; an offer then answers `MISSION_DISABLED`.
-    json!({
+    let mut v = json!({
         "app": host.app_version(),
         "protocol": CLI_PROTOCOL_VERSION,
-        "missions": crate::mission::MISSIONS_PROTOCOL,
-    })
+    });
+    // `missions`: Hameau's support probe (spec *Detecting support*) — PLIC-31 (F6): present
+    // only while missions are on in this Francois (off by default, or locked out after
+    // refusals), so Hameau never reports a Francois that would take one when it would not.
+    if host.missions().is_some_and(|d| d.enabled()) {
+        v["missions"] = json!(crate::mission::MISSIONS_PROTOCOL);
+    }
+    v
 }
 
 fn with_desk(
@@ -278,8 +282,31 @@ mod tests {
     fn version_reports_the_app_and_protocol() {
         assert_eq!(
             call(r#"{"id":1,"method":"version"}"#),
-            json!({ "id": 1, "result": { "app": "9.9.9", "protocol": 1, "missions": 1 } })
+            json!({ "id": 1, "result": { "app": "9.9.9", "protocol": 1 } })
         );
+    }
+
+    /// PLIC-31 (F6): `missions: 1` is announced only while missions are on here — off (the
+    /// default), or locked out, Hameau must not report a Francois that takes missions.
+    #[test]
+    fn version_announces_missions_only_while_they_are_on() {
+        let version = |host: &FakeHost| {
+            serde_json::to_value(handle_request_with(
+                host,
+                &Caller::Anonymous,
+                r#"{"id":1,"method":"version"}"#,
+                CS,
+            ))
+            .unwrap()
+        };
+        let (env, host) = mission_host();
+        assert_eq!(version(&host)["result"]["missions"], 1);
+        env.enabled
+            .store(false, std::sync::atomic::Ordering::SeqCst);
+        assert!(version(&host)["result"].get("missions").is_none());
+        assert!(version(&FakeHost::default())["result"]
+            .get("missions")
+            .is_none());
     }
 
     #[test]

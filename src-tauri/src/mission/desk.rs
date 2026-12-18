@@ -174,6 +174,11 @@ impl Desk {
         }
     }
 
+    /// Missions are on here and would take an offer (what `version` announces).
+    pub(crate) fn enabled(&self) -> bool {
+        self.env.enabled()
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(|p| p.into_inner())
     }
