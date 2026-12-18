@@ -688,3 +688,49 @@ fn francois_s_own_background_git_on_the_mission_worktree_runs_none_of_them() {
         "Francois's own git ran a repository program"
     );
 }
+
+/// The credential rows proven without the transport block in front of them: `git credential
+/// fill` asks the helpers (plain and url-scoped) and then askpass with no connection at all.
+#[test]
+fn credential_helpers_and_askpass_are_off_without_relying_on_the_transport_block() {
+    if !cfg!(windows) {
+        return;
+    }
+    use std::io::Write;
+    let t = build("ESP-46");
+    let input = format!(
+        "protocol=http\nhost={}\n\n",
+        t.api.url.trim_start_matches("http://")
+    );
+    let fill = |env: &[(String, String)]| {
+        let mut child = crate::process_util::spawn(super::program::git().unwrap().path())
+            .configure(scrub_git)
+            .args(["credential", "fill"])
+            .current_dir(&t.wt)
+            .envs(env.to_vec())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .start()
+            .unwrap();
+        let _ = child.stdin.take().unwrap().write_all(input.as_bytes());
+        child.wait_with_output().unwrap()
+    };
+    let _ = fill(&t.base_env());
+    let control = t.marks();
+    for w in [
+        "credential-helper",
+        "credential-url-helper",
+        "onbranch-include-askpass",
+    ] {
+        assert!(control.iter().any(|m| m == w), "control: {w} {control:?}");
+    }
+    t.clear();
+    let o = fill(&super::env::apply(t.base_env()));
+    assert_eq!(
+        t.marks(),
+        Vec::<String>::new(),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+}

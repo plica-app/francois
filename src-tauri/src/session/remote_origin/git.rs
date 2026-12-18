@@ -141,16 +141,26 @@ pub(crate) fn is_session_var(name: &str) -> bool {
 }
 
 /// A repository-scope setting (`local` or `worktree`, includes followed) that names a program
-/// the environment cannot override: a pattern key (`alias.*`, `difftool.<tool>.cmd`, …) or one
-/// whose only neutral value breaks reading (`diff.external`). `key` as `git config --list`
+/// the environment cannot override: a pattern key (`alias.*`, `difftool.<tool>.cmd`, …), one
+/// whose only neutral value breaks reading (`diff.external`, `diff.default.textconv`), or one an
+/// attribute does not gate (`merge.default`). `key` as `git config --list`
 /// prints it (section and name lowercased). The launch is refused `unsupported` on any.
 pub(crate) fn refused_repo_key(key: &str, value: &str) -> bool {
     let k = key.to_ascii_lowercase();
     let (section, rest) = k.split_once('.').unwrap_or((&k, ""));
     let name = rest.rsplit('.').next().unwrap_or("");
     let sub = rest.contains('.');
+    let subsection = rest.rsplit_once('.').map(|(s, _)| s).unwrap_or("");
     match section {
-        "diff" => k == "diff.external",
+        // `diff.default.*` is the driver of every path without a `diff` attribute — all of them
+        // under `GIT_ATTR_SOURCE` — and an empty textconv makes every diff fatal.
+        "diff" => k == "diff.external" || (subsection == "default" && name != "xfuncname"),
+        // A merge (a write) picks `merge.default`; a user driver named like a builtin shadows it.
+        "merge" => {
+            k == "merge.default"
+                || (name == "driver" && matches!(subsection, "text" | "binary" | "union"))
+        }
+        "imap" => name == "tunnel",
         "alias" => true,
         "difftool" | "mergetool" | "man" | "browser" => sub && matches!(name, "cmd" | "path"),
         "guitool" => sub && name == "cmd",
