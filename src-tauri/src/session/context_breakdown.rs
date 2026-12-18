@@ -421,6 +421,8 @@ pub(crate) struct ProbeTarget {
     resume: Option<String>,
     /// PLIC-29: the session is of remote origin — the probe gets its ceiling and neutralisation.
     remote: bool,
+    /// PLIC-31 (M3): the absolute program a remote-origin probe runs (`pinned_claude`).
+    program: Option<String>,
 }
 
 /// A fully built spawn: program, argv, extra env, cwd (`None` for WSL, whose
@@ -439,6 +441,7 @@ fn claude_spawn(t: &ProbeTarget, config_dir: Option<&str>) -> ProbeSpawn {
     args.extend(super::remote_origin::policy::claude_side_args(t.remote));
     let (program, argv) =
         super::claude_invocation(&t.runtime, &t.cwd, args, t.worktree_distro.as_deref());
+    let program = t.program.clone().unwrap_or(program);
     ProbeSpawn {
         program,
         argv,
@@ -560,6 +563,14 @@ fn breakdown_in_engine(
                 worktree_distro: s.worktree_distro.clone(),
                 resume: s.claude_session_id.clone(),
                 remote: s.remote_origin.is_some(),
+                program: match &s.remote_origin {
+                    None => None,
+                    Some(o) => Some(
+                        super::remote_origin::program::pinned_claude(o.program.as_ref())?
+                            .path()
+                            .to_string(),
+                    ),
+                },
             };
             Ok(Step::Launch(flight, target, now, super::now_ms()))
         })

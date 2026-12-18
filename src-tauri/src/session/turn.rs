@@ -135,6 +135,19 @@ pub fn begin_turn(
             fail_session_error(app, session_id, e);
             return;
         }
+        // PLIC-31 (M3): the known claude, never PATH, and only while it is the pinned file.
+        let pin = engine
+            .with_session(session_id, |s| {
+                s.remote_origin.as_ref().and_then(|o| o.program.clone())
+            })
+            .flatten();
+        match remote_origin::program::pinned_claude(pin.as_ref()) {
+            Ok(p) => ctx.execution.program = Some(p.path().to_string()),
+            Err(e) => {
+                fail_session_error(app, session_id, e);
+                return;
+            }
+        }
         remote_origin::policy::enforce_turn(&mut ctx, agent_runtime);
     }
 

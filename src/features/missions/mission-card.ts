@@ -87,6 +87,8 @@ export function cardLines(card: MissionCard): CardLine[] {
     { label: 'Branch to create', value: card.branch },
     { label: 'Worktree', value: card.worktree },
     { label: 'Tool', value: card.tool.label },
+    { label: 'Program', value: card.tool.program },
+    { label: 'Git', value: `${card.git.program} (${card.git.version})` },
     { label: 'Account', value: card.account.label ?? card.account.id },
     { label: 'Model', value: card.model ?? "the tool's default" },
     { label: 'Effort', value: card.effort ?? "the tool's default" },

@@ -276,8 +276,11 @@ pub fn probe_claude_binary(
     runtime: &str,
     cwd: &str,
     config_dir: Option<&str>,
+    program: Option<&str>,
 ) -> Result<(), AppError> {
     let (probe, probe_args) = claude_invocation(runtime, cwd, vec!["--version".to_string()], None);
+    // PLIC-31 (M3): a remote-origin session is probed with the program pinned at launch.
+    let probe = program.map(String::from).unwrap_or(probe);
     let probe_cmd = crate::process_util::spawn(&probe)
         .args(&probe_args)
         .envs(account_env(config_dir, runtime, &[]));
@@ -606,8 +609,15 @@ pub(crate) fn create_session_impl(
             {
                 if let Err(AppError {
                     code, message: msg, ..
-                }) = probe_claude_binary(&runtime, &cwd, account_config_dir.as_deref())
-                {
+                }) = probe_claude_binary(
+                    &runtime,
+                    &cwd,
+                    account_config_dir.as_deref(),
+                    remote
+                        .as_ref()
+                        .and_then(|r| r.origin.program.as_ref())
+                        .map(|p| p.path()),
+                ) {
                     return err(code, msg);
                 }
             }

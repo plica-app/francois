@@ -164,6 +164,7 @@ pub fn run_compact(
     hameau_declarations: &crate::session::child_env::SessionEnvVars,
     caller_env: &[(String, String)],
     limit: u64,
+    program_override: Option<&str>,
 ) -> Option<u64> {
     let args = turn_args(
         model_id,
@@ -176,6 +177,8 @@ pub fn run_compact(
         response_mode,
     );
     let (program, argv) = claude_invocation(runtime, cwd, args, worktree_distro);
+    // PLIC-31 (M3): a remote-origin `/compact` runs the pinned absolute program.
+    let program = program_override.map(String::from).unwrap_or(program);
     let mut cmd = crate::process_util::spawn(program)
         .args(argv)
         .envs(compact_env(
@@ -443,23 +446,51 @@ pub(super) fn turn_command(
 /// A native turn's claude argv (program excluded) from its snapshot: the effective mode, the
 /// `auto` settings pair, then `turn_args`. Pure; what `begin_native_turn` spawns.
 pub(crate) fn native_turn_args(ctx: &TurnContext) -> Vec<String> {
-    let mode = claude_auto::effective_mode(
-        &ctx.permission_mode,
-        ctx.allow_git,
-        &ctx.runtime,
-        &ctx.extra_args,
-    );
-    let mut extra_args = claude_auto::settings_args(mode, ctx.allow_git, ctx.orchestrator);
-    extra_args.extend(ctx.extra_args.iter().cloned());
+    native_args(&NativeArgs {
+        permission_mode: &ctx.permission_mode,
+        allow_git: ctx.allow_git,
+        runtime: &ctx.runtime,
+        extra_args: &ctx.extra_args,
+        orchestrator: ctx.orchestrator,
+        model_id: &ctx.model_id,
+        resume: ctx.resume.as_deref(),
+        effort: ctx.effort.as_deref(),
+        advisor: ctx.advisor_model.as_deref(),
+        system_prompt: ctx.system_prompt.as_deref(),
+        response_mode: ctx.response_mode,
+    })
+}
+
+/// What [`native_turn_args`] reads off a turn's snapshot, as plain values.
+pub(crate) struct NativeArgs<'a> {
+    pub permission_mode: &'a str,
+    pub allow_git: bool,
+    pub runtime: &'a str,
+    pub extra_args: &'a [String],
+    pub orchestrator: bool,
+    pub model_id: &'a str,
+    pub resume: Option<&'a str>,
+    pub effort: Option<&'a str>,
+    pub advisor: Option<&'a str>,
+    pub system_prompt: Option<&'a str>,
+    pub response_mode: crate::session::ResponseMode,
+}
+
+/// The claude argv for these values — the one builder, so a remote launch's plan predicts its
+/// first turn with the very code that spawns it (PLIC-31 M3). Pure.
+pub(crate) fn native_args(a: &NativeArgs<'_>) -> Vec<String> {
+    let mode = claude_auto::effective_mode(a.permission_mode, a.allow_git, a.runtime, a.extra_args);
+    let mut extra_args = claude_auto::settings_args(mode, a.allow_git, a.orchestrator);
+    extra_args.extend(a.extra_args.iter().cloned());
     turn_args(
-        &ctx.model_id,
-        ctx.resume.as_deref(),
-        ctx.effort.as_deref(),
-        ctx.advisor_model.as_deref(),
+        a.model_id,
+        a.resume,
+        a.effort,
+        a.advisor,
         mode,
-        ctx.system_prompt.as_deref(),
+        a.system_prompt,
         &extra_args,
-        ctx.response_mode,
+        a.response_mode,
     )
 }
 
@@ -474,6 +505,11 @@ pub(super) fn begin_native_turn(
     let args = native_turn_args(&ctx);
     let (program, argv) =
         claude_invocation(&ctx.runtime, &ctx.cwd, args, ctx.worktree_distro.as_deref());
+    // PLIC-31 (M3): a remote-origin turn runs the pinned absolute program, never a PATH lookup.
+    let program = match (&ctx.execution.program, ctx.runtime.as_str()) {
+        (Some(pinned), "native") => pinned.clone(),
+        _ => program,
+    };
     let (program, argv) = launch(program, argv);
     let command = turn_command(&ctx, program, argv);
     let child = Arc::new(command.start_owned().map_err(|error| {

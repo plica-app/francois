@@ -92,7 +92,10 @@ export interface MissionCard {
   head: { hash: string; author: string; date: string; subject: string }; // author/date/subject: from the repository
   branch: string; // mission/<KEY>, created by the launch
   worktree: string;
-  tool: { provider: MissionProvider; label: string; notes: string[] };
+  // program: the absolute path launched (PLIC-31 M3) — never a PATH lookup; its size, time and
+  // file id are in the fingerprint, so an update between the card and Start is refused.
+  tool: { provider: MissionProvider; label: string; notes: string[]; program: string };
+  git: { program: string; version: string };
   account: { id: string; label: string | null };
   model: string | null; // null: the tool's default
   effort: string | null;

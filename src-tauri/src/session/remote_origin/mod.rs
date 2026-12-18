@@ -29,12 +29,15 @@ pub(crate) mod git;
 pub(crate) mod launch;
 pub(crate) mod neutralize;
 pub(crate) mod policy;
+pub(crate) mod program;
 pub(crate) mod settings;
 
 #[cfg(test)]
 pub(crate) mod acceptance_tests;
 #[cfg(test)]
 mod adverse_tests;
+#[cfg(test)]
+mod launch_identity_tests;
 #[cfg(test)]
 mod trap_repo_tests;
 
@@ -47,6 +50,11 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "camelCase")]
 pub struct RemoteOrigin {
     pub(crate) marked_at: u64,
+    /// PLIC-31 (M3): the tool the card showed — known path, size, time, file id. Every claude
+    /// spawn of the session runs that path only while the file is still this one
+    /// ([`program::pinned_claude`]). Absent on a marker from before PLIC-31.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) program: Option<program::ProgramId>,
 }
 
 /// Why a remote-origin launch or change was refused — `REMOTE_ORIGIN_REFUSED`'s

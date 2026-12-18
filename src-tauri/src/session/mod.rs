@@ -413,7 +413,7 @@ const AGENT_EVENT_CHANNEL: &str = "francois://agents/event";
 /// contract/common.ts (which owns SessionEvent) is import-free.
 const WORKFLOW_EVENT_CHANNEL: &str = "francois://workflows/event";
 const QUEUE_CAP: usize = 20;
-const DEFAULT_MODEL: &str = "sonnet";
+pub(crate) const DEFAULT_MODEL: &str = "sonnet";
 /// interactive-commands FR-10: a /usage//cost probe is killed after this long.
 /// Reused by the app-scoped usage-bar probe (usage.rs, usage-bar FR-8).
 pub(crate) const PROBE_TIMEOUT_SECS: u64 = 30;

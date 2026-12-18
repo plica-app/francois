@@ -19,7 +19,10 @@ const TOOLS: [AgentRuntime; 3] = [
 
 fn marked() -> crate::session::Session {
     let mut s = test_session();
-    s.remote_origin = Some(RemoteOrigin { marked_at: 7 });
+    s.remote_origin = Some(RemoteOrigin {
+        marked_at: 7,
+        program: None,
+    });
     s
 }
 
@@ -214,6 +217,9 @@ fn a_bypass_project_launches_read_only_or_not_at_all_for_every_tool() {
             branch_exists: false,
             worktree: "/wt".into(),
             settings: super::settings::RemoteOriginSettings::default(),
+            programs: super::launch::test_programs(),
+            account_home: &|_| None,
+            hameau_detected: false,
         })
         .unwrap();
         assert_eq!(p.mode, "plan", "{tool:?}");

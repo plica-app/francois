@@ -29,7 +29,10 @@ fn the_marker_survives_a_restart() {
     ]);
     assert_eq!(
         marker(&engine, "r"),
-        Some(crate::session::remote_origin::RemoteOrigin { marked_at: 42 })
+        Some(crate::session::remote_origin::RemoteOrigin {
+            marked_at: 42,
+            program: None
+        })
     );
     let saved = persisted_session_records(&engine);
     assert_eq!(saved[0]["remoteOrigin"], json!({"markedAt": 42}));

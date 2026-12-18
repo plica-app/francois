@@ -28,6 +28,9 @@ pub(crate) struct ExecutionConfig {
     pub response_prefix: Option<String>,
     pub account_authenticated: bool,
     pub local_images: Vec<String>,
+    /// PLIC-31 (M3): the absolute program a remote-origin turn runs instead of the bare `claude`
+    /// (`remote_origin::program::pinned_claude`). `None` for every other session.
+    pub program: Option<String>,
 }
 #[derive(Clone, Default, PartialEq, Eq)]
 pub(crate) struct ExecutionIdentity {

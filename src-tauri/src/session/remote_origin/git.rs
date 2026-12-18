@@ -13,7 +13,11 @@
 //!
 //! Native repositories only: the environment does not cross `wsl.exe`, so a WSL repository is
 //! refused upstream (`launch`) rather than run un-neutralised.
+//!
+//! PLIC-31 (M3): git itself is the one at its known install path ([`super::program::git`]),
+//! never a PATH lookup; its identity and version are in the plan.
 
+use super::program::{self, ProgramId};
 use super::Refusal;
 use crate::ipc::AppError;
 use std::path::{Path, PathBuf};
@@ -60,6 +64,7 @@ struct Out {
 
 /// One repository, every call under `git-v1`. Owns its empty hooks folder and removes it on drop.
 pub(crate) struct NeutralGit {
+    program: ProgramId,
     root: PathBuf,
     hooks: PathBuf,
     empty_tree: String,
@@ -76,12 +81,14 @@ impl NeutralGit {
         root: &str,
         extra_env: Vec<(String, String)>,
     ) -> Result<Self, AppError> {
+        let program = program::git()?;
         let hooks =
             std::env::temp_dir().join(format!("francois-empty-hooks-{}", crate::session::uuid()));
         std::fs::create_dir_all(&hooks).map_err(|e| {
             Refusal::Git.error(format!("could not create an empty hooks folder: {e}"))
         })?;
         let mut git = NeutralGit {
+            program,
             root: PathBuf::from(root),
             hooks,
             empty_tree: String::new(),
@@ -107,7 +114,7 @@ impl NeutralGit {
     }
 
     fn raw(&self, args: &[&str], attr_source: bool) -> Result<Out, AppError> {
-        let out = crate::process_util::spawn("git")
+        let out = crate::process_util::spawn(&self.program.path)
             .args(self.argv(args, attr_source))
             .current_dir(&self.root)
             .envs(
@@ -128,6 +135,17 @@ impl NeutralGit {
 
     fn run(&self, args: &[&str]) -> Result<Out, AppError> {
         self.raw(args, true)
+    }
+
+    /// The git this repository is read with (PLIC-31 M3): its path, size, time and id.
+    pub(crate) fn program(&self) -> &ProgramId {
+        &self.program
+    }
+
+    /// `git --version`, checked against the version `git-v1` was proven with.
+    pub(crate) fn checked_version(&self) -> Result<String, AppError> {
+        let o = self.raw(&["--version"], false)?;
+        program::check_git_version(&o.stdout)
     }
 
     /// The commit HEAD points at — what the card shows.

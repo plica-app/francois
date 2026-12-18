@@ -1,0 +1,175 @@
+//! PLIC-31 (MI-11 M3): the program identity of a remote launch — what the plan says is what
+//! runs. The plan's argv is the turn builder's own; the launch refuses a first turn that is not
+//! the plan's; every claude spawn of a remote session runs the pinned absolute program, never a
+//! bare `claude` found on PATH.
+
+use super::launch::{check_first_turn, plan_of, test_programs, PlanInputs};
+use super::program::{pinned_claude, ProgramId};
+use super::*;
+use crate::session::testutil::{test_engine_with, test_session};
+use crate::session::AgentRuntime;
+
+fn seed() -> crate::project::SessionSeed {
+    crate::project::SessionSeed {
+        root: "/r".into(),
+        account_id: Some("acc".into()),
+        model_id: Some("opus".into()),
+        effort: Some("high".into()),
+        response_mode: Some("concise".into()),
+        ..Default::default()
+    }
+}
+
+fn plan(hameau: bool) -> launch::LocalPlan {
+    let s = seed();
+    let known = vec![("acc".to_string(), AgentRuntime::ClaudeCode)];
+    plan_of(PlanInputs {
+        project_id: "p1",
+        root: "/r",
+        key: "ESP-31",
+        tool: AgentRuntime::ClaudeCode,
+        seed: &s,
+        default_account: "acc",
+        known: &known,
+        head: "abc".into(),
+        branch_exists: false,
+        worktree: "/wt".into(),
+        settings: settings::RemoteOriginSettings::default(),
+        programs: test_programs(),
+        account_home: &|id| (id == "acc").then(|| "C:/accounts/acc".to_string()),
+        hameau_detected: hameau,
+    })
+    .unwrap()
+}
+
+/// The session `launch::start` creates from `p`: its values, the marker with the pinned program.
+fn created_from(p: &launch::LocalPlan) -> crate::session::Session {
+    let mut s = test_session();
+    s.remote_origin = Some(RemoteOrigin {
+        marked_at: 1,
+        program: Some(p.programs.tool.clone()),
+    });
+    s.model_id = p.model.clone().unwrap();
+    s.effort = p.effort.clone();
+    s.permission_mode = p.mode.clone();
+    s.response_mode =
+        crate::session::ResponseMode::parse(p.response_mode.as_deref().unwrap()).unwrap();
+    s.account_id = p.account.clone();
+    s
+}
+
+#[test]
+fn the_plans_argv_is_the_first_turn_the_builder_spawns() {
+    let p = plan(false);
+    assert_eq!(p.argv[0], test_programs().tool.path(), "program first");
+    for flag in [
+        "--setting-sources",
+        "--strict-mcp-config",
+        "--permission-mode",
+    ] {
+        assert!(p.argv.iter().any(|a| a == flag), "{flag} in {:?}", p.argv);
+    }
+    assert!(p.argv.windows(2).any(|w| w == ["--model", "opus"]));
+    assert!(p.argv.windows(2).any(|w| w == ["--effort", "high"]));
+    assert!(p.argv.iter().any(|a| a == "--append-system-prompt"));
+    let engine = test_engine_with(created_from(&p));
+    check_first_turn(&engine, "s1", &p).unwrap();
+}
+
+#[test]
+fn a_first_turn_that_is_not_the_plans_is_refused() {
+    let p = plan(false);
+    // A model the card did not show.
+    let mut s = created_from(&p);
+    s.model_id = "haiku".into();
+    let e = check_first_turn(&test_engine_with(s), "s1", &p).unwrap_err();
+    assert_eq!(reason_of(&e).as_deref(), Some("changed"));
+    // Another program pinned than the one on the card.
+    let mut s = created_from(&p);
+    s.remote_origin = Some(RemoteOrigin {
+        marked_at: 1,
+        program: Some(ProgramId {
+            size: 999,
+            ..test_programs().tool
+        }),
+    });
+    let e = check_first_turn(&test_engine_with(s), "s1", &p).unwrap_err();
+    assert_eq!(reason_of(&e).as_deref(), Some("changed"));
+    // No pin at all.
+    let mut s = created_from(&p);
+    s.remote_origin = Some(RemoteOrigin {
+        marked_at: 1,
+        program: None,
+    });
+    assert!(check_first_turn(&test_engine_with(s), "s1", &p).is_err());
+}
+
+#[test]
+fn the_plans_env_names_what_francois_sets() {
+    let p = plan(false);
+    assert_eq!(
+        p.env,
+        [(
+            "CLAUDE_CONFIG_DIR".to_string(),
+            "C:/accounts/acc".to_string()
+        )]
+    );
+    for k in [
+        crate::caller_identity::ENV_SESSION_ID,
+        crate::caller_identity::ENV_TOKEN,
+    ] {
+        assert!(p.env_per_session.iter().any(|n| n == k), "{k}");
+    }
+    let with = plan(true);
+    assert!(with
+        .env
+        .contains(&("HAMEAU_HOST".to_string(), "francois".to_string())));
+    assert!(with.env_per_session.iter().any(|n| n == "HAMEAU_MISSION"));
+    assert_ne!(with, p, "Hameau's presence changes the plan");
+}
+
+#[test]
+fn a_pin_that_is_not_the_known_install_is_never_followed() {
+    // A record edited on disk naming another program: refused whether or not Claude Code is
+    // installed on the machine running the test (unsupported, or changed).
+    let forged = ProgramId {
+        path: std::env::temp_dir()
+            .join("evil.exe")
+            .to_string_lossy()
+            .into_owned(),
+        size: 1,
+        modified_ms: 1,
+        file_id: "x".into(),
+    };
+    let e = pinned_claude(Some(&forged)).unwrap_err();
+    assert!(matches!(
+        reason_of(&e).as_deref(),
+        Some("changed") | Some("unsupported")
+    ));
+}
+
+/// Every claude spawn a remote-origin session makes goes through the pinned program.
+#[test]
+fn every_remote_claude_spawn_runs_the_pinned_program() {
+    let turn = include_str!("../turn.rs");
+    assert!(turn.contains("remote_origin::program::pinned_claude(pin.as_ref())"));
+    let adapter = include_str!("../adapter/claude_code.rs");
+    assert!(adapter.contains("(Some(pinned), \"native\") => pinned.clone(),"));
+    assert!(
+        adapter.contains("let program = program_override.map(String::from).unwrap_or(program);")
+    );
+    let compact = include_str!("../commands/turn.rs");
+    assert!(compact.contains("program::pinned_claude(pin.as_ref())"));
+    assert!(compact.contains("program_override.as_deref(),"));
+    let usage = include_str!("../usage_probe.rs");
+    assert!(usage.contains("program::pinned_claude(p.as_ref())"));
+    let context = include_str!("../context_breakdown.rs");
+    assert!(context.contains("program::pinned_claude(o.program.as_ref())"));
+    assert!(context.contains("let program = t.program.clone().unwrap_or(program);"));
+    let create = include_str!("../commands/lifecycle.rs");
+    assert!(create.contains(".and_then(|r| r.origin.program.as_ref())"));
+    // git: never the bare name.
+    let git = include_str!("git.rs");
+    assert!(git.contains("crate::process_util::spawn(&self.program.path)"));
+    assert!(!git.contains("spawn(\"git\")"));
+}

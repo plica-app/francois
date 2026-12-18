@@ -20,7 +20,8 @@ const card: MissionCard = {
   head: { hash: 'a'.repeat(40), author: 'Bob', date: '2026-12-01', subject: 'init' },
   branch: 'mission/DEMO-137',
   worktree: 'E:\\wt\\mission-DEMO-137',
-  tool: { provider: 'claude', label: 'Claude Code', notes: [] },
+  tool: { provider: 'claude', label: 'Claude Code', notes: [], program: 'C:\\Users\\u\\.local\\bin\\claude.exe' },
+  git: { program: 'C:\\Program Files\\Git\\cmd\\git.exe', version: '2.51.2' },
   account: { id: 'default', label: 'Default' },
   model: null,
   effort: null,
@@ -81,6 +82,9 @@ describe('mission card', () => {
     expect(values).toContain('plan (read-only)');
     expect(lines.find((l) => l.fromRepository)?.value).toContain('init');
     expect(values).toContain('Nothing is written to Jira.');
+    // PLIC-31 (M3): the programs launched, by absolute path.
+    expect(values).toContain(card.tool.program);
+    expect(values).toContain(`${card.git.program} (2.51.2)`);
   });
 
   it('waits only while the person is asked; an outcome is not a question', () => {

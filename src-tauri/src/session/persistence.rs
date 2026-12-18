@@ -3114,8 +3114,10 @@ mod orchestrator_tests;
 pub(crate) fn remote_origin_of(rec: &Value) -> Option<super::remote_origin::RemoteOrigin> {
     let v = rec.get("remoteOrigin").filter(|v| !v.is_null())?;
     Some(
-        serde_json::from_value(v.clone())
-            .unwrap_or(super::remote_origin::RemoteOrigin { marked_at: 0 }),
+        serde_json::from_value(v.clone()).unwrap_or(super::remote_origin::RemoteOrigin {
+            marked_at: 0,
+            program: None,
+        }),
     )
 }
 

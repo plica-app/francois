@@ -9,6 +9,11 @@
 /** `SessionMeta.remoteOrigin`. `markedAt` is when the core stamped it. */
 export interface RemoteOrigin {
   markedAt: number; // epoch ms
+  /**
+   * PLIC-31 (M3): the program the launch pinned — every claude spawn of the session runs this
+   * path only while the file is still this one. Absent on a session from before PLIC-31.
+   */
+  program?: { path: string; size: number; modifiedMs: number; fileId: string };
 }
 
 /** Why REMOTE_ORIGIN_REFUSED was returned. */

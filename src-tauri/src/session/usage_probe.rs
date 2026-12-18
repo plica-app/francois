@@ -138,14 +138,31 @@ pub fn run_probe(
             model_id,
         ];
         // PLIC-29: a remote-origin session's probe runs under its ceiling and neutralisation.
-        let remote = app
+        let pin = app
             .state::<crate::session::Engine>()
-            .with_session(&session_id, |s| s.remote_origin.is_some())
-            .unwrap_or(false);
+            .with_session(&session_id, |s| {
+                s.remote_origin.as_ref().map(|o| o.program.clone())
+            })
+            .flatten();
         args.extend(crate::session::remote_origin::policy::claude_side_args(
-            remote,
+            pin.is_some(),
         ));
-        claude_invocation(&runtime, &cwd, args, worktree_distro.as_deref())
+        let (program, argv) = claude_invocation(&runtime, &cwd, args, worktree_distro.as_deref());
+        // PLIC-31 (M3): and the program pinned at launch, never a PATH lookup.
+        match pin.map(|p| crate::session::remote_origin::program::pinned_claude(p.as_ref())) {
+            None => (program, argv),
+            Some(Ok(p)) => (p.path().to_string(), argv),
+            Some(Err(e)) => {
+                finish_probe(
+                    &app,
+                    &session_id,
+                    &block_id,
+                    &command,
+                    CommandCard::Notice { text: e.message },
+                );
+                return;
+            }
+        }
     };
     // multi-account FR-21/FR-24.
     let env = if is_app_server {

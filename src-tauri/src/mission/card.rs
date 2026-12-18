@@ -9,15 +9,15 @@ use crate::session::remote_origin::neutralize;
 use serde_json::{json, Value};
 
 /// The plan of spec *The fingerprint*, with Francois's substitutions: `offer` in place of
-/// `link` and `mission` (Francois never learns them), `argv` = the arguments the turn builder
-/// adds for the tool under the ceiling (the program and the brief are Francois's own), `env` =
-/// what the git calls set. Every field the launch uses is here.
+/// `link` and `mission` (Francois never learns them). PLIC-31 (M3): `argv` is the first turn's
+/// whole argument vector, program included (the brief goes on stdin, its hash is `brief`);
+/// `env` is what Francois sets — for the session (names and values, plus the names whose values
+/// exist only per session) and for its git calls; `programs` are the tool and git by absolute
+/// path with size, time and file id, and git's version. Every field the launch uses is here.
 pub(crate) fn plan(seed: &OfferSeed, local: &LocalPlan, brief: &str) -> Value {
-    let env: serde_json::Map<String, Value> = local
-        .git_env
-        .iter()
-        .map(|(k, v)| (k.clone(), json!(v)))
-        .collect();
+    let map = |pairs: &[(String, String)]| -> serde_json::Map<String, Value> {
+        pairs.iter().map(|(k, v)| (k.clone(), json!(v))).collect()
+    };
     json!({
         "v": 1,
         "offer": seed.offer_id,
@@ -36,8 +36,14 @@ pub(crate) fn plan(seed: &OfferSeed, local: &LocalPlan, brief: &str) -> Value {
         "responseMode": local.response_mode,
         "mode": local.mode,
         "neutralisation": local.neutralisation,
-        "argv": local.tool_args,
-        "env": env,
+        "argv": local.argv,
+        "neutralisationArgs": local.tool_args,
+        "env": {
+            "session": map(&local.env),
+            "perSession": local.env_per_session,
+            "git": map(&local.git_env),
+        },
+        "programs": local.programs,
         "brief": sha256_hex(brief.as_bytes()),
         "includeJiraComments": local.include_jira_comments,
         "jiraStartWrite": local.jira_start_write,
@@ -99,7 +105,13 @@ pub(crate) fn card(
         },
         "branch": local.branch,
         "worktree": local.worktree,
-        "tool": { "provider": seed.provider, "label": profile.label, "notes": profile.card_notes },
+        "tool": {
+            "provider": seed.provider,
+            "label": profile.label,
+            "notes": profile.card_notes,
+            "program": local.programs.tool.path(),
+        },
+        "git": { "program": local.programs.git.path(), "version": local.programs.git_version },
         "account": { "id": local.account, "label": labels.account_label },
         "model": local.model,
         "effort": local.effort,
@@ -124,6 +136,8 @@ mod tests {
     use crate::jira::{JiraComment, TicketRef};
     use crate::mission::desk::Requester;
     use crate::mission::fingerprint::fingerprint;
+    use crate::session::remote_origin::launch::Programs;
+    use crate::session::remote_origin::program::ProgramId;
     use crate::session::AgentRuntime;
 
     fn seed() -> OfferSeed {
@@ -154,6 +168,10 @@ mod tests {
             git_env: vec![("GIT_LFS_SKIP_SMUDGE".into(), "1".into())],
             include_jira_comments: false,
             jira_start_write: false,
+            programs: crate::session::remote_origin::launch::test_programs(),
+            argv: vec!["C:/Users/u/.local/bin/claude.exe".into(), "-p".into()],
+            env: vec![("CLAUDE_CONFIG_DIR".into(), "C:/acc".into())],
+            env_per_session: vec!["FRANCOIS_SESSION_TOKEN".into()],
         }
     }
 
@@ -223,6 +241,70 @@ mod tests {
             },
             LocalPlan {
                 jira_start_write: true,
+                ..local()
+            },
+            // PLIC-31 (M3): the program, git, its version, the argv and the environment.
+            LocalPlan {
+                programs: Programs {
+                    tool: ProgramId {
+                        size: 11,
+                        ..local().programs.tool
+                    },
+                    ..local().programs
+                },
+                ..local()
+            },
+            LocalPlan {
+                programs: Programs {
+                    tool: ProgramId {
+                        modified_ms: 2,
+                        ..local().programs.tool
+                    },
+                    ..local().programs
+                },
+                ..local()
+            },
+            LocalPlan {
+                programs: Programs {
+                    tool: ProgramId {
+                        file_id: "another-file".into(),
+                        ..local().programs.tool
+                    },
+                    ..local().programs
+                },
+                ..local()
+            },
+            LocalPlan {
+                programs: Programs {
+                    git: ProgramId {
+                        path: "D:/elsewhere/git.exe".into(),
+                        ..local().programs.git
+                    },
+                    ..local().programs
+                },
+                ..local()
+            },
+            LocalPlan {
+                programs: Programs {
+                    git_version: "2.52.0".into(),
+                    ..local().programs
+                },
+                ..local()
+            },
+            LocalPlan {
+                argv: vec![
+                    "C:/Users/u/.local/bin/claude.exe".into(),
+                    "-p".into(),
+                    "--x".into(),
+                ],
+                ..local()
+            },
+            LocalPlan {
+                env: vec![("CLAUDE_CONFIG_DIR".into(), "C:/other".into())],
+                ..local()
+            },
+            LocalPlan {
+                env_per_session: vec![],
                 ..local()
             },
         ];

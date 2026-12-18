@@ -8,6 +8,7 @@
 //! fetch), then the session with the read-only ceiling and the marker, then the fenced brief.
 //! No Jira write unless the local setting allows it.
 
+use super::program::{self, ProgramId};
 use super::{git, neutralize, policy, settings, Refusal, RemoteOrigin};
 use crate::diff::GitHost;
 use crate::ipc::{AppError, IpcResult};
@@ -23,6 +24,18 @@ use tauri::AppHandle;
 pub(crate) struct RemotePreset {
     pub origin: RemoteOrigin,
     pub worktree: SessionWorktree,
+}
+
+/// PLIC-31 (M3): the programs a launch runs, each by its known absolute path, never a PATH
+/// lookup — read off the machine by [`resolve`], so [`plan_of`] stays pure.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Programs {
+    /// The tool (Claude Code's native `claude.exe`).
+    pub tool: ProgramId,
+    pub git: ProgramId,
+    /// `git --version`, at least [`program::GIT_MIN_VERSION`].
+    pub git_version: String,
 }
 
 /// Everything a remote launch uses that Francois resolves locally — resolved **once** for the
@@ -56,6 +69,18 @@ pub(crate) struct LocalPlan {
     pub git_env: Vec<(String, String)>,
     pub include_jira_comments: bool,
     pub jira_start_write: bool,
+    /// PLIC-31 (M3): the tool and git by absolute path, with size, time and file id, and git's
+    /// version. A program that changed between the card and the launch changes the plan.
+    pub programs: Programs,
+    /// The full argv of the session's first turn, program included, built by the turn builder
+    /// itself ([`crate::session::adapter::native_args`]); the launch refuses any other.
+    pub argv: Vec<String>,
+    /// What Francois sets in the session's environment, names and values (the inherited
+    /// environment is not included) …
+    pub env: Vec<(String, String)>,
+    /// … and the names it sets per session, whose values only exist once the session does (its
+    /// caller identity, the Hameau declarations derived from it).
+    pub env_per_session: Vec<String>,
 }
 
 /// What [`resolve`] reads off the machine, gathered so [`plan_of`] stays pure.
@@ -71,6 +96,11 @@ pub(crate) struct PlanInputs<'a> {
     pub branch_exists: bool,
     pub worktree: String,
     pub settings: settings::RemoteOriginSettings,
+    pub programs: Programs,
+    /// Every account's config dir (`CLAUDE_CONFIG_DIR`), `None` for the built-in default.
+    pub account_home: &'a dyn Fn(&str) -> Option<String>,
+    /// Hameau is installed here, so its marker rides every turn (`child_env::hameau_detected`).
+    pub hameau_detected: bool,
 }
 
 /// The plan from what the machine says now. Pure.
@@ -92,6 +122,57 @@ pub(crate) fn plan_of(i: PlanInputs<'_>) -> Result<LocalPlan, AppError> {
     let mut prompt = None;
     let mut tool_args = Vec::new();
     policy::enforce_fields(i.tool, &mut mode, &mut prompt, &mut tool_args);
+    let model = same_account.then(|| i.seed.model_id.clone()).flatten();
+    let effort = same_account.then(|| i.seed.effort.clone()).flatten();
+    let response_mode = match i.seed.response_mode.as_deref() {
+        None => crate::session::ResponseMode::Default,
+        Some(raw) => crate::session::ResponseMode::parse(raw).ok_or_else(|| {
+            Refusal::Unsupported.error("the project's response mode is not one Francois knows")
+        })?,
+    };
+    // The first turn exactly as the turn builder will spawn it: the session is created with
+    // these values (`start`), and a remote session carries no profile prompt, no advisor, no
+    // `allowGit`, no orchestrator and no resume yet.
+    let mut argv = vec![i.programs.tool.path().to_string()];
+    argv.extend(crate::session::adapter::native_args(
+        &crate::session::adapter::NativeArgs {
+            permission_mode: &mode,
+            allow_git: false,
+            runtime: "native",
+            extra_args: &tool_args,
+            orchestrator: false,
+            model_id: model.as_deref().unwrap_or(crate::session::DEFAULT_MODEL),
+            resume: None,
+            effort: effort.as_deref(),
+            advisor: None,
+            system_prompt: None,
+            response_mode,
+        },
+    ));
+    let mut env = crate::session::account_env((i.account_home)(&account).as_deref(), "native", &[]);
+    let mut env_per_session: Vec<String> = [
+        crate::caller_identity::ENV_SOCKET,
+        crate::caller_identity::ENV_SESSION_ID,
+        crate::caller_identity::ENV_TOKEN,
+    ]
+    .iter()
+    .map(|k| k.to_string())
+    .collect();
+    if i.hameau_detected {
+        env.push((
+            crate::session::child_env::HAMEAU_CONTROL_VAR.into(),
+            crate::session::child_env::HAMEAU_CONTROL_OBSERVED.into(),
+        ));
+        env.push((
+            crate::session::child_env::HAMEAU_HOST_VAR.into(),
+            crate::session::child_env::HAMEAU_HOST_FRANCOIS.into(),
+        ));
+        env_per_session.extend(
+            crate::session::child_env::HAMEAU_DECLARED_KEYS
+                .iter()
+                .map(|k| k.to_string()),
+        );
+    }
     Ok(LocalPlan {
         project_id: i.project_id.to_string(),
         folder: i.root.to_string(),
@@ -99,8 +180,8 @@ pub(crate) fn plan_of(i: PlanInputs<'_>) -> Result<LocalPlan, AppError> {
         branch,
         worktree: i.worktree,
         account,
-        model: same_account.then(|| i.seed.model_id.clone()).flatten(),
-        effort: same_account.then(|| i.seed.effort.clone()).flatten(),
+        model,
+        effort,
         response_mode: i.seed.response_mode.clone(),
         mode,
         neutralisation: format!("{}+{}", neutralize::for_tool(i.tool).id, git::GIT_PROFILE),
@@ -111,7 +192,27 @@ pub(crate) fn plan_of(i: PlanInputs<'_>) -> Result<LocalPlan, AppError> {
             .collect(),
         include_jira_comments: i.settings.include_jira_comments,
         jira_start_write: i.settings.jira_start_write,
+        programs: i.programs,
+        argv,
+        env,
+        env_per_session,
     })
+}
+
+/// Programs for tests: fixed identities, never read off the machine.
+#[cfg(test)]
+pub(crate) fn test_programs() -> Programs {
+    let id = |path: &str, size| ProgramId {
+        path: path.into(),
+        size,
+        modified_ms: 1,
+        file_id: format!("id-{size}"),
+    };
+    Programs {
+        tool: id("C:/Users/u/.local/bin/claude.exe", 10),
+        git: id("C:/Program Files/Git/cmd/git.exe", 20),
+        git_version: "2.51.2".into(),
+    }
 }
 
 /// Every account on this machine with the runtime it drives.
@@ -153,7 +254,16 @@ pub(crate) fn resolve(
         );
     }
     let known = known_accounts(app);
+    // PLIC-31 (M3): the tool and git by their known install paths, never PATH; git old enough
+    // to lack what `git-v1` relies on is refused before it reads anything.
+    let tool_program = program::claude()?;
     let git = git::NeutralGit::open(&root)?;
+    let git_version = git.checked_version()?;
+    let programs = Programs {
+        tool: tool_program,
+        git: git.program().clone(),
+        git_version,
+    };
     let head = git.head()?;
     let branch = git::mission_branch(key);
     let branch_exists = git.branch_exists(&branch)?;
@@ -170,6 +280,9 @@ pub(crate) fn resolve(
         branch_exists,
         worktree,
         settings: settings::load(app),
+        programs,
+        account_home: &|id| crate::account::config_dir_of(app, id),
+        hameau_detected: crate::session::child_env::hameau_detected(),
     })
 }
 
@@ -275,6 +388,7 @@ pub(crate) fn start(
         remote: Some(RemotePreset {
             origin: RemoteOrigin {
                 marked_at: crate::session::now_ms(),
+                program: Some(p.programs.tool.clone()),
             },
             worktree: SessionWorktree {
                 branch: p.branch.clone(),
@@ -325,6 +439,12 @@ pub(crate) fn start(
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_string();
+    // PLIC-31 (M3): the turn the brief would start is the plan's, program included — else
+    // nothing is sent.
+    if let Err(e) = check_first_turn(engine, &id, &p) {
+        crate::session::turn::fail_session_error(app, &id, e.clone());
+        return Err(e);
+    }
     ipc_result(do_send(
         app,
         &id,
@@ -336,6 +456,39 @@ pub(crate) fn start(
         let _ = crate::jira::start_write(app, ticket, true);
     }
     Ok(session)
+}
+
+/// PLIC-31 (M3): the first turn `session_id` would spawn now — the pinned program and the turn
+/// builder's own argv — is exactly the plan's; refused `changed` otherwise.
+pub(crate) fn check_first_turn(
+    engine: &Engine,
+    session_id: &str,
+    plan: &LocalPlan,
+) -> Result<(), AppError> {
+    let changed = || Refusal::Changed.error("the first turn is not the one the card showed");
+    let ctx = crate::session::turn::build_turn_context(
+        engine,
+        session_id,
+        String::new(),
+        String::new(),
+        crate::session::TurnMode::Normal,
+    )
+    .ok_or_else(changed)?;
+    let pin = engine
+        .with_session(session_id, |s| {
+            s.remote_origin.as_ref().and_then(|o| o.program.clone())
+        })
+        .flatten()
+        .ok_or_else(changed)?;
+    if pin != plan.programs.tool {
+        return Err(changed());
+    }
+    let mut argv = vec![pin.path().to_string()];
+    argv.extend(crate::session::adapter::native_turn_args(&ctx));
+    if argv != plan.argv {
+        return Err(changed());
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -420,6 +573,9 @@ mod tests {
             branch_exists: false,
             worktree: "/wt/mission-DEMO-137".into(),
             settings: settings::RemoteOriginSettings::default(),
+            programs: test_programs(),
+            account_home: &|_| None,
+            hameau_detected: false,
         }
     }
 
