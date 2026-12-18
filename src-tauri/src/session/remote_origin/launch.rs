@@ -545,8 +545,13 @@ mod tests {
     }
 
     #[test]
-    fn only_claude_is_launchable_until_mi6_settles_codex_and_grok() {
+    fn v1_launches_claude_code_only_codex_and_grok_are_excluded() {
         assert!(check_tool_on(AgentRuntime::ClaudeCode, true).is_ok());
+        // Decision D1 (Antoine): excluded from V1, not waiting on a proof.
+        for rt in [AgentRuntime::Codex, AgentRuntime::Grok] {
+            let e = check_tool_on(rt, true).unwrap_err();
+            assert!(e.message.contains("Claude Code only"), "{rt:?}: {e:?}");
+        }
         for rt in [
             AgentRuntime::Codex,
             AgentRuntime::Grok,
