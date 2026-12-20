@@ -296,7 +296,6 @@ export function mergedLine(step: FleetStep, feature: CohorteFeatureState | undef
   const f = feature?.feature;
   const atCp2 = f?.checkpoint?.kind === 'cp2' || (f !== undefined && feature?.waiting.code === 'question');
   if (atCp2) return { text: 'Merged. cohorte was interrupted while closing it', problem: true };
-  if (f?.checkpoint?.kind === 'cp4') return { text: 'cohorte · CP4 · waiting on its acceptance', problem: false };
   const stage = stageWords(step.cohorte, feature);
   return { text: stage ? `cohorte · ${stage}` : 'cohorte', problem: false };
 }

@@ -21,9 +21,9 @@ const settings: JiraSettings = {
   connections: [],
 };
 const project = { id: 'p1', name: 'orbit', root: '/w/orbit', rootExists: true, defaults: {} } as unknown as ProjectMeta;
-const bridge = { enabled: true, tables: [], todoCountsAsValidated: true, offerCohorteFirst: true, cp4FromJira: true };
+const bridge = { enabled: true, tables: [], todoCountsAsValidated: true, offerCohorteFirst: true };
 
-const detected = { state: 'detected' as const, root: '/w/orbit', supportedRange: '>=4.2.0 <5.0.0' as const };
+const detected = { state: 'detected' as const, root: '/w/orbit', supportedRange: '>=1.0.0 <2.0.0' as const };
 const tabs = (shown: boolean) => renderToStaticMarkup(createElement(TicketTabs, { shown, tab: 'tickets', tickets: 6, epics: null, disabled: false, onTab: () => {} }));
 
 describe('New task › From a ticket, with and without cohorte (FR-34)', () => {

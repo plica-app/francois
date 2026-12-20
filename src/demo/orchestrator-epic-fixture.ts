@@ -140,7 +140,7 @@ export function epicFeatures(): Record<string, CohorteFeatureState> {
     };
   };
   const [merged, ready, auto, lead, , failed] = rows();
-  add(merged, 'closing', { code: 'person', word: 'cp4', reason: 'Waiting on the acceptance.' }, { checkpoint: { kind: 'cp4', reason: null, openedAt: iso(20 * HOUR) } });
+  add(merged, 'done', { code: 'none' }, { checkpoint: null });
   add(ready, 'merging', { code: 'person', word: 'merging', reason: 'The pull request is ready to merge.' }, { pullRequest: ready.cohorte?.pr ?? null, pr: ready.cohorte?.pr?.url ?? null, checkpoint: null });
   add(auto, 'autopilot', { code: 'none' }, {
     rounds: 1,

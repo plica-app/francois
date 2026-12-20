@@ -40,7 +40,7 @@ const detail = (children: EpicChild[], over: Partial<JiraEpicDetail> = {}): Jira
 });
 
 describe('the Epics tab shows only with cohorte (FR-34)', () => {
-  const detected = { state: 'detected' as const, root: '/w/orbit', supportedRange: '>=4.2.0 <5.0.0' as const };
+  const detected = { state: 'detected' as const, root: '/w/orbit', supportedRange: '>=1.0.0 <2.0.0' as const };
   it('needs a mapped project whose root cohorte detected, with the bridge on', () => {
     expect(epicsTabShown(['/w/orbit'], { '/w/orbit': detected }, true)).toBe(true);
     expect(epicsTabShown(['/w/orbit'], { '/w/orbit': detected }, false)).toBe(false);

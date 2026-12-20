@@ -16,9 +16,6 @@ import { focusStrip, openFeature, runRelay, startConfirm } from './actions';
 import { confirmLock, confirmLockLine } from '../../lib/confirm-lock';
 import ClampedText from './ClampedText';
 import ConfirmStrip from './ConfirmStrip';
-import Cp4FromJira from './Cp4FromJira';
-import { jiraCp4Takes } from './cp4-jira-card';
-import { useHeldCp4 } from './useHeldCp4';
 import { pendingApproval, pendingQuestions } from './agent-output';
 import { cardKey } from './feature-view';
 import LeadDecisions from './LeadDecisions';
@@ -119,9 +116,6 @@ export default function WaitingCard({ root, state, sessionId, compact = false, o
   const permission = kind === 'lead' || kind === 'cp1' ? pendingApproval(agentRun) : null;
   const spec = useOpenFile(root, ticket, 'spec');
   const setNote = (v: string) => useCohorteStore.getState().setDraft(key, v);
-  // jira-cohorte-bridge FR-20c: the requester answered in Jira — the CP4 card proposes her answer.
-  const held = useHeldCp4(root, ticket);
-  const fromJira = jiraCp4Takes(kind, held) ? held : null;
 
   const run = (a: CardAction) => {
     if (busy || !canRun(a, note) || (lock && a.run.mode === 'confirm')) return;
@@ -144,8 +138,6 @@ export default function WaitingCard({ root, state, sessionId, compact = false, o
       }
     }
   };
-
-  if (fromJira) return <Cp4FromJira root={root} ticket={ticket} proposal={fromJira} sessionId={sessionId} compact={compact} />;
 
   // Cohorte's generic "waits for your reply" says nothing once the agent's own questions show.
   const reason = cardReason(state);

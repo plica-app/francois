@@ -17,7 +17,7 @@ macro_rules! fixture {
 }
 
 /// Phases and statuses no real document shows yet: one ticket per case, named after it.
-const PHASES: &str = fixture!("v4.3.0/ticket-list-epic-phases.synthetic");
+const PHASES: &str = fixture!("v1.0.1/ticket-list-epic-phases.synthetic");
 const MERGED_EPIC: &str = fixture!("v4.3.0/ticket-list-merged-epic");
 const PR_OPEN: &str = fixture!("v4.3.0/status-pr-open");
 const BACK_TO_CP2: &str = fixture!("v4.3.0/status-closing-back-to-cp2");
@@ -30,6 +30,7 @@ const ABANDONED: &str = fixture!("v4.2.0/status-abandoned-with-plan");
 fn view(docs: &[&str]) -> RootView {
     let mut v = RootView {
         root: ROOT.into(),
+        provider: None,
         version: Some("4.3.0".into()),
         tickets: vec![],
         phases: Default::default(),
@@ -149,7 +150,7 @@ fn row_2_a_merged_pr_is_done_whatever_the_phase() {
         (
             "adopt-43",
             "cp2",
-            fixture!("v4.3.0/status-merged-back-to-cp2.synthetic"),
+            fixture!("v1.0.1/status-merged-back-to-cp2.synthetic"),
         ),
     ] {
         let s = after(with_slot(ticket_step(1, Active, id), true), doc);

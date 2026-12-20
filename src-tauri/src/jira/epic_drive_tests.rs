@@ -45,6 +45,7 @@ impl World {
     fn view(&self) -> RootView {
         RootView {
             root: ROOT.into(),
+            provider: None,
             version: Some("4.3.0".into()),
             tickets: self
                 .tickets

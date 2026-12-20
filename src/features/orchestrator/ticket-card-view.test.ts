@@ -163,9 +163,8 @@ describe('merged (FR-41)', () => {
     expect(mergedWords(ticketStep(1, 'done', { endedAt: 0 }), 26 * HOUR)).toBe('merged 1d');
   });
 
-  it('says when cohorte was cut while closing, and that CP4 holds nothing', () => {
+  it('says when cohorte was cut while closing', () => {
     expect(mergedLine(ticketStep(1, 'done'), featureState({ code: 'checkpoint' }, { checkpoint: { kind: 'cp2', reason: null, openedAt: '' } }))).toEqual({ text: 'Merged. cohorte was interrupted while closing it', problem: true });
-    expect(mergedLine(ticketStep(1, 'done'), featureState({ code: 'person' }, { phase: 'closing', checkpoint: { kind: 'cp4', reason: null, openedAt: '' } })).text).toBe('cohorte · CP4 · waiting on its acceptance');
   });
 });
 

@@ -82,6 +82,7 @@ mod tests {
         let feature = json!({"id": "a", "ticketId": "a", "phase": "framing"});
         let view = RootView {
             root: ROOT.into(),
+            provider: None,
             version: None,
             tickets: ["a", "b"]
                 .map(|id| {

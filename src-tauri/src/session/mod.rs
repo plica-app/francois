@@ -1,4 +1,5 @@
 mod child_env;
+mod hameau_declarations;
 // session.rs — the Francois session engine (specs/session-engine.md).
 //
 // Owns the registry of Claude Code sessions, spawns `claude -p --output-format
@@ -217,6 +218,9 @@ pub use commands::{
     session_switch_permission_mode, session_switch_response_mode, session_unqueue,
     session_update_settings, SendSource, SessionSettingsPatch,
 };
+/// FRAN-7: the ACP question extension parses its cards with the same lenient
+/// reader `AskUserQuestion` uses.
+pub(crate) use control::parse_questions;
 #[cfg(test)]
 pub(crate) use control::QuestionOption;
 pub use control::{
@@ -1119,6 +1123,19 @@ impl Session {
         // The marker too: a fleet that failed to load must not turn an epic into a plain session.
         self.orchestrator.as_ref().is_some_and(|m| m.epic.is_some())
             || self.orchestrator_config().is_some_and(|c| c.epic.is_some())
+    }
+
+    /// session-env FR-13 (FRAN-117): what this session declares to Hameau,
+    /// derived from its CURRENT name, ticket, `parentId` and marker — so a
+    /// rename is picked up by the next spawn. Never written to `session_env`.
+    pub(crate) fn hameau_declarations(&self) -> child_env::SessionEnvVars {
+        child_env::hameau_declarations(&child_env::HameauIdentity {
+            session_id: self.id.clone(),
+            name: self.name.clone(),
+            parent_id: self.parent_id.clone(),
+            orchestrator: self.orchestrator.is_some(),
+            ticket_key: self.ticket.as_ref().map(|t| t.key.clone()),
+        })
     }
 
     /// The persisted config of an orchestrator; `None` for a plain session.
