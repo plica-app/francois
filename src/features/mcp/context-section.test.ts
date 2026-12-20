@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { McpServerInfo, SkillInfo } from '../../../contract/common';
 
-it('exposes a native pending server as an actionable sign-in banner', () => {
-  const server = { name: 'docs', status: 'pending' as const };
-  expect(downServers([server], true)).toEqual([server]);
-  expect(mcpNote(server, true).text).toBe('needs sign-in');
-  expect(downMessage(server, true)).toContain('Sign in');
-});
 import {
   accountProfileLine,
   downMessage,
@@ -32,6 +26,22 @@ describe('MCP rows', () => {
     expect(mcpGlyph('error')).toBe('failed');
     expect(mcpGlyph('connecting')).toBe('running');
     expect(mcpGlyph('pending')).toBe('approval');
+    expect(mcpGlyph('needsAuth')).toBe('approval');
+    expect(mcpGlyph('disabled')).toBe('idle');
+  });
+
+  it('notes a sign-in and an off server without calling them unavailable', () => {
+    expect(mcpNote(server('a', 'needsAuth'))).toEqual({ text: 'needs sign-in', tone: 'attention' });
+    expect(mcpNote(server('a', 'disabled'))).toEqual({ text: 'off', tone: 'faint' });
+  });
+
+  it('keeps the sign-in banner for a runtime that can run the login (Codex)', () => {
+    const list = [server('docs', 'needsAuth'), server('off', 'disabled'), server('ask', 'pending')];
+    expect(downServers(list, true).map((s) => s.name)).toEqual(['docs']);
+    expect(downMessage(list[0])).toBe('Sign in to connect this MCP server and load its tools.');
+    // Claude has no login action yet: the row says it, no banner with a dead button.
+    expect(downServers(list)).toEqual([]);
+    expect(mcpHeading(list)).toBe('3');
   });
 
   it('reads the tool count when connected and "unavailable" when down', () => {

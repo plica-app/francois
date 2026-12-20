@@ -3,7 +3,7 @@ id: mcp-panel
 title: MCP Servers Panel
 status: shipped
 created: 2026-07-18
-updated: 2026-07-18
+updated: 2026-12-20
 depends_on: [session-engine, app-shell]
 ---
 
@@ -110,6 +110,36 @@ server starts nothing: the CLI spawns `.mcp.json` servers with the session's nex
 another. An approved-but-unstarted project server reads `starts next turn`; the first turn's
 `system.init` replaces it with the truth. **Reconnect** is hidden for every approval verdict — it only
 re-flags `connecting`, i.e. repaints the same lie.
+
+## 0d. Amendment — `needsAuth` and `disabled` (FRAN-120, extends FR-4, FR-12, FR-A3)
+
+> Ratified after a server waiting for an OAuth sign-in sat on `Connecting…` forever: the init line
+> says `needs-auth`, and every status the core did not know became `connecting`.
+
+**FR-A10 — two more live statuses.** `McpStatus` gains `needsAuth` (the server wants a sign-in before
+it serves any tool) and `disabled` (switched off in the runtime's own configuration). They are live
+states, not approval verdicts: they win over FR-A3's states, and no Approve / Reject is offered.
+
+| `McpStatus` | Claude Code, `mcp_servers[].status` of `system.init` | Codex, `mcpServerStatus/list` |
+|---|---|---|
+| `connected` | `connected`, `ready` | `connected` |
+| `error` | `failed`, `error` | `failed` |
+| `needsAuth` | `needs-auth` | `authenticationRequired`, or not started with `authStatus: notLoggedIn` |
+| `disabled` | `disabled` | `disabled`, or not started with `enabled = false` in `config.toml` |
+| `connecting` | `pending`, and any status not listed here | `starting` |
+
+A Claude status the core does not know reads `connecting` and never fails the turn.
+
+**FR-A11 — how they read.** `needsAuth` is "Needs sign-in" in the violet attention family
+(`--state-attention`, text `--state-attention-text`, approval glyph); `disabled` is "Off", faint, idle
+glyph. Settings › MCP servers capitalises them, the MCP tab and the Context tab keep their lower-case
+notes. The Settings summary counts sign-ins apart from approvals, and `disabled` as `off`.
+
+**FR-A12 — actions.** `pending` now only ever means "to approve". On Codex a `needsAuth` server keeps
+**Connect · sign in** (Settings row, detail popover, Context banner), which runs the existing
+`mcpServer/oauth/login` through `mcp_reconnect`; Reconnect on a `disabled` one re-enables it. On Claude
+neither status offers Reconnect, which would only repaint `connecting`, and there is no sign-in action
+yet: the row states the fact and nothing more.
 
 ## 1. Summary
 

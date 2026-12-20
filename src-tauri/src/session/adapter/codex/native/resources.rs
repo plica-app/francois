@@ -168,13 +168,14 @@ fn mcp_info(
         Some("connected") => "connected",
         Some("starting") => "connecting",
         Some("failed") => "error",
-        Some("authenticationRequired") => "pending",
-        Some("disabled" | "cancelled") => "rejected",
+        Some("authenticationRequired") => "needsAuth",
+        Some("disabled") => "disabled",
+        Some("cancelled") => "rejected",
         Some("notStarted") | None => {
             if config.is_some_and(|c| c["enabled"] == false) {
-                "rejected"
+                "disabled"
             } else if native["authStatus"] == "notLoggedIn" {
-                "pending"
+                "needsAuth"
             } else {
                 "approved"
             }
@@ -521,6 +522,35 @@ pub(super) fn skill_inputs(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn each_native_status_maps_to_its_contract_status() {
+        let off = json!({"enabled":false});
+        for (native, config, expected) in [
+            (json!({"runtimeStatus":"connected"}), None, "connected"),
+            (json!({"runtimeStatus":"starting"}), None, "connecting"),
+            (json!({"runtimeStatus":"failed"}), None, "error"),
+            (
+                json!({"runtimeStatus":"authenticationRequired"}),
+                None,
+                "needsAuth",
+            ),
+            (json!({"runtimeStatus":"disabled"}), None, "disabled"),
+            (json!({"runtimeStatus":"cancelled"}), None, "rejected"),
+            (
+                json!({"runtimeStatus":"notStarted","authStatus":"notLoggedIn"}),
+                None,
+                "needsAuth",
+            ),
+            (json!({"authStatus":"notLoggedIn"}), None, "needsAuth"),
+            (json!({"authStatus":"notLoggedIn"}), Some(&off), "disabled"),
+            (json!({"runtimeStatus":"notStarted"}), None, "approved"),
+        ] {
+            let mut row = native.clone();
+            row["name"] = json!("docs");
+            let info = mcp_info(&row, config, None).unwrap();
+            assert_eq!(info["status"], expected, "{native}");
+        }
+    }
     #[test]
     fn native_oauth_requires_live_thread_and_returns_the_native_browser_url() {
         for thread in [None, Some("owned-thread")] {

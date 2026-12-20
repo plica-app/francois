@@ -10,7 +10,7 @@ import { CapabilityNotice } from '../../ui/CapabilityNotice';
 import { HintBar } from '../../ui/HintBar';
 import { LoaderCaret, Orbit } from '../../ui/Loaders';
 import { StatusDot } from '../../ui/StatusDot';
-import { approvalSummary, approveAllDecision, canReconnect, detailText, dotColor, hasApprovalWork, isApprovable, scopeColor, scopeText } from './mcp';
+import { approvalSummary, approveAllDecision, canReconnect, canSignIn, detailText, dotColor, hasApprovalWork, isApprovable, scopeColor, scopeText, statusLabel } from './mcp';
 import { useAttachFlow } from './useAttachFlow';
 import { useApprovals, useMcpServers } from './useMcpServers';
 import { RegistryStep } from './RegistryStep';
@@ -30,7 +30,6 @@ export default function McpPanel({ sessionId }: { sessionId: string | null }) {
   // multi-provider-openai FR-20: mcp's capability for this session's runtime.
   const meta = useSessionMeta(sessionId);
   const capability = sessionCapability(meta, 'mcp');
-  const nativeAuth = sessionUsesNativeMcpAuth(meta);
   const [selected, setSelected] = useState(0);
   const [popover, setPopover] = useState<{ name: string; top: number; left: number } | null>(null);
   const focused = focusedPane === 'mcp';
@@ -135,7 +134,6 @@ export default function McpPanel({ sessionId }: { sessionId: string | null }) {
               <ServerRow
                 key={server.name}
                 server={server}
-                nativeAuth={nativeAuth}
                 selected={i === selected}
                 onClick={() => {
                   setFocusedPane('mcp');
@@ -220,8 +218,8 @@ function ApprovalBanner({
 
 // ---------- server row ----------
 
-function ServerRow({ server, nativeAuth, selected, onClick }: { server: McpServerInfo; nativeAuth: boolean; selected: boolean; onClick: () => void }) {
-  const detail = detailText(server, nativeAuth);
+function ServerRow({ server, selected, onClick }: { server: McpServerInfo; selected: boolean; onClick: () => void }) {
+  const detail = detailText(server);
   return (
     <div data-mcp-row onClick={(e) => { e.stopPropagation(); onClick(); }} className={selected ? 'mcp-row mcp-row--selected' : 'mcp-row'}>
       <span className="mcp-status-slot">
@@ -317,7 +315,7 @@ function DetailPopover({
         <StatusDot color={dotColor(status)} />
         <span className="mcp-popover-name">{name}</span>
         <span className="mcp-popover-status" style={{ color: dotColor(status) }}>
-          {status}
+          {statusLabel(status)}
         </span>
       </div>
 
@@ -333,7 +331,7 @@ function DetailPopover({
             {data.transport === 'stdio' && data.command && <Field label="COMMAND" value={data.command} mono />}
             {data.transport === 'http' && data.url && <Field label="URL" value={data.url} mono />}
             {data.status === 'connected' && <Field label="TOOLS" value={String(data.toolCount ?? 0)} />}
-            {nativeAuth && data.status === 'pending' && <Field label="AUTHENTICATION" value="Sign in to connect and load tools" />}
+            {data.status === 'needsAuth' && <Field label="AUTHENTICATION" value="Sign in to connect and load tools" />}
             {data.status === 'error' && data.errorMessage && <Field label="ERROR" value={data.errorMessage} color="var(--error)" />}
             {isApprovable(data.status, nativeAuth) && (
               <Field
@@ -394,7 +392,7 @@ function DetailPopover({
                   handshake-that-never-completes this feature exists to remove. */}
               {canReconnect(data.status, nativeAuth) && (
                 <span onClick={() => void reconnect()} className="mcp-action-link">
-                  {nativeAuth && data.status === 'pending' ? 'Connect · sign in' : 'Reconnect'}
+                  {canSignIn(data.status, nativeAuth) ? 'Connect · sign in' : 'Reconnect'}
                 </span>
               )}
               {(nativeAuth || !data.scope || data.scope === 'project') && (
