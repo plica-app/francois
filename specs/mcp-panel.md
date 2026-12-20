@@ -9,6 +9,11 @@ depends_on: [session-engine, app-shell]
 
 # MCP Servers Panel
 
+> **Amended by [`mcp-manager`](mcp-manager.md)** (draft, epic FRAN-118): servers per project and account with no
+> session, sign-in, every writable scope. Its §10 lists what changes here. One correction applies already: in
+> `-p` mode an **unapproved** `.mcp.json` server **does start** (§0b's first symptom says otherwise); only a
+> refused one does not.
+
 ## 0. Amendment — scope-aware listing (supersedes FR-26 / §2's read-scope non-goal)
 
 > This amendment reflects the shipped implementation and **supersedes** FR-26 and the §2 non-goal
