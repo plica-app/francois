@@ -136,7 +136,7 @@ function toSarif(findings) {
   return serializeSarif(
     buildSarif({
       toolName: 'francois-conventions',
-      informationUri: 'https://github.com/antoine-gmnz/francois/blob/main/CLAUDE.md',
+      informationUri: 'https://github.com/plica-app/francois/blob/main/CLAUDE.md',
       findings: findings.filter((f) => !SARIF_EXCLUDED_RULES.has(f.rule)),
     }),
   );

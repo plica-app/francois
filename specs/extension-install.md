@@ -222,7 +222,7 @@ and the e2e fixture.
   and always prints both the **resolved source** and that the extension arrived **disabled**. A git
   URL is cloned with the `git` on `PATH`; there is no download, no archive, no checksum.
 - **FR-28a** `install <name>` resolves a **bare name** by convention to the repository
-  `github.com/<owner>/francois-plugin-<name>`, with `<owner>` defaulting to `antoine-gmnz` and
+  `github.com/<owner>/francois-plugin-<name>`, with `<owner>` defaulting to `plica-app` and
   `<owner>/<name>` naming another. Resolution order is most-explicit-first: an explicit **git URL**
   is cloned as given; an **existing local directory** of that name is copied — so a bare name never
   reaches the network when a local answer exists; only then does the convention apply. The

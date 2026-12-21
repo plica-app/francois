@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitepress'
 
-// Deployed to GitHub Pages at https://antoine-gmnz.github.io/francois/
+// Deployed to GitHub Pages at https://plica-app.github.io/francois/
 // by .github/workflows/docs.yml — `base` must match the repo name.
 export default defineConfig({
   title: 'Francois',
@@ -18,7 +18,7 @@ export default defineConfig({
       { text: 'Reference', link: '/reference/keyboard-shortcuts' },
       {
         text: 'Releases',
-        link: 'https://github.com/antoine-gmnz/francois/releases',
+        link: 'https://github.com/plica-app/francois/releases',
       },
     ],
 
@@ -78,7 +78,7 @@ export default defineConfig({
       ],
     },
 
-    socialLinks: [{ icon: 'github', link: 'https://github.com/antoine-gmnz/francois' }],
+    socialLinks: [{ icon: 'github', link: 'https://github.com/plica-app/francois' }],
 
     search: { provider: 'local' },
 
@@ -90,7 +90,7 @@ export default defineConfig({
     },
 
     editLink: {
-      pattern: 'https://github.com/antoine-gmnz/francois/edit/main/docs/:path',
+      pattern: 'https://github.com/plica-app/francois/edit/main/docs/:path',
       text: 'Edit this page on GitHub',
     },
   },
