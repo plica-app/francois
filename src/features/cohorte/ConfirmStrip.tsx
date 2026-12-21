@@ -14,11 +14,29 @@ import './cohorte.css';
 
 const SHOWN_LINES = 8;
 
-export default function ConfirmStrip({ root }: { root: string }): JSX.Element | null {
+export default function ConfirmStrip({
+  root,
+  cancelLabel = 'Cancel',
+  escHint,
+}: {
+  root: string;
+  /** jira-epic-cohorte §73b: the CP0 sitting's *Stop here*. Same action: the strip is closed. */
+  cancelLabel?: string;
+  /** Said before the idle line (the sitting's *Esc stops here.*). */
+  escHint?: string;
+}): JSX.Element | null {
   const confirm = useCohorteStore((s) => s.confirms[root]);
   // The typed text lives here, empty on every open, and nowhere else (not in the reply drafts).
   const [typed, setTyped] = useState('');
   const [note, setNote] = useState<string | null>(null);
+  // A new confirmation on this root (the CP0 sitting's next ticket) starts from an empty field:
+  // nothing typed for one ticket ever reaches the next (jira-epic-cohorte FR-38).
+  const [typedFor, setTypedFor] = useState(confirm?.confirmId);
+  if (typedFor !== confirm?.confirmId) {
+    setTypedFor(confirm?.confirmId);
+    setTyped('');
+    setNote(null);
+  }
   const inputRef = useRef<HTMLInputElement>(null);
   const exited = confirm?.exitCode !== null && confirm?.exitCode !== undefined;
   const outcome = confirm ? confirmOutcome({ exitCode: confirm.exitCode, submitted: confirm.submitted, elapsedMs: Date.now() - confirm.startedAt }) : 'running';
@@ -93,7 +111,7 @@ export default function ConfirmStrip({ root }: { root: string }): JSX.Element | 
             onKeyDown={onKeyDown}
           />
           <Button variant="ghost" size="sm" onClick={() => closeConfirm(root)}>
-            Cancel
+            {cancelLabel}
           </Button>
         </div>
       )}
@@ -105,7 +123,7 @@ export default function ConfirmStrip({ root }: { root: string }): JSX.Element | 
         </div>
       )}
       <p className="cohorte-confirm__hint">
-        Idle for {Math.round(CONFIRM_IDLE_MS / 60_000)} minutes and it is cancelled — nothing runs until you type.
+        {escHint && `${escHint} `}Idle for {Math.round(CONFIRM_IDLE_MS / 60_000)} minutes and it is cancelled — nothing runs until you type.
       </p>
     </div>
   );

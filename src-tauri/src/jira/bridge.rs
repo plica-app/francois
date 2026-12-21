@@ -163,7 +163,7 @@ pub fn map_type(jira: &str) -> &'static str {
     }
 }
 
-fn cut_bytes(s: &str, max: usize) -> String {
+pub(super) fn cut_bytes(s: &str, max: usize) -> String {
     if s.len() <= max {
         return s.to_string();
     }
