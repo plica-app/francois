@@ -14,7 +14,7 @@ Then open Francois from the **Start Menu, Launchpad, or your applications menu**
 app — or type `francois` in a terminal, whichever you prefer.
 
 This is a real install, not just a command on your `PATH`: the package's postinstall downloads
-the matching platform build from the project's [GitHub releases](https://github.com/antoine-gmnz/francois/releases),
+the matching platform build from the project's [GitHub releases](https://github.com/plica-app/francois/releases),
 verifies it against a published sha256 digest, and registers it with your desktop.
 
 | Platform | What gets registered |
@@ -41,7 +41,7 @@ newest build; `npm i -g francois@latest --allowed-scripts=francois` moves an exi
 
 ### Or use the native installers
 
-Prebuilt installers are attached to every [GitHub release](https://github.com/antoine-gmnz/francois/releases/latest):
+Prebuilt installers are attached to every [GitHub release](https://github.com/plica-app/francois/releases/latest):
 Windows (`.exe`/`.msi`), macOS universal (`.dmg`, Apple Silicon + Intel), Linux (`.AppImage`/`.deb`).
 These are **unsigned** — the browser download marks them, so on Windows you'll need
 *More info → Run anyway* in the SmartScreen prompt, and on macOS, right-click the app →

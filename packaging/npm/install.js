@@ -169,7 +169,7 @@ async function main() {
     fail(
       `no prebuilt app for ${process.platform}/${process.arch}.\n` +
         `Published builds: ${supportedList()}.\n` +
-        'Build from source instead: https://github.com/antoine-gmnz/francois#build-from-source',
+        'Build from source instead: https://github.com/plica-app/francois#build-from-source',
     );
   }
 

@@ -159,7 +159,7 @@ mod tests {
     fn notes_url_points_at_the_tag_release_page() {
         assert_eq!(
             notes_url("0.16.0"),
-            "https://github.com/antoine-gmnz/francois/releases/tag/v0.16.0"
+            "https://github.com/plica-app/francois/releases/tag/v0.16.0"
         );
     }
 
@@ -168,7 +168,7 @@ mod tests {
     fn release_api_url_points_at_the_tag_endpoint() {
         assert_eq!(
             release_api_url("0.16.0"),
-            "https://api.github.com/repos/antoine-gmnz/francois/releases/tags/v0.16.0"
+            "https://api.github.com/repos/plica-app/francois/releases/tags/v0.16.0"
         );
     }
 
@@ -214,7 +214,7 @@ mod tests {
         );
         assert_eq!(
             check.notes_url,
-            "https://github.com/antoine-gmnz/francois/releases/tag/v0.16.0"
+            "https://github.com/plica-app/francois/releases/tag/v0.16.0"
         );
         assert_eq!(check.notes.as_deref(), Some("notes"));
         assert_eq!(check.checked_at, 42);

@@ -163,7 +163,7 @@ versions yet.
 Start from the worked example in the repo — `examples/extensions/plugin-example/`. It drives `git`
 (the one binary every Francois user has), and its two panels exercise the whole schema in one file:
 a detection predicate, the line-splitting output adapter, and pagination. Its
-[README](https://github.com/antoine-gmnz/francois/blob/main/examples/extensions/plugin-example/README.md)
+[README](https://github.com/plica-app/francois/blob/main/examples/extensions/plugin-example/README.md)
 walks the manifest field by field.
 
 The shape, in brief:

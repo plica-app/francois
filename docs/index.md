@@ -17,7 +17,7 @@ hero:
       link: /guide/what-is-francois
     - theme: alt
       text: GitHub
-      link: https://github.com/antoine-gmnz/francois
+      link: https://github.com/plica-app/francois
 
 features:
   - icon: ⌗

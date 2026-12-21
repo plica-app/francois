@@ -13,7 +13,7 @@ Then launch it **from the Start Menu, Launchpad or your applications menu** like
 any other app — or type `francois` in a terminal, whichever you prefer.
 
 This package ships no binaries. Its postinstall downloads the platform build from
-the matching [GitHub release](https://github.com/antoine-gmnz/francois/releases),
+the matching [GitHub release](https://github.com/plica-app/francois/releases),
 verifies it against a sha256 digest baked in at publish time, and registers it
 with your desktop.
 
@@ -48,7 +48,7 @@ certificate, no *More info → Run anyway*, no right-click → Open.
 - Windows only: the [WebView2 runtime](https://developer.microsoft.com/microsoft-edge/webview2/) (preinstalled on Windows 11 and current Windows 10)
 
 Prebuilt for macOS (universal), Windows x64 and Linux x64. On anything else,
-[build from source](https://github.com/antoine-gmnz/francois#build-from-source).
+[build from source](https://github.com/plica-app/francois#build-from-source).
 
 ## Usage
 
@@ -79,5 +79,5 @@ switching NVM's active Node version does not change which copy they open. Termin
 launches still follow the active Node installation. To select a particular copy
 for desktop launches, run that copy's `francois shortcut` command.
 
-[Full documentation](https://github.com/antoine-gmnz/francois) ·
-[AGPL-3.0](https://github.com/antoine-gmnz/francois/blob/main/LICENSE)
+[Full documentation](https://github.com/plica-app/francois) ·
+[AGPL-3.0](https://github.com/plica-app/francois/blob/main/LICENSE)

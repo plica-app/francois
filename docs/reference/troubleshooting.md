@@ -24,7 +24,7 @@ fails, check:
 - **Node version.** Francois requires **Node 18+**. An older Node is the most common cause of a
   postinstall failure — check with `node --version` and upgrade if needed.
 - **Network access to GitHub releases.** The postinstall downloads from
-  `https://github.com/antoine-gmnz/francois/releases`. On a locked-down network or CI box, set
+  `https://github.com/plica-app/francois/releases`. On a locked-down network or CI box, set
   `FRANCOIS_DOWNLOAD_BASE` to point at a mirror, or `FRANCOIS_SKIP_DOWNLOAD=1` to skip the
   download step entirely (for example in an air-gapped setup where the binary is provisioned
   another way).

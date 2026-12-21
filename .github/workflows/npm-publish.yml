@@ -21,7 +21,7 @@ name: npm-publish
 # EXACTLY these coordinates:
 #
 #     Publisher    GitHub Actions
-#     Repository   antoine-gmnz/francois
+#     Repository   plica-app/francois
 #     Workflow     npm-publish.yml
 #     Environment  npm-publish
 #
