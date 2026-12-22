@@ -201,6 +201,33 @@
   cursor: default;
 }
 
+/* FRAN-59: in a narrow pane the choices keep one line to themselves — the rule
+   scope drops to the next — and give up their keycaps (still in the tooltip)
+   when the line gets short. The ask's own diff stays in view, but capped. */
+.split-pane--compact .pcard {
+  container-type: inline-size;
+}
+.split-pane--compact .pcard__gap {
+  display: none;
+}
+.split-pane--compact .pcard__scope {
+  flex-basis: 100%;
+}
+.split-pane--compact .csurf__diff {
+  max-height: 132px;
+}
+@container (max-width: 400px) {
+  .split-pane--compact .pcard__choice .btn__shortcut {
+    display: none;
+  }
+  .split-pane--compact .pcard__actions {
+    gap: var(--space-6) var(--space-4);
+  }
+  .split-pane--compact .pcard__choice {
+    padding: 0 var(--space-8);
+  }
+}
+
 .pcard__error {
   color: var(--state-danger-text);
   font: var(--type-small);

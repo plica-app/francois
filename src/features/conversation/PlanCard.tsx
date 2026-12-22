@@ -5,14 +5,19 @@
 import { memo } from 'react';
 import { CircleCheck, CircleDashed, CircleDot, LoaderCircle } from 'lucide-react';
 import type { PlanItem } from '../../../contract/common';
+import { usePaneCompact } from '../../lib/pane-compact';
+import { StateIcon } from '../../ui/StateIcon';
 import { planStepLabel } from './plan-view';
 import './conversation.css';
 
 function StepIcon({ status, live }: { status: PlanItem['status']; live: boolean }) {
+  const compact = usePaneCompact();
   if (status === 'completed') return <CircleCheck className="plancard__icon" size={14} aria-hidden />;
   if (status === 'pending') return <CircleDashed className="plancard__icon" size={14} aria-hidden />;
   // The spinner only spins while the turn is still running — a plan left
   // in-progress by a stopped turn must not keep claiming work is happening.
+  // FRAN-59: a narrow pane shows the live dot (FRAN-58) instead.
+  if (live && compact) return <StateIcon kind="running" size={14} className="plancard__icon" />;
   return live ? (
     <LoaderCircle className="plancard__icon plancard__icon--spin" size={14} aria-hidden />
   ) : (

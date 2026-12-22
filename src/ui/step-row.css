@@ -129,3 +129,9 @@
   color: var(--text-faint);
   font: var(--type-small);
 }
+
+/* FRAN-59: the ask in a narrow split / grid pane — same wash and rule, less air. */
+.split-pane--compact .attention-block {
+  gap: var(--space-8);
+  padding: var(--space-10) var(--space-12);
+}

@@ -2240,3 +2240,50 @@
   outline: 2px solid var(--border-focus);
   outline-offset: 1px;
 }
+
+/* ── FRAN-59: the compact transcript of a narrow split / grid pane ──────────
+   `.split-pane--compact` is measured by the pane (src/lib/pane-compact.ts); the
+   full-width SESSION tab never carries it. Same thread, tighter gutters. */
+.split-pane--compact .conv-scroll {
+  padding: var(--space-16) var(--space-16) var(--space-6);
+}
+/* The command or the file gives way first, but a long error figure is capped
+   and ellipses too, so the row always says what was run. */
+.split-pane--compact .toolrow__meta {
+  min-width: 0;
+  max-width: 55%;
+}
+.split-pane--compact .toolrow__chips,
+.split-pane--compact .toolrow__chip {
+  min-width: 0;
+}
+.split-pane--compact .toolrow__chip {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* One-line chrome that would otherwise scroll a very narrow pane sideways. */
+.split-pane--compact .conv-density-hint {
+  flex-wrap: wrap;
+}
+.split-pane--compact .composer-input::placeholder {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.split-pane--compact .composer-hint {
+  flex-wrap: wrap;
+  row-gap: var(--space-4);
+}
+.split-pane--compact .composer-hint__keys {
+  flex: 1 1 0;
+}
+/* An opened diff or output must not push the rest of a short pane away. */
+.split-pane--compact .step-detail__diff,
+.split-pane--compact .step-detail__output-body {
+  max-height: 240px;
+}
+.split-pane--compact .plancard {
+  padding: 0;
+  border: 0;
+  background: none;
+}
