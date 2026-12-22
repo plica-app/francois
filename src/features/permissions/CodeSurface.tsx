@@ -1,6 +1,7 @@
-// The recessed block an approval card sets its ask on (Figma 04 "Command"):
-// the thing being approved, set as code — a tokenized command, a request line
-// or a real diff — over one faint line saying where it runs. Every string it
+// The line an approval sets its ask on (FRAN-51, Figma T1 · 373:37477): the
+// thing being approved, set as code — a tokenized command, a request line or a
+// real diff — followed by where it runs. No surface of its own, except a diff,
+// which keeps the one ground code gets in the transcript. Every string it
 // renders is derived purely in ./permission-code; this file is DOM assembly.
 //
 // The block doubles as the disclosure control when the card has detail to
@@ -13,10 +14,13 @@ import './permissions.css';
 
 export default function CodeSurfaceView({
   surface,
+  worktree,
   open,
   onToggle,
 }: {
   surface: CodeSurface;
+  /** The session's worktree branch, stated after a command's cwd. */
+  worktree?: string;
   /** undefined ⇒ there is nothing to disclose, so the block is inert. */
   open?: boolean;
   onToggle?: () => void;
@@ -25,7 +29,7 @@ export default function CodeSurfaceView({
     <>
       <span className="csurf__main">
         {body(surface)}
-        <Where surface={surface} />
+        <Where surface={surface} worktree={worktree} />
       </span>
       {onToggle !== undefined && (
         <Icon name={open === true ? 'chevron-down' : 'chevron-right'} size={14} className="csurf__caret" />
@@ -49,15 +53,18 @@ export default function CodeSurfaceView({
   );
 }
 
-/** The faint second line: where it runs, or which file an edit touches. */
-function Where({ surface }: { surface: CodeSurface }) {
+/** Where it runs, or which file an edit touches. */
+function Where({ surface, worktree }: { surface: CodeSurface; worktree?: string }) {
   const { context, counts } = surface.header;
   if (context === '' && counts === null) return null;
   return (
-    <span className="csurf__where">
+    <span>
+      {/* Real spaces, so the line breaks here rather than inside a word. */}
+      {surface.kind !== 'diff' && <> <span className="csurf__sep">·</span> </>}
       {context !== '' && (
-        <span className="csurf__context" title={context}>
+        <span title={context}>
           {surface.kind === 'diff' ? context : `in ${context}`}
+          {surface.kind === 'command' && worktree !== undefined && ` · worktree ${worktree}`}
         </span>
       )}
       {counts !== null && (
@@ -73,13 +80,13 @@ function Where({ surface }: { surface: CodeSurface }) {
 function body(surface: CodeSurface) {
   if (surface.kind === 'command') {
     return (
-      <span className="csurf__line">
-        <span className="csurf__prompt">$</span>
+      <span>
+        {'$ '}
         <span className="csurf__code">
           {surface.tokens.map((t, i) => (
             // Index-keyed on purpose: a command is a positional sequence, and
             // the same word legitimately repeats (`cp a a`).
-            <span key={i} className={`csurf__tok csurf__tok--${t.tone}`}>
+            <span key={i} className={`csurf__tok--${t.tone}`}>
               {i > 0 ? ' ' : ''}
               {t.text}
             </span>
@@ -91,15 +98,14 @@ function body(surface: CodeSurface) {
 
   if (surface.kind === 'fetch') {
     return (
-      <span className="csurf__line">
-        <span className="csurf__prompt">↗</span>
+      <span>
+        {'↗ '}
         <span className="csurf__code">
-          <span className="csurf__tok csurf__tok--binary">{surface.method}</span>{' '}
-          <span className="csurf__tok csurf__tok--arg">{surface.scheme}</span>
+          {surface.method} {surface.scheme}
           {/* The host is the only part of a URL that decides whether the request
               is safe, so it is the only part that carries weight. */}
-          <span className="csurf__tok csurf__tok--host">{surface.host}</span>
-          <span className="csurf__tok csurf__tok--arg">{surface.path}</span>
+          <span className="csurf__tok--host">{surface.host}</span>
+          {surface.path}
         </span>
       </span>
     );
@@ -119,8 +125,8 @@ function body(surface: CodeSurface) {
   }
 
   return (
-    <span className="csurf__line">
-      <span className="csurf__code csurf__code--plain">{surface.text}</span>
+    <span>
+      <span className="csurf__code">{surface.text}</span>
     </span>
   );
 }

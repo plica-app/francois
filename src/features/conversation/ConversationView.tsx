@@ -472,7 +472,7 @@ export default function ConversationView({
               // design 7a: the framed welcome block stands in for the transcript
               // until the first turn — see WelcomeBlock for what it states.
               <div className="conv-item">
-                {retired ? <Centered>No saved transcript is available.</Centered> : <WelcomeBlock sessionId={sessionId} />}
+                {retired ? <Centered>No saved transcript is available.</Centered> : <WelcomeBlock sessionId={sessionId} speaker={speaker} />}
               </div>
             ) : (
               // design 9a: the transcript is a list of TURNS. A card (approval,

@@ -82,11 +82,13 @@ describe('toolResultChips (design 9a: a result is chips, not a trailing sentence
   });
 
   // hook-diagnostics: the core states the tone; the meta's wording no longer decides it.
-  it('shows a PreToolUse hook refusal as a refused chip plus its reason, in the error tone', () => {
+  it('shows a PreToolUse hook refusal as a tag plus its reason, never in the error tone', () => {
     expect(toolResultChips('stub-gate: DENYME is forbidden', 'hookRefusal')).toEqual([
-      { tone: 'error', text: 'refused by hook', title: 'Refused by a PreToolUse hook' },
-      { tone: 'reason', text: 'stub-gate: DENYME is forbidden', title: 'stub-gate: DENYME is forbidden' },
+      { tone: 'hook', text: 'blocked by hook', title: 'Refused by a PreToolUse hook' },
+      { tone: 'reason', text: 'PreToolUse hook refused: stub-gate: DENYME is forbidden' },
     ]);
+    // The core's stand-in for an empty reason is not repeated as one.
+    expect(toolResultChips('refused', 'hookRefusal')[1]).toEqual({ tone: 'reason', text: 'PreToolUse hook refused this call' });
   });
 
   it('keeps an explicit error tone even when the meta never says "error"', () => {
@@ -98,8 +100,8 @@ describe('toolResultChips (design 9a: a result is chips, not a trailing sentence
     expect(toolResultChips('error', undefined)).toEqual([{ tone: 'error', text: 'error' }]);
     // A refusal reason that reads like a failure is still the refusal.
     expect(toolResultChips('[python3 "gate.py"]: failed; blocking', 'hookRefusal')[0]).toEqual({
-      tone: 'error',
-      text: 'refused by hook',
+      tone: 'hook',
+      text: 'blocked by hook',
       title: 'Refused by a PreToolUse hook',
     });
   });

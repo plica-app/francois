@@ -48,13 +48,13 @@ export function isFailedMeta(meta: string): boolean {
 
 // ---------- tool rows (9a: the result is chips, not a trailing sentence) ----------
 
-/** 'reason': the text of a hook refusal — error-coloured, unfilled, truncating. */
-export type ToolChipTone = 'add' | 'del' | 'error' | 'warn' | 'plain' | 'reason';
+/** 'hook': the tag of a hook refusal, beside the target; 'reason': its text, on a line of its own. */
+export type ToolChipTone = 'add' | 'del' | 'error' | 'warn' | 'plain' | 'hook' | 'reason';
 
 export interface ToolChip {
   tone: ToolChipTone;
   text: string;
-  /** Hover text — the reason chip truncates, so its whole text rides here. */
+  /** Hover text. */
   title?: string;
 }
 
@@ -77,8 +77,10 @@ export function toolResultChips(meta: string | undefined, resultTone?: ToolResul
   // over every wording rule below — a refusal reason rarely says "error".
   if (resultTone === 'hookRefusal') {
     return [
-      { tone: 'error', text: 'refused by hook', title: 'Refused by a PreToolUse hook' },
-      { tone: 'reason', text: meta, title: meta },
+      // FRAN-51: a refusal is the project's rule at work, not an agent failure.
+      { tone: 'hook', text: 'blocked by hook', title: 'Refused by a PreToolUse hook' },
+      // 'refused' is the core's word for a hook that gave no reason.
+      { tone: 'reason', text: meta === 'refused' ? 'PreToolUse hook refused this call' : `PreToolUse hook refused: ${meta}` },
     ];
   }
   if (resultTone === 'error') return [{ tone: 'error', text: meta }];
