@@ -398,6 +398,7 @@ fn is_read(read: &Option<(Watch, Instant)>, generation: u64) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
     use super::super::testutil::*;
     use super::*;
 

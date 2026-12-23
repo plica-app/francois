@@ -30,6 +30,7 @@ impl Drop for TempDir {
 }
 
 /// A `hello` line with one backlog ticket per id, under `root`.
+#[cfg(unix)]
 pub(super) fn hello(root: &str, ids: &[&str]) -> String {
     let tickets: Vec<_> = ids
         .iter()
