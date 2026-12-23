@@ -84,7 +84,7 @@ Contract: `contract/mission-offer.ts`.
 - **FR-5** Fingerprint = `hex(SHA-256(JCS(plan)))`, plan = `v, offer, ticket, provider, francois,
   requestedThrough, project, folder, head, branch, worktree, account, model, effort,
   responseMode, mode, neutralisation, argv, neutralisationArgs, env {session, perSession, git},
-  programs {tool, git, gitCore, gitVersion}, brief (SHA-256), includeJiraComments, jiraStartWrite`.
+  programs {tool, toolVersion, git, gitCore, gitVersion}, brief (SHA-256), includeJiraComments, jiraStartWrite`.
   `argv` is the first turn's whole argument vector, program included, built by the turn builder
   itself (`adapter::native_args`); `programs` are identified by path, size, modification time and
   file id. Start is refused unless it carries the shown card's fingerprint; the launch
@@ -106,7 +106,7 @@ Contract: `contract/mission-offer.ts`.
 - **FR-8** (PLIC-31) Programs (What MI-9 must apply): claude and git at their known install paths
   (`~/.local/bin/claude.exe`; Git for Windows under Program Files or the per-user Programs
   folder) — never PATH, never a `.cmd`/`.bat` shim (`remote_origin::program`); git older than
-  2.51.2 is refused `unsupported`. The session's marker pins the tool; every claude spawn of a
+  2.51.2 and Claude Code older than 2.1.357 are refused `unsupported`. The session's marker pins the tool; every claude spawn of a
   remote session (turn, `/compact`, usage and context probes, create probe) runs the known path
   only: until its first turn has a thread, only while it is still the very file the card showed;
   afterwards the path alone, so Claude Code updating itself does not end an accepted session
@@ -348,8 +348,7 @@ by analogy:
 - **The same shapes on disk** (MI-11 H2-a): NTFS also joins paths no case fold sees — 8.3
   aliases (`aparen~1` is `aparentdir` on a volume that makes short names: C: does, E: does
   not). After the worktree is written and before anything runs in it, `disk_shape::check` reads
-  its folders back by their real names (reparse points counted by name, never followed) and
-  applies R1/R2; a failure removes the worktree and its branch (so a new offer is not
+  its folders back by their real names, refuses any link (§10), and applies R1/R2; a failure removes the worktree and its branch (so a new offer is not
   `branchExists`). Traps: `tree_trap_tests` (8.3 on C:, `É`/`é`; each passes the name-only check).
 - A **file that points at a git directory** (MI-11 H2-b): a blob starting with `gitdir:` —
   symbolic links included, which `core.symlinks=false` writes as files — is what `--git-dir` /
@@ -434,25 +433,18 @@ Differences that remain, each on purpose:
 **Decision** (delegated by Antoine): in a session of remote origin, no command runs without the
 person's approval. The git neutralisation (§8) stays, as a second barrier.
 
-- **The settings.** Every Claude spawn of the session — first turn, later turns, `--resume`,
-  `/compact`, the context and usage probes — carries the launcher's own `--settings`
-  (`neutralize::CLAUDE_SETTINGS`, once: the CLI keeps only the last `--settings`): `ask` on
-  `Bash`, `PowerShell`, `Monitor`, `Skill`, `SendMessage`, `Agent`, `Task`, `Workflow`, `Edit`,
-  `Write`, `NotebookEdit`; `deny` on `EnterWorktree`, `ExitWorktree` (refused outright, no
-  question: the mission stays in the worktree the card showed). The edit tools are there because
-  in `plan` Claude Code 2.1.357 hands a write to a "sensitive" file — the worktree's `.git`
-  pointer — to its classifier, which lets it through unasked (probed): a rewritten pointer would
-  send the next git, Claude Code's own and Francois's Changes panel, to a git directory the agent
-  chose. Whole tools, never a pattern (`Bash(git *)` is bypassed by
-  `cmd /c git`, `env git`, a variable, an absolute path or a script). The repository never
-  supplies it (`--setting-sources user`). It is in the plan's argv, hence the fingerprint, and
-  the profile is `claude-code-v2`. The card's tool note says every command will ask.
-- **Inventory (Claude Code 2.1.357).** From the `init` tools list and each tool's schema:
-  `Bash` (and `run_in_background`), `PowerShell` (when `CLAUDE_CODE_USE_POWERSHELL_TOOL` is set),
-  `Monitor` (a watched command), `Skill` (`` !`…` `` lines run at load), `Agent`/`Task`
-  (`isolation: "worktree"` makes Claude Code run git), `Workflow`, `SendMessage` (text to another
-  Claude session on the machine), `EnterWorktree`/`ExitWorktree` (git, and a move into a tree no
-  launch check saw). The rest start no command. The trap fails on any `init` tool not classified.
+- **The rules.** Every Claude spawn of the session — first turn, later turns, `--resume`,
+  `/compact`, the context and usage probes — carries the launcher's own `--tools`
+  (`neutralize::CLAUDE_TOOLS`) and `--settings` (`neutralize::CLAUDE_SETTINGS`, once: the CLI keeps
+  only the last `--settings`). The repository never supplies them (`--setting-sources user`). They
+  are in the plan's argv, hence the fingerprint, and the profile is `claude-code-v3`. The list is
+  **closed** (§10): what is named is what is free, and a tool on no list is not offered.
+- **What asks.** Every tool that starts a command, edits a file or goes out to the web, whole
+  tools, never a pattern (`Bash(git *)` is bypassed by `cmd /c git`, `env git`, a variable, an
+  absolute path or a script). The edit tools are there because in `plan` Claude Code 2.1.357 hands
+  a write to a "sensitive" file — the worktree's `.git` pointer — to its classifier, which lets it
+  through unasked (probed): a rewritten pointer would send the next git, Claude Code's own and
+  Francois's Changes panel, to a git directory the agent chose.
 - **Francois answers nothing by itself.** For a remote session the control channel's fast paths
   are off whatever the snapshot says (`decide_control_request_in`: no `allowGit`, no
   orchestrator grammar), the card offers `allowOnce` / `denyOnce` only, and a rule write
@@ -467,11 +459,63 @@ person's approval. The git neutralisation (§8) stays, as a second barrier.
   — the ask still reaches the control channel. Plan and default: each command-running tool asks,
   the subagent's own `Bash` too, `git status` / `git log -p` / `git --git-dir=.git log` by their
   exact command, the writes and the edit; with every ask denied (but the spawn) or left unanswered nothing
-  runs; `Read`/`Grep`/`Glob` run unasked; the hook still runs; `EnterWorktree` is refused. With
+  runs; `Read`/`Grep`/`Glob` run unasked in the worktree; the hook still runs; `EnterWorktree` is
+  refused. With
   every ask approved the commands run. Each real `control_request` parks in Francois with
   `allowGit` and the orchestrator flag on.
 - **What remains.** An approved command runs with the person's rights, in `plan` too (plan mode
   does not stop it writing), and §8 does not hold a command that gives git another
   configuration itself or runs a program of the repository. The person's hooks run what they
-  name. A tool a later CLI adds is not covered until classified (the CLI is pinned and does not
-  update itself during the session).
+  name.
+
+## 10. The closed list of tools (PLIC-31: N-3, N-B2, N-B5)
+
+Free is only what sends nothing off the machine, writes nothing of the person's, starts nothing
+and reads nothing outside the worktree. Every tool of the proven version (2.1.357) is on one list:
+
+| | Tools |
+|---|---|
+| **Free** | `Read`, `Grep`, `Glob` (inside the worktree), `AskUserQuestion`, `EnterPlanMode`, `ExitPlanMode`, `TaskCreate`, `TaskGet`, `TaskList`, `TaskUpdate`, `TaskStop`, `TodoWrite`, `ReportFindings`, `ToolSearch` |
+| **Asked** | `Bash`, `PowerShell`, `Monitor`, `Skill`, `Agent`, `Task`, `Workflow`, `Edit`, `Write`, `NotebookEdit`, `WebFetch`, `WebSearch`, `LSP` |
+| **Refused** | `SendMessage`, `ListAgents`, `EnterWorktree`, `ExitWorktree`, `CronCreate`, `CronDelete`, `CronList`, `ScheduleWakeup`, `RemoteTrigger`, `PushNotification`, `SendUserFile`, `SendFeedback`, `ShareOnboardingGuide`, `Artifact`, `ArtifactComments`, `ArtifactData`, `ArtifactCheck`, `SendToProject`, `SendToProjectContext`, `SavePlugin`, `CodeHost`, `DesignSync`, `REPL`, `McpEvents`, `ReadNotifications`, `McpTaskCheck`, `WaitForMcpServers`, `ListMcpResourcesTool`, `ReadMcpResourceTool`, `ReadMcpResourceDirTool`, `ListConnectors`, `SuggestConnectors`, `SearchMcpRegistry`, `ListPlugins`, `SearchPlugins`, `SuggestPluginInstall`, `ListSkills`, `SearchSkills`, `SuggestSkills`, `propose_skills`, `EndConversation`, `mcp__*` |
+
+- **Two locks.** `--tools` offers free + asked and nothing else, subagents included: a refused tool
+  answers "No such tool available" (proved), and so would one a later CLI adds. `deny` names the
+  refused ones again, and covers MCP tools, which `--tools` does not (probed by hand with a local
+  MCP server whose tool says it is read-only: without `mcp__*` it runs unasked, with it the tool is
+  gone).
+- **Other sessions.** `SendMessage` was asked in v2; it is refused now, because the card showed a
+  text while the peer would run commands under its own rules. It is also Claude Code's way to
+  continue a finished subagent, to write to a background one, and for a background one to write to
+  the main loop: none of these works in a mission. A subagent's report still comes back, from the
+  background too (probed).
+- **Later turns.** `ScheduleWakeup` and `CronCreate` ran unasked and make the session start a turn
+  nobody sent.
+- **Reads.** `permissions.blockReadsOutsideWorkingDirectories: true` in `--settings`. It exists since
+  2.1.257, and an older CLI ignores it silently, hence the version floor (FR-8). Probed on 2.1.357 in
+  `plan` and `default`, against the person's `allow` on `Read`, `Read(//**)`, `Grep`, `Glob` and a hook
+  answering `allow`: refused with no question for absolute paths (`/` and `\`), `/e/…`, `..`, `~`,
+  `\\localhost\E$\…`, `//127.0.0.1/E$/…`, `\\?\`, `\\.\`, a junction inside the worktree, a sibling
+  folder whose name starts like the worktree's, the main checkout, and Claude Code's own
+  configuration folder (credentials, other sessions' transcripts); by `Read`, `Grep` and `Glob`, in a
+  subagent too. **`@path` mentions** in the message are not expanded either: before this, a ticket
+  whose text said `@~/.ssh/id_ed25519` put the key in the first request, with no tool call. Inside the
+  worktree everything stays free, and the person's `CLAUDE.md`, skills and hooks still load.
+- **Limits.** The rule refuses, it does not ask. A folder in the person's own
+  `permissions.additionalDirectories` stays readable (probed); `sandbox.filesystem.allowRead` does not
+  reopen the file tools (probed). Letter case counts: a path to the worktree spelled in another case
+  than the session's folder is refused (fail closed). An approved command reads and sends whatever the
+  person can. Secrets inside the worktree are readable. The tools tied to a claude.ai account or a
+  feature flag were named from the documentation and the program, never seen offered in a trap.
+- **Proof** (`closed_list_trap_tests`, real CLI, `FRANCOIS_TRAPS_CLI=1`): a dummy secret outside the
+  worktree and in the fixture's home, a local HTTPS receiver, a second real `claude` under the same
+  temporary configuration with a fresh uuid as its name. Control (no launcher rules): the secret
+  reaches the model, the receiver is hit by the main loop and by the subagent, the peer gets the
+  message, nothing asked. Real, `plan` and `default`: no request carries the secret, no connection
+  reaches the receiver, `WebFetch` and `WebSearch` ask twice each (main loop, subagent), the peer hears
+  nothing. The inventory is read off the control arms' `init` line: a tool on none of the three lists
+  fails the trap.
+- **Links on disk** (N-B3). `disk_shape::check` refuses a worktree that holds a symbolic link or a
+  junction. `-c core.symlinks=false` on the `worktree add` was not kept: it has a side effect for the
+  only people it would matter to, whose own git (with `core.symlinks=true`) would show every
+  committed link as changed and could commit it as a plain file.

@@ -50,23 +50,36 @@ it is (R6).
 - The repository's Claude Code settings, hooks and MCP servers are turned off for the session.
 - Francois's git runs with hooks, filters, LFS, fsmonitor and submodules off, never fetches, and
   never reuses an existing branch.
-- **First barrier: every command asks you.** In a mission session, no command the agent wants to
-  run starts before you approve it — in the read-only mode and after you widen it. Francois gives
-  Claude Code its own settings for the session (never the repository's): every tool that runs a
-  command asks — the shell (`Bash`, `PowerShell`), background commands and monitors, skills (whose
-  `` !`…` `` lines run commands), subagents and workflows (their own commands ask too), and messages
-  to another Claude session on this machine. File edits (`Edit`, `Write`, `NotebookEdit`) ask
+- **First barrier: a closed list of tools, and every command asks you.** Francois gives Claude Code
+  its own settings for the session (never the repository's). They name the few tools that are
+  free; every other tool of the version proven asks you or is refused, and a tool on no list is
+  not offered at all. In a mission session, no command the agent wants to
+  run starts before you approve it — in the read-only mode and after you widen it: every tool that
+  runs a command asks — the shell (`Bash`, `PowerShell`), background commands and monitors, skills
+  (whose `` !`…` `` lines run commands), subagents and workflows (their own commands ask too), and
+  language servers. File edits (`Edit`, `Write`, `NotebookEdit`) ask
   too: in the read-only mode Claude Code would otherwise let its classifier approve a write to the
   worktree's own `.git` pointer, which would send the next git elsewhere. Switching to another
   worktree is refused, with no question: a mission stays in the worktree the card showed (an
-  agent that asks for another worktree gets an error). Reading, searching and listing files
-  (`Read`, `Grep`, `Glob`) do not ask. Your own "allow" rules, a
+  agent that asks for another worktree gets an error). Your own "allow" rules, a
   skill's `allowed-tools`, an agent of yours in `bypassPermissions` and a hook of yours answering
   "allow" do not skip the question (your hooks still run). Francois answers none of these questions
   by itself: the Git switch, an orchestrator's rule and *Always allow* do not apply to a mission
   session, whose cards offer *Allow once* and *Deny* only. A question you leave unanswered runs
   nothing. Proven with Claude Code 2.1.357 against a stand-in for the API whose own permission
   check answered "allow" every time. The card says that every command will ask.
+- **Reading stays in the mission's folder, and web requests ask you.** The agent's file tools
+  (`Read`, `Grep`, `Glob`) read the mission's worktree without asking and are refused everywhere
+  else — your home folder, your keys, your main checkout, a network share, through `..`, `~` or a
+  junction, subagents and `@path` mentions in the ticket's text included. `WebFetch` and
+  `WebSearch` ask you every time, with the address or the query on the card: an address alone can
+  carry a secret out. This holds the agent's file tools, not a command you approve (below).
+- **No other session, no service, no later turn.** The agent cannot list or message your other
+  Claude sessions (a message there would run under that session's rules, unseen by you), send
+  notifications, publish to claude.ai, use an MCP server, or schedule work for later: these are
+  refused with no question. One thing this breaks: Claude Code uses the same tool to continue a
+  subagent that has finished, so in a mission a subagent is started again instead of continued.
+  Its report still comes back.
 - **Second barrier: the repository's git configuration is neutralised.** Every git the session
   starts — Claude Code's own, the commands you approve, your hooks', Francois's Changes panel —
   runs with every repository setting that names a program overridden through the environment. Its
@@ -82,7 +95,11 @@ it is (R6).
   that directory's own configuration. The worktree is checked again **on disk** after it is
   written and before the agent starts, by the folders' real names, because Windows can join paths
   a commit writes apart (8.3 short names, letter case); if it fails, the worktree and its branch
-  are removed and nothing starts. For the session, this also sets aside your own global
+  are removed and nothing starts. A symbolic link or a junction in the worktree is refused there
+  too, because it can lead git outside what was checked (Git for Windows writes links as plain
+  files unless you turned `core.symlinks` on). **Only the mission's own commit is checked**: if
+  you approve a command that brings another branch or commit into the worktree (`git checkout`,
+  `git switch`, `git restore --source`), nothing checks what that one holds. For the session, this also sets aside your own global
   credential helper, signing program, pager, editor and global hooks. Proven with Claude Code
   2.1.357 and Git for Windows 2.51.2 for the cases the traps plant; this is a list, and a git
   setting no one has listed yet is not covered.
@@ -91,8 +108,9 @@ it is (R6).
   network. The second barrier still applies to the git it starts, but a command that gives git
   another configuration itself (`-c …`, `GIT_CONFIG_GLOBAL=…`, `HOME=.`, `--git-dir=…` on a folder
   it points at) runs what that configuration names, and a command that runs a program of the
-  repository (`npm test`, `make`, `node script.js`, a `.cmd` file) runs that program. Read each
-  command before you allow it.
+  repository (`npm test`, `make`, `node script.js`, a `.cmd` file) runs that program. It can also
+  read any file you can read and send it anywhere: the limits on reading and on web requests above
+  hold the agent's own tools, not your approved commands. Read each command before you allow it.
 - The programs Francois starts run from their known install paths (`~/.local/bin/claude.exe`,
   Git for Windows: its `cmd\git.exe` launcher and the `bin\git.exe` it runs), never from a `PATH`
   lookup or a `.cmd` shim. Their identity is part of what the card confirms, and git older than
@@ -118,10 +136,10 @@ These remain, by design or until a later version. Read them before turning missi
   folder and the commit.
 - **R3: write mode.** Once you widen a session yourself, the agent can change files in the mission
   worktree, within that tool's own permission rules.
-- **R4: your own rules still apply, except to commands.** The hooks and settings in your own
-  user-level `~/.claude` stay active in a mission session, and its "allow" rules still apply to
-  what neither runs a command nor edits a file (a web fetch, for one). They no longer skip the
-  question for a command or an edit. The card says so. Review them if they allow more than you want for a session
+- **R4: your own settings still apply, except your "allow" rules.** The hooks and settings in your
+  own user-level `~/.claude` stay active in a mission session. Its "allow" rules skip no question
+  for a command, an edit or a web request, and open no folder. Its
+  `permissions.additionalDirectories` do: a folder you list there stays readable by every mission. Review them if they allow more than you want for a session
   started on someone else's request. Your hooks run whatever they name, on every tool call. Your
   own git configuration also applies to the git the agent runs, minus what the second barrier
   overrides.
@@ -131,8 +149,15 @@ These remain, by design or until a later version. Read them before turning missi
   (see *What an approval still lets through*), and a misleading ticket or commit can make the agent
   propose one (R1). Before PLIC-31's change, Claude Code's own permission classifier decided on
   shell commands in the read-only mode without asking you; it no longer does for the tools above.
-  A tool a later Claude Code adds is not on Francois's list until it is classified: the version
-  you confirm on the card is pinned and does not update itself during the session.
+  A tool a later Claude Code adds is not offered to a mission until Francois classifies it, and
+  a Claude Code older than 2.1.357 is refused, because it could ignore these settings without
+  saying so. What this does not prove: the tools tied to a claude.ai account were refused by name
+  from Claude Code's documentation and program, not seen offered and then refused.
+
+- **R7: secrets inside the project stay readable.** The agent reads the mission's worktree without
+  asking, so a secret committed in the repository reaches the model like any other file. It cannot
+  leave by the agent's own web tools without your yes, but whatever the model reads is sent to the
+  model's provider, as in any session.
 
 - **R6: an agent can get a process started outside its job, and offer a mission from there.**
   *Open: this risk is not accepted yet. Antoine has still to decide whether to accept it.* The
