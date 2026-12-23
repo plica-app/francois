@@ -94,7 +94,7 @@ const CARD_ASKS: &str = "Every command the agent wants to run, and every file ed
 approval first (Bash, PowerShell, monitors, skills, subagents). What you approve runs with your \
 rights.";
 
-/// Claude Code, flags checked against the CLI's own `--help` (2.1.345):
+/// Claude Code, flags checked against the CLI's own `--help` (2.1.345, again 2.1.357):
 /// * `--setting-sources user` — the project's `.claude/settings.json` and
 ///   `.claude/settings.local.json` are not loaded: no repository hooks, `allow` rules,
 ///   `enabledMcpjsonServers`, plugins or `env`. The person's own `~/.claude` still applies (R4).
