@@ -1,256 +1,145 @@
-# Diff & shell
+# Changes & terminal
 
-Every session has three views of its own: SESSION, DIFF, and SHELL. This page
-covers the last two — the git review surface and the real terminals — plus how
-both adapt when a session's working directory lives inside WSL.
+The session header switches between three views of a session: **Conversation**, **Changes** and
+**Terminal**. This page covers the last two, the Changes tab of the session panel, and how they adapt when
+a session's directory lives inside WSL.
 
-## The DIFF tab
+| Key | Does |
+| --- | --- |
+| `d` | Opens or leaves the Changes view |
+| `t` | Opens or leaves the Terminal |
+| `]` | Shows or hides the session panel |
 
-The DIFF tab is a git-review surface for the selected session's working tree.
-It doesn't parse git itself in any custom way — the Rust core drives the
-system `git` CLI against the session's working directory to compute
-summaries, per-file diffs, staging, and commits, then pushes change
-notifications to the frontend so the tab (and the DIFF tab's badge in the tab
-bar) stay live without polling.
+![The Changes view: the file tree, a unified diff, Stage all and Commit](/screenshots/changes.png)
 
-### The navigator
+## The Changes tab
 
-Changed files live in a **collapsible folder tree** down the left of the tab,
-so three files called `mod.rs` are three distinguishable rows and a 30-file
-changeset has a shape. Each file row carries:
+The session panel, on the right, has a **Changes** tab: the working tree at a glance, next to the
+conversation. It shows the totals (`+97 −31 in 7 files`) over a folder tree, with buttons to fold every
+folder, filter files and refresh the git status. The tab's count is the number of uncommitted files.
 
-- the file's name,
-- a status glyph derived from `git status --porcelain` — `modified`,
-  `added`, `deleted`, `untracked`, or `renamed` (an ambiguous status code like
-  `AM` resolves in the order added > renamed > deleted > modified),
-- a green `+N` addition count and a red `−N` deletion count, each only shown
-  when non-zero.
+Click a file to open it in the Changes view. `Ctrl`/`Cmd`-click opens it in your editor instead.
 
-Folders start expanded and remember what you fold. Keyboard traversal walks the
-visible rows: `↑`/`↓` move the cursor, `→` expands a collapsed folder or steps
-into an expanded one, `←` collapses or jumps to the parent, and `⏎` selects the
-file under the cursor (or folds the folder under it). The cursor may sit on a
-folder — the diff body keeps showing the last file you actually selected.
+When the session's branch has an open pull or merge request, a card shows its state, its checks and
+whether it can be merged, with a **Merge** button and **Details**, which opens it on the
+[repository page](/guide/repositories).
 
-A **filter box** sits above the tree; `/` focuses it and `esc` clears it and
-returns focus to the tree. While a query is active, fold state is ignored and
-every matching path renders expanded; a query matching nothing renders an
-inline `no file matches "<query>"` row and leaves the body untouched. Filtering
-only changes visibility — it never changes what's checked, what's selected, or
-your fold state — and if a filter is hiding checked files, the footer says how
-many, so committing never quietly takes more than you can see.
+At the bottom:
 
-Counts for untracked files come from diffing against `/dev/null` rather than
-`git add -N`, so simply opening the DIFF tab never mutates the git index.
+- **Review N files** opens the Changes view.
+- **Create PR** (**Create MR** on GitLab) asks the agent to commit, push and open the request, or to
+  update the one that already exists. It goes out as an ordinary message, so it is unavailable while a turn
+  is running. It needs the `gh` or `glab` CLI signed in.
 
-### Unified diff view
+## The Changes view
 
-The body renders one file's unified diff at a time: hunk headers, then
-add/delete/context lines with a fixed-width line-number gutter (old line
-number for deletions, new line number for additions and context) and a sign
-column (`+`/`-`/space).
+The Changes view is where you read the diff and commit.
 
-Paired lines get **word-level intraline emphasis**, computed in-app with no
-dependency: within a hunk, a run of deleted lines immediately followed by an
-equal-length run of added lines is paired line by line, and the changed span
-inside each pair is emphasized so a one-character rename stops reading as a
-whole red line beside a whole green one. Pairs that are too dissimilar (less
-than half the line in common) get no emphasis at all — that's what stops two
-unrelated rewritten lines from being confetti'd. There's still no side-by-side
-view and no syntax highlighting inside diff lines.
+### File tree
 
-Two files render specially:
+Changed files are in a collapsible folder tree on the left. Each one carries a letter: `M` modified,
+`A` added, `U` untracked, `D` deleted, `R` renamed.
 
-- **Binary files** show a single "binary file" placeholder row instead of
-  hunks.
-- **Content-free changes** (e.g. a pure rename) show a "no content changes"
-  placeholder in the same slot.
+`↑`/`↓` move the cursor, `→` expands a folder or steps into it, `←` collapses it or goes to its parent, and
+`⏎` opens the file under the cursor.
 
-Merge conflicts aren't specially handled — a conflicted file just reports as
-`modified` with git's raw diff output; dedicated conflict UI is future work.
+`/` focuses the filter box and `Esc` clears it. Filtering only changes what you see: if it hides files that
+are part of the commit, the bar at the top says how many.
 
-### Stage-all and commit
+### Reading a diff
 
-The footer shows aggregate stats (`+total −total across N files`) plus two
-actions, available whenever the DIFF tab is focused and no text input has
-focus elsewhere:
+The body shows one file at a time as a unified diff, with old and new line numbers. When a line was
+edited rather than replaced, the **changed words** inside it are emphasised, so a one-character rename
+doesn't read as a whole red line beside a whole green one. Lines with too little in common get no emphasis.
 
-- **`s` — stage all.** Runs `git add -A` in the session's working directory.
-  It's always safe to press, even with nothing to stage.
-- **`c` — commit.** Opens an inline commit-message input in the footer.
-  `Enter` commits the staged changes and runs `git commit -m "<message>"`;
-  `Esc` discards the draft and closes the bar. A successful commit shows
-  `committed <shortHash>` for a moment before the footer reverts and the
-  summary refreshes. Committing with nothing staged fails with the message
-  "nothing staged to commit — stage changes first" and leaves the bar open
-  with the typed message intact so the user can fix it (e.g. switch to SHELL
-  and `git add` specific files) and retry.
+Binary files and changes with no content, such as a pure rename, show a short placeholder. There is no
+side-by-side view, and conflicted files have no special treatment.
 
-Stage/commit are the only two git actions this tab exposes — anything else
-(branching, push/pull, reset, discarding changes) is done from the SHELL tab
-by running `git` directly.
+**Mark reviewed** ticks off a file, and the bar at the top counts your progress. If the agent then changes
+the file's line counts, the tick falls off, because it needs a second look. Marks are not kept after you
+quit.
 
-A session whose working directory isn't a git repository shows an empty
-state ("not a git repository — initialize with `git init` in the shell")
-with no chips and no stage/commit hints. A clean tree shows "working tree
-clean" with `+0 −0 across 0 files` and inert hints.
+### Stage and commit
 
-### Staying responsive
+- **Commit…** (`c`) commits the files that are **included in the tree**, which is all of them by default.
+  Hover a file and untick its box to leave it out. The button then reads **Commit 3…**. Type a message and
+  press `⏎`; `Esc` cancels. If git refuses, for example because a hook failed, the error is shown and your
+  message is kept.
+- **Stage all** (`s`) runs `git add -A`. You don't need it before committing from here, since the included
+  files are staged for you.
 
-Nothing about the DIFF tab is cached client-side across renders — every
-`getSummary`/`getFileDiff` call re-runs git fresh, since git's own reads are
-already fast. What keeps it responsive under load is how updates are
-triggered rather than how they're computed:
+Everything else — branching, pushing, resetting, discarding — is done by the agent or from the Terminal.
 
-- **Claude's own edits** are the fast path: as soon as the session's
-  `Edit`/`Write` tool reports done, the core recomputes and broadcasts a
-  changed-file count immediately — no debounce.
-- **Filesystem watching** covers edits made outside Claude (another editor,
-  a script). This is debounced (roughly 300ms after the last event in a
-  burst) so a flurry of writes doesn't trigger a recompute per file.
-- **Git operations for a given session are serialized** in the core, so a
-  stage, a commit, and a couple of rapid summary refreshes triggered at once
-  can't interleave and corrupt the index.
-- Ignored paths (`.gitignore`, `.git/` itself) never trigger a recompute in
-  the first place — the watcher skips them as a performance optimization,
-  though the authoritative file list always comes from the git commands
-  themselves, not from the watcher.
+### Staying up to date
 
-## The SHELL tab
+The view refreshes when the agent edits a file, when something else changes the folder, and after you
+commit. Changes inside build and dependency folders (`node_modules`, `target`, `dist`…) don't trigger a
+refresh. If something looks stale, use the refresh button in the Changes tab.
 
-The SHELL tab is a real, PTY-backed shell running in the session's working
-directory — "the normal terminal option," so there's no need to leave
-Francois to run a command by hand. It's built on `xterm.js` in the frontend
-and `portable-pty` (Rust) in the core.
+## The terminal
 
-### Several PTYs per session
+The Terminal is a real shell in the session's working directory: `pwsh` (or Windows PowerShell) on Windows,
+your `$SHELL` on macOS and Linux, started as a login shell. The agent can't see it unless you paste output
+into the conversation.
 
-The SHELL tab holds **more than one terminal per session**, tabbed inside the
-tab: create, cycle, rename and close them from the command palette (or the
-tab's own controls). One long-running `npm run dev` and one shell you actually
-type in is the common shape.
+### Several shells
 
-Each shell process is spawned lazily — the first time it is opened — and then
-stays alive and buffering output for the life of the session, independent of
-which tab or which session is currently visible. Switching away from SHELL only tears down the frontend's `xterm.js`
-instance; the process itself keeps running headless. Switching back replays
-the core's buffered output into a freshly mounted terminal so the screen
-looks exactly like it was left. The process is only killed when its session
-is removed or the app quits.
+A session can have up to **6** shells, shown as tabs above the terminal:
 
-The shell itself is resolved per platform: `pwsh`/`powershell.exe` on
-Windows, or `$SHELL` (falling back to `zsh`, then `bash`) on macOS/Linux, run
-as an interactive login shell so `.zshrc`/`.bashrc`/PATH tooling behave
-normally.
+| Action | macOS | Windows / Linux |
+| --- | --- | --- |
+| New shell | `⌘T` | `Ctrl+Shift+T` |
+| Close shell | `⌘W` | `Ctrl+Shift+W` |
+| Next / previous | `⌃⇥` / `⌃⇧⇥` | `Ctrl+Tab` / `Ctrl+Shift+Tab` |
 
-### A real terminal, not a smart one
+Double-click a tab to rename it. The same actions are in the command palette (**Shell: new**, **Shell:
+close**, **Shell: next**, **Shell: rename**). A dot on a tab means it has output you haven't seen.
 
-Output is rendered live through `xterm.js` with the app's own tokens: font,
-theme, and a full 16-color ANSI mapping driven entirely by the shell's own
-SGR escape codes — there's no client-side parsing or recoloring layered on
-top. Scrollback is 10,000 lines client-side once mounted, separate from a
-smaller ring buffer the core keeps per session purely to reconstruct the
-visible screen on remount.
+Shells keep running when you switch view or session, and their recent output is back when you return.
+They stop when you close them, remove the session or quit Francois.
 
-While the terminal has keyboard focus, every keystroke — including digits,
-letters, and combinations that are global hotkeys elsewhere in the app — is
-captured and forwarded byte-for-byte to the shell. That includes `⌃C`
-(interrupt) and `⌃L` (clear): neither is special-cased by Francois, they're
-just forwarded like any other input and handled by the shell/foreground
-process exactly as they would be in any terminal. The one carve-out is
-⌘K/Ctrl+K, which is never forwarded — it's left to bubble up and open the
-command palette instead. Clicking outside the terminal (or the palette
-opening) blurs it and restores normal global key handling with no explicit
-action needed.
+**⌘K → Open shell pane…** opens a terminal at a project's root in a pane of its own, without a session.
 
-The footer below the terminal shows a status dot (green while the process is
-alive, red once it's exited), the resolved shell's name, and the working
-directory (home-abbreviated to `~` when possible), plus static `⌃C
-interrupt` / `⌃L clear` hints.
+### Keyboard
 
-### Exit and restart
+While the terminal has focus, everything you type goes to the shell, `⌃C` and `⌃L` included. Only the
+shortcuts above and the command palette (`⌘K` / `Ctrl+K`) are kept by Francois, along with the few that
+switch panes and open session settings.
 
-If the shell process exits — the user typed `exit`, or it crashed — a dim
-line appears directly in the terminal buffer: `process exited (code N) —
-press ⏎ to restart`, and the footer dot turns red. In this state every key
-except `⏎` is swallowed locally rather than sent anywhere. Pressing `⏎`
-spawns a fresh process in the same working directory, clears the terminal,
-and resumes normal input with the dot back to green. A failure to spawn in
-the first place is treated the same way, substituting the error message for
-the exit line.
+When a shell exits, a line in the terminal tells you. Press `⏎` to start a fresh one in its place.
 
 ## WSL support
 
-Sessions can run Claude Code inside WSL, but a repo living in the WSL
-filesystem (`\\wsl$\<distro>\…`) is slow or unreliable to touch from Windows
-tools — no reliable file-change notifications over 9P, and possible git
-ownership warnings. WSL support in Francois follows one rule:
+On Windows, a session can run its agent inside WSL, and a repository can live in the WSL filesystem
+(`\\wsl$\<distro>\…` or `\\wsl.localhost\<distro>\…`). Francois follows one rule:
 
-> **Git follows the filesystem. The shell and Claude follow the runtime.**
+> **Git follows the filesystem. The shell and the agent follow the runtime.**
 
-### Git routing
-
-Every git operation the DIFF tab makes routes purely on whether the
-session's working directory is a WSL UNC path — the Claude runtime (native
-vs. wsl) is irrelevant to this decision:
+### Git
 
 | Working directory | Git runs as |
 |---|---|
 | `\\wsl$\<distro>\…` or `\\wsl.localhost\<distro>\…` | `wsl.exe -d <distro> --cd <linux-path> -- git …` |
-| A drive-letter path (e.g. `D:\acme-api`) | ordinary Windows `git …`, unchanged |
+| A drive-letter path (e.g. `D:\acme-api`) | ordinary Windows `git …` |
 
-This means a WSL-runtime session working on a Windows drive-letter repo
-still gets full-speed Windows git, while a native-runtime session pointed at
-a `\\wsl$\…` path (a deliberate mismatch) still gets WSL git for correctness.
-Staging and committing follow the same routing, and a WSL repo's commits use
-the distro's own git identity, not the Windows one.
+So a WSL session on a Windows drive still gets full-speed Windows git, and commits in a WSL repository use
+the distro's own git identity.
 
-Because 9P doesn't reliably deliver filesystem change notifications, the fs
-watcher is skipped entirely for WSL-filesystem repos — no watcher, no
-polling. Freshness for those sessions instead comes from the same
-event-driven recomputes that already exist: every Claude `Edit`/`Write`,
-every time the DIFF tab is opened, and every stage/commit. Drive-letter
-repos keep the normal recursive watcher regardless of which runtime the
-session uses.
+File-change notifications are unreliable across that boundary, so Francois doesn't watch WSL folders. Those
+sessions still refresh when the agent edits a file and when you open the view or commit; for anything else,
+use the refresh button.
 
-### Per-session shells
+### Shells
 
-The SHELL tab is per-session rather than one global shell: each session gets
-the shell appropriate to its own runtime, in its own working directory.
-
-| Session runtime | Shell spawned | Working directory |
+| Session runtime | Shell | Starts in |
 |---|---|---|
-| `native` | Resolved platform shell (pwsh/PowerShell, or `$SHELL`/zsh/bash) | The session's cwd as-is (a `\\wsl$\…` cwd is legal here too — it's the user's explicit choice) |
-| `wsl` | The distro's default shell, via `wsl.exe -d <distro> --cd <dir>` | The Linux-translated path for a WSL UNC cwd, or the Windows path verbatim for a drive-letter cwd (which `wsl.exe` maps under `/mnt/…`) |
+| `native` | The Windows shell | The session's directory |
+| `wsl` | The distro's default shell | The same directory, as a Linux path |
 
-The footer's shell name shows the distro name for a wsl shell (e.g.
-`Ubuntu`) instead of a shell executable's basename. Switching sessions swaps
-between each session's own PTY with scrollback intact, exactly like the
-non-WSL case; removing a session disposes its shell; with no active session,
-the SHELL tab shows "select a session to open its shell" rather than
-spawning anything.
+### Paths
 
-### Path handling
+WSL directories are shown as `<distro>:/path`, such as `Ubuntu:/home/u/api`. When the directory names a
+distro, that is the one Francois uses.
 
-A single shared vocabulary — mirrored between the Rust core and the
-frontend contract — detects and translates WSL UNC paths so the rest of the
-app doesn't have to reimplement it:
-
-- **Detection**: a path is recognized as WSL when it starts with `\\wsl$\` or
-  `\\wsl.localhost\`, case-insensitively.
-- **Translation**: `\\wsl$\Ubuntu\home\u\api` becomes the Linux path
-  `/home/u/api` in the `Ubuntu` distro (backslashes flipped, prefix
-  stripped); the reverse direction uses the core's own discovery of the
-  default distro's UNC root (`wsl.exe -- wslpath -w /`, cached once per app
-  run — deliberately avoiding `wsl.exe -l -q`'s UTF-16LE output).
-- **Display**: anywhere a working directory is shown — the sidebar card, the
-  session header, the shell footer — a WSL path renders compactly as
-  `<distro>:/path` (e.g. `Ubuntu:/home/u/api`) instead of the raw UNC form.
-  Non-WSL paths fall back to the existing `~`-abbreviation.
-
-The new-session modal uses the same detection: picking a `\\wsl$…` directory
-auto-selects the `wsl` runtime with a one-line hint, but the reverse
-mismatch (native runtime against a WSL path) only shows a warning — "Windows
-tools will access this directory over 9P — expect slow git and no live diff
-updates" — it never blocks session creation. `wsl.exe` targets the distro
-named in the path itself; there's no distro picker beyond that.
+If you pick a WSL directory for a session that runs natively, the New task dialog warns that git will be
+slow and that changes won't update live. It doesn't stop you.

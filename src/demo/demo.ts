@@ -70,7 +70,7 @@ import {
 // the "no top-level calls" notes below. Guarded by scripts/capture/no-demo.test.mjs.
 
 /** Version the demo build reports, so captures don't advertise a dev build. */
-export const DEMO_VERSION = '0.17.8';
+export const DEMO_VERSION = '0.112.0';
 
 const ok = <T>(data: T): Result<T> => ({ ok: true, data });
 
@@ -250,11 +250,11 @@ function route(cmd: string, a: Args): unknown {
       return ok({ started: false });
     case 'app_check_update':
       return ok({
-        current: '0.17.8',
-        latest: '0.17.8',
+        current: '0.112.0',
+        latest: '0.112.0',
         updateAvailable: false,
         method: 'npm',
-        notesUrl: 'https://github.com/antoine-gmnz/francois/releases/tag/v0.17.8',
+        notesUrl: 'https://github.com/plica-app/francois/releases/tag/v0.112.0',
         command: 'npm i -g francois@latest --allowed-scripts=francois',
         checkedAt: T0,
       });

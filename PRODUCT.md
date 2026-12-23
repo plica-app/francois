@@ -91,7 +91,7 @@ There are no accounts, roles or permissions inside Francois: it is a single-pers
 - Francois writes to Jira in four ways only — move at start, move at hand-back, comment, log time — always as the user, each can be switched off.
 - It never guesses a Jira status, never creates or edits a ticket, and lists at most 50 tickets per query.
 - A Jira ticket is always read and written with its own account, never another one.
-- An isolated copy with unsaved or unpushed work cannot be deleted from the app; its branch is never deleted with it.
+- Deleting an isolated copy with unsaved or unpushed work asks for an explicit confirmation first; its branch is never deleted with it.
 - An extension runs nothing until the user has seen its commands and agreed; any change to it asks again.
 - A message sent to a busy session waits its turn, up to 20 waiting messages.
 - A file being changed by an agent is protected from the user's edits; the agent is never blocked by the editor.

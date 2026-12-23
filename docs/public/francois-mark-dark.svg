@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" width="160" height="160" role="img" aria-label="Francois">
+  <!-- The Francois mark (Graphite & Signal): three left-aligned bars that shorten
+       and fade top to bottom. Same geometry as src/ui/Logo.tsx. -->
+  <rect x="2.7" y="2.7" width="14.5" height="3.6" rx="1" fill="#eceae5" />
+  <rect x="2.7" y="8.2" width="10.9" height="3.6" rx="1" fill="#eceae5" opacity="0.7" />
+  <rect x="2.7" y="13.6" width="7.3" height="3.6" rx="1" fill="#eceae5" opacity="0.4" />
+</svg>

@@ -26,8 +26,8 @@ streaming and tool calls). Francois' loop does the rest; no core change.
    mark rather than the generic one, add its host to `ENDPOINT_HOSTS` (and a
    label and monogram, if the mark is new) in `src/ui/provider-mark.ts`.
 
-Check: add an account with a real key in the Accounts modal, *Test* it, and run
-a turn. The account kind is `openai-compatible`; nothing new is persisted.
+Check: add an account with a real key in Settings › App › Accounts, *Test* it, and
+run a turn. The account kind is `openai-compatible`; nothing new is persisted.
 
 ## Family 2 — a CLI agent over ACP
 

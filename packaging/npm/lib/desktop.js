@@ -95,7 +95,7 @@ function desktopEntry({ productName, exec, icon }) {
     '[Desktop Entry]',
     'Type=Application',
     `Name=${productName}`,
-    'Comment=Mission control for your Claude Code fleet',
+    'Comment=Mission control for your coding-agent fleet',
     `Exec="${exec}" %U`,
     `Icon=${icon}`,
     'Terminal=false',
@@ -145,7 +145,7 @@ function installWindows({ executable, productName, channel, appVersion, notes })
       '$s = (New-Object -ComObject WScript.Shell).CreateShortcut(' + psQuote(shortcut) + ');',
       '$s.TargetPath = ' + psQuote(executable) + ';',
       '$s.WorkingDirectory = ' + psQuote(shortcutWorkingDir()) + ';',
-      "$s.Description = 'Mission control for your Claude Code fleet';",
+      "$s.Description = 'Mission control for your coding-agent fleet';",
       '$s.Save()',
     ].join(' '),
   ]);
