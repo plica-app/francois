@@ -1,7 +1,7 @@
 ---
 id: provider-effective-capabilities
 title: "03 · Capacités effectives par action"
-status: superseded
+status: abandoned
 superseded_by: process-native-capabilities
 branch: feat/provider-effective-capabilities
 created: 2026-09-17

@@ -1,7 +1,7 @@
 ---
 id: pi-provider-auth
 title: Pi provider authentication and credential profiles
-status: superseded
+status: abandoned
 superseded_by: process-runtime-decisions
 branch: feat/pi-provider-auth
 created: 2026-09-18

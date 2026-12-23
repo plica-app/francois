@@ -1,7 +1,7 @@
 ---
 id: split-session
 title: Split session
-status: superseded
+status: merged
 superseded_by: split-by-4
 branch: feat/split-session
 created: 2026-08-05
