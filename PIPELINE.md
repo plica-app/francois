@@ -38,7 +38,7 @@ surfaces:
     path: src
     label: frontend (React 18 + Vite + TypeScript)
     agent: frontend
-    tools: [Read, Write, Edit, Bash, Grep, Glob, mcp__serena, mcp__claude_ai_Figma__create_session, mcp__claude_ai_Figma__get_design_context, mcp__claude_ai_Figma__get_screenshot, mcp__claude_ai_Figma__get_metadata, mcp__claude_ai_Figma__get_variable_defs]
+    tools: [Read, Write, Edit, Bash, Grep, Glob, mcp__serena, mcp__figma__create_session, mcp__figma__get_design_context, mcp__figma__get_screenshot, mcp__figma__get_metadata, mcp__figma__get_variable_defs]
     model: sonnet
     test_cmd: npm test
     test_quiet_cmd: ""

@@ -1,7 +1,7 @@
 ---
 name: frontend
 description: Implements the frontend (React 18 + Vite + TypeScript) surface (src) for one feature, strictly from the frozen spec + contract, test-first TDD. Dispatched by /cohorte-build. Touches only its own surface.
-tools: Read, Write, Edit, Bash, Grep, Glob, mcp__serena, mcp__claude_ai_Figma__create_session, mcp__claude_ai_Figma__get_design_context, mcp__claude_ai_Figma__get_screenshot, mcp__claude_ai_Figma__get_metadata, mcp__claude_ai_Figma__get_variable_defs
+tools: Read, Write, Edit, Bash, Grep, Glob, mcp__serena, mcp__figma__create_session, mcp__figma__get_design_context, mcp__figma__get_screenshot, mcp__figma__get_metadata, mcp__figma__get_variable_defs
 model: sonnet
 ---
 

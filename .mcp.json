@@ -8,6 +8,10 @@
         "exec \"$(command -v serena || echo \"$HOME/.local/bin/serena\")\" start-mcp-server --context claude-code --project-from-cwd --open-web-dashboard False"
       ],
       "env": {}
+    },
+    "figma": {
+      "type": "http",
+      "url": "https://mcp.figma.com/mcp"
     }
   }
 }
