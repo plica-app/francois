@@ -17,8 +17,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import AccountsPage from '../../features/accounts/AccountsPage';
 import { accountSessionCounts } from '../../features/accounts/accounts';
 import { providerGroups, splitRail } from '../../features/accounts/providers';
-import CohorteSettingsPage from '../../features/cohorte/CohorteSettingsPage';
-import { onCohorteSettingsRequest, takeCohorteSettingsRequest } from '../../features/cohorte/settings-request';
 import { onJiraSettingsRequest, takeJiraSettingsRequest } from '../../features/jira/settings-request';
 import McpServersPage from '../../features/mcp/McpServersPage';
 import { mcpReferenceSessionId } from '../../features/mcp/mcp-settings';
@@ -60,13 +58,6 @@ export default function SettingsView({ home, paneSessionId }: SettingsViewProps)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectsOpen, accountsOpen]);
 
-  // cohorte-native-v4 FR-38: "Cohorte: Settings" (palette) lands on the Cohorte page.
-  useEffect(() => {
-    if (projectsOpen && takeCohorteSettingsRequest()) go('cohorte');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectsOpen]);
-  // A request while Settings is already open navigates in place.
-  useEffect(() => onCohorteSettingsRequest(() => go('cohorte')));
   // jira-tickets FR-22/FR-23: "Set up Jira" / "Edit in Settings" (New task) land on Jira.
   useEffect(() => {
     if (accountsOpen && takeJiraSettingsRequest()) go('jira');
@@ -153,7 +144,6 @@ export default function SettingsView({ home, paneSessionId }: SettingsViewProps)
         <SettingsNavGroup label="Project" action={<SettingsProjectPicker settings={projectSettings} home={home} />}>
           <SettingsNavItem label="General" selected={page === 'general'} onSelect={() => go('general')} />
           <SettingsNavItem label="MCP servers" count={mcpFeed.servers.length} selected={page === 'mcp'} onSelect={() => go('mcp')} />
-          <SettingsNavItem label="Cohorte" selected={page === 'cohorte'} onSelect={() => go('cohorte')} />
           <SettingsNavItem label="Skills" count={skillsCount} title="Opens the Skills tab" onSelect={openSkills} />
           <SettingsNavItem
             label="Profiles"
@@ -194,7 +184,6 @@ export default function SettingsView({ home, paneSessionId }: SettingsViewProps)
               onAddServer={addServer}
             />
           )}
-          {page === 'cohorte' && <CohorteSettingsPage project={selectedProject ?? null} />}
           {page === 'accounts' && <AccountsPage />}
           {page === 'jira' && <JiraSettingsPage home={home} />}
           {page === 'appearance' && <AppearancePage />}

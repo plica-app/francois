@@ -456,7 +456,6 @@ mod tests {
             client.transition("1", "2").unwrap_err(),
             client.add_comment("1", "x").unwrap_err(),
             client.add_worklog("1", 60, 0).unwrap_err(),
-            client.changelog("1", 0).unwrap_err(),
         ] {
             assert!(e.message.starts_with("acme: "), "{}", e.message);
             assert_eq!(e.detail.unwrap()["connectionId"], "c1");

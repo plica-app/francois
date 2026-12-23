@@ -63,8 +63,6 @@ fn kind_name(kind: JiraWriteKind) -> &'static str {
         JiraWriteKind::HandBackTransition => "handBackTransition",
         JiraWriteKind::HandBackComment => "handBackComment",
         JiraWriteKind::Worklog => "worklog",
-        JiraWriteKind::MirrorTransition => "mirrorTransition",
-        JiraWriteKind::MirrorComment => "mirrorComment",
     }
 }
 
@@ -87,8 +85,7 @@ fn failed(kind: JiraWriteKind, e: AppError, at: i64) -> JiraWriteResult {
     let error = match e.code {
         ErrorCode::JiraUnreachable
         | ErrorCode::JiraNotConnected
-        | ErrorCode::JiraTicketNotFound
-        | ErrorCode::JiraCohorteReading => e,
+        | ErrorCode::JiraTicketNotFound => e,
         // The client only knows "a write"; this line knows which one.
         ErrorCode::JiraWriteFailed => {
             let message = e
@@ -321,32 +318,10 @@ pub fn validate(lines: &HandBackLines) -> Result<(), AppError> {
     Ok(())
 }
 
-/// Francois's own hand-back writes are off for this ticket, so each requested line is `skipped`,
-/// decided before any client call, in the same fixed order. `why`: `cohorte` (it drives the
-/// ticket, jira-cohorte-bridge FR-10) or `ambiguous` (jira-multi-account FR-49).
-pub fn hand_back_skipped(
-    lines: &HandBackLines,
-    why: WriteReason,
-    now: i64,
-) -> Vec<JiraWriteResult> {
-    let lines = [
-        (JiraWriteKind::HandBackTransition, lines.transition),
-        (JiraWriteKind::HandBackComment, lines.comment.is_some()),
-        (JiraWriteKind::Worklog, lines.worklog_seconds.is_some()),
-    ];
-    let requested = lines.into_iter().filter(|(_, on)| *on);
-    requested.map(|(kind, _)| skipped(kind, why, now)).collect()
-}
-
-/// jira-cohorte-bridge FR-10: the start write when whether cohorte drives the ticket is not
-/// known yet — failed (retryable), never written.
+/// The start write when the ticket's account cannot be found any more: failed (retryable), never
+/// written.
 pub fn start_failed(e: AppError, now: i64) -> JiraWriteResult {
     failed(JiraWriteKind::StartTransition, e, now)
-}
-
-/// [`hand_back_skipped`] for the start write.
-pub fn start_skipped(why: WriteReason, now: i64) -> JiraWriteResult {
-    skipped(JiraWriteKind::StartTransition, why, now)
 }
 
 /// FR-36 lines 2–4, in this fixed order: transition, comment, worklog. A line not present is not
@@ -385,10 +360,6 @@ pub fn hand_back(
     }
     out
 }
-
-// jira-cohorte-bridge JI-10 (FRAN-37): the mirror's writes live in `writes/mirror.rs`.
-mod mirror;
-pub use mirror::{mirror_comment, mirror_transition, MIRROR_COMMENT_LOOKBACK};
 
 #[cfg(test)]
 mod tests;

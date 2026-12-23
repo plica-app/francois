@@ -632,12 +632,12 @@ mod tests {
     fn closing_a_stream_kills_it_once() {
         let mut streams = Streams::default();
         let stop = flag();
-        streams.open("s1", "cohorte:loop-log", "cohorte", stop.clone(), None);
+        streams.open("s1", "docker:loop-log", "docker", stop.clone(), None);
         assert!(streams.close("s1"));
         assert!(stop.load(Ordering::SeqCst));
         assert!(!streams.close("s1"), "a closed stream is not found again");
         assert!(!streams.close("never-existed"));
-        assert_eq!(streams.stream_of_panel("cohorte:loop-log"), None);
+        assert_eq!(streams.stream_of_panel("docker:loop-log"), None);
     }
 
     // FR-8: disabling an extension kills every stream IT owns, and nobody
@@ -646,19 +646,19 @@ mod tests {
     fn disabling_an_extension_kills_only_its_own_streams() {
         let mut streams = Streams::default();
         let docker_stop = flag();
-        let cohorte_stop = flag();
+        let other_stop = flag();
         streams.open("s1", "docker:logs", "docker", docker_stop.clone(), None);
         streams.open(
             "s2",
-            "cohorte:loop-log",
-            "cohorte",
-            cohorte_stop.clone(),
+            "compose:loop-log",
+            "compose",
+            other_stop.clone(),
             None,
         );
         let killed = streams.close_extension("docker");
         assert_eq!(killed, vec!["s1".to_string()]);
         assert!(docker_stop.load(Ordering::SeqCst));
-        assert!(!cohorte_stop.load(Ordering::SeqCst));
+        assert!(!other_stop.load(Ordering::SeqCst));
         assert!(streams.is_live("s2"));
     }
 

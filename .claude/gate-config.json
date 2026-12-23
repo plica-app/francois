@@ -1,0 +1,26 @@
+{
+  "deny": [
+    "git push --force",
+    "git push -f"
+  ],
+  "ask": [
+    "npm publish",
+    "gh release",
+    "gh workflow run"
+  ],
+  "ask_on_default_branch": [
+    "git commit",
+    "git push",
+    "git merge",
+    "git rebase",
+    "git reset"
+  ],
+  "default_branch": "main",
+  "preflight": {
+    "enabled": true,
+    "agents": [
+      "cohorte-review"
+    ],
+    "max_age_minutes": 30
+  }
+}

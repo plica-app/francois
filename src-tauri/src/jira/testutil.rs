@@ -202,7 +202,6 @@ impl Sites {
                     .collect();
                 json!({ "transitions": offered })
             }
-            "changelog" => json!({ "values": [], "isLast": true }),
             _ => json!({ "id": t.id, "key": t.key, "fields": {
                 "summary": format!("{} on {host}", t.key),
                 "issuetype": { "name": "Task" },
@@ -276,24 +275,5 @@ pub fn mapped(id: &str, key: &str, project: &str) -> JiraProjectMapping {
         jira_project_key: key.into(),
         project_id: project.into(),
         ..JiraProjectMapping::default()
-    }
-}
-
-/// A read cohorte root: its tickets as (id, title, status).
-pub fn cohorte_view(root: &str, tickets: &[(&str, &str, &str)]) -> crate::cohorte::RootView {
-    let ticket = |(id, title, status): &(&str, &str, &str)| {
-        crate::cohorte::parse_ticket(&json!({
-            "id": id, "title": title, "status": status, "updated": "2026-12-10T10:00:00.000Z"
-        }))
-        .unwrap()
-    };
-    crate::cohorte::RootView {
-        root: root.into(),
-        version: Some("1.0.1".into()),
-        provider: None,
-        tickets: tickets.iter().map(ticket).collect(),
-        phases: Default::default(),
-        snapshotted: true,
-        features: Default::default(),
     }
 }

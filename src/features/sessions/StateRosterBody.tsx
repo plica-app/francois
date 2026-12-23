@@ -8,14 +8,11 @@
 
 import type { SessionMeta } from '../../../contract/common';
 import { ProjectTile } from '../../ui/ProjectTile';
-import { Tag } from '../../ui/Tag';
-import { openFeature } from '../cohorte/actions';
-import type { CohorteRosterAsk } from '../cohorte/linkage';
 import type { RosterGroupTier } from './group-tier';
 import { foldRange, type RosterFold } from './idle-fold';
 import type { RosterRowContext } from './roster-context';
 import { RosterRow } from './RosterRow';
-import { orphanRowId, type RosterList, type RosterStateNode, type SessionState } from './state-groups';
+import { type RosterList, type RosterStateNode, type SessionState } from './state-groups';
 import './roster.css';
 
 export interface StateRosterBodyProps {
@@ -30,30 +27,13 @@ export interface StateRosterBodyProps {
 }
 
 export function StateRosterBody({ nodes, collapsed, onToggle, collapsedTiers, onToggleTier, onToggleFold, ctx }: StateRosterBodyProps): JSX.Element {
-  const { orphans } = ctx.cohorte;
-  const hasAttention = nodes.some((n) => n.state === 'attention');
-  // cohorte-native-v4 FR-35: waiting features with no linked session lead NEEDS YOU — under a
-  // heading of their own when no session is in it.
-  const orphanRows = orphans.map((o) => <OrphanRow key={orphanRowId(o)} orphan={o} ctx={ctx} />);
-
   return (
     <>
-      {orphans.length > 0 && !hasAttention && (
-        <div className="roster-state" data-band="attention">
-          <div className="roster-state__head roster-state__head--attention">
-            <span className="roster-state__label">needs you</span>
-            <span className="roster-state__count">{orphans.length}</span>
-          </div>
-          {orphanRows}
-        </div>
-      )}
       {nodes.map((node) => {
         const isCollapsed = collapsed.has(node.key);
-        const count = node.count + (node.state === 'attention' ? orphans.length : 0);
         return (
           <div key={node.key} className="roster-state" data-band={node.state}>
-            <StateHeading node={node} count={count} collapsed={isCollapsed} onToggle={() => onToggle(node.key)} />
-            {!isCollapsed && node.state === 'attention' && orphanRows}
+            <StateHeading node={node} count={node.count} collapsed={isCollapsed} onToggle={() => onToggle(node.key)} />
             {!isCollapsed &&
               (node.tiers ? (
                 node.tiers.map((tier) => {
@@ -105,45 +85,6 @@ function FoldRow({ fold, ctx, onToggle }: { fold: RosterFold; ctx: RosterRowCont
         </span>
         <span className="roster-fold__label truncate">{fold.hidden.length} older</span>
         <span className="roster-fold__range">{foldRange(fold.hidden, ctx.now)}</span>
-      </div>
-    </div>
-  );
-}
-
-/** A waiting Cohorte feature with no session. No inline answer: it needs text or a typed
- *  confirmation, so the row opens the feature. */
-function OrphanRow({ orphan, ctx }: { orphan: CohorteRosterAsk; ctx: RosterRowContext }) {
-  const cursor = ctx.cursorId === orphanRowId(orphan);
-  const open = () => openFeature(orphan.root, orphan.ticket);
-  return (
-    <div className="roster-row-wrap">
-      <div
-        className={cursor ? 'roster-row roster-row--attention roster-row--cursor' : 'roster-row roster-row--attention'}
-        role="button"
-        tabIndex={0}
-        title={orphan.root}
-        aria-label={`Cohorte ${orphan.ticket}: ${orphan.line}`}
-        onClick={open}
-        onKeyDown={(e) => {
-          if (e.key !== 'Enter' && e.key !== ' ') return;
-          // The roster's own Enter handler listens on window — keep it from acting twice.
-          e.preventDefault();
-          e.stopPropagation();
-          open();
-        }}
-      >
-        <ProjectTile {...ctx.tileOfRoot(orphan.root)} state="approval" />
-        <div className="roster-row__body">
-          <div className="roster-row__head">
-            <div className="roster-row__title">
-              <span className="roster-row__name roster-row__name--strong truncate">Cohorte</span>
-            </div>
-            <Tag title="Cohorte feature">{orphan.ticket}</Tag>
-          </div>
-          <div className="roster-row__note truncate" title={orphan.line}>
-            {orphan.line}
-          </div>
-        </div>
       </div>
     </div>
   );

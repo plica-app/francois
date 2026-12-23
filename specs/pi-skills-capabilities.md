@@ -1,7 +1,7 @@
 ---
 id: pi-skills-capabilities
 title: Pi skills, capability-driven UI and extension policy
-status: superseded
+status: abandoned
 superseded_by: process-runtime-decisions
 branch: feat/pi-skills-capabilities
 created: 2026-09-18

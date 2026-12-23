@@ -332,10 +332,7 @@ fn hameau_vars(ctx: &TurnContext) -> Vec<(String, Option<String>)> {
 fn orchestrator(s: &mut crate::session::Session, id: &str, name: &str) {
     s.id = id.into();
     s.name = name.into();
-    s.orchestrator = Some(crate::orchestrator::OrchestratorMarker {
-        scope: vec![],
-        epic: None,
-    });
+    s.orchestrator = Some(crate::orchestrator::OrchestratorMarker { scope: vec![] });
 }
 
 const ORCH: &str = "0f8e2c3a-1b2c-4d5e-8f90-123456789abc";

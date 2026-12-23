@@ -21,7 +21,7 @@
       "key": "FRAN-26",
       "self": "https://thebidouilleagency.atlassian.net/rest/api/3/issue/10086",
       "fields": {
-        "summary": "Intégration Jira : travailler des tickets plutôt que des sessions (pont cohorte optionnel)",
+        "summary": "Intégration Jira : travailler des tickets plutôt que des sessions",
         "status": {
           "self": "https://thebidouilleagency.atlassian.net/rest/api/3/status/10007",
           "description": "",

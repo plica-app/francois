@@ -104,9 +104,9 @@ export function stateGroupKey(state: SessionState): string {
 export function groupSessionsByState(
   sessions: readonly SessionMeta[],
   unseen?: UnseenTurns,
-  /** cohorte-native-v4 FR-35: sessions linked to a waiting Cohorte feature join WAITING ON YOU whatever their own status. */
+  /** Sessions that join WAITING ON YOU whatever their own status (an orchestrator's pending plan). */
   forceAttention?: ReadonlySet<string>,
-  /** jira-cohorte-bridge FR-9c: a host whose cohorte feature is being driven reads RUNNING — unless its own state is waiting on you or archived. */
+  /** Idle sessions that read RUNNING (a conducting orchestrator). */
   forceRunning?: ReadonlySet<string>,
 ): RosterStateNode[] {
   const byState = new Map<SessionState, SessionMeta[]>();
@@ -162,57 +162,36 @@ export function flattenStateGroups(
   return paintedLists(nodes, collapsed, collapsedTiers).flatMap((l) => [...l.sessions, ...(l.fold?.open ? l.fold.hidden : [])]);
 }
 
-/** cohorte-native-v4 FR-35: a waiting Cohorte feature with no linked session. */
-export interface RosterOrphanRef {
-  root: string;
-  ticket: string;
-}
-
-/** An orphan row's cursor id — a prefix no session uuid can carry. */
-export function orphanRowId(o: RosterOrphanRef): string {
-  return `cohorte-orphan:${o.root}\u0000${o.ticket}`;
-}
-
 /**
  * One cursor stop. `id` is unique on screen, which a session id is not: a child waiting on you is a
  * card in NEEDS YOU and a line of its conductor's tree.
  */
 export interface RosterCursorRow {
   id: string;
-  /** The session the row opens — null for a Cohorte orphan and for a fold. */
+  /** The session the row opens — null for a fold. */
   session: SessionMeta | null;
-  orphan: RosterOrphanRef | null;
   fold: RosterFold | null;
 }
 
 /** A list's cursor stops: each session, its tree's started steps, then the fold and what it opened. */
 export function listCursorRows(list: RosterList, trees: ReadonlyMap<string, readonly TreeLine[]> = new Map()): RosterCursorRow[] {
   const rowsOf = (session: SessionMeta): RosterCursorRow[] => [
-    { id: session.id, session, orphan: null, fold: null },
-    ...(trees.get(session.id) ?? []).flatMap((l) => (l.child ? [{ id: l.id, session: l.child, orphan: null, fold: null }] : [])),
+    { id: session.id, session, fold: null },
+    ...(trees.get(session.id) ?? []).flatMap((l) => (l.child ? [{ id: l.id, session: l.child, fold: null }] : [])),
   ];
   const rows = list.sessions.flatMap(rowsOf);
   if (!list.fold) return rows;
-  return [...rows, { id: list.fold.id, session: null, orphan: null, fold: list.fold }, ...(list.fold.open ? list.fold.hidden.flatMap(rowsOf) : [])];
+  return [...rows, { id: list.fold.id, session: null, fold: list.fold }, ...(list.fold.open ? list.fold.hidden.flatMap(rowsOf) : [])];
 }
 
-/**
- * What the keyboard cursor walks: the Cohorte orphan rows first — they are painted
- * atop WAITING ON YOU, which always leads — then every painted list. Orphans are
- * off-screen, so not stops, only while a WAITING ON YOU heading exists and is
- * collapsed; with no waiting session they carry a heading of their own.
- */
+/** What the keyboard cursor walks: every painted list, in order. */
 export function rosterCursorRows(
   nodes: readonly RosterStateNode[],
   collapsed: ReadonlySet<string> = new Set(),
-  collapsedTiers: ReadonlySet<string> | undefined,
-  orphans: readonly RosterOrphanRef[],
+  collapsedTiers?: ReadonlySet<string>,
   trees?: ReadonlyMap<string, readonly TreeLine[]>,
 ): RosterCursorRow[] {
-  const attention = nodes.find((n) => n.state === 'attention');
-  const shown = !attention || !collapsed.has(attention.key);
-  const head: RosterCursorRow[] = shown ? orphans.map((o) => ({ id: orphanRowId(o), session: null, orphan: o, fold: null })) : [];
-  return [...head, ...paintedLists(nodes, collapsed, collapsedTiers).flatMap((l) => listCursorRows(l, trees))];
+  return paintedLists(nodes, collapsed, collapsedTiers).flatMap((l) => listCursorRows(l, trees));
 }
 
 // ---------- collapse record (localStorage, its own key space) ----------

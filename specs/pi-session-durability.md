@@ -1,7 +1,7 @@
 ---
 id: pi-session-durability
 title: Pi persistence, resume and recovery
-status: superseded
+status: abandoned
 superseded_by: process-runtime-decisions
 branch: feat/pi-session-durability
 created: 2026-09-18

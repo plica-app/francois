@@ -1,14 +1,13 @@
 // jira-tickets §6 — the frontend mirror of the core's Jira state: the connection probe and the
-// saved settings. A STANDALONE store (the cohorteStore precedent): nothing about Jira belongs on
+// saved settings. A STANDALONE store: nothing about Jira belongs on
 // the app store. JI-3 (FRAN-30) owns connection + settings; later steps add TicketWork and the
 // last list's count. Memory only — `jira.json` in the core is the one persisted copy (FR-7).
 
 import { create } from 'zustand';
 import type { AppError, Result, SessionId, TicketIdentity, TicketRef } from '../../contract/common';
 import type { ProjectId } from '../../contract/projects';
-import type { JiraConnectInput, JiraConnection, JiraConnectionId, JiraEvent, JiraProjectRef, JiraSettings, JiraWriteResult, TicketWork } from '../../contract/jira-tickets';
-import type { JiraCohorteSettings, StageGroup } from '../../contract/jira-cohorte-bridge';
-import { jiraCohorteSettings, jiraConnect, jiraProjects, jiraRemoveConnection, jiraSettings, jiraStatus, jiraWork, onJiraEvent } from './api';
+import type { JiraConnectInput, JiraConnection, JiraConnectionId, JiraEvent, JiraProjectRef, JiraSettings, TicketWork } from '../../contract/jira-tickets';
+import { jiraConnect,jiraProjects, jiraRemoveConnection, jiraSettings, jiraStatus, jiraWork, onJiraEvent } from './api';
 import { withReading, withStatus } from './jira-connections';
 import { identityOf, identityUid, refUid } from './ticket-uid';
 
@@ -29,9 +28,6 @@ export interface JiraStoreState {
   jiraProjects: Readonly<Record<JiraConnectionId, readonly JiraProjectRef[]>>;
   /** Null until hydrated. */
   settings: JiraSettings | null;
-  /** jira-cohorte-bridge FR-22/FR-23 — `jira.json` › `cohorte`; null until hydrated (the bridge stays off). */
-  cohorte: JiraCohorteSettings | null;
-  setCohorte: (c: JiraCohorteSettings) => void;
   /**
    * jira-tickets §10.4: the row count of the last list fetched in this app run (New task's
    * picker) per project scope (`listScope`), for the roster footer (JI-6). Memory only; a scope
@@ -47,11 +43,6 @@ export interface JiraStoreState {
    * its report failed. The Hand back modal reads it; memory only.
    */
   handBackDrafts: Record<SessionId, HandBackDraft>;
-  /**
-   * jira-cohorte-bridge FR-14 (JI-10): the mirror's last action per `ticketUid` (`mirror` event) —
-   * the stage group it acted on and each write done / skipped / failed. Memory only.
-   */
-  mirror: Readonly<Record<string, MirrorState>>;
   clearHandBackDraft: (sessionId: SessionId) => void;
   setConnection: (c: JiraConnection) => void;
   setConnections: (answer: readonly JiraConnection[]) => void;
@@ -61,11 +52,6 @@ export interface JiraStoreState {
   setSettings: (s: JiraSettings) => void;
   setLastListCount: (projectId: ProjectId | null, n: number) => void;
   applyEvent: (e: JiraEvent) => void;
-}
-
-export interface MirrorState {
-  group: StageGroup;
-  writes: JiraWriteResult[];
 }
 
 export type HandBackDraft = { text: string; at: number } | { failed: 'busy' | 'noBlock' | 'malformed'; at: number };
@@ -79,15 +65,12 @@ export const useJiraStore = create<JiraStoreState>((set, get) => ({
   removedConnections: [],
   jiraProjects: {},
   settings: null,
-  cohorte: null,
-  setCohorte: (cohorte) => set({ cohorte }),
   lastListCounts: {},
   work: {},
   reports: {},
   setWork: (w) => set((s) => ({ work: { ...s.work, [identityUid(w)]: w } })),
   markReportPending: (sessionId) => set((s) => ({ reports: { ...s.reports, [sessionId]: { state: 'pending' } } })),
   handBackDrafts: {},
-  mirror: {},
   clearHandBackDraft: (sessionId) =>
     set((s) => {
       const { [sessionId]: _gone, ...rest } = s.handBackDrafts;
@@ -107,8 +90,6 @@ export const useJiraStore = create<JiraStoreState>((set, get) => ({
         mappings: s.settings.mappings.filter((m) => m.connectionId !== id),
         connections: s.settings.connections.filter((o) => o.connectionId !== id),
       },
-      // jira-multi-account FR-52: and its stage table.
-      cohorte: s.cohorte && { ...s.cohorte, tables: s.cohorte.tables.filter((t) => t.connectionId !== id) },
     })),
   setLastListCount: (projectId, n) => set((s) => ({ lastListCounts: { ...s.lastListCounts, [listScope(projectId)]: n } })),
   setSettings: (settings) => set({ settings }),
@@ -122,9 +103,6 @@ export const useJiraStore = create<JiraStoreState>((set, get) => ({
         const draft: HandBackDraft = { text: e.handBackDraft, at: Date.now() };
         set((s) => ({ handBackDrafts: { ...s.handBackDrafts, [e.sessionId]: draft } }));
       }
-    } else if (e.type === 'mirror') {
-      const m: MirrorState = { group: e.group, writes: e.writes };
-      set((s) => ({ mirror: { ...s.mirror, [identityUid(e)]: m } }));
     } else if (e.type === 'report.failed') {
       const draft: HandBackDraft = { failed: e.reason, at: Date.now() };
       set((s) => ({
@@ -175,7 +153,7 @@ export function mappingCount(s: JiraStoreState): number {
 }
 
 /**
- * FR-11b: every Jira surface (segment, roster footer, Ticket tab writes, bridge) reads this —
+ * FR-11b: every Jira surface (segment, roster footer, Ticket tab writes) reads this —
  * false while unhydrated, so nothing Jira-shaped flashes before the settings are known.
  */
 export function jiraEnabled(s: JiraStoreState): boolean {
@@ -192,11 +170,6 @@ export async function hydrateJira(): Promise<boolean> {
   if (settings?.ok) useJiraStore.getState().setSettings(settings.data);
   else useJiraStore.setState({ readError: errorOf(settings) });
   if (!(useJiraStore.getState().settings?.enabled ?? false)) return false;
-  void jiraCohorteSettings()
-    .then((r) => {
-      if (r.ok) useJiraStore.getState().setCohorte(r.data);
-    })
-    .catch(() => {});
   const status = await jiraStatus().catch(() => null);
   if (status?.ok) useJiraStore.getState().setConnections(status.data);
   else useJiraStore.setState({ readError: errorOf(status) });
@@ -234,11 +207,10 @@ export async function removeAccount(id: JiraConnectionId): Promise<Result<null>>
   return r;
 }
 
-/** The core may have given an account the mappings, or the stage table (FR-52), or have deleted them. */
+/** The core may have given an account the mappings, or have deleted them. */
 async function rereadSettings(): Promise<void> {
-  const [settings, cohorte] = await Promise.all([jiraSettings().catch(() => null), jiraCohorteSettings().catch(() => null)]);
+  const settings = await jiraSettings().catch(() => null);
   if (settings?.ok) useJiraStore.getState().setSettings(settings.data);
-  if (cohorte?.ok) useJiraStore.getState().setCohorte(cohorte.data);
 }
 
 let started = false;

@@ -55,11 +55,6 @@ pub enum ErrorCode {
     OrchStepNotQueued,
     /// orchestrator FR-16: detail `{ limit: 'parallel' | 'budget' }`
     OrchLimitReached,
-    /// jira-epic-cohorte FR-43: *Start now* on a ticket step that cannot start
-    /// (detail: `{ hold }`).
-    OrchStepHeld,
-    /// jira-epic-cohorte FR-43a: *Retry* on a step with nothing to retry.
-    OrchStepNotFailed,
     /// usage bar: the CLI ran but returned no parseable meters
     UsageUnavailable,
     /// session-questions: answer arrived for a question that is not pending
@@ -287,26 +282,6 @@ pub enum ErrorCode {
     /// code-editor-vsx FR-3: the extension has no declarative contribution Francois can load
     VsxUnsupported,
     Internal,
-    /// cohorte-native-v4
-    CohorteNotDetected,
-    /// cohorte-native-v4
-    CohorteCliMissing,
-    /// cohorte-native-v4
-    CohorteCliIncompatible,
-    /// cohorte-native-v4
-    CohorteCliFailed,
-    /// cohorte-native-v4
-    CohorteCliTimeout,
-    /// cohorte-native-v4
-    CohorteOutputInvalid,
-    /// cohorte-native-v4
-    CohorteDrivenElsewhere,
-    /// cohorte-native-v4
-    CohortePersonOnly,
-    /// cohorte-native-v4
-    CohorteConfirmBusy,
-    /// cohorte-native-v4
-    CohorteConfirmGone,
     /// jira-tickets
     JiraNotConnected,
     /// jira-tickets
@@ -319,24 +294,12 @@ pub enum ErrorCode {
     JiraProjectNotMapped,
     /// jira-tickets
     JiraTicketNotFound,
-    /// jira-epic-cohorte FR-24
-    JiraEpicConducted,
-    /// jira-epic-cohorte FR-30
-    JiraEpicCliUnsupported,
     /// jira-tickets
     JiraWriteFailed,
     /// jira-tickets
     JiraOutputInvalid,
     /// jira-multi-account
     JiraConnectionNotFound,
-    /// jira-cohorte-bridge FR-9.1: the created cohorte id does not carry the key prefix.
-    JiraCohorteIdMismatch,
-    /// jira-cohorte-bridge FR-7: a linked cohorte ticket exists (detail: { cohorteId }).
-    JiraCohorteAlreadyFiled,
-    /// jira-cohorte-bridge FR-10: the root's cohorte tickets are not read yet — retry.
-    JiraCohorteReading,
-    /// jira-multi-account FR-49: one Jira project key from two sites in one cohorte root.
-    JiraCohorteAmbiguous,
 }
 
 impl ErrorCode {
@@ -366,8 +329,6 @@ impl ErrorCode {
         ErrorCode::OrchRequestNotPending,
         ErrorCode::OrchStepNotQueued,
         ErrorCode::OrchLimitReached,
-        ErrorCode::OrchStepHeld,
-        ErrorCode::OrchStepNotFailed,
         ErrorCode::UsageUnavailable,
         ErrorCode::QuestionNotPending,
         ErrorCode::PermissionNotPending,
@@ -480,31 +441,15 @@ impl ErrorCode {
         ErrorCode::VsxInvalidPackage,
         ErrorCode::VsxUnsupported,
         ErrorCode::Internal,
-        ErrorCode::CohorteNotDetected,
-        ErrorCode::CohorteCliMissing,
-        ErrorCode::CohorteCliIncompatible,
-        ErrorCode::CohorteCliFailed,
-        ErrorCode::CohorteCliTimeout,
-        ErrorCode::CohorteOutputInvalid,
-        ErrorCode::CohorteDrivenElsewhere,
-        ErrorCode::CohortePersonOnly,
-        ErrorCode::CohorteConfirmBusy,
-        ErrorCode::CohorteConfirmGone,
         ErrorCode::JiraNotConnected,
         ErrorCode::JiraUnreachable,
         ErrorCode::JiraJqlInvalid,
         ErrorCode::JiraNoMapping,
         ErrorCode::JiraProjectNotMapped,
         ErrorCode::JiraTicketNotFound,
-        ErrorCode::JiraEpicConducted,
-        ErrorCode::JiraEpicCliUnsupported,
         ErrorCode::JiraWriteFailed,
         ErrorCode::JiraOutputInvalid,
         ErrorCode::JiraConnectionNotFound,
-        ErrorCode::JiraCohorteIdMismatch,
-        ErrorCode::JiraCohorteAlreadyFiled,
-        ErrorCode::JiraCohorteReading,
-        ErrorCode::JiraCohorteAmbiguous,
     ];
 
     /// The wire spelling — identical to what `Serialize` produces (pinned by
@@ -534,8 +479,6 @@ impl ErrorCode {
             ErrorCode::OrchRequestNotPending => "ORCH_REQUEST_NOT_PENDING",
             ErrorCode::OrchStepNotQueued => "ORCH_STEP_NOT_QUEUED",
             ErrorCode::OrchLimitReached => "ORCH_LIMIT_REACHED",
-            ErrorCode::OrchStepHeld => "ORCH_STEP_HELD",
-            ErrorCode::OrchStepNotFailed => "ORCH_STEP_NOT_FAILED",
             ErrorCode::UsageUnavailable => "USAGE_UNAVAILABLE",
             ErrorCode::QuestionNotPending => "QUESTION_NOT_PENDING",
             ErrorCode::PermissionNotPending => "PERMISSION_NOT_PENDING",
@@ -648,31 +591,15 @@ impl ErrorCode {
             ErrorCode::VsxInvalidPackage => "VSX_INVALID_PACKAGE",
             ErrorCode::VsxUnsupported => "VSX_UNSUPPORTED",
             ErrorCode::Internal => "INTERNAL",
-            ErrorCode::CohorteNotDetected => "COHORTE_NOT_DETECTED",
-            ErrorCode::CohorteCliMissing => "COHORTE_CLI_MISSING",
-            ErrorCode::CohorteCliIncompatible => "COHORTE_CLI_INCOMPATIBLE",
-            ErrorCode::CohorteCliFailed => "COHORTE_CLI_FAILED",
-            ErrorCode::CohorteCliTimeout => "COHORTE_CLI_TIMEOUT",
-            ErrorCode::CohorteOutputInvalid => "COHORTE_OUTPUT_INVALID",
-            ErrorCode::CohorteDrivenElsewhere => "COHORTE_DRIVEN_ELSEWHERE",
-            ErrorCode::CohortePersonOnly => "COHORTE_PERSON_ONLY",
-            ErrorCode::CohorteConfirmBusy => "COHORTE_CONFIRM_BUSY",
-            ErrorCode::CohorteConfirmGone => "COHORTE_CONFIRM_GONE",
             ErrorCode::JiraNotConnected => "JIRA_NOT_CONNECTED",
             ErrorCode::JiraUnreachable => "JIRA_UNREACHABLE",
             ErrorCode::JiraJqlInvalid => "JIRA_JQL_INVALID",
             ErrorCode::JiraNoMapping => "JIRA_NO_MAPPING",
             ErrorCode::JiraProjectNotMapped => "JIRA_PROJECT_NOT_MAPPED",
             ErrorCode::JiraTicketNotFound => "JIRA_TICKET_NOT_FOUND",
-            ErrorCode::JiraEpicConducted => "JIRA_EPIC_CONDUCTED",
-            ErrorCode::JiraEpicCliUnsupported => "JIRA_EPIC_CLI_UNSUPPORTED",
             ErrorCode::JiraWriteFailed => "JIRA_WRITE_FAILED",
             ErrorCode::JiraOutputInvalid => "JIRA_OUTPUT_INVALID",
             ErrorCode::JiraConnectionNotFound => "JIRA_CONNECTION_NOT_FOUND",
-            ErrorCode::JiraCohorteIdMismatch => "JIRA_COHORTE_ID_MISMATCH",
-            ErrorCode::JiraCohorteAlreadyFiled => "JIRA_COHORTE_ALREADY_FILED",
-            ErrorCode::JiraCohorteReading => "JIRA_COHORTE_READING",
-            ErrorCode::JiraCohorteAmbiguous => "JIRA_COHORTE_AMBIGUOUS",
         }
     }
 }

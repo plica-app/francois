@@ -16,7 +16,7 @@ import { useStore } from '../../lib/store';
 /**
  * FR-3/FR-11: the root detection is evaluated against. A session's cwd IS its
  * root — a worktree session's cwd is its own checkout, which is the tree its
- * `git`/`cohorte` panels must read. `null` (no active session) makes every
+ * `git`/plugin panels must read. `null` (no active session) makes every
  * extension report `detected: false`, which governs whether a NEW tab is
  * offered; an already-open tab's lifecycle is FR-12/FR-13/FR-14, not this.
  */

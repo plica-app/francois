@@ -69,13 +69,10 @@ the picker opens and never stored.
   - Showing anything but the tickets one could pick up: no board, no backlog, no JQL browser,
     no second query, no saved views.
   - Jira's colours, lozenges and icons: type and status render as neutral text.
-  - ~~An epic picked up as an orchestrator: later.~~ Now a feature of its own, through cohorte only:
-    `jira-epic-cohorte` (FRAN-103). An epic worked as plain sessions stays out.
   - OAuth 3LO, scoped API tokens (they need the `api.atlassian.com/ex/jira/{cloudId}` gateway,
     research §Recommendation) and an OS-keychain store: later. v1 takes an **unscoped** API
     token and keeps it in a user-only file.
   - `acli`, or any second transport behind the trait.
-  - Anything cohorte: that is `jira-cohorte-bridge`, which builds on this spec.
 
 ## 3. User stories / flows
 
@@ -117,7 +114,7 @@ the filter, `⏎` selects, `⌘⏎` starts; `Esc` closes.
 - **FR-2 `JiraClient` trait.** Synchronous (no `tokio`, decision 2026-08-24), object-safe, with
   exactly: `whoami`, `projects`, `search(jql, max)`, `issue(idOrKey)`, `comments(id, max)`,
   `transitions(id)`, `transition(id, transitionId)`, `add_comment(id, body)`,
-  `add_worklog(id, seconds, started)`, `changelog(id, since)`. Every core path talks to the trait;
+  `add_worklog(id, seconds, started)`. Every core path talks to the trait;
   tests use an in-memory fake. Nothing outside `rest.rs` knows the transport.
 - **FR-3 `RestClient` (decision 1, amended).** Jira Cloud REST **v3** over `ureq`, behind an
   `Http` seam (tests replay fixtures through a fake HTTP layer and never reach a live site).
@@ -128,8 +125,7 @@ the filter, `⏎` selects, `⌘⏎` starts; `Esc` closes.
   `isLast`, no total), `GET /issue/{id}?fields=*all`, `GET /issue/{id}/comment?orderBy=-created`,
   `GET` / `POST /issue/{id}/transitions` (`{"transition":{"id"}}`, 204), `POST
   /issue/{id}/comment` (body as ADF), `POST /issue/{id}/worklog` (`timeSpentSeconds`, `started`
-  as `yyyy-MM-dd'T'HH:mm:ss.SSSZ`, `comment` as ADF), `GET /project/search`, `GET
-  /issue/{id}/changelog`. Status mapping: no token → `JIRA_NOT_CONNECTED`; `401` →
+  as `yyyy-MM-dd'T'HH:mm:ss.SSSZ`, `comment` as ADF), `GET /project/search`. Status mapping: no token → `JIRA_NOT_CONNECTED`; `401` →
   `JIRA_NOT_CONNECTED` (*reconnect* — tokens expire); `404` (and `403`) on an issue →
   `JIRA_TICKET_NOT_FOUND`; `400` on a search → `JIRA_JQL_INVALID { message }`; any refusal of a
   write → `JIRA_WRITE_FAILED { kind, message }`; `429` / `5xx` / transport failure →
@@ -205,7 +201,7 @@ the filter, `⏎` selects, `⌘⏎` starts; `Esc` closes.
   happens and posted as you. Francois never closes, deletes or reassigns tickets, and never
   edits a description.*
 - **FR-11b Turn off / Disconnect.** **Turn off** sets `JiraSettings.enabled = false`: every
-  Jira surface (segment, roster footer action, Ticket tab writes, bridge) disappears and no Jira
+  Jira surface (segment, roster footer action, Ticket tab writes) disappears and no Jira
   request is made; mappings, options and the saved token are kept, and the card shows **Turn
   on**. **Disconnect** is FR-3b's `jira_disconnect`: it forgets the token, the state becomes
   `signed-out` and the card shows the connect form; mappings and options are kept.
@@ -244,12 +240,6 @@ the filter, `⏎` selects, `⌘⏎` starts; `Esc` closes.
   <project>*. *All projects* lists every mapped project. The Settings dry run ignores the scope,
   and the roster footer's count (§10.4) is kept per scope. The result is returned and held
   in memory by the modal only; neither core nor frontend writes it to disk.
-  *(Amended 2026-12-13, FRAN-104, `jira-epic-cohorte`, EP-2; 2026-12-14, FRAN-106.)* Two **fixed**
-  queries join the mappings' own, for the *Epics* tab only: the open epics, once per connection over the
-  projects mapped with it, and the tickets of one epic, read with the epic's account. ≤ 50 rows each,
-  fetched on demand, never on disk. The second has no project clause: a
-  ticket of an unmapped project is shown there, greyed, with its reason, and can never be picked up.
-  The list of this FR is unchanged, except that every search now also asks Jira for `issuelinks`.
 - **FR-17 Detail.** `jira_get { key }` returns `JiraTicketDetail` (FR-13, FR-14 applied, plus
   the issue's current status name and category). It is fetched when a ticket is selected in the
   modal and when the Ticket tab opens or refreshes; never cached on disk.
@@ -278,8 +268,7 @@ the filter, `⏎` selects, `⌘⏎` starts; `Esc` closes.
 - **FR-20 Ticket work record.** The core keeps one `TicketWork` per issue id in
   `<appDataDir>/jira-work.json`: the session ids working it, the criteria checks (FR-26),
   `activeMs` (FR-35) and the last write results. It is created by FR-18, updated by session
-  events, and dropped when its last session is removed (and, with `jira-cohorte-bridge`, when no
-cohorte link to it remains). Nothing in it is Jira text except the
+  events, and dropped when its last session is removed. Nothing in it is Jira text except the
   criteria strings needed to keep checks aligned (FR-26).
 - **FR-21 Second session on a ticket.** *Add a session to ORB-412* (Ticket tab) opens New task on
   *From a ticket* with that ticket selected. Its branch defaults to the first session's branch
@@ -330,9 +319,6 @@ cohorte link to it remains). Nothing in it is Jira text except the
   The roster footer gains **Pick up a ticket** (opens New task on
   *From a ticket*) with, at its right, the row count of the **last list fetched in this app run**
   (memory only, absent until the picker has been opened once — §10.4).
-  *(Amended 2026-12-13, FRAN-104, `jira-epic-cohorte`, EP-8.)* A host that belongs to an epic is both
-  a session on a ticket and a child of an orchestrator: **the orchestrator's tree wins**, and it does
-  not join its ticket's group.
 - **FR-25b Header.** The session header shows the `Ticket key` chip before the session name; the
   second line keeps `branch / worktree`. Clicking the chip opens the Ticket tab. For a ticket
   session the status pill's clock reads the ticket's `activeMs` (`Done · 1 h 05 active`).
@@ -377,9 +363,7 @@ cohorte link to it remains). Nothing in it is Jira text except the
   Settings switch and, per ticket, by its line in the modal; each is shown before it happens and
   runs only after an explicit click. No code path outside `writes.rs` calls a write method of
   `JiraClient` (enforced by a test that greps the core for `transition(`, `add_comment(`,
-  `add_worklog(` callers). Every write runs as the user whose API token is saved (FR-3b). (The only other
-  caller kind `writes.rs` will ever accept is `jira-cohorte-bridge`'s stage mirror, which
-  *replaces* these four for a cohorte-driven ticket and is configured in Settings, not clicked.)
+  `add_worklog(` callers). Every write runs as the user whose API token is saved (FR-3b).
 - **FR-31 Start transition.** Target = Settings' start status name (FR-11).
 - **FR-32 Hand-back transition.** Target = Settings' hand-back status name.
 - **FR-33 Status resolution — never guessed.** For a transition the core reads
@@ -431,10 +415,6 @@ cohorte link to it remains). Nothing in it is Jira text except the
   ticket details are never written to disk by Francois; the brief lives only in the session's
   persisted transcript (durable-sessions). `jira-work.json` holds ids, keys, session ids, check
   state and criteria strings only.
-  *(Amended 2026-12-13, FRAN-104, `jira-epic-cohorte`, EP-5.)* One more case: conducting an epic
-  sends the text of its **chosen** tickets to the orchestrator, in its first message only. The modal
-  says so before the start. The text lives in that session's transcript, like a brief; the persisted
-  epic snapshot holds refs and links only.
 
 ## 5. API contract
 
@@ -737,8 +717,7 @@ only for a session's own state. **Corrections to the mocks** are listed in the d
    one JQL, client-side filter only.
 7. **`{type}`** maps *Bug* → `fix`, every other type → `feat` (the repo's own `feat/` / `fix/`
    convention); mock 63's `feat/` on a Bug is corrected. **`{key}` keeps Jira's case**
-   (`feat/ORB-412-…`, mock 64). A cohorte-driven ticket's branch is cohorte's own (lowercase,
-   `jira-cohorte-bridge`).
+   (`feat/ORB-412-…`, mock 64).
 8. **Connection wording**: mock 66's *API token in the OS keychain* is not what v1 does (no
    keychain crate, decision 2026-08-12); the card says the token is saved for this user only on
    this machine (FR-3b, FR-6b).
@@ -749,8 +728,7 @@ only for a session's own state. **Corrections to the mocks** are listed in the d
     preselects only where unambiguous (FR-11) and otherwise leaves the write disabled until the
     user picks — the runtime never guesses (FR-33).
 11. **A short session name, editable in the modal** (mocks: `oauth-state-retry`), defaulting to
-    the template; the branch's `{slug}` follows it. The bridge files the cohorte title as
-    `"<KEY> <short name>"`, which fixes cohorte's immutable id.
+    the template; the branch's `{slug}` follows it.
 12. **Disconnect forgets the token; Turn off keeps it** (FR-11b) — two separate controls, since
     Francois now holds the credential.
 
@@ -828,7 +806,7 @@ Decisions taken while building §4.1/§4.3. Notes 3, 4, 9 and 10 **change or nar
 2. **No authenticated `acli --json` capture exists.** `AcliClient` reads success payloads as
    Jira's own JSON (the REST v3 fixtures), tolerantly (`{issues}` or a bare array, etc.). This
    is unverified against a live `acli` — re-capture before relying on it.
-3. **What `acli` cannot do is a typed error, never a guess:** `transitions` and `changelog` →
+3. **What `acli` cannot do is a typed error, never a guess:** `transitions` →
    `RUNTIME_UNSUPPORTED`; `add_worklog` → `JIRA_WRITE_FAILED { kind: 'worklog' }`. `jira_get`
    then previews both transitions as `available: false` **without** a reason (claiming
    `notInWorkflow` would itself be a guess). In practice FR-31/FR-32 cannot run on `acli`.
@@ -898,7 +876,7 @@ Decisions taken while building §4.1/§4.3. Notes 3, 4, 9 and 10 **change or nar
 6. **Settings routing**: App › Jira is owned by the `accountsOpen` flag, like Accounts
    (`settings-nav.ts` `isAppPage`). The nav count is the number of mappings.
 7. **One subscriber** to `francois://jira/event`: `initJiraFeed()` (`src/lib/jiraStore.ts`), called
-   from App's mount next to `initCohorteFeed`. It also reads the settings (no `acli` spawn); the
+   from App's mount. It also reads the settings (no `acli` spawn); the
    connection probe runs when the Settings page opens.
 8. **Unmap** is a direct `×` per row (the mock's `⋯` menu would hold only that one action).
    Without a connection the *Map a Jira project* row takes a typed key instead of a list.
@@ -1020,7 +998,7 @@ already named (`jira_get`, FR-17).
    last-used segment is window chrome (`localStorage` `francois.newTask.segment`); a settings
    carry-over (*New session from these*) always opens on *Blank task*.
 5. **Set up Jira / Edit in Settings** close the modal and park a request
-   (`features/jira/settings-request.ts`, the cohorte precedent): `setAccountsOpen(true)` alone
+   (`features/jira/settings-request.ts`): `setAccountsOpen(true)` alone
    lands on Accounts.
 6. **Filter** (`filterTickets`): every whitespace token must prefix-match the key or a summary
    word (words split on non-letters, so `config.retry.maxAttempts` holds `retry`). Type and status
@@ -1291,8 +1269,6 @@ says *under `acli`*, read the REST behaviour below.
    a count needs `POST /search/approximate-count`, a follow-up.
 6. **Status pickers (FR-11)** still sample statuses from recent issues (JI-3 note 1): the trait
    gained no workflow read. `GET /project/{key}/statuses` would replace the sample — follow-up.
-7. **`changelog`** (for `jira-cohorte-bridge`) is `GET /issue/{id}/changelog`, paged ≤ 10 × 100,
-   filtered to `created ≥ since`; its test fixture is hand-written (none was captured).
 8. **Credentials load** in `.setup()` (`jira::load_credentials`, two small file reads, no request).
    `jira_connect` probes with the candidate credentials **outside** the FR-5 gates and saves only
    on success; connect/disconnect replace the cached probe and clear the list cache.

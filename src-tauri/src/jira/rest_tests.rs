@@ -155,9 +155,6 @@ fn search_posts_search_jql_like_the_fixture_and_reads_the_page() {
     assert_eq!(body["jql"], "project = FRAN");
     assert_eq!(body["maxResults"], 50);
     assert!(body["fields"].as_array().unwrap().contains(&j!("status")));
-    // jira-epic-cohorte FR-3: what blocks a ticket comes with the search.
-    let fields = body["fields"].as_array().unwrap();
-    assert!(fields.contains(&j!("issuelinks")));
 }
 
 #[test]
@@ -331,31 +328,6 @@ fn projects_page_until_is_last() {
             format!("{BASE}/project/search?orderBy=key&maxResults=100&startAt=0"),
             format!("{BASE}/project/search?orderBy=key&maxResults=100&startAt=100"),
         ]
-    );
-}
-
-/// Hand-written: no changelog was captured by JI-0 (see the fixtures README).
-#[test]
-fn changelog_keeps_items_since_the_cutoff() {
-    let body = j!({
-        "isLast": true,
-        "values": [
-            { "created": "2026-12-10T10:00:00.000+0000", "items": [{ "field": "status", "fromString": "À faire", "toString": "En cours" }] },
-            { "created": "2026-12-10T12:00:00.000+0000",
-              "author": { "accountId": "acc-lea", "displayName": "Léa M." },
-              "items": [{ "field": "status", "fromString": "En cours", "toString": "Terminé" }] }
-        ]
-    });
-    let (c, _) = client(vec![ok(200, serde_json::to_vec(&body).unwrap())]);
-    let since = json::parse_time("2026-12-10T11:00:00.000+0000").unwrap();
-    let got = c.changelog("10087", since).unwrap();
-    assert_eq!(got.len(), 1);
-    assert_eq!(got[0].to.as_deref(), Some("Terminé"));
-    // The history's author is who moved it.
-    let author = got[0].author.as_ref().unwrap();
-    assert_eq!(
-        (author.account_id.as_str(), author.display_name.as_str()),
-        ("acc-lea", "Léa M.")
     );
 }
 

@@ -56,21 +56,6 @@ beforeEach(() => {
   vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} });
 });
 
-describe('jira-epic-cohorte channel binding', () => {
-  it('maps the four epic channels onto their commands, with the flat wire the core takes', async () => {
-    const api = await import('./api');
-    await api.jiraEpics({ connectionId: 'a', refresh: true });
-    await api.jiraEpic({ key: 'ORB-400', site: SITE });
-    await api.jiraEpicStart({ key: 'ORB-400', site: SITE, tickets: ['ORB-1'], name: 'orb-400', maxParallel: 2 });
-    await api.jiraEpicRefresh({ orchestratorId: 'o1' });
-    expect(calls.map((c) => c.cmd)).toEqual(['jira_epics', 'jira_epic', 'jira_epic_start', 'jira_epic_refresh']);
-    expect(calls[0].args).toEqual({ connectionId: 'a', refresh: true });
-    expect(calls[1].args).toEqual({ key: 'ORB-400', site: SITE });
-    expect(calls[2].args).toEqual({ key: 'ORB-400', site: SITE, tickets: ['ORB-1'], name: 'orb-400', maxParallel: 2 });
-    expect(calls[3].args).toEqual({ orchestratorId: 'o1' });
-  });
-});
-
 describe('jira channel binding', () => {
   it('maps each logical channel onto its snake_case command', async () => {
     const api = await import('./api');
@@ -133,18 +118,6 @@ describe('jira channel binding — Ticket tab (JI-7)', () => {
   });
 });
 
-describe('jira channel binding — With cohorte (jira-cohorte-bridge JI-12)', () => {
-  it('reads with no payload and saves under { settings }', async () => {
-    const api = await import('./api');
-    calls.length = 0;
-    const bridge = { enabled: true, tables: [{ connectionId: 'a', stages: [], tableSaved: true }], todoCountsAsValidated: true, offerCohorteFirst: true };
-    await api.jiraCohorteSettings();
-    await api.jiraSaveCohorteSettings(bridge);
-    expect(calls.map((c) => c.cmd)).toEqual(['jira_cohorte_settings', 'jira_save_cohorte_settings']);
-    expect(calls[1].args).toEqual({ settings: bridge });
-  });
-});
-
 describe('ticketsToHydrate (§6)', () => {
   it('asks once per distinct ticket not already in the store', async () => {
     const { ticketsToHydrate } = await import('./jiraStore');
@@ -174,17 +147,13 @@ describe('useJiraStore — work and reports (JI-7)', () => {
     expect(useJiraStore.getState().work[UID].criteria[0].checked).toBe(true);
   });
 
-  it('homonyms_of_two_sites_stay_apart: work and mirror', async () => {
+  it('homonyms_of_two_sites_stay_apart: work', async () => {
     const { useJiraStore } = await import('./jiraStore');
-    useJiraStore.setState({ work: {}, mirror: {} });
+    useJiraStore.setState({ work: {} });
     const st = () => useJiraStore.getState();
-    for (const site of [SITE, OTHER_SITE]) {
-      st().applyEvent({ type: 'work.update', work: { ...work, site, sessionIds: [site] } });
-      st().applyEvent({ type: 'mirror', site, ticketId: '10042', group: site === SITE ? 'review' : 'working', writes: [] });
-    }
-    for (const map of [st().work, st().mirror]) expect(Object.keys(map)).toEqual([UID, `${OTHER_SITE}/10042`]);
+    for (const site of [SITE, OTHER_SITE]) st().applyEvent({ type: 'work.update', work: { ...work, site, sessionIds: [site] } });
+    expect(Object.keys(st().work)).toEqual([UID, `${OTHER_SITE}/10042`]);
     expect(st().work[UID].sessionIds).toEqual([SITE]);
-    expect(st().mirror[UID].group).toBe('review');
   });
 
   it('report / report.failed record the last report state per session', async () => {
@@ -196,20 +165,6 @@ describe('useJiraStore — work and reports (JI-7)', () => {
     expect(useJiraStore.getState().reports.s1).toEqual({ state: 'failed', reason: 'noBlock' });
     useJiraStore.getState().applyEvent({ type: 'report', sessionId: 's1', ticketId: '10042', proposals: [{ index: 0, met: true, evidence: 'e' }] });
     expect(useJiraStore.getState().reports.s1).toEqual({ state: 'done', count: 1 });
-  });
-});
-
-describe('useJiraStore — the mirror (jira-cohorte-bridge JI-10)', () => {
-  it('a mirror event keeps the last group and writes per ticket', async () => {
-    const { useJiraStore } = await import('./jiraStore');
-    useJiraStore.setState({ mirror: {} });
-    const done = { kind: 'mirrorTransition' as const, outcome: 'done' as const, at: 1 };
-    const dup = { kind: 'mirrorComment' as const, outcome: 'skipped' as const, reason: 'already' as const, at: 1 };
-    useJiraStore.getState().applyEvent({ type: 'mirror', site: SITE, ticketId: '10042', group: 'review', writes: [done, dup] });
-    expect(useJiraStore.getState().mirror[UID]).toEqual({ group: 'review', writes: [done, dup] });
-    const back = { kind: 'mirrorTransition' as const, outcome: 'skipped' as const, reason: 'backward' as const, at: 2 };
-    useJiraStore.getState().applyEvent({ type: 'mirror', site: SITE, ticketId: '10042', group: 'working', writes: [back] });
-    expect(useJiraStore.getState().mirror[UID]).toEqual({ group: 'working', writes: [back] });
   });
 });
 
@@ -225,16 +180,6 @@ describe('useJiraStore', () => {
     expect(mappingCount(useJiraStore.getState())).toBe(2);
     expect(jiraEnabled(useJiraStore.getState())).toBe(true);
     expect(useJiraStore.getState().connections).toEqual([connected]);
-  });
-
-  it('hydrates the cohorte bridge settings with Jira on (jira-cohorte-bridge FR-22)', async () => {
-    const { useJiraStore, hydrateJira } = await import('./jiraStore');
-    useJiraStore.setState({ connections: null, settings: null, cohorte: null });
-    const bridge = { enabled: true, stages: [], todoCountsAsValidated: true, offerCohorteFirst: false };
-    replies = { jira_settings: { ok: true, data: settings }, jira_status: { ok: true, data: [connected] }, jira_cohorte_settings: { ok: true, data: bridge } };
-    await hydrateJira();
-    await new Promise((r) => setTimeout(r, 0));
-    expect(useJiraStore.getState().cohorte).toEqual(bridge);
   });
 
   it('Disconnect (enabled = false) turns every Jira surface off and hydrating never probes', async () => {
@@ -309,15 +254,6 @@ describe('the accounts of Settings › Jira (jira-multi-account FR-36)', () => {
     replies = { jira_connect: { ok: true, data: other }, jira_settings: { ok: true, data: moved } };
     await connectAccount({ site: 'client-b', email: 'me@acme.io', token: 't' });
     expect(st().settings).toEqual(moved);
-  });
-
-  it('the first one gets the stage table saved before it, so the next save does not drop it (FR-52)', async () => {
-    const { connectAccount, st } = await setup([]);
-    const bridge = { enabled: true, tables: [{ connectionId: 'b', stages: [], tableSaved: true }], todoCountsAsValidated: true, offerCohorteFirst: true };
-    st().setCohorte({ ...bridge, tables: [] });
-    replies = { jira_connect: { ok: true, data: other }, jira_settings: { ok: true, data: moved }, jira_cohorte_settings: { ok: true, data: bridge } };
-    await connectAccount({ site: 'client-b', email: 'me@acme.io', token: 't' });
-    expect(st().cohorte).toEqual(bridge);
   });
 
   it('replacing a token updates that account by its id, in its place', async () => {

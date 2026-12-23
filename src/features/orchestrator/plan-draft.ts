@@ -15,6 +15,9 @@ import { CHILD_PERMISSION_OPTIONS, formatTokenBudget } from './orchestrator-form
 
 // ---------- the draft ----------
 
+/** EditPlanInput.steps is 1..16 (cli-companion FR-22). */
+export const MAX_PLAN_STEPS = 16;
+
 export interface DraftStep extends PlanStep {
   /** Local identity — React keys, drag, refocus after a keyboard move. Never sent. */
   key: string;
@@ -161,20 +164,6 @@ export function editStep(draft: PlanDraft, index: number, patch: StepPatch): Pla
 type WireStep = EditPlanInput['steps'][number];
 
 function wireStep(s: PlanStep): WireStep {
-  // jira-epic-cohorte FR-28: a ticket step carries its ticket; model, mode, worktree, branch and
-  // base are cohorte's and stay inert. Only name, task and after are the user's.
-  if (s.ticket) {
-    return {
-      name: s.name,
-      task: s.task,
-      projectId: s.projectId,
-      modelId: '',
-      permissionMode: 'default',
-      worktree: true,
-      after: [...s.after],
-      ticket: { ref: s.ticket.ref, root: s.ticket.root },
-    };
-  }
   const out: WireStep = {
     name: s.name,
     task: s.task,

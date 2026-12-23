@@ -1,7 +1,7 @@
 ---
 id: pi-transcript-events
 title: Pi transcript and event normalization
-status: superseded
+status: abandoned
 superseded_by: process-runtime-decisions
 branch: feat/pi-transcript-events
 created: 2026-09-18

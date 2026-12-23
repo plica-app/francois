@@ -1,5 +1,5 @@
 //! jira-multi-account FR-33: the lists one connection answered last — its tickets, one entry per
-//! mapping, and its epics (jira-epic-cohorte FR-1a). Memory only, for [`LIST_TTL`]; an error is
+//! mapping. Memory only, for [`LIST_TTL`]; an error is
 //! never kept.
 
 use super::list::LIST_TTL;

@@ -5,7 +5,7 @@
 // children leave their own state bands for that tree, with one exception — a child in NEEDS YOU
 // keeps its full card there, marked `via <orchestrator> · step <n>`, because what waits on you is
 // never reduced to a line. The band is read from node membership, never recomputed from status, so
-// a row moved by another rule (cohorte's forceAttention) is judged where it is painted.
+// a row moved by another rule is judged where it is painted.
 //
 // The tree follows the orchestrator's row, so it only takes children whose orchestrator is itself
 // painted outside ARCHIVED: one filtered out of view, or finished and folded away, would hide
@@ -21,7 +21,6 @@ import type { SessionId, SessionMeta } from '../../../contract/common';
 import type { FleetState } from '../../../contract/orchestrator';
 import { fleetCards, stepDeadDeps, type FleetAsk } from '../../lib/fleet-cards';
 import { fleetStepNumberOf } from '../../lib/fleet-steps';
-import type { CohorteRoots } from '../../lib/fleet-ticket';
 import type { RosterStateNode } from './state-groups';
 
 export type TreeLineKind = 'done' | 'needsYou' | 'active' | 'queued' | 'blocked' | 'failed';
@@ -74,9 +73,8 @@ export function orchestratorTree(
   orchestratorId: SessionId,
   fleet: FleetState | undefined,
   allSessions: readonly SessionMeta[],
-  roots?: CohorteRoots,
 ): TreeLine[] {
-  const cards = fleetCards(fleet, allSessions, roots);
+  const cards = fleetCards(fleet, allSessions);
   const numberOf = new Map(cards.map((c) => [c.key, c.number]));
   const named = new Set<SessionId>();
   const lines = cards.map((c): TreeLine => {
@@ -91,8 +89,7 @@ export function orchestratorTree(
             : c.kind;
     return {
       id: treeLineId(orchestratorId, c.key),
-      // jira-epic-cohorte (brief 74): a ticket step leads with its key.
-      name: c.step.step.ticket ? `${c.step.step.ticket.ref.key} · ${c.step.step.name}` : (c.child?.name ?? c.step.step.name),
+      name: c.child?.name ?? c.step.step.name,
       number: c.number,
       kind,
       ask: c.ask,
@@ -113,25 +110,10 @@ export function stepProgress(lines: readonly TreeLine[]): { steps: TreeLine[]; d
   return { steps, done: steps.filter((l) => l.kind === 'done').length };
 }
 
-/**
- * jira-epic-cohorte FR-45: the host of a ticket step belongs to its orchestrator even without a
- * `parentId` — one cohorte took by hand and the epic adopted (FR-17, FR-21) has none. The fleet's
- * own `sessionId` says whose it is, so the host sits in the tree once, and the tree wins over its
- * ticket's group.
- */
-export function hostOrchestrators(fleets: Fleets): Map<SessionId, SessionId> {
-  const out = new Map<SessionId, SessionId>();
-  for (const [id, fleet] of Object.entries(fleets)) {
-    for (const step of fleet?.steps ?? []) if (step.step.ticket && step.sessionId) out.set(step.sessionId, id);
-  }
-  return out;
-}
-
 export function placeOrchestratorChildren(
   nodes: readonly RosterStateNode[],
   allSessions: readonly SessionMeta[],
   fleets: Fleets,
-  roots?: CohorteRoots,
 ): { nodes: readonly RosterStateNode[]; placement: RosterPlacement } {
   const orchestrators = new Map<SessionId, SessionMeta>();
   for (const s of allSessions) if (s.orchestrator) orchestrators.set(s.id, s);
@@ -142,18 +124,16 @@ export function placeOrchestratorChildren(
 
   for (const node of nodes) {
     if (node.state === 'archived') continue;
-    for (const s of node.sessions) if (s.orchestrator) trees.set(s.id, orchestratorTree(s.id, fleets[s.id], allSessions, roots));
+    for (const s of node.sessions) if (s.orchestrator) trees.set(s.id, orchestratorTree(s.id, fleets[s.id], allSessions));
   }
 
-  const hosts = hostOrchestrators(fleets);
   let changed = false;
   const placed: RosterStateNode[] = [];
   for (const node of nodes) {
     const sessions = node.sessions.filter((s) => {
-      const parentId = s.parentId ?? hosts.get(s.id);
-      if (s.orchestrator || !parentId) return true;
-      if (node.state !== 'attention' && trees.has(parentId)) return false;
-      const parent = orchestrators.get(parentId);
+      if (s.orchestrator || !s.parentId) return true;
+      if (node.state !== 'attention' && trees.has(s.parentId)) return false;
+      const parent = orchestrators.get(s.parentId);
       if (parent) via.set(s.id, viaLine(parent.name, fleetStepNumberOf(fleets[parent.id], s.id)));
       return true;
     });

@@ -1,0 +1,225 @@
+{
+  "name": "francois",
+  "one_liner": "Native desktop terminal app (Tauri 2) that orchestrates Claude Code sessions",
+  "ui_language": "English",
+  "package_manager": "npm",
+  "project": {
+    "kind": "web"
+  },
+  "vcs": {
+    "host": "github",
+    "remote": "plica-app/francois",
+    "default_branch": "main",
+    "feature_branch_prefix": "feat/",
+    "patch_branch_prefix": "fix/"
+  },
+  "repo": {
+    "layout": "single",
+    "workspace_tool": "none"
+  },
+  "retrieval": {
+    "provider": "serena"
+  },
+  "surfaces": [
+    {
+      "key": "frontend",
+      "path": "src",
+      "label": "frontend (React 18 + Vite + TypeScript)",
+      "agent": "frontend",
+      "tools": [
+        "Read",
+        "Write",
+        "Edit",
+        "Bash",
+        "Grep",
+        "Glob",
+        "mcp__serena",
+        "mcp__figma__create_session",
+        "mcp__figma__get_design_context",
+        "mcp__figma__get_screenshot",
+        "mcp__figma__get_metadata",
+        "mcp__figma__get_variable_defs"
+      ],
+      "model": "sonnet",
+      "test_cmd": "npm test",
+      "test_quiet_cmd": "",
+      "lint_cmd": "npx eslint .",
+      "lint_quiet_cmd": "",
+      "format_cmd": "",
+      "typecheck_cmd": "npx tsc --noEmit",
+      "build_cmd": "npm run build",
+      "uses_design": true
+    },
+    {
+      "key": "core",
+      "path": "src-tauri",
+      "owns_also": [
+        "scripts/quality",
+        "examples/extensions"
+      ],
+      "label": "core (Rust / Tauri 2)",
+      "agent": "core",
+      "tools": [
+        "Read",
+        "Write",
+        "Edit",
+        "Bash",
+        "Grep",
+        "Glob",
+        "mcp__serena"
+      ],
+      "model": "sonnet",
+      "test_cmd": "cargo test --manifest-path src-tauri/Cargo.toml",
+      "test_quiet_cmd": "",
+      "lint_cmd": "cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets",
+      "lint_quiet_cmd": "",
+      "format_cmd": "cargo fmt --manifest-path src-tauri/Cargo.toml",
+      "typecheck_cmd": "cargo check --manifest-path src-tauri/Cargo.toml",
+      "build_cmd": "",
+      "uses_design": false
+    },
+    {
+      "key": "packaging",
+      "path": "packaging/npm",
+      "owns_also": [
+        "scripts/release"
+      ],
+      "label": "packaging (npm package + release scripts)",
+      "agent": "packaging",
+      "tools": [
+        "Read",
+        "Write",
+        "Edit",
+        "Bash",
+        "Grep",
+        "Glob",
+        "mcp__serena"
+      ],
+      "model": "sonnet",
+      "test_cmd": "npx vitest run packaging scripts/release",
+      "test_quiet_cmd": "",
+      "lint_cmd": "npx eslint packaging scripts/release",
+      "lint_quiet_cmd": "",
+      "format_cmd": "",
+      "typecheck_cmd": "",
+      "build_cmd": "",
+      "uses_design": false
+    }
+  ],
+  "contract": {
+    "enabled": true,
+    "mechanism": "shared-types",
+    "path": "contract",
+    "ext": "ts",
+    "index": "",
+    "authored_by": "lead"
+  },
+  "ownership": {
+    "enforce": true,
+    "shared_writable": [
+      "package.json",
+      "package-lock.json"
+    ]
+  },
+  "tickets": {
+    "provider": "jira",
+    "jira": {
+      "project": "FRAN",
+      "site": "thebidouilleagency"
+    }
+  },
+  "release_notes": {
+    "enabled": false,
+    "tool": "none"
+  },
+  "commands": {
+    "install": "npm install",
+    "dev": "npm run dev:app",
+    "lint": "npm run quality",
+    "lint_quiet": "",
+    "format": "cargo fmt --manifest-path src-tauri/Cargo.toml",
+    "typecheck": "npx tsc --noEmit",
+    "test": "npm test && cargo test --manifest-path src-tauri/Cargo.toml",
+    "test_quiet": "",
+    "security": [
+      "P=specs/reports/security-scan.patch; ~/.claude/cohorte/pipeline/scripts/feature-diff.sh --default main --patch > \"$P\" || exit 2; grep '^+' \"$P\" > \"$P.added\"; gitleaks stdin --redact --no-banner < \"$P.added\" && rm -f \"$P\" \"$P.added\""
+    ],
+    "migrate": "",
+    "make_migration": "",
+    "migrate_down": "",
+    "dev_ready": "",
+    "smoke": "curl -sf -o /dev/null http://localhost:{port}/src/main.tsx",
+    "e2e": ""
+  },
+  "verify": {
+    "enabled": true,
+    "db": "local",
+    "ready_timeout_seconds": 90,
+    "check_timeout_seconds": 600,
+    "screenshots": "auto",
+    "dev_server": {
+      "command": "VITE_FRANCOIS_DEMO=1 npm run dev -- --port {port} --strictPort",
+      "ready": "http://localhost:{port}/",
+      "port": 1520
+    },
+    "surfaces": {
+      "frontend": {
+        "base_url": "http://localhost:{port}",
+        "paths": [
+          "/"
+        ]
+      }
+    }
+  },
+  "rbac": {
+    "enabled": false,
+    "hierarchy": [],
+    "note": ""
+  },
+  "design": {
+    "enabled": true,
+    "provider": "figma",
+    "design_system_project": "YEY4c6AiWq1bKYuaju9qdV",
+    "design_project": "none",
+    "direction": "design-to-code",
+    "ui_kit_path": "src/ui",
+    "tokens_path": "src/styles.css"
+  },
+  "isolation": {
+    "enabled": true,
+    "unit": "git-worktree",
+    "db_per_worktree": false,
+    "db_name_pattern": "",
+    "port_base": {
+      "web": 1520
+    },
+    "compose_file": "",
+    "registry": ".worktrees/slots.tsv"
+  },
+  "gate": {
+    "default_branch": "main",
+    "deny": [
+      "git push --force",
+      "git push -f"
+    ],
+    "ask": [
+      "npm publish",
+      "gh release",
+      "gh workflow run"
+    ],
+    "ask_on_default_branch": [
+      "git commit",
+      "git push",
+      "git merge",
+      "git rebase",
+      "git reset"
+    ],
+    "preflight": {
+      "enabled": true,
+      "agents": [
+        "cohorte-review"
+      ],
+      "max_age_minutes": 30
+    }
+  }
+}

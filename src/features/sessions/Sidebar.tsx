@@ -6,11 +6,10 @@ import { filterSessionsInProject } from '../../lib/session-scope';
 import { sessionOpenInEditor, sessionRemove, sessionWorktreeStatus } from '../../lib/api';
 import { useElapsedClock } from '../../lib/hooks/useElapsedClock';
 import { conductingOrchestratorIds, rosterAttentionIds } from '../../lib/orchestrator-attention';
-import { useCohorteStore } from '../../lib/cohorteStore';
 import { useOrchestratorStore } from '../../lib/orchestratorStore';
 import { focusedSessionId, MAX_PANES, paneCount, paneIndicesOf } from '../../lib/layoutStore';
 import { EMPTY_PANEL_COUNTS, type CountedPane } from '../../lib/panelCountsStore';
-import { abbreviate, pathKey } from '../../lib/path';
+import { abbreviate } from '../../lib/path';
 import { projectHue, projectMonogram } from '../../lib/project-tile';
 import { useStore } from '../../lib/store';
 import { AdoptCloudButton } from '../cloud-sessions/AdoptCloudButton';
@@ -33,7 +32,7 @@ import { hydrateTicketWork, listScope, useJiraStore } from '../../lib/jiraStore'
 import { pickUpCountLabel, rosterTicketMode } from '../jira/ticket-roster';
 import { requestTicketTask } from '../jira/ticket-task-request';
 import type { RosterRowContext } from './roster-context';
-import { groupKeyFor, pathLeaf, sortSessionsByProject } from './roster-groups';
+import { groupKeyFor, sortSessionsByProject } from './roster-groups';
 import { paneBadgeLabel } from './roster-row';
 import { RosterGate } from './RosterGate';
 import { SessionContextMenu, type MenuState } from './SessionContextMenu';
@@ -44,9 +43,6 @@ import {
     loadCollapsedStates,
     persistCollapsedStates,
 } from './state-groups';
-import { openFeature } from '../cohorte/actions';
-import { isCohorteTab } from '../cohorte/tab';
-import { useCohorteRoster } from '../cohorte/useCohorteRoster';
 import { StateRosterBody } from './StateRosterBody';
 import { useRosterPulls } from './useRosterPulls';
 import { useRosterMotion } from './useRosterMotion';
@@ -143,17 +139,15 @@ export default function Sidebar({ home }: { home: string }) {
   // looking at. ARCHIVED starts collapsed (state-groups' own record).
   // A turn that finished while you were elsewhere floats to the top of IDLE.
   const unseenTurns = useStore((s) => s.unseenTurns);
-  // cohorte-native-v4 FR-35: a session linked to a waiting Cohorte feature joins WAITING ON YOU.
-  const cohorte = useCohorteRoster(inScope, projects.find((p) => p.id === activeProjectId)?.root ?? null);
-  // orchestrator FR-21 / FRAN-71: an orchestrator with a pending plan or a spent budget joins it too
+  // orchestrator FR-21 / FRAN-71: an orchestrator with a pending plan or a spent budget joins WAITING ON YOU
   // (fleets are hydrated app-wide by src/app/orchestrator-feed.ts, so this holds without opening the
   // session). FRAN-70: one that is conducting reads RUNNING between its own turns.
   const fleets = useOrchestratorStore((s) => s.fleets);
   const stateNodes = useMemo(() => {
-    const attention = new Set([...cohorte.bySession.keys(), ...rosterAttentionIds(inScope, fleets)]);
-    const running = new Set([...cohorte.driving, ...conductingOrchestratorIds(sessions, fleets)]);
+    const attention = rosterAttentionIds(inScope, fleets);
+    const running = conductingOrchestratorIds(sessions, fleets);
     return groupSessionsByState(inScope, unseenTurns, attention, running);
-  }, [inScope, sessions, unseenTurns, cohorte, fleets]);
+  }, [inScope, sessions, unseenTurns, fleets]);
   const [collapsedStates, setCollapsedStates] = useState<ReadonlySet<string>>(loadCollapsedStates);
   const [collapsedTiers, setCollapsedTiers] = useState<ReadonlySet<string>>(loadCollapsedTiers);
   const [openedFolds, setOpenedFolds] = useState<ReadonlySet<string>>(loadOpenedFolds);
@@ -162,12 +156,11 @@ export default function Sidebar({ home }: { home: string }) {
   // The painted model, in order: an orchestrator's children leave the bands for its tree (FRAN-70),
   // the bands split into group tiers (roster-group-tier), a ticket's sessions nest under its lead
   // (jira-tickets FR-25). Derived per render — paint only, nothing is stored.
-  const cohorteRoots = useCohorteStore((s) => s.roots);
   const { placedNodes, placement, ticketNested } = useMemo(() => {
-    const orch = placeOrchestratorChildren(stateNodes, sessions, fleets, cohorteRoots);
+    const orch = placeOrchestratorChildren(stateNodes, sessions, fleets);
     const tickets = placeTicketSessions(withGroupTiers(orch.nodes, projects, groupRegistry), sessions);
     return { placedNodes: tickets.nodes, placement: orch.placement, ticketNested: tickets.placement.nested };
-  }, [stateNodes, projects, groupRegistry, sessions, fleets, cohorteRoots]);
+  }, [stateNodes, projects, groupRegistry, sessions, fleets]);
   const ticketMode = useJiraStore(rosterTicketMode);
   // §6: the ticket rows' derived lines and the header read the work records — read each once.
   useEffect(() => {
@@ -199,15 +192,14 @@ export default function Sidebar({ home }: { home: string }) {
   );
 
   // The FLAT painted order — what the keyboard cursor walks, so ↑/↓ always
-  // follows what is actually on screen (a collapsed group's rows are not). The
-  // Cohorte orphan rows (FR-35) lead it, as they lead the painted roster.
+  // follows what is actually on screen (a collapsed group's rows are not).
   const visible = useMemo(
-    () => rosterCursorRows(groupedStateNodes, collapsedStates, collapsedTiers, cohorte.orphans, paintedTrees),
-    [groupedStateNodes, collapsedStates, collapsedTiers, cohorte.orphans, paintedTrees],
+    () => rosterCursorRows(groupedStateNodes, collapsedStates, collapsedTiers, paintedTrees),
+    [groupedStateNodes, collapsedStates, collapsedTiers, paintedTrees],
   );
 
   // FRAN-65: counted before children move into their trees, so every session in view counts once.
-  const pulse = useMemo(() => fleetPulse(stateNodes, unseenTurns, cohorte.orphans.length), [stateNodes, unseenTurns, cohorte.orphans]);
+  const pulse = useMemo(() => fleetPulse(stateNodes, unseenTurns), [stateNodes, unseenTurns]);
 
   // FRAN-72: what changed since the last paint — see roster-motion.ts.
   const motionOf = useRosterMotion(
@@ -309,7 +301,7 @@ export default function Sidebar({ home }: { home: string }) {
     if (focusedPaneIndex > 0) assignToFocusedPane(id);
     else setActiveSessionId(id);
     const t = useStore.getState().mainTab;
-    if (t === 'overview' || t === 'github' || isCohorteTab(t)) setMainTab('session');
+    if (t === 'overview' || t === 'github') setMainTab('session');
   };
 
   // FRAN-71: Review plan lands on the Conductor, so unlike a plain pick it leaves DIFF or SHELL too.
@@ -318,16 +310,15 @@ export default function Sidebar({ home }: { home: string }) {
     setMainTab('session');
   };
 
-  // Enter on the cursored row: a fold opens in place (and keeps the keyboard), a Cohorte orphan opens
-  // its feature, anything else is a session — a tree line selects the child it stands for.
+  // Enter on the cursored row: a fold opens in place (and keeps the keyboard), anything else is a
+  // session — a tree line selects the child it stands for.
   const activateRow = (id: string): boolean => {
     const row = visible.find((r) => r.id === id);
     if (row?.fold) {
       toggleFold(row.fold.id);
       return false;
     }
-    if (row?.orphan) openFeature(row.orphan.root, row.orphan.ticket);
-    else if (row?.session) selectSession(row.session.id);
+    if (row?.session) selectSession(row.session.id);
     return true;
   };
 
@@ -549,11 +540,6 @@ export default function Sidebar({ home }: { home: string }) {
       const { projectId, key, label } = projectsById.get(session.id) ?? groupKeyFor(session, projects);
       return { monogram: projectMonogram(label), hue: projectHue(projectId ?? key) };
     },
-    tileOfRoot: (root) => {
-      const project = projects.find((p) => pathKey(p.root) === pathKey(root));
-      const name = project?.name ?? pathLeaf(root);
-      return { monogram: projectMonogram(name), hue: projectHue(project?.id ?? `path:${name}`) };
-    },
     projectLabelOf: (session) => (manyProjects ? (projectsById.get(session.id)?.label ?? null) : null),
     projectAccountIdOf: (session) => projects.find((p) => p.id === session.projectId)?.defaults.accountId,
     paneOf: (session) => {
@@ -579,7 +565,6 @@ export default function Sidebar({ home }: { home: string }) {
       if (picked.size > 1 && picked.has(id)) startBulkConfirm();
       else openRowMenu(id, x, y);
     },
-    cohorte,
     placement,
     collapsedTrees,
     paintedTrees,
@@ -638,7 +623,7 @@ export default function Sidebar({ home }: { home: string }) {
         activeProjectId={activeProjectId}
         inProjectCount={inProject.length}
         activeProject={activeProject}
-        visibleCount={stateNodes.length + cohorte.orphans.length}
+        visibleCount={stateNodes.length}
       >
         <StateRosterBody
           nodes={groupedStateNodes}

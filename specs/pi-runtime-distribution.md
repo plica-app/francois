@@ -1,7 +1,7 @@
 ---
 id: pi-runtime-distribution
 title: Pi installation and version compatibility
-status: superseded
+status: abandoned
 superseded_by: process-runtime-decisions
 branch: feat/pi-runtime-distribution
 created: 2026-09-18

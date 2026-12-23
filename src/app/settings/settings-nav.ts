@@ -5,7 +5,7 @@
 // the account chip and ⌘K raise `accountsOpen`. Rather than rewire every caller,
 // the flags stay the source of truth for "Settings is open, and on which half":
 //
-//   projectsOpen → a PROJECT page (General, MCP servers, Cohorte — the sub-page is local)
+//   projectsOpen → a PROJECT page (General, MCP servers — the sub-page is local)
 //   accountsOpen → an APP page (Accounts, Jira, Appearance — the sub-page is local)
 //
 // Keeping a flag up while Settings is open is also what keeps the app-wide
@@ -14,7 +14,7 @@
 // (`flagsForPage`); a flag raised from elsewhere while open is a new request
 // and wins (`resolveSettingsPage`).
 
-export type SettingsPage = 'general' | 'mcp' | 'cohorte' | 'accounts' | 'jira' | 'appearance';
+export type SettingsPage = 'general' | 'mcp' | 'accounts' | 'jira' | 'appearance';
 
 export interface SettingsFlags {
   projectsOpen: boolean;
@@ -26,7 +26,7 @@ export function isSettingsOpen(flags: SettingsFlags): boolean {
 }
 
 export function isProjectPage(page: SettingsPage | null): boolean {
-  return page === 'general' || page === 'mcp' || page === 'cohorte';
+  return page === 'general' || page === 'mcp';
 }
 
 /** The App half: pages owned by the accounts flag (jira-tickets FR-6 adds Jira, FRAN-62 Appearance, beside Accounts). */

@@ -1,4 +1,5 @@
 > Stack, surfaces, conventions and commands: **@CONVENTIONS.md**
+> Project profile & pipeline facts (Cohorte): **@PIPELINE.md**
 
 # Francois
 

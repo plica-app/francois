@@ -78,8 +78,18 @@ pub struct TicketWork {
     pub active_ms: u64,
     #[serde(default)]
     pub pr: Option<PrRef>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "known_writes")]
     pub last_writes: Vec<JiraWriteResult>,
+}
+
+/// `lastWrites` as saved, without the lines this version cannot read. An older version recorded
+/// kinds of write that no longer exist; one such line must not cost the file its hand checks.
+fn known_writes<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<JiraWriteResult>, D::Error> {
+    let raw = Vec::<serde_json::Value>::deserialize(d)?;
+    let known = raw
+        .into_iter()
+        .filter_map(|w| serde_json::from_value(w).ok());
+    Ok(known.collect())
 }
 
 impl TicketWork {
@@ -357,47 +367,6 @@ impl WorkStore {
             if writes.is_empty() {
                 return Ok((None, false));
             }
-            w.last_writes
-                .retain(|old| !writes.iter().any(|new| new.kind == old.kind));
-            w.last_writes.extend(writes.iter().cloned());
-            Ok((Some(w.clone()), true))
-        })
-        .ok()
-        .flatten()
-    }
-
-    /// jira-cohorte-bridge (JI-10): the issue id of `site`'s record for `key`, when there is one —
-    /// how a mirror failure before Jira answered still finds its ticket (a host session's record).
-    pub fn id_for_key(&self, dir: &Path, site: &str, key: &str) -> Option<String> {
-        self.with(dir, |m| {
-            Ok((
-                m.values()
-                    .find(|w| w.site.as_deref() == Some(site) && w.key.eq_ignore_ascii_case(key))
-                    .map(|w| w.ticket_id.clone()),
-                false,
-            ))
-        })
-        .ok()
-        .flatten()
-    }
-
-    /// jira-cohorte-bridge FR-14 (JI-10): the mirror's results join `lastWrites` like the
-    /// hand-back's — the record is created on first need for a ticket with no host session
-    /// (no session listed; `ensure` sets them when one opens). `None` when `writes` is empty.
-    pub fn record_mirror_writes(
-        &self,
-        dir: &Path,
-        ticket: &TicketIdentity,
-        key: &str,
-        writes: &[JiraWriteResult],
-    ) -> Option<TicketWork> {
-        if writes.is_empty() {
-            return None;
-        }
-        self.with(dir, |m| {
-            let w = m
-                .entry(ticket.uid())
-                .or_insert_with(|| TicketWork::new(ticket, key));
             w.last_writes
                 .retain(|old| !writes.iter().any(|new| new.kind == old.kind));
             w.last_writes.extend(writes.iter().cloned());
@@ -689,46 +658,6 @@ mod tests {
         assert!(load_work(dir.path()).is_empty());
     }
 
-    #[test]
-    fn mirror_writes_create_the_record_without_a_session_and_keep_the_latest_per_kind() {
-        let dir = tmp();
-        let store = WorkStore::default();
-        let w = |kind, at| JiraWriteResult {
-            kind,
-            outcome: WriteOutcome::Done,
-            reason: None,
-            error: None,
-            at,
-        };
-        assert_eq!(
-            store.record_mirror_writes(&dir.0, &t("1"), "ORB-1", &[]),
-            None
-        );
-        let got = store
-            .record_mirror_writes(
-                &dir.0,
-                &t("1"),
-                "ORB-1",
-                &[w(JiraWriteKind::MirrorTransition, 1)],
-            )
-            .unwrap();
-        assert!(got.session_ids.is_empty());
-        assert_eq!(got.key, "ORB-1");
-        let got = store
-            .record_mirror_writes(
-                &dir.0,
-                &t("1"),
-                "ORB-1",
-                &[
-                    w(JiraWriteKind::MirrorTransition, 2),
-                    w(JiraWriteKind::MirrorComment, 2),
-                ],
-            )
-            .unwrap();
-        assert_eq!(got.last_writes.len(), 2);
-        assert!(got.last_writes.iter().all(|r| r.at == 2));
-    }
-
     /// jira-multi-account FR-16: the same id **and** the same key on two sites.
     #[test]
     fn two_sites_same_id_keep_separate_records() {
@@ -750,15 +679,10 @@ mod tests {
             &b,
             &[write(JiraWriteKind::Worklog, WriteOutcome::Done, 1)],
         );
-        store.record_mirror_writes(
+        store.record_writes(
             dir.path(),
             &a,
-            "WEB-12",
-            &[write(
-                JiraWriteKind::MirrorTransition,
-                WriteOutcome::Done,
-                2,
-            )],
+            &[write(JiraWriteKind::HandBackComment, WriteOutcome::Done, 2)],
         );
 
         let back = WorkStore::default();
@@ -771,14 +695,9 @@ mod tests {
         assert_eq!(wb.criteria, vec![crit("x", false)]);
         assert_eq!(wa.session_ids, ["sa"]);
         assert_eq!(wb.session_ids, ["sb"]);
-        assert_eq!(wa.last_writes[0].kind, JiraWriteKind::MirrorTransition);
+        assert_eq!(wa.last_writes[0].kind, JiraWriteKind::HandBackComment);
         assert_eq!(wb.last_writes[0].kind, JiraWriteKind::Worklog);
         assert_eq!((wa.last_writes.len(), wb.last_writes.len()), (1, 1));
-        assert_eq!(back.id_for_key(dir.path(), B, "web-12").unwrap(), "10086");
-        assert_eq!(
-            back.id_for_key(dir.path(), "c.atlassian.net", "WEB-12"),
-            None
-        );
 
         // And removing the last session of one leaves the other's record.
         assert!(back.session_removed(dir.path(), &a, "sa").is_none());
@@ -786,6 +705,42 @@ mod tests {
         // Without its site, the id alone names neither.
         let bare = TicketIdentity::new(None, "10086");
         assert!(back.get(dir.path(), &bare).is_none());
+    }
+
+    /// A file whose `lastWrites` holds kinds or reasons of an older version: those lines are left
+    /// out, and the record keeps its checks and the lines this version knows.
+    #[test]
+    fn writes_of_a_kind_that_no_longer_exists_do_not_cost_the_record() {
+        let dir = tmp();
+        std::fs::create_dir_all(dir.path()).unwrap();
+        let line = |kind: &str, reason: Option<&str>| {
+            let mut w = json!({ "kind": kind, "outcome": "skipped", "at": 4 });
+            if let Some(r) = reason {
+                w["reason"] = json!(r);
+            }
+            w
+        };
+        let doc = json!({ "a.atlassian.net|1": {
+            "ticketId": "1", "site": "a.atlassian.net", "key": "ORB-1", "sessionIds": ["s"],
+            "criteria": [{ "text": "a", "checked": true }],
+            "activeMs": 0, "pr": null,
+            "lastWrites": [
+                line("mirrorTransition", None),
+                line("handBackComment", Some("backward")),
+                line("worklog", Some("disabled")),
+                line("mirrorComment", Some("already")),
+            ]
+        }});
+        std::fs::write(
+            dir.path().join(WORK_FILE),
+            serde_json::to_vec(&doc).unwrap(),
+        )
+        .unwrap();
+        let loaded = load_work(dir.path());
+        let w = loaded.values().next().expect("the record is still there");
+        assert_eq!(w.criteria, vec![crit("a", true)]);
+        assert_eq!(w.last_writes.len(), 1);
+        assert_eq!(w.last_writes[0].kind, JiraWriteKind::Worklog);
     }
 
     /// jira-multi-account FR-18: today's file, byte for byte, through the store.

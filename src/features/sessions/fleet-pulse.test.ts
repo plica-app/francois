@@ -4,18 +4,14 @@ import { fleetPulse } from './fleet-pulse';
 import { groupSessionsByState } from './state-groups';
 
 const s = (id: string, status: SessionStatus) => ({ id, status }) as unknown as SessionMeta;
-const counts = (sessions: SessionMeta[], unseen: Record<string, true> = {}, orphans = 0) =>
-  Object.fromEntries(fleetPulse(groupSessionsByState(sessions, unseen), unseen, orphans).map((x) => [x.key, x.count]));
+const counts = (sessions: SessionMeta[], unseen: Record<string, true> = {}) =>
+  Object.fromEntries(fleetPulse(groupSessionsByState(sessions, unseen), unseen).map((x) => [x.key, x.count]));
 
 describe('fleetPulse', () => {
   const fleet = [s('a', 'awaiting_approval'), s('b', 'error'), s('c', 'running'), s('d', 'idle'), s('e', 'idle'), s('f', 'done')];
 
   it('partitions the sessions in view: a new one is not also idle, archived takes no width', () => {
     expect(counts(fleet, { d: true })).toEqual({ attention: 2, running: 1, fresh: 1, idle: 1 });
-  });
-
-  it('counts waiting Cohorte features with no session among what needs you', () => {
-    expect(counts([], {}, 2).attention).toBe(2);
   });
 
   it('is all zeros on an empty scope', () => {
