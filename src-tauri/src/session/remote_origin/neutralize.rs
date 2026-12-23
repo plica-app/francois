@@ -135,6 +135,47 @@ mod tests {
         assert!(!n.claude_args.contains(&"--mcp-config"));
     }
 
+    /// PLIC-31 (S1): the launcher's own settings — `ask` on every Claude Code tool that runs a
+    /// command (inventory of 2.1.357), `deny` on the worktree switchers, nothing for Read / Grep
+    /// / Glob — reach every Claude turn's argv.
+    #[test]
+    fn claude_asks_before_every_tool_that_runs_a_command() {
+        let v: serde_json::Value = serde_json::from_str(CLAUDE_SETTINGS).unwrap();
+        let list = |k: &str| -> Vec<String> {
+            v["permissions"][k]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|x| x.as_str().unwrap().to_string())
+                .collect()
+        };
+        assert_eq!(list("ask"), CLAUDE_ASK);
+        assert_eq!(list("deny"), CLAUDE_DENY);
+        for t in [
+            "Bash",
+            "PowerShell",
+            "Monitor",
+            "Skill",
+            "Agent",
+            "Task",
+            "Workflow",
+            "SendMessage",
+        ] {
+            assert!(CLAUDE_ASK.contains(&t), "{t}");
+        }
+        for t in ["Read", "Grep", "Glob"] {
+            assert!(!CLAUDE_ASK.contains(&t) && !CLAUDE_DENY.contains(&t), "{t}");
+        }
+        assert_eq!(v.as_object().unwrap().len(), 1, "permissions only");
+        let n = for_tool(AgentRuntime::ClaudeCode);
+        assert!(n
+            .claude_args
+            .windows(2)
+            .any(|w| w == ["--settings", CLAUDE_SETTINGS]));
+        assert_eq!(n.id, "claude-code-v2");
+        assert!(n.card_notes.iter().any(|l| l.contains("approval")));
+    }
+
     #[test]
     fn tools_mi6_has_not_settled_are_not_verified() {
         for rt in [

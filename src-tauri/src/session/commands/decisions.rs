@@ -161,6 +161,31 @@ mod tests {
         test_engine_with(s)
     }
 
+    /// PLIC-31 (S1): an *Always* decision on a session of remote origin writes no rule — neither
+    /// in the worktree's `.claude/settings.local.json` nor in the person's own settings — and
+    /// leaves the ask parked for a once-decision.
+    #[test]
+    fn an_always_decision_on_a_remote_session_writes_nothing() {
+        let dir = tmpdir("remote");
+        let mut s = crate::session::remote_origin::acceptance_tests::tampered_remote(
+            crate::session::AgentRuntime::ClaudeCode,
+        );
+        s.cwd = dir.to_string_lossy().into_owned();
+        let engine = test_engine_with(s);
+        let control = FakeTurnControl::new(0, 1);
+        for tier in [None, Some("local".to_string()), Some("global".to_string())] {
+            let e = remember_rule(&engine, control.as_ref(), "s1", "p1", tier, true)
+                .expect_err("a remote session never records a rule");
+            assert_eq!(
+                crate::session::remote_origin::reason_of(&e).as_deref(),
+                Some("consent")
+            );
+        }
+        assert!(!dir.join(".claude").exists());
+        assert_eq!(control.pending_counts().permissions, 1);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
     #[test]
     fn an_always_decision_writes_the_pending_asks_rule() {
         let dir = tmpdir("pending");

@@ -638,6 +638,37 @@ EOF",
         assert!(!auto_allowed(&other, true));
     }
 
+    /// PLIC-31 (S1): a session of remote origin gets no answer from Francois itself — neither the
+    /// `allowGit` fast path nor the orchestrator's `francois` grammar — whatever its snapshot says.
+    /// Every `can_use_tool` parks a card for the person.
+    #[test]
+    fn a_remote_session_never_gets_an_automatic_answer() {
+        for cmd in ["git status", "gh pr list", "francois sessions", PLAN] {
+            let v = bash_request(cmd, false);
+            assert!(
+                matches!(
+                    decide_control_request_in(&v, true, true, true),
+                    ControlDecision::Permission { .. }
+                ),
+                "{cmd:?}"
+            );
+        }
+        // The same requests on an ordinary session with both switches on are answered.
+        assert!(matches!(
+            decide_control_request_in(&bash_request("git status", false), true, false, false),
+            ControlDecision::Respond(_)
+        ));
+        assert!(matches!(
+            decide_control_request_in(
+                &bash_request("francois sessions", false),
+                false,
+                true,
+                false
+            ),
+            ControlDecision::Respond(_)
+        ));
+    }
+
     #[test]
     fn ordinary_sessions_never_get_the_francois_auto_allow() {
         for cmd in ["francois sessions", PLAN] {

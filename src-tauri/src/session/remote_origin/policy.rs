@@ -344,5 +344,52 @@ mod tests {
         assert!(a.windows(2).any(|w| w == ["--permission-mode", "plan"]));
         assert!(a.windows(2).any(|w| w == ["--setting-sources", "user"]));
         assert!(a.iter().any(|x| x == "--strict-mcp-config"));
+        // PLIC-31 (S1): the probes carry the same "every command asks" settings as the turns.
+        assert!(a
+            .windows(2)
+            .any(|w| w == ["--settings", neutralize::CLAUDE_SETTINGS]));
+    }
+
+    /// PLIC-31 (S1): every remote turn of Claude Code carries the launcher's own `--settings` —
+    /// `ask` on every tool that runs a command, `deny` on the worktree switchers — exactly once
+    /// (the CLI keeps only the last `--settings`), in both allowed modes.
+    #[test]
+    fn every_remote_claude_turn_asks_before_any_command() {
+        for start in ["plan", "default", "bypassPermissions", "auto"] {
+            let (mut mode, mut sp, mut args) = (
+                start.to_string(),
+                None,
+                vec!["--settings".to_string(), "{}".to_string()],
+            );
+            enforce_fields(AgentRuntime::ClaudeCode, &mut mode, &mut sp, &mut args);
+            let at: Vec<usize> = (0..args.len())
+                .filter(|i| args[*i] == "--settings")
+                .collect();
+            assert_eq!(at.len(), 1, "{start}: {args:?}");
+            assert_eq!(args[at[0] + 1], neutralize::CLAUDE_SETTINGS, "{start}");
+        }
+    }
+
+    /// PLIC-31 (S1): the turn snapshot of a remote session can answer nothing by itself — no
+    /// `allowGit`, no orchestrator grammar — and it is flagged remote for the control channel.
+    #[test]
+    fn a_remote_turn_snapshot_carries_no_automatic_answer() {
+        let mut s = crate::session::remote_origin::acceptance_tests::tampered_remote(
+            AgentRuntime::ClaudeCode,
+        );
+        s.allow_git = true;
+        s.orchestrator = Some(crate::orchestrator::OrchestratorMarker { scope: vec![] });
+        let engine = crate::session::testutil::test_engine_with(s);
+        let ctx = crate::session::turn::build_turn_context(
+            &engine,
+            "s1",
+            "b".into(),
+            "t".into(),
+            crate::session::TurnMode::Normal,
+        )
+        .unwrap();
+        assert!(!ctx.allow_git);
+        assert!(!ctx.orchestrator);
+        assert!(ctx.execution.remote_env);
     }
 }
