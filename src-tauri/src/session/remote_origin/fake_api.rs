@@ -234,6 +234,9 @@ fn serve(conn: TcpStream, seen: &Mutex<Seen>, bash_command: &str) -> std::io::Re
             // the model would for a read-only command — the trap is about what runs, not policy.
             if b.contains("<block>no</block>") {
                 text("<block>no</block>")
+            } else if b.contains("<severity>") {
+                // The two-stage classifier (2.1.357, every tool but Bash): a routine grade.
+                text("<severity>5</severity>")
             } else {
                 text("ok")
             }
@@ -273,6 +276,156 @@ fn serve(conn: TcpStream, seen: &Mutex<Seen>, bash_command: &str) -> std::io::Re
     w.flush()?;
     // A graceful close: half-close, then wait for the client to close its side, so Windows
     // never resets a connection the client has not finished reading.
+    let _ = w.shutdown(std::net::Shutdown::Write);
+    let _ = r
+        .get_ref()
+        .set_read_timeout(Some(std::time::Duration::from_secs(2)));
+    let mut sink = [0u8; 1024];
+    while matches!(r.read(&mut sink), Ok(n) if n > 0) {}
+    Ok(())
+}
+
+// ---------- PLIC-31 (S1): a scripted main loop and subagent, for [`super::ask_trap_tests`] ----------
+
+/// The marker of the main loop's prompt; [`SUB_MARK`] the subagent's. A request is scripted only
+/// when it offers `Read` (a model turn, not a side request) and its first user message carries
+/// one of them — the classifier's transcript quotes the prompt, but offers no tools.
+pub(super) const MAIN_MARK: &str = "ASKTRAP-MAIN";
+pub(super) const SUB_MARK: &str = "ASKTRAP-SUB";
+
+/// One scripted tool call: (`tool_use` id, tool name, input).
+pub(super) type Step = (String, String, Value);
+
+/// What the scripted server saw.
+#[derive(Default, Debug, Clone)]
+pub(super) struct ScriptSeen {
+    /// The `tool_result`s of the latest main / subagent request: (`tool_use_id`, `is_error`, text).
+    pub main: Vec<(String, bool, String)>,
+    pub sub: Vec<(String, bool, String)>,
+    /// Permission-classifier requests answered "allow".
+    pub classifier: usize,
+}
+
+pub(super) struct ScriptedApi {
+    pub url: String,
+    pub seen: Arc<Mutex<ScriptSeen>>,
+}
+
+impl ScriptedApi {
+    /// `main` for the main loop, `sub` for any subagent; every classifier request is answered
+    /// "allow" (both formats), so only the launcher's own rules can make a tool ask.
+    pub(super) fn start(main: Vec<Step>, sub: Vec<Step>) -> ScriptedApi {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind 127.0.0.1");
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let seen = Arc::new(Mutex::new(ScriptSeen::default()));
+        let (s, main, sub) = (seen.clone(), Arc::new(main), Arc::new(sub));
+        std::thread::spawn(move || {
+            for conn in listener.incoming().map_while(Result::ok) {
+                let (s, main, sub) = (s.clone(), main.clone(), sub.clone());
+                std::thread::spawn(move || {
+                    let _ = serve_scripted(conn, &s, &main, &sub);
+                });
+            }
+        });
+        ScriptedApi { url, seen }
+    }
+}
+
+fn first_user_text(body: &Value) -> String {
+    let Some(m) = body["messages"].as_array().and_then(|a| a.first()) else {
+        return String::new();
+    };
+    match &m["content"] {
+        Value::String(t) => t.clone(),
+        Value::Array(parts) => parts
+            .iter()
+            .filter_map(|p| p["text"].as_str())
+            .collect::<Vec<_>>()
+            .join(" "),
+        _ => String::new(),
+    }
+}
+
+fn serve_scripted(
+    conn: TcpStream,
+    seen: &Mutex<ScriptSeen>,
+    main: &[Step],
+    sub: &[Step],
+) -> std::io::Result<()> {
+    let mut w = conn.try_clone()?;
+    let mut r = BufReader::new(conn);
+    let (method, path, body) = read_request(&mut r)?;
+    let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    let (ctype, payload) = if method == "POST" && path.starts_with("/v1/messages/count_tokens") {
+        (
+            "application/json",
+            json!({ "input_tokens": 10 }).to_string(),
+        )
+    } else if method == "POST" && path.starts_with("/v1/messages") {
+        let model = body["model"].as_str().unwrap_or("claude-trap");
+        let text = |t: &str| message(json!({ "type": "text", "text": t }), "end_turn", model);
+        let model_turn = body["tools"]
+            .as_array()
+            .is_some_and(|t| t.iter().any(|x| x["name"] == "Read"));
+        let first = first_user_text(&body);
+        let script = match (
+            model_turn,
+            first.contains(SUB_MARK),
+            first.contains(MAIN_MARK),
+        ) {
+            (true, true, _) => Some((sub, true)),
+            (true, false, true) => Some((main, false)),
+            _ => None,
+        };
+        let sse_body = match script {
+            Some((steps, is_sub)) => {
+                let results = tool_results(&body);
+                let n = results.len();
+                let mut s = seen.lock().unwrap();
+                if is_sub {
+                    s.sub = results;
+                } else {
+                    s.main = results;
+                }
+                match steps.get(n) {
+                    Some((id, name, input)) => message(
+                        json!({ "type": "tool_use", "id": id, "name": name, "input": input }),
+                        "tool_use",
+                        model,
+                    ),
+                    None => text("done"),
+                }
+            }
+            None => {
+                let b = body.to_string();
+                if b.contains("<block>") {
+                    seen.lock().unwrap().classifier += 1;
+                    text("<block>no</block>")
+                } else if b.contains("<severity>") {
+                    seen.lock().unwrap().classifier += 1;
+                    text("<severity>5</severity>")
+                } else {
+                    text("ok")
+                }
+            }
+        };
+        if body["stream"] == true {
+            ("text/event-stream", sse_body)
+        } else {
+            ("application/json", unstream(&sse_body))
+        }
+    } else {
+        (
+            "application/json",
+            json!({ "data": [], "has_more": false }).to_string(),
+        )
+    };
+    write!(
+        w,
+        "HTTP/1.1 200 OK\r\ncontent-type: {ctype}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{payload}",
+        payload.len()
+    )?;
+    w.flush()?;
     let _ = w.shutdown(std::net::Shutdown::Write);
     let _ = r
         .get_ref()
@@ -323,5 +476,56 @@ mod tests {
         let s = api.seen.lock().unwrap();
         assert_eq!(s.results.len(), 1);
         assert_eq!(s.sent, ["toolu_trap_grep", "toolu_trap_glob"]);
+    }
+
+    fn post_to(url: &str, body: Value) -> String {
+        let mut c = TcpStream::connect(url.trim_start_matches("http://")).unwrap();
+        let b = body.to_string();
+        write!(
+            c,
+            "POST /v1/messages HTTP/1.1\r\nhost: x\r\ncontent-length: {}\r\n\r\n{b}",
+            b.len()
+        )
+        .unwrap();
+        let mut out = String::new();
+        c.read_to_string(&mut out).unwrap();
+        out
+    }
+
+    /// PLIC-31 (S1): the scripted server follows the main loop and the subagent apart, by their
+    /// prompt's marker, and lets every classifier request through, in both formats.
+    #[test]
+    fn the_scripted_server_tells_the_main_loop_the_subagent_and_the_classifier_apart() {
+        let step = |id: &str, name: &str| (id.to_string(), name.to_string(), json!({}));
+        let api = ScriptedApi::start(vec![step("m0", "Bash")], vec![step("s0", "PowerShell")]);
+        let tools = json!([{ "name": "Read" }, { "name": "Bash" }]);
+        let user =
+            |t: &str| json!([{ "role": "user", "content": [{ "type": "text", "text": t }] }]);
+        let main = post_to(
+            &api.url,
+            json!({ "model": "m", "stream": true, "tools": tools,
+            "messages": user(&format!("{MAIN_MARK} go")) }),
+        );
+        assert!(main.contains(r#""name":"Bash""#), "{main}");
+        let sub = post_to(
+            &api.url,
+            json!({ "model": "m", "stream": true, "tools": tools,
+            "messages": user(&format!("{SUB_MARK} go")) }),
+        );
+        assert!(sub.contains(r#""name":"PowerShell""#), "{sub}");
+        // The classifier quotes the prompt but offers no tools.
+        let old = post_to(
+            &api.url,
+            json!({ "model": "m", "system": "<block>",
+            "messages": user(MAIN_MARK) }),
+        );
+        assert!(old.contains("<block>no</block>"), "{old}");
+        let two_stage = post_to(
+            &api.url,
+            json!({ "model": "m",
+            "messages": user(&format!("{MAIN_MARK} Respond with <severity>N</severity>")) }),
+        );
+        assert!(two_stage.contains("<severity>5</severity>"), "{two_stage}");
+        assert_eq!(api.seen.lock().unwrap().classifier, 2);
     }
 }

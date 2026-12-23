@@ -39,6 +39,8 @@ pub(crate) mod acceptance_tests;
 #[cfg(test)]
 mod adverse_tests;
 #[cfg(test)]
+mod ask_trap_tests;
+#[cfg(test)]
 mod fake_api;
 #[cfg(test)]
 mod git_refusal_trap_tests;

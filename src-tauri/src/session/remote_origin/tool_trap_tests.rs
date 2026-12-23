@@ -62,11 +62,13 @@
 //!   and through `cmd`; `Grep`, `Glob` and the `Bash` probe (`git`, `where`, `cygpath`, `rg`,
 //!   `cmd //c git`) return non-error results; no planted library is loaded.
 //!
-//! Seen on the way (not this trap's question): under the remote argv (`--permission-mode plan`,
-//! `--permission-prompt-tool stdio`) Claude Code 2.1.345 sends the `Bash` call to its auto-mode
-//! permission classifier (a request to the API, model `claude-sonnet-5-5`) and **never** asks
-//! through the control channel — allowed or blocked, no `can_use_tool` reaches Francois. The fake
-//! API answers that classifier `<block>no</block>`.
+//! Seen on the way (not this trap's question): under the remote argv of PLIC-29
+//! (`--permission-mode plan`, `--permission-prompt-tool stdio`) Claude Code 2.1.345 sent the `Bash`
+//! call to its auto-mode permission classifier (a request to the API) and **never** asked through
+//! the control channel. PLIC-31 (S1) changed that: the launcher's own `--settings` puts `Bash` (and
+//! every other tool that runs a command) on `ask`, so the call now reaches the control channel,
+//! where this trap approves it like the person would ([`super::ask_trap_tests`] proves the ask).
+//! The fake API still answers a classifier request (`<block>no</block>` or `<severity>5</severity>`).
 
 use super::fake_api::{script, FakeApi};
 use super::git::NeutralGit;
