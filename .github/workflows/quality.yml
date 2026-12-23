@@ -95,6 +95,13 @@ jobs:
         with:
           node-version: 20
 
+      # doctor also checks the machine it runs on, and a runner has no git
+      # identity: without one it fails for a reason unrelated to the repo.
+      - name: Git identity for the runner
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
       - name: cohorte doctor
         env:
           COHORTE_NO_VERSION_CHECK: 1
