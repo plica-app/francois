@@ -1,7 +1,7 @@
 ---
 id: provider-workflow-runtime
 title: "10 · Workflows et orchestration portables"
-status: superseded
+status: abandoned
 superseded_by: orchestrator
 branch: feat/provider-workflow-runtime
 created: 2026-09-17

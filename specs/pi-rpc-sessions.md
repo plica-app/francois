@@ -1,7 +1,7 @@
 ---
 id: pi-rpc-sessions
 title: Pi RPC process and session lifecycle
-status: superseded
+status: abandoned
 superseded_by: process-runtime-decisions
 branch: feat/pi-rpc-sessions
 created: 2026-09-18
