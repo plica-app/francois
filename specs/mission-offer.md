@@ -160,15 +160,16 @@ Contract: `contract/mission-offer.ts`.
 - Offers live in memory: after a restart `mission.wait` answers `MISSION_NOT_FOUND` (Hameau:
   `failed francois`), even for a session that started. The spec's 24 h holds only while the app runs.
 - `finished` is seen only if a tick (a `mission.wait`, a card read) observes the turn running.
-- **Accepted risk, to be validated by Antoine (MI-11 M-c): the job check is a mitigation, not
-  a boundary.** Only an anonymous caller placed outside every session's job may call the
+- **Open risk, not accepted yet — Antoine has still to decide (MI-11 M-c): the job check is a
+  mitigation, not a boundary.** Only an anonymous caller placed outside every session's job may call the
   `mission.*` verbs (FR-2), but nothing on the pipe proves it is Hameau. The job check places a
   process, it does not authenticate one. Ways around it that stay open: an agent whose command
-  is allowed (in `plan`, by Claude Code's classifier; widened, by the person) has a process
+  the person approved (every command asks since S1, §9) has a process
   created **outside** the job by a broker — WMI `Win32_Process.Create`, the Task Scheduler
   (`schtasks`), a running Explorer or shell asked to open a file, a service — and offers from
   there; a client that exits right after connecting and whose id is reused by an older process
-  (bounded by the creation-time check). Not in a job, and so not refused: Cohorte's confirm runs
+  (bounded by the creation-time check). **Not in a job, and so not refused — the Cohorte
+  launches**: Cohorte's confirm runs
   and Cohorte's runs through its CLI, with the background drives they hand off to (`--detach`),
   which must outlive the run that started them and which a kill-on-close job would end. The PTY
   launches keep a window of a few instructions
@@ -181,14 +182,10 @@ Contract: `contract/mission-offer.ts`.
   Mutual proof (spec open question 4) is not implemented: nothing Hameau holds is unreadable to
   an agent running under the same account. A blocked card holds the single slot until refused or
   expired.
-- Claude Code 2.1.345 under a remote session's argv (`--permission-mode plan`,
-  `--permission-prompt-tool stdio`) sends a `Bash` call to its own auto-mode permission
-  classifier (one more Messages API request, on the session's account) and does **not** ask
-  through the control channel: no approval card is shown for it, whether the classifier allows or
-  blocks it (seen in the tool-phase trap, §7, with a fake API answering the classifier and a
-  temporary configuration that sets no permission defaults). The
-  read-only ceiling therefore rests, for `Bash`, on Claude Code's plan mode and that classifier,
-  not on an approval by the person. Not changed here; to decide.
+- *Closed by S1 (§9).* Claude Code 2.1.345 under PLIC-29's remote argv (`--permission-mode
+  plan`, `--permission-prompt-tool stdio`) sent a `Bash` call to its own auto-mode permission
+  classifier and did **not** ask through the control channel. Since S1 every tool that runs a
+  command is on the launcher's `ask` list, so the person decides each one.
 - **V1: Windows, Claude Code only (D1). Codex and Grok are excluded**, through Francois and
   without it (Hameau refuses them on its own launch path too).
 - `AppEnv::build`, `launch::resolve` / `start` and the React card are not run end to end in tests
@@ -197,7 +194,7 @@ Contract: `contract/mission-offer.ts`.
   agent writes itself comes after it and wins — so do the variables it sets on its own command
   line (`GIT_CONFIG_GLOBAL` / `GIT_CONFIG` naming a committed file, `-c include.path=<committed
   file>`, `GIT_DIR` on a git directory it unpacked or cloned), like any program the agent chooses to run: the
-  gate there is the session's mode (and, for `Bash` in `plan`, Claude Code's classifier above).
+  gate there is the person's approval of that command (S1, §9).
   It also overrides the person's own global settings for the session — their credential helper,
   signing program, pager, editor, global hooks and attributes file — and a widening does not lift
   it: after the person moves the session to `default`, an approved `git commit` runs no husky
@@ -249,8 +246,8 @@ Defects the tests found, fixed with them:
 with the refusals below extended to every `merge.<x>.*` and `merge.default`, `hook.*`, includes
 into a working tree, and a git directory committed in the tree. Same id as Hameau's.
 
-Claude Code 2.1.345 runs read-only git commands without asking, even in `plan` (its start-up, the
-`Bash` tool through its classifier), and so may the person's hooks. Each reads the repository's
+Claude Code runs git without asking at its start-up, and so may the person's hooks; before S1
+(§9) its `Bash` tool did too, in `plan`, through its classifier. Each reads the repository's
 configuration — `.git/config`, `config.worktree`, what they include (a committed file included
 by path, or by `includeIf onbranch:mission/**`) — and runs the programs it names. Hameau's
 shadow-session trap saw `core.fsmonitor` and husky's `core.hooksPath` fire that way. Invariant 6
@@ -346,8 +343,32 @@ by analogy:
   `config` git cannot parse — ssh, YAML — answers 1 and passes, since git cannot open it as a
   repository either; any other failure refuses). Checked when the plan is resolved, so at the
   card and at Start (`NeutralGit::check_tree`). An ordinary tree with a `src/objects/` folder,
-  or a file named `config` beside neither `HEAD`, `objects` nor `refs`, passes.
+  or a file named `config` beside neither `HEAD`, `objects` nor `refs`, passes. Names are
+  compared in Unicode case (MI-11 H2-a: NTFS joins `ÉÉ` and `éé`).
+- **The same shapes on disk** (MI-11 H2-a): NTFS also joins paths no case fold sees — 8.3
+  aliases (`aparen~1` is `aparentdir` on a volume that makes short names: C: does, E: does
+  not). After the worktree is written and before anything runs in it, `disk_shape::check` reads
+  its folders back by their real names (reparse points counted by name, never followed) and
+  applies R1/R2; a failure removes the worktree and its branch (so a new offer is not
+  `branchExists`). Traps: `tree_trap_tests` (8.3 on C:, `É`/`é`; each passes the name-only check).
+- A **file that points at a git directory** (MI-11 H2-b): a blob starting with `gitdir:` —
+  symbolic links included, which `core.symlinks=false` writes as files — is what `--git-dir` /
+  `GIT_DIR` accept as a pointer to a git directory anywhere (a share, another disk). Found with
+  `git grep -l -G -e ^gitdir:` (which does not search links) plus every mode-120000 entry, each
+  blob's own first bytes deciding; refused at the plan and Start, and again on disk. A file that
+  merely mentions `gitdir:` past its first bytes passes.
+- `core.unsetEnvVars` (MI-11 F-n1): Git for Windows removes the variables it names from every
+  git it starts — `GIT_CONFIG_COUNT` would drop the session's command scope.
 - A sha256 repository: the session's attribute source is sha1's empty tree.
+
+**Filters** (MI-11 M-d): `git archive` reads the archived tree's `.gitattributes` whatever
+`GIT_ATTR_SOURCE` / `attr.tree` say, so the tree picks which of the person's filters runs. For
+every `filter.<x>` found in any scope (`git config --list --show-scope --includes`), plus `lfs`
+always, the session's command scope sets `filter.<x>.smudge`, `.clean` and `.process` empty and
+`.required=false`. The names are read for the plan (so they are in its environment and the
+fingerprint), and for each mission worktree when it is registered — at launch, at load, before
+every turn — so every claude spawn of the session and Francois's own git there get them
+(`env::for_worktree`, `worktrees::git_env_for`). Trap: `git archive` (tar and zip) runs none.
 
 Not neutralised, because they come from outside the repository: the person's environment
 (`GIT_EXTERNAL_DIFF`, `GIT_SSH_COMMAND`, `GIT_ASKPASS`, `GIT_PROXY_COMMAND` beat the
@@ -408,3 +429,40 @@ Differences that remain, each on purpose:
 | `protocol.git.allow` | not set (`protocol.allow=never` and the empty `GIT_ALLOW_PROTOCOL` cover it) | `never` | same: no `git://`, so no `core.gitProxy` |
 | Planned mission worktree in the include check | at Start, after `worktree add` (listed by `git worktree list`) | at the plan too | same refusal, earlier on Hameau |
 
+## 9. Every command asks the person (S1, PLIC-31 third verification)
+
+**Decision** (delegated by Antoine): in a session of remote origin, no command runs without the
+person's approval. The git neutralisation (§8) stays, as a second barrier.
+
+- **The settings.** Every Claude spawn of the session — first turn, later turns, `--resume`,
+  `/compact`, the context and usage probes — carries the launcher's own `--settings`
+  (`neutralize::CLAUDE_SETTINGS`, once: the CLI keeps only the last `--settings`): `ask` on
+  `Bash`, `PowerShell`, `Monitor`, `Skill`, `SendMessage`, `Agent`, `Task`, `Workflow`; `deny`
+  on `EnterWorktree`, `ExitWorktree`. Whole tools, never a pattern (`Bash(git *)` is bypassed by
+  `cmd /c git`, `env git`, a variable, an absolute path or a script). The repository never
+  supplies it (`--setting-sources user`). It is in the plan's argv, hence the fingerprint, and
+  the profile is `claude-code-v2`. The card's tool note says every command will ask.
+- **Inventory (Claude Code 2.1.357).** From the `init` tools list and each tool's schema:
+  `Bash` (and `run_in_background`), `PowerShell` (when `CLAUDE_CODE_USE_POWERSHELL_TOOL` is set),
+  `Monitor` (a watched command), `Skill` (`` !`…` `` lines run at load), `Agent`/`Task`
+  (`isolation: "worktree"` makes Claude Code run git), `Workflow`, `SendMessage` (text to another
+  Claude session on the machine), `EnterWorktree`/`ExitWorktree` (git, and a move into a tree no
+  launch check saw). The rest start no command. The trap fails on any `init` tool not classified.
+- **Francois answers nothing by itself.** For a remote session the control channel's fast paths
+  are off whatever the snapshot says (`decide_control_request_in`: no `allowGit`, no
+  orchestrator grammar), the card offers `allowOnce` / `denyOnce` only, and a rule write
+  (*Always allow*/*Always deny*) is refused `consent` (`policy::rule_guard`).
+- **Proof** (`ask_trap_tests`, real CLI, `FRANCOIS_TRAPS_CLI=1`): a fake API whose classifier
+  answers "allow" to everything; the person's `allow` rules on `Bash`, `Bash(*)`, `Bash(git:*)`
+  and the other tools, a skill with `allowed-tools: Bash(*)`, a user agent in
+  `permissionMode: bypassPermissions`, a `PreToolUse` hook answering `allow`. Control arm (no
+  launcher settings): the commands run unasked. Plan and default: each command-running tool asks,
+  the subagent's own `Bash` too; with every ask denied (but the spawn) or left unanswered nothing
+  runs; `Read`/`Grep`/`Glob` run unasked; the hook still runs; `EnterWorktree` is refused. With
+  every ask approved the commands run. Each real `control_request` parks in Francois with
+  `allowGit` and the orchestrator flag on.
+- **What remains.** An approved command runs with the person's rights, in `plan` too (plan mode
+  does not stop it writing), and §8 does not hold a command that gives git another
+  configuration itself or runs a program of the repository. The person's hooks run what they
+  name. A tool a later CLI adds is not covered until classified (the CLI is pinned and does not
+  update itself during the session).

@@ -411,4 +411,31 @@ mod tests {
         assert!(!ctx.orchestrator);
         assert!(ctx.execution.remote_env);
     }
+
+    /// PLIC-31 (S1): a resumed turn (`--resume`, a session reopened after a restart) carries the
+    /// launcher's settings exactly like the first.
+    #[test]
+    fn a_resumed_remote_turn_still_asks_before_any_command() {
+        let mut s = crate::session::remote_origin::acceptance_tests::tampered_remote(
+            AgentRuntime::ClaudeCode,
+        );
+        s.claude_session_id = Some("thread-1".into());
+        let engine = crate::session::testutil::test_engine_with(s);
+        let ctx = crate::session::turn::build_turn_context(
+            &engine,
+            "s1",
+            "b".into(),
+            "t".into(),
+            crate::session::TurnMode::Normal,
+        )
+        .unwrap();
+        let args = crate::session::adapter::native_turn_args(&ctx);
+        assert!(args.windows(2).any(|w| w == ["--resume", "thread-1"]));
+        let settings: Vec<&String> = args
+            .windows(2)
+            .filter(|w| w[0] == "--settings")
+            .map(|w| &w[1])
+            .collect();
+        assert_eq!(settings, [neutralize::CLAUDE_SETTINGS]);
+    }
 }
