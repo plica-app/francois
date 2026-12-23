@@ -105,6 +105,8 @@ pub(crate) struct PlanInputs<'a> {
     pub account_home: &'a dyn Fn(&str) -> Option<String>,
     /// Hameau is installed here, so its marker rides every turn (`child_env::hameau_detected`).
     pub hameau_detected: bool,
+    /// MI-11 M-d: the filters git sees in the repository (every scope), neutralised.
+    pub filters: Vec<String>,
 }
 
 /// The plan from what the machine says now. Pure.
@@ -173,7 +175,7 @@ pub(crate) fn plan_of(i: PlanInputs<'_>) -> Result<LocalPlan, AppError> {
         );
     }
     // MI-11 N1: finished as every claude of the session will be (`remote_origin::env`).
-    let env = super::env::apply(env);
+    let env = super::env::apply_with(env, &i.filters);
     Ok(LocalPlan {
         project_id: i.project_id.to_string(),
         folder: i.root.to_string(),
@@ -192,7 +194,7 @@ pub(crate) fn plan_of(i: PlanInputs<'_>) -> Result<LocalPlan, AppError> {
             git::SESSION_GIT_PROFILE
         ),
         tool_args,
-        git_env: git::session_env(),
+        git_env: git::session_env_with(&i.filters),
         include_jira_comments: i.settings.include_jira_comments,
         jira_start_write: i.settings.jira_start_write,
         programs: i.programs,
@@ -271,6 +273,7 @@ pub(crate) fn resolve(
     };
     // PLIC-31: what the session's git environment cannot override, refused before the card.
     git.check_session_config()?;
+    let filters = git.filters()?;
     let head = git.head()?;
     // PLIC-31 (MI-11 H2): a git directory committed in that tree, refused (plan and Start).
     git.check_tree(&head)?;
@@ -292,6 +295,7 @@ pub(crate) fn resolve(
         programs,
         account_home: &|id| crate::account::config_dir_of(app, id),
         hameau_detected: crate::session::child_env::hameau_detected(),
+        filters,
     })
 }
 
@@ -401,6 +405,12 @@ pub(crate) fn start(
     // Again in the worktree: an `includeIf onbranch:mission/**` or `gitdir:` include only
     // applies there.
     if let Err(e) = git::NeutralGit::open(&p.worktree).and_then(|w| w.check_session_config()) {
+        git.remove_worktree(&p.branch, &p.worktree);
+        return Err(e);
+    }
+    // PLIC-31 (MI-11 H2-a/b): the tree as written on disk — 8.3 aliases and case folding join
+    // paths the plan saw apart. Nothing has run in it: the worktree and its branch go.
+    if let Err(e) = super::disk_shape::check(&p.worktree) {
         git.remove_worktree(&p.branch, &p.worktree);
         return Err(e);
     }
@@ -610,6 +620,7 @@ mod tests {
             programs: test_programs(),
             account_home: &|_| None,
             hameau_detected: false,
+            filters: Vec::new(),
         }
     }
 

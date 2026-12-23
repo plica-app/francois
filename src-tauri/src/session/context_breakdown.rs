@@ -446,9 +446,13 @@ fn claude_spawn(t: &ProbeTarget, config_dir: Option<&str>) -> ProbeSpawn {
         program,
         argv,
         // PLIC-31 (MI-11 N1): a remote session's probe gets the same finished environment.
-        env: super::remote_origin::env::apply_if(
+        env: super::remote_origin::env::for_worktree_if(
             t.remote,
-            super::account_env(config_dir, &t.runtime, &[]),
+            &t.cwd,
+            super::remote_origin::env::apply_if(
+                t.remote,
+                super::account_env(config_dir, &t.runtime, &[]),
+            ),
         ),
         cwd: (t.runtime != "wsl").then(|| t.cwd.clone()),
     }

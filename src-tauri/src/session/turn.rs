@@ -155,6 +155,8 @@ pub fn begin_turn(
         }
         remote_origin::policy::enforce_turn(&mut ctx, agent_runtime);
         ctx.execution.remote_env = true;
+        // MI-11 M-d: the filters git sees in the worktree now, for this turn's environment.
+        remote_origin::worktrees::register(&ctx.cwd);
     }
 
     if let Err(e) = adapter.preflight(app, &ctx) {

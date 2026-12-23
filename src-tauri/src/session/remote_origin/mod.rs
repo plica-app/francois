@@ -25,6 +25,7 @@
 //! named in its doc comment (`OPEN QUESTION`).
 
 pub(crate) mod brief;
+pub(crate) mod disk_shape;
 pub(crate) mod env;
 pub(crate) mod git;
 pub(crate) mod launch;
@@ -56,6 +57,8 @@ mod shadow_trap_tests;
 mod tool_trap_tests;
 #[cfg(test)]
 mod trap_repo_tests;
+#[cfg(test)]
+mod tree_trap_tests;
 
 use crate::ipc::{AppError, ErrorCode};
 use serde::{Deserialize, Serialize};

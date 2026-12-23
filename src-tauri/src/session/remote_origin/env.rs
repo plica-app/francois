@@ -34,7 +34,14 @@ pub(crate) const FORCED: [(&str, &str); 2] = [(NO_CWD_SEARCH, "1"), (NO_AUTOUPDA
 
 /// `env` made fit for a claude of a remote-origin session: the forced variables last (any
 /// earlier spelling of them removed, case-insensitively on Windows) and no caller identity.
+/// Its git part neutralises `lfs` only; [`for_worktree`] adds the filters of the session's
+/// worktree, [`apply_with`] names them (the plan).
 pub(crate) fn apply(env: Vec<(String, String)>) -> Vec<(String, String)> {
+    apply_with(env, &[])
+}
+
+/// [`apply`] with `filters` neutralised too (MI-11 M-d).
+pub(crate) fn apply_with(env: Vec<(String, String)>, filters: &[String]) -> Vec<(String, String)> {
     let dropped = |k: &str| {
         FORCED.iter().any(|(f, _)| env_name_eq(f, k))
             || super::git::is_session_var(k)
@@ -44,8 +51,34 @@ pub(crate) fn apply(env: Vec<(String, String)>) -> Vec<(String, String)> {
     };
     let mut out: Vec<(String, String)> = env.into_iter().filter(|(k, _)| !dropped(k)).collect();
     out.extend(FORCED.iter().map(|(k, v)| (k.to_string(), v.to_string())));
-    out.extend(super::git::session_env());
+    out.extend(super::git::session_env_with(filters));
     out
+}
+
+/// PLIC-31 (MI-11 M-d): a finished remote environment ([`apply`]) whose git part neutralises the
+/// filters known for the worktree covering `cwd` ([`super::worktrees::filters_for`]).
+pub(crate) fn for_worktree(cwd: &str, env: Vec<(String, String)>) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = env
+        .into_iter()
+        .filter(|(k, _)| !super::git::is_session_var(k))
+        .collect();
+    out.extend(super::git::session_env_with(
+        &super::worktrees::filters_for(cwd),
+    ));
+    out
+}
+
+/// [`for_worktree`] when `remote`, `env` unchanged otherwise.
+pub(crate) fn for_worktree_if(
+    remote: bool,
+    cwd: &str,
+    env: Vec<(String, String)>,
+) -> Vec<(String, String)> {
+    if remote {
+        for_worktree(cwd, env)
+    } else {
+        env
+    }
 }
 
 /// `apply` when `remote`, `env` unchanged otherwise.
@@ -131,7 +164,8 @@ mod tests {
             ("GIT_PAGER", "less"),
         ]));
         let git = super::super::git::session_env();
-        let count = super::super::git::SESSION_CONFIG.len().to_string();
+        // The fixed list, then `lfs`'s four filter keys (MI-11 M-d).
+        let count = (super::super::git::SESSION_CONFIG.len() + 4).to_string();
         assert_eq!(value_of(&env, "GIT_CONFIG_COUNT"), Some(count.as_str()));
         assert_eq!(value_of(&env, "GIT_CONFIG_KEY_0"), Some("core.hooksPath"));
         assert_eq!(value_of(&env, "GIT_CONFIG_KEY_40"), None);
@@ -143,6 +177,27 @@ mod tests {
         );
         // Each git variable once, last.
         assert_eq!(&env[env.len() - git.len()..], git.as_slice());
+    }
+
+    /// PLIC-31 (MI-11 M-d): a remote spawn in a mission worktree neutralises that worktree's
+    /// filters, its git part rebuilt once, last.
+    #[test]
+    fn a_worktrees_filters_reach_the_spawn_environment() {
+        let wt = format!("C:/wt/fr-env-{}", crate::session::uuid());
+        super::super::worktrees::register_with(&wt, Some(vec!["p".into()]));
+        let env = for_worktree(&format!("{wt}/sub"), apply(kv(&[("A", "1")])));
+        let git = super::super::git::session_env_with(&["p".to_string()]);
+        assert_eq!(&env[env.len() - git.len()..], git.as_slice());
+        assert!(env.iter().any(|(_, v)| v == "filter.p.smudge"));
+        assert_eq!(value_of(&env, "A"), Some("1"));
+        assert_eq!(
+            env.iter().filter(|(k, _)| k == "GIT_CONFIG_COUNT").count(),
+            1
+        );
+        assert_eq!(
+            for_worktree_if(false, &wt, kv(&[("A", "1")])),
+            kv(&[("A", "1")])
+        );
     }
 
     #[test]

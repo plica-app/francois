@@ -220,6 +220,7 @@ fn a_bypass_project_launches_read_only_or_not_at_all_for_every_tool() {
             programs: super::launch::test_programs(),
             account_home: &|_| None,
             hameau_detected: false,
+            filters: Vec::new(),
         })
         .unwrap();
         assert_eq!(p.mode, "plan", "{tool:?}");

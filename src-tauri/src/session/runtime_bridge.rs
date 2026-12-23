@@ -228,7 +228,11 @@ pub(crate) fn resolve_execution_with(
 pub(crate) fn finish_environment(ctx: &mut TurnContext) {
     let env = std::mem::take(&mut ctx.execution.environment);
     ctx.execution.environment = if ctx.execution.remote_env {
-        crate::session::remote_origin::env::apply(env)
+        // MI-11 M-d: the filters of the session's worktree neutralised too.
+        crate::session::remote_origin::env::for_worktree(
+            &ctx.cwd,
+            crate::session::remote_origin::env::apply(env),
+        )
     } else {
         crate::caller_identity::turn_env(env, &ctx.session_id, &ctx.runtime)
     };

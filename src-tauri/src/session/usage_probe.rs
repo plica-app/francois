@@ -180,9 +180,13 @@ pub fn run_probe(
             .state::<crate::session::Engine>()
             .with_session(&session_id, |s| s.remote_origin.is_some())
             .unwrap_or(false);
-        crate::session::remote_origin::env::apply_if(
+        crate::session::remote_origin::env::for_worktree_if(
             remote,
-            account_env(account_config_dir.as_deref(), &runtime, &[]),
+            &cwd,
+            crate::session::remote_origin::env::apply_if(
+                remote,
+                account_env(account_config_dir.as_deref(), &runtime, &[]),
+            ),
         )
     };
     let mut cmd = crate::process_util::spawn(program)

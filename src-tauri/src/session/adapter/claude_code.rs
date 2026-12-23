@@ -183,15 +183,20 @@ pub fn run_compact(
     let program = program_override.map(String::from).unwrap_or(program);
     let mut cmd = crate::process_util::spawn(program)
         .args(argv)
-        .envs(compact_env(
-            account_config_dir,
-            advisor,
-            runtime,
-            session_env,
-            hameau_declarations,
-            caller_env,
-            crate::session::child_env::hameau_detected(),
+        // MI-11 M-d: and the filters of the remote session's worktree.
+        .envs(crate::session::remote_origin::env::for_worktree_if(
             program_override.is_some(),
+            cwd,
+            compact_env(
+                account_config_dir,
+                advisor,
+                runtime,
+                session_env,
+                hameau_declarations,
+                caller_env,
+                crate::session::child_env::hameau_detected(),
+                program_override.is_some(),
+            ),
         ))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped());

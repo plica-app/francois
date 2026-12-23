@@ -38,6 +38,7 @@ fn plan(hameau: bool) -> launch::LocalPlan {
         programs: test_programs(),
         account_home: &|id| (id == "acc").then(|| "C:/accounts/acc".to_string()),
         hameau_detected: hameau,
+        filters: Vec::new(),
     })
     .unwrap()
 }

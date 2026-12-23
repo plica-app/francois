@@ -122,18 +122,103 @@ pub(crate) const SESSION_VARS: [(&str, &str); 7] = [
     ("GIT_SEQUENCE_EDITOR", ":"),
 ];
 
+/// The filter Git for Windows' own system configuration defines, neutralised whether it is
+/// found or not.
+pub(crate) const ALWAYS_FILTERS: [&str; 1] = ["lfs"];
+
+/// PLIC-31 (MI-11 M-d): `git archive` reads the `.gitattributes` **of the tree it archives**,
+/// whatever `GIT_ATTR_SOURCE` / `attr.tree` say, so the repository can still pick which of the
+/// person's filters runs on which path. For each filter defined in any scope, its programs are
+/// emptied and it stops being required, on the command scope (proved: `git archive HEAD` then
+/// runs none, `--format=zip` included).
+pub(crate) fn filter_overrides(filters: &[String]) -> Vec<(String, String)> {
+    let mut names: Vec<&str> = ALWAYS_FILTERS.to_vec();
+    for f in filters {
+        if !names.iter().any(|n| n == f) {
+            names.push(f);
+        }
+    }
+    names
+        .into_iter()
+        .flat_map(|n| {
+            [
+                (format!("filter.{n}.smudge"), String::new()),
+                (format!("filter.{n}.clean"), String::new()),
+                (format!("filter.{n}.process"), String::new()),
+                (format!("filter.{n}.required"), "false".to_string()),
+            ]
+        })
+        .collect()
+}
+
+/// The filter names of `git config --list --show-scope --includes -z` (every scope): the
+/// subsection of each `filter.<name>.<var>`, `<name>` as git prints it (case kept, dots allowed).
+pub(crate) fn filter_names(listing: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut it = listing.split('\0');
+    while let (Some(_scope), Some(entry)) = (it.next(), it.next()) {
+        let key = entry.split_once('\n').map(|(k, _)| k).unwrap_or(entry);
+        let Some(rest) = key
+            .get(..7)
+            .filter(|p| p.eq_ignore_ascii_case("filter."))
+            .map(|_| &key[7..])
+        else {
+            continue;
+        };
+        if let Some((name, _var)) = rest.rsplit_once('.') {
+            if !name.is_empty() && !out.iter().any(|n| n == name) {
+                out.push(name.to_string());
+            }
+        }
+    }
+    out
+}
+
+/// The filters git sees in `cwd` (every scope, includes followed), read under the session's own
+/// environment; `None` when git cannot say.
+pub(crate) fn filters_in(cwd: &str) -> Option<Vec<String>> {
+    filters_in_with(cwd, &[])
+}
+
+/// [`filters_in`] with `extra` added to git's environment (tests: an isolated global file).
+pub(crate) fn filters_in_with(cwd: &str, extra: &[(String, String)]) -> Option<Vec<String>> {
+    let git = program::git().ok()?;
+    let o = crate::process_util::spawn(git.path())
+        .args(["config", "--list", "--show-scope", "--includes", "-z"])
+        .current_dir(cwd)
+        .envs(session_env())
+        .envs(extra.to_vec())
+        .stdin(Stdio::null())
+        .output()
+        .ok()?;
+    o.status
+        .success()
+        .then(|| filter_names(&String::from_utf8_lossy(&o.stdout)))
+}
+
 /// The git part of a remote session's environment: [`NEUTRAL_ENV`], [`SESSION_VARS`] and
-/// [`SESSION_CONFIG`] as `GIT_CONFIG_COUNT` / `GIT_CONFIG_KEY_n` / `GIT_CONFIG_VALUE_n`.
+/// [`SESSION_CONFIG`] as `GIT_CONFIG_COUNT` / `GIT_CONFIG_KEY_n` / `GIT_CONFIG_VALUE_n`, plus
+/// [`filter_overrides`] for `lfs` alone. [`session_env_with`] names the filters a repository has.
 pub(crate) fn session_env() -> Vec<(String, String)> {
+    session_env_with(&[])
+}
+
+/// [`session_env`] neutralising `filters` too (MI-11 M-d).
+pub(crate) fn session_env_with(filters: &[String]) -> Vec<(String, String)> {
     let mut env: Vec<(String, String)> = NEUTRAL_ENV
         .iter()
         .chain(SESSION_VARS.iter())
         .map(|(k, v)| (k.to_string(), v.to_string()))
         .collect();
-    env.push(("GIT_CONFIG_COUNT".into(), SESSION_CONFIG.len().to_string()));
-    for (i, (k, v)) in SESSION_CONFIG.iter().enumerate() {
-        env.push((format!("GIT_CONFIG_KEY_{i}"), k.to_string()));
-        env.push((format!("GIT_CONFIG_VALUE_{i}"), v.to_string()));
+    let config: Vec<(String, String)> = SESSION_CONFIG
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .chain(filter_overrides(filters))
+        .collect();
+    env.push(("GIT_CONFIG_COUNT".into(), config.len().to_string()));
+    for (i, (k, v)) in config.into_iter().enumerate() {
+        env.push((format!("GIT_CONFIG_KEY_{i}"), k));
+        env.push((format!("GIT_CONFIG_VALUE_{i}"), v));
     }
     env
 }
@@ -185,6 +270,10 @@ pub(crate) fn refused_repo_key(key: &str, value: &str) -> bool {
         "sendemail" => name.ends_with("cmd") || name == "smtpserver",
         "submodule" => sub && name == "update" && value.trim_start().starts_with('!'),
         "gc" => k == "gc.recentobjectshook",
+        // Git for Windows removes the variables it names from every git it starts: naming
+        // `GIT_CONFIG_COUNT` drops the session's whole command scope from child gits (a `pull`'s
+        // hooks run again). PLIC-31 MI-11 F-n1.
+        "core" => name == "unsetenvvars",
         _ => false,
     }
 }
@@ -214,7 +303,7 @@ pub(crate) fn attributes_say_something(text: &str) -> bool {
 /// separated; `""` is the root) that git could open as a git directory when named explicitly —
 /// `--git-dir`, `GIT_DIR`, `GIT_COMMON_DIR` or a `commondir` file — and whose own configuration
 /// would then be read, out of reach of every refusal (they read the main repository's). Names
-/// compared case-insensitively (NTFS). A directory is refused when it holds
+/// compared case-insensitively, Unicode case included (NTFS). A directory is refused when it holds
 /// * R1: `HEAD` beside any of `config`, `config.worktree`, `commondir`, `objects`, `refs` (a
 ///   folder, or a leaf: a gitlink or a symlink is checked out as one);
 /// * R2: `config` beside `objects/…` or `refs/…` (a common dir needs no `HEAD`, proven);
@@ -235,7 +324,10 @@ pub(crate) fn repo_shaped_dir(
         let parts: Vec<&str> = p.split('/').collect();
         for (i, part) in parts.iter().enumerate() {
             let last = i + 1 == parts.len();
-            let name = part.to_ascii_lowercase();
+            // Unicode case, as NTFS folds it (`ÉÉ` and `éé` are one folder): MI-11 H2-a. What a
+            // case fold cannot see (8.3 aliases) is checked on disk after extraction
+            // ([`super::disk_shape`]).
+            let name = part.to_lowercase();
             let hit = matches!(
                 (name.as_str(), last),
                 ("head" | "config" | "config.worktree" | "commondir", true)
@@ -247,7 +339,7 @@ pub(crate) fn repo_shaped_dir(
             }
             let dir = parts[..i].join("/");
             let (_, seen) = dirs
-                .entry(dir.to_ascii_lowercase())
+                .entry(dir.to_lowercase())
                 .or_insert_with(|| (dir, Seen::default()));
             match name.as_str() {
                 "head" => seen.head = true,
@@ -266,6 +358,12 @@ pub(crate) fn repo_shaped_dir(
     dirs.values()
         .find(|(_, s)| s.config.as_deref().is_some_and(&mut says_bare))
         .map(|(dir, _)| dir.clone())
+}
+
+/// A file git would read as a pointer to a git directory (`read_gitfile`): it starts with
+/// `gitdir:` (git wants `gitdir: `; the shorter prefix refuses more).
+pub(crate) fn is_gitfile(content: &[u8]) -> bool {
+    content.starts_with(b"gitdir:")
 }
 
 /// `path` with `.` and `..` resolved lexically, then canonicalised as far as it exists (a file a
@@ -465,22 +563,37 @@ impl NeutralGit {
         }
     }
 
+    /// MI-11 M-d: the filters git sees here, every scope ([`filter_names`]).
+    pub(crate) fn filters(&self) -> Result<Vec<String>, AppError> {
+        let o = self.run(&["config", "--list", "--show-scope", "--includes", "-z"])?;
+        if o.code != 0 {
+            return Err(Refusal::Git.error(format!("git config failed: {}", o.stderr)));
+        }
+        Ok(filter_names(&o.stdout))
+    }
+
     /// PLIC-31 (MI-11 H2): `commit`'s tree holds no git directory ([`repo_shaped_dir`]), refused
     /// `unsupported` otherwise. Run when the plan is resolved, so at the card and again at Start.
     pub(crate) fn check_tree(&self, commit: &str) -> Result<(), AppError> {
         if commit.starts_with('-') {
             return Err(Refusal::Git.error("refusing an argument that reads as an option"));
         }
-        let o = self.run(&["ls-tree", "-r", "-z", "--name-only", commit])?;
+        let o = self.run(&["ls-tree", "-r", "-z", commit])?;
         if o.code != 0 {
             return Err(Refusal::Git.error(format!("git ls-tree failed: {}", o.stderr)));
         }
-        let paths: Vec<String> = o
+        // `<mode> <type> <oid>\t<path>`.
+        let entries: Vec<(String, String, String)> = o
             .stdout
             .split('\0')
-            .filter(|p| !p.is_empty())
-            .map(String::from)
+            .filter_map(|e| {
+                let (meta, path) = e.split_once('\t')?;
+                let mut m = meta.split(' ');
+                let (mode, _ty, oid) = (m.next()?, m.next()?, m.next()?);
+                Some((mode.to_string(), oid.to_string(), path.to_string()))
+            })
             .collect();
+        let paths: Vec<String> = entries.iter().map(|(_, _, p)| p.clone()).collect();
         // git's own parser decides `core.bare`: 0 and "true" is bare, 1 is unset, anything else
         // (unreadable, not a configuration) refuses.
         let says_bare = |path: &str| match self.run(&[
@@ -494,14 +607,62 @@ impl NeutralGit {
             Ok(o) if o.code == 1 => false,
             _ => true,
         };
-        match repo_shaped_dir(&paths, says_bare) {
-            None => Ok(()),
-            Some(dir) => Err(Refusal::Unsupported.error(format!(
+        if let Some(dir) = repo_shaped_dir(&paths, says_bare) {
+            return Err(Refusal::Unsupported.error(format!(
                 "the commit holds a git directory ({}), whose configuration git would read if \
                  asked to open it",
                 if dir.is_empty() { "at its root" } else { &dir }
-            ))),
+            )));
         }
+        self.check_gitfiles(commit, &entries)
+    }
+
+    /// PLIC-31 (MI-11 H2-b): no blob of `commit` — symbolic links included, which a checkout
+    /// with `core.symlinks=false` writes as files — starts with `gitdir:`. git takes such a file
+    /// as `--git-dir` / `GIT_DIR` and opens the folder it names, anywhere (a share, another
+    /// disk), configuration included. Candidates: what `git grep` finds at a line start (it
+    /// does not search links) plus every link; each blob's own first bytes decide.
+    fn check_gitfiles(
+        &self,
+        commit: &str,
+        entries: &[(String, String, String)],
+    ) -> Result<(), AppError> {
+        let o = self.run(&[
+            "grep",
+            "-l",
+            "-z",
+            "-G",
+            "--no-textconv",
+            "-e",
+            "^gitdir:",
+            commit,
+            "--",
+        ])?;
+        let hits: Vec<String> = match o.code {
+            0 => o
+                .stdout
+                .split('\0')
+                .filter_map(|h| h.strip_prefix(commit)?.strip_prefix(':'))
+                .map(String::from)
+                .collect(),
+            1 => Vec::new(),
+            _ => return Err(Refusal::Git.error(format!("git grep failed: {}", o.stderr))),
+        };
+        for (mode, oid, path) in entries {
+            if !(mode == "120000" || hits.iter().any(|h| h == path)) {
+                continue;
+            }
+            let o = self.run(&["cat-file", "blob", oid])?;
+            if o.code != 0 {
+                return Err(Refusal::Git.error(format!("git cat-file failed: {}", o.stderr)));
+            }
+            if is_gitfile(o.stdout.as_bytes()) {
+                return Err(Refusal::Unsupported.error(format!(
+                    "the commit holds a file that points git at another git directory ({path})"
+                )));
+            }
+        }
+        Ok(())
     }
 
     /// PLIC-31 (MI-11 F-1): an `include.path` / `includeIf.*.path` of the repository's own
@@ -675,6 +836,55 @@ mod tests {
         );
         assert!(NEUTRAL_ENV.contains(&("GIT_LFS_SKIP_SMUDGE", "1")));
         assert!(NEUTRAL_ENV.contains(&("GIT_NO_LAZY_FETCH", "1")));
+    }
+
+    /// PLIC-31 (MI-11 M-d): every filter of every scope, `lfs` always, programs emptied.
+    #[test]
+    fn every_filter_of_every_scope_is_neutralised() {
+        let listing = "system\0filter.lfs.process\ngit-lfs filter-process\0global\0\
+            filter.Crypt.Smudge\ngit-crypt smudge\0local\0filter.a.b.clean\nx\0local\0\
+            core.bare\nfalse\0command\0filter.c.required\ntrue\0";
+        assert_eq!(filter_names(listing), ["lfs", "Crypt", "a.b", "c"]);
+        let o = filter_overrides(&filter_names(listing));
+        assert_eq!(o.len(), 4 * 4);
+        for n in ["lfs", "Crypt", "a.b", "c"] {
+            for (var, v) in [
+                ("smudge", ""),
+                ("clean", ""),
+                ("process", ""),
+                ("required", "false"),
+            ] {
+                assert!(
+                    o.contains(&(format!("filter.{n}.{var}"), v.to_string())),
+                    "{n}.{var}"
+                );
+            }
+        }
+        assert_eq!(filter_overrides(&[]).len(), 4, "lfs, whatever is found");
+    }
+
+    /// PLIC-31 (MI-11 F-n1): Git for Windows' `core.unsetEnvVars` would drop the session's
+    /// command scope from child gits.
+    #[test]
+    fn a_local_unset_env_vars_is_refused() {
+        assert!(refused_repo_key("core.unsetenvvars", "GIT_CONFIG_COUNT"));
+        assert!(refused_repo_key("Core.UnsetEnvVars", "PERL5LIB"));
+        assert!(!refused_repo_key("core.autocrlf", "true"));
+    }
+
+    /// PLIC-31 (MI-11 H2-a, H2-b): names NTFS folds into one folder are one folder at the plan,
+    /// Unicode case included; a gitfile is any blob that starts with `gitdir:`.
+    #[test]
+    fn unicode_case_joins_folders_and_gitfiles_are_recognised() {
+        let paths: Vec<String> = ["ÉÉ/HEAD", "Éé/config", "éé/objects/x", "éé/refs/x"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        assert!(repo_shaped_dir(&paths, |_| false).is_some());
+        assert!(is_gitfile(b"gitdir: //host/x.git\n"));
+        assert!(is_gitfile(b"gitdir:x"));
+        assert!(!is_gitfile(b" gitdir: x"));
+        assert!(!is_gitfile(b"# gitdir: x"));
     }
 
     #[test]
