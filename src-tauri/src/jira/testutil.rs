@@ -202,7 +202,6 @@ impl Sites {
                     .collect();
                 json!({ "transitions": offered })
             }
-            "changelog" => json!({ "values": [], "isLast": true }),
             _ => json!({ "id": t.id, "key": t.key, "fields": {
                 "summary": format!("{} on {host}", t.key),
                 "issuetype": { "name": "Task" },

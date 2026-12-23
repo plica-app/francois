@@ -81,17 +81,6 @@ pub struct Whoami {
     pub user: Option<UserRef>,
 }
 
-/// One changed field of one changelog history.
-#[derive(Clone, Debug, PartialEq)]
-pub struct ChangelogEntry {
-    pub at: i64,
-    pub field: String,
-    pub from: Option<String>,
-    pub to: Option<String>,
-    /// The history's author; `None` for an automation without a user.
-    pub author: Option<UserRef>,
-}
-
 /// FR-2, exactly these methods. Write methods are called from `writes.rs` only (FR-30, JI-8).
 pub trait JiraClient: Send + Sync {
     /// The signed-in user and site. `JIRA_NOT_CONNECTED` classifies FR-4's `signed-out`.
@@ -107,8 +96,6 @@ pub trait JiraClient: Send + Sync {
     fn transition(&self, id: &str, transition_id: &str) -> Result<(), AppError>;
     fn add_comment(&self, id: &str, body: &str) -> Result<(), AppError>;
     fn add_worklog(&self, id: &str, seconds: u64, started: i64) -> Result<(), AppError>;
-    /// Status (and other field) changes since `since` (epoch ms), oldest first.
-    fn changelog(&self, id: &str, since: i64) -> Result<Vec<ChangelogEntry>, AppError>;
 }
 
 #[cfg(test)]
@@ -130,9 +117,6 @@ pub mod fake {
         /// The same, for one issue alone (by the name it is asked under).
         pub issue_errors: HashMap<String, AppError>,
         pub comments: HashMap<String, Vec<Comment>>,
-        /// Changelog per issue id or key (entries filtered by `since` like the REST client).
-        pub changelog: HashMap<String, Vec<ChangelogEntry>>,
-        pub changelog_error: Option<AppError>,
         /// `None` = the transport cannot list transitions.
         pub transitions: Option<HashMap<String, Vec<Transition>>>,
         /// Injected write failures (JI-8): each makes that write method return the error.
@@ -217,22 +201,6 @@ pub mod fake {
             self.record(format!("add_worklog {id} {seconds}"));
             self.worklog_error.clone().map_or(Ok(()), Err)
         }
-        fn changelog(&self, id: &str, since: i64) -> Result<Vec<ChangelogEntry>, AppError> {
-            self.record(format!("changelog {id}"));
-            if let Some(e) = &self.changelog_error {
-                return Err(e.clone());
-            }
-            let mut all: Vec<ChangelogEntry> = self
-                .changelog
-                .get(id)
-                .cloned()
-                .unwrap_or_default()
-                .into_iter()
-                .filter(|e| e.at >= since)
-                .collect();
-            all.sort_by_key(|e| e.at);
-            Ok(all)
-        }
     }
 
     /// Lets a test keep a handle on the fake it gave away as an `Arc<dyn JiraClient>`.
@@ -263,9 +231,6 @@ pub mod fake {
         }
         fn add_worklog(&self, id: &str, seconds: u64, started: i64) -> Result<(), AppError> {
             (**self).add_worklog(id, seconds, started)
-        }
-        fn changelog(&self, id: &str, since: i64) -> Result<Vec<ChangelogEntry>, AppError> {
-            (**self).changelog(id, since)
         }
     }
 

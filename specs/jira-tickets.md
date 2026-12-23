@@ -114,7 +114,7 @@ the filter, `⏎` selects, `⌘⏎` starts; `Esc` closes.
 - **FR-2 `JiraClient` trait.** Synchronous (no `tokio`, decision 2026-08-24), object-safe, with
   exactly: `whoami`, `projects`, `search(jql, max)`, `issue(idOrKey)`, `comments(id, max)`,
   `transitions(id)`, `transition(id, transitionId)`, `add_comment(id, body)`,
-  `add_worklog(id, seconds, started)`, `changelog(id, since)`. Every core path talks to the trait;
+  `add_worklog(id, seconds, started)`. Every core path talks to the trait;
   tests use an in-memory fake. Nothing outside `rest.rs` knows the transport.
 - **FR-3 `RestClient` (decision 1, amended).** Jira Cloud REST **v3** over `ureq`, behind an
   `Http` seam (tests replay fixtures through a fake HTTP layer and never reach a live site).
@@ -125,8 +125,7 @@ the filter, `⏎` selects, `⌘⏎` starts; `Esc` closes.
   `isLast`, no total), `GET /issue/{id}?fields=*all`, `GET /issue/{id}/comment?orderBy=-created`,
   `GET` / `POST /issue/{id}/transitions` (`{"transition":{"id"}}`, 204), `POST
   /issue/{id}/comment` (body as ADF), `POST /issue/{id}/worklog` (`timeSpentSeconds`, `started`
-  as `yyyy-MM-dd'T'HH:mm:ss.SSSZ`, `comment` as ADF), `GET /project/search`, `GET
-  /issue/{id}/changelog`. Status mapping: no token → `JIRA_NOT_CONNECTED`; `401` →
+  as `yyyy-MM-dd'T'HH:mm:ss.SSSZ`, `comment` as ADF), `GET /project/search`. Status mapping: no token → `JIRA_NOT_CONNECTED`; `401` →
   `JIRA_NOT_CONNECTED` (*reconnect* — tokens expire); `404` (and `403`) on an issue →
   `JIRA_TICKET_NOT_FOUND`; `400` on a search → `JIRA_JQL_INVALID { message }`; any refusal of a
   write → `JIRA_WRITE_FAILED { kind, message }`; `429` / `5xx` / transport failure →
@@ -807,7 +806,7 @@ Decisions taken while building §4.1/§4.3. Notes 3, 4, 9 and 10 **change or nar
 2. **No authenticated `acli --json` capture exists.** `AcliClient` reads success payloads as
    Jira's own JSON (the REST v3 fixtures), tolerantly (`{issues}` or a bare array, etc.). This
    is unverified against a live `acli` — re-capture before relying on it.
-3. **What `acli` cannot do is a typed error, never a guess:** `transitions` and `changelog` →
+3. **What `acli` cannot do is a typed error, never a guess:** `transitions` →
    `RUNTIME_UNSUPPORTED`; `add_worklog` → `JIRA_WRITE_FAILED { kind: 'worklog' }`. `jira_get`
    then previews both transitions as `available: false` **without** a reason (claiming
    `notInWorkflow` would itself be a guess). In practice FR-31/FR-32 cannot run on `acli`.
@@ -1270,8 +1269,6 @@ says *under `acli`*, read the REST behaviour below.
    a count needs `POST /search/approximate-count`, a follow-up.
 6. **Status pickers (FR-11)** still sample statuses from recent issues (JI-3 note 1): the trait
    gained no workflow read. `GET /project/{key}/statuses` would replace the sample — follow-up.
-7. **`changelog`** is `GET /issue/{id}/changelog`, paged ≤ 10 × 100,
-   filtered to `created ≥ since`; its test fixture is hand-written (none was captured).
 8. **Credentials load** in `.setup()` (`jira::load_credentials`, two small file reads, no request).
    `jira_connect` probes with the candidate credentials **outside** the FR-5 gates and saves only
    on success; connect/disconnect replace the cached probe and clear the list cache.
