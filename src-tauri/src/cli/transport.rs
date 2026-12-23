@@ -539,8 +539,8 @@ mod tests {
             r"\\.\pipe\com.francois.desktop-Antoine Gimenez"
         );
         assert_eq!(
-            pipe_name("com.francois.dev", "gnzan"),
-            r"\\.\pipe\com.francois.dev-gnzan"
+            pipe_name("com.francois.dev", "alice"),
+            r"\\.\pipe\com.francois.dev-alice"
         );
     }
 
