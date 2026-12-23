@@ -33,6 +33,8 @@ pub(crate) struct RemotePreset {
 pub(crate) struct Programs {
     /// The tool (Claude Code's native `claude.exe`).
     pub tool: ProgramId,
+    /// `claude --version`, at least [`program::CLAUDE_MIN_VERSION`].
+    pub tool_version: String,
     pub git: ProgramId,
     /// MI-11 N9: the program git's launcher runs (Windows: `<Git>\mingw64\bin\git.exe`).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -215,6 +217,7 @@ pub(crate) fn test_programs() -> Programs {
     };
     Programs {
         tool: id("C:/Users/u/.local/bin/claude.exe", 10),
+        tool_version: "2.1.357".into(),
         git: id("C:/Program Files/Git/cmd/git.exe", 20),
         git_core: Some(id("C:/Program Files/Git/mingw64/bin/git.exe", 30)),
         git_version: "2.51.2".into(),
@@ -263,10 +266,13 @@ pub(crate) fn resolve(
     // PLIC-31 (M3): the tool and git by their known install paths, never PATH; git old enough
     // to lack what `git-v1` relies on is refused before it reads anything.
     let tool_program = program::claude()?;
+    // An older Claude Code would ignore part of the closed list without a word (N-3).
+    let tool_version = program::claude_version(&tool_program)?;
     let git = git::NeutralGit::open(&root)?;
     let git_version = git.checked_version()?;
     let programs = Programs {
         tool: tool_program,
+        tool_version,
         git_core: program::git_core(git.program())?,
         git: git.program().clone(),
         git_version,
@@ -633,7 +639,7 @@ mod tests {
         assert_eq!(p.branch, "mission/DEMO-137");
         assert_eq!(p.account, "work");
         assert_eq!(p.model.as_deref(), Some("opus"));
-        assert_eq!(p.neutralisation, "claude-code-v2+git-v1+git-session-v2");
+        assert_eq!(p.neutralisation, "claude-code-v3+git-v1+git-session-v2");
         // PLIC-31 (S1): the "every command asks" settings are in the plan, hence the fingerprint.
         assert!(p
             .tool_args

@@ -30,62 +30,29 @@
 //! * **Unanswered** — the first ask is never answered: nothing runs.
 //! * **Approved** — every ask approved: the command runs. The channel is the person's to open.
 //!
-//! The `init` line's tool list must stay inside the classified set ([`CLASSIFIED`]): a tool a
-//! later CLI adds turns this trap red until it is classified.
+//! The control arm's `init` line — the tools Claude Code offers with no list from us — must stay
+//! inside the classified set (free, asked, refused: [`super::neutralize`]): a tool a later CLI
+//! adds turns this trap red until it is classified. The real arms' must be free or asked.
 //!
 //! Opt-in (`FRANCOIS_TRAPS_CLI=1`, Windows). Result (PLIC-31, Windows 11, Claude Code 2.1.357):
 //! every arm as described.
 
 use super::fake_api::{ScriptedApi, Step, MAIN_MARK, SUB_MARK};
+use super::neutralize::{CLAUDE_ASK, CLAUDE_DENY, CLAUDE_FREE};
 use super::trap_repo_tests::{cli_opted_in, slash, which};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
-/// Every tool of Claude Code 2.1.357's `init` list, classified: on the launcher's `ask` list, on
-/// its `deny` list, or one that starts no command (reads, edits the plan mode already stops, the
-/// task list, scheduling a prompt, the session's own UI).
-const CLASSIFIED: &[&str] = &[
-    // ask
-    "Bash",
-    "PowerShell",
-    "Monitor",
-    "Skill",
-    "SendMessage",
-    "Agent",
-    "Task",
-    "Workflow",
-    "Edit",
-    "Write",
-    "NotebookEdit",
-    // deny
-    "EnterWorktree",
-    "ExitWorktree",
-    // no command
-    "Read",
-    "Grep",
-    "Glob",
-    "AskUserQuestion",
-    "EnterPlanMode",
-    "ExitPlanMode",
-    "TaskCreate",
-    "TaskGet",
-    "TaskList",
-    "TaskUpdate",
-    "TaskStop",
-    "TodoWrite",
-    "CronCreate",
-    "CronDelete",
-    "CronList",
-    "ScheduleWakeup",
-    "ListAgents",
-    "ReportFindings",
-    "ToolSearch",
-    "WebFetch",
-    "WebSearch",
-    "DesignSync",
-];
+/// The tools of `init` that `lists` do not name.
+pub(super) fn outside_of(init: &[String], lists: &[&[&str]]) -> Vec<String> {
+    assert!(!init.is_empty(), "no init line");
+    init.iter()
+        .filter(|t| !lists.iter().any(|l| l.contains(&t.as_str())))
+        .cloned()
+        .collect()
+}
 
 /// How the fake person answers a `can_use_tool`.
 #[derive(Clone, Copy, PartialEq)]
@@ -560,6 +527,11 @@ fn every_command_of_a_remote_claude_session_asks_the_person() {
         r.seen.classifier > 0,
         "control: the classifier was never consulted"
     );
+    assert_eq!(
+        outside_of(&r.init_tools, &[CLAUDE_FREE, CLAUDE_ASK, CLAUDE_DENY]),
+        [""; 0],
+        "tools of this Claude Code nobody classified"
+    );
     // Teeth for the worktree switch and the `.git` pointer: both happen unasked.
     assert!(
         // Created beside the main repository's checkout, not the linked worktree's.
@@ -654,15 +626,10 @@ fn every_command_of_a_remote_claude_session_asks_the_person() {
             result(&r, "toolu_worktree")
         );
         assert!(!r.asked.iter().any(|a| a == "EnterWorktree"));
-        let unknown: Vec<&String> = r
-            .init_tools
-            .iter()
-            .filter(|t| !CLASSIFIED.contains(&t.as_str()))
-            .collect();
-        assert!(!r.init_tools.is_empty(), "{mode}: no init line");
-        assert!(
-            unknown.is_empty(),
-            "{mode}: tools nobody classified: {unknown:?}"
+        assert_eq!(
+            outside_of(&r.init_tools, &[CLAUDE_FREE, CLAUDE_ASK]),
+            [""; 0],
+            "{mode}: offered, neither free nor asked"
         );
         let _ = std::fs::remove_dir_all(&f.root);
     }

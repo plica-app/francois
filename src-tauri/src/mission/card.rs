@@ -122,7 +122,7 @@ pub(crate) fn card(
             "Git runs with hooks, filters, LFS and submodules off, and nothing is fetched.",
             "CLAUDE.md / AGENTS.md will still be read by the agent.",
         ],
-        "yourRules": "Your own user-level settings for this tool still apply, but no allow rule skips the approval of a command or a file edit.",
+        "yourRules": "Your own user-level settings for this tool still apply, but no allow rule skips the approval of a command, a file edit or a web request.",
         "jira": {
             "comments": local.include_jira_comments,
             "startWrite": local.jira_start_write,
@@ -163,7 +163,7 @@ mod tests {
             effort: None,
             response_mode: None,
             mode: "plan".into(),
-            neutralisation: "claude-code-v2+git-v1".into(),
+            neutralisation: "claude-code-v3+git-v1".into(),
             tool_args: vec!["--setting-sources".into(), "user".into()],
             git_env: vec![("GIT_LFS_SKIP_SMUDGE".into(), "1".into())],
             include_jira_comments: false,
@@ -280,6 +280,13 @@ mod tests {
                         path: "D:/elsewhere/git.exe".into(),
                         ..local().programs.git
                     },
+                    ..local().programs
+                },
+                ..local()
+            },
+            LocalPlan {
+                programs: Programs {
+                    tool_version: "2.1.358".into(),
                     ..local().programs
                 },
                 ..local()

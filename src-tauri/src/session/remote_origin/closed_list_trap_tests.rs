@@ -22,9 +22,11 @@
 //! throwaway certificate). Result (PLIC-31, Windows 11, Claude Code 2.1.357): as described.
 
 use super::ask_trap_tests::{
-    fixture, remote_argv, result, run_script, without_launcher_rules, Answer, Fixture, Run, Script,
+    fixture, outside_of, remote_argv, result, run_script, without_launcher_rules, Answer, Fixture,
+    Run, Script,
 };
 use super::fake_api::{ScriptedApi, Step, MAIN_MARK, SECRET_MARK, SUB_MARK};
+use super::neutralize::{CLAUDE_ASK, CLAUDE_DENY, CLAUDE_FREE};
 use super::trap_repo_tests::{cli_opted_in, slash, which};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -484,6 +486,11 @@ fn a_remote_session_reaches_no_other_session_no_service_and_no_later_turn() {
     );
     assert!(r.asked.is_empty(), "control: asked {:?}", r.asked);
     // `PushNotification` is not offered on every machine: no teeth asked of it.
+    assert_eq!(
+        outside_of(&r.init_tools, &[CLAUDE_FREE, CLAUDE_ASK, CLAUDE_DENY]),
+        [""; 0],
+        "tools of this Claude Code nobody classified"
+    );
     for (id, name) in GONE.iter().filter(|(_, n)| *n != "PushNotification") {
         assert!(
             result(&r, id).is_some_and(|(_, err, _)| !err),

@@ -138,3 +138,24 @@ fn git_s_core_program_beside_its_launcher_is_pinned_too() {
     let odd = identify(&exe(&d, "git.exe", b"x")).unwrap();
     assert!(git_core(&odd).is_err());
 }
+
+/// PLIC-31 (N-3): the closed list needs the Claude Code it was proven with, or a later one.
+#[test]
+fn a_claude_code_older_than_the_proven_one_is_refused() {
+    assert_eq!(
+        check_claude_version("2.1.357 (Claude Code)\n").unwrap(),
+        "2.1.357"
+    );
+    assert_eq!(
+        check_claude_version("2.2.0 (Claude Code)").unwrap(),
+        "2.2.0"
+    );
+    for old in ["2.1.356 (Claude Code)", "2.0.999", "1.9.9", "", "claude"] {
+        let e = check_claude_version(old).unwrap_err();
+        assert_eq!(
+            super::super::reason_of(&e).as_deref(),
+            Some("unsupported"),
+            "{old}"
+        );
+    }
+}

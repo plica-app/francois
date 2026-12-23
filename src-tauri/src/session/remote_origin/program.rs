@@ -20,6 +20,11 @@ use std::path::{Path, PathBuf};
 /// The git version `git-v1` was proven with (Hameau's launch matrix, PLIC-26). Older: refused.
 pub(crate) const GIT_MIN_VERSION: (u32, u32, u32) = (2, 51, 2);
 
+/// The Claude Code version the closed list (`neutralize::CLAUDE_SETTINGS`, `CLAUDE_TOOLS`) was
+/// proven with. Older: refused — `blockReadsOutsideWorkingDirectories` is silently ignored before
+/// 2.1.257, and the tools were inventoried on this one.
+pub(crate) const CLAUDE_MIN_VERSION: (u32, u32, u32) = (2, 1, 357);
+
 /// A file a launch depends on. Two reads of the same unchanged file are equal; a replaced,
 /// rewritten or updated file is not.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -218,12 +223,45 @@ pub(crate) fn git() -> Result<ProgramId, AppError> {
     })
 }
 
-/// `git version 2.51.2.windows.1` → `(2, 51, 2)`.
-pub(crate) fn parse_git_version(text: &str) -> Option<(u32, u32, u32)> {
-    let v = text.trim().strip_prefix("git version ")?;
-    let mut it = v.split(|c: char| !c.is_ascii_digit());
+/// The three leading numbers of a version (`2.1.357 (Claude Code)` → `(2, 1, 357)`).
+fn parse_version(text: &str) -> Option<(u32, u32, u32)> {
+    let mut it = text.trim().split(|c: char| !c.is_ascii_digit());
     let mut next = || it.next()?.parse::<u32>().ok();
     Some((next()?, next()?, next()?))
+}
+
+/// `claude --version`'s text is at least [`CLAUDE_MIN_VERSION`]: the version, or `unsupported`.
+pub(crate) fn check_claude_version(text: &str) -> Result<String, AppError> {
+    let min = CLAUDE_MIN_VERSION;
+    match parse_version(text) {
+        Some(v) if v >= min => Ok(format!("{}.{}.{}", v.0, v.1, v.2)),
+        _ => Err(Refusal::Unsupported.error(format!(
+            "Claude Code {} is older than {}.{}.{}, the version a mission's tool list was proven \
+             with: update it",
+            text.trim(),
+            min.0,
+            min.1,
+            min.2
+        ))),
+    }
+}
+
+/// `claude --version` of the pinned program, checked. Run from the temporary folder under the
+/// remote environment: no repository around it, no self-update.
+pub(crate) fn claude_version(tool: &ProgramId) -> Result<String, AppError> {
+    let o = crate::process_util::spawn(tool.path())
+        .arg("--version")
+        .current_dir(std::env::temp_dir())
+        .envs(super::env::apply(Vec::new()))
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|e| Refusal::Unsupported.error(format!("could not run Claude Code: {e}")))?;
+    check_claude_version(&String::from_utf8_lossy(&o.stdout))
+}
+
+/// `git version 2.51.2.windows.1` → `(2, 51, 2)`.
+pub(crate) fn parse_git_version(text: &str) -> Option<(u32, u32, u32)> {
+    parse_version(text.trim().strip_prefix("git version ")?)
 }
 
 /// The claude a remote-origin session spawns: always the known install path — never PATH. A

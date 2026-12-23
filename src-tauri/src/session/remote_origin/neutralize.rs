@@ -39,29 +39,53 @@ pub(crate) struct RemoteOriginProfile {
     pub verified: bool,
 }
 
-/// PLIC-31 (S1, decision delegated by Antoine): in a session of remote origin **no command runs
-/// without the person's approval**. The Claude Code tools that start a command, inventoried on
-/// 2.1.357 (`init` tools list and each tool's own schema): `Bash` (foreground and
-/// `run_in_background`), `PowerShell` (present when the person's environment sets
-/// `CLAUDE_CODE_USE_POWERSHELL_TOOL`), `Monitor` (a watched command), `Skill` (a skill's
-/// `` !`…` `` lines run at load), `Agent` / `Task` (a subagent; `isolation: "worktree"` makes
-/// Claude Code itself run git), `Workflow` (subagents again) and `SendMessage` (hands text to
-/// another Claude session on this machine, which may run anything). Each is named **whole** —
-/// a pattern like `Bash(git *)` is bypassed by `cmd /c git`, `env git`, a variable, an absolute
-/// path or a script. A subagent's or a workflow's own Bash asks too (proved), so asking for the
-/// spawn is a second gate, not the only one.
+/// PLIC-31: in a session of remote origin the list is **closed**. What is named is what is free,
+/// not what is dangerous: every tool of Claude Code 2.1.357 is free, asked or refused, and a tool
+/// on no list does not exist for the session ([`CLAUDE_TOOLS`]).
 ///
-/// The edit tools (`Edit`, `Write`, `NotebookEdit`) ask too: in `plan`, Claude Code 2.1.357
-/// hands a write to a "sensitive" file — the worktree's own `.git` pointer among them — to its
-/// classifier instead of refusing it, and a `.git` the agent rewrote would point the next git
-/// (Claude Code's own at start-up, Francois's Changes panel) at a git directory of its choice.
-/// In `default` the person's own `allow` rules would otherwise skip the question for edits.
+/// **Free** — sends nothing off the machine, writes nothing of the person's, starts nothing, and
+/// reads nothing outside the worktree: `Read`, `Grep`, `Glob` (held inside it by
+/// `blockReadsOutsideWorkingDirectories`), the two questions to the person (`AskUserQuestion`,
+/// `ExitPlanMode` wait for them by nature), and the session's own state: its task list, its plan
+/// mode, stopping its own background task, its findings, loading a tool of this very list.
+#[cfg(test)]
+pub(crate) const CLAUDE_FREE: &[&str] = &[
+    "Read",
+    "Grep",
+    "Glob",
+    "AskUserQuestion",
+    "EnterPlanMode",
+    "ExitPlanMode",
+    "TaskCreate",
+    "TaskGet",
+    "TaskList",
+    "TaskUpdate",
+    "TaskStop",
+    "TodoWrite",
+    "ReportFindings",
+    "ToolSearch",
+];
+
+/// **Asked** — S1 (decision delegated by Antoine): no command runs without the person's approval.
+/// The tools that start one, from the `init` list and each tool's own schema: `Bash` (foreground
+/// and `run_in_background`), `PowerShell` (when `CLAUDE_CODE_USE_POWERSHELL_TOOL` is set),
+/// `Monitor` (a watched command), `Skill` (a skill's `` !`…` `` lines run at load), `Agent` /
+/// `Task` (a subagent; `isolation: "worktree"` makes Claude Code run git), `Workflow` (subagents
+/// again), `LSP` (starts a language server). Each is named **whole** — a pattern like
+/// `Bash(git *)` is bypassed by `cmd /c git`, `env git`, a variable, an absolute path or a script.
+/// A subagent's own calls ask too (proved): asking for the spawn is a second gate.
+///
+/// The edit tools: in `plan`, Claude Code 2.1.357 hands a write to a "sensitive" file — the
+/// worktree's own `.git` pointer among them — to its classifier instead of refusing it, and in
+/// `default` the person's own `allow` rules would skip the question.
+///
+/// `WebFetch` / `WebSearch` (N-3): an address or a query is enough to carry a secret out.
 ///
 /// Proved with the real CLI against a fake API whose classifier answers "allow"
-/// ([`super::ask_trap_tests`]): the ask reaches the control channel in `plan` and `default`,
-/// beats the person's `allow` rules (`Bash`, `Bash(*)`, `Bash(git:*)`), a skill's
-/// `allowed-tools`, a user agent's `permissionMode: bypassPermissions` and a user `PreToolUse`
-/// hook answering `allow` (the hook still runs); a refusal or no answer runs nothing.
+/// ([`super::ask_trap_tests`], [`super::closed_list_trap_tests`]): the ask reaches the control
+/// channel in `plan` and `default`, beats the person's `allow` rules, a skill's `allowed-tools`,
+/// a user agent's `permissionMode: bypassPermissions` and a user `PreToolUse` hook answering
+/// `allow` (the hook still runs); a refusal or no answer runs nothing.
 ///
 /// The lists are the tests' reading of [`CLAUDE_SETTINGS`], which is the value that ships.
 #[cfg(test)]
@@ -70,29 +94,103 @@ pub(crate) const CLAUDE_ASK: &[&str] = &[
     "PowerShell",
     "Monitor",
     "Skill",
-    "SendMessage",
     "Agent",
     "Task",
     "Workflow",
     "Edit",
     "Write",
     "NotebookEdit",
+    "WebFetch",
+    "WebSearch",
+    "LSP",
 ];
 
-/// Refused outright: `EnterWorktree` creates another worktree (Claude Code runs git) or moves the
-/// session into one listed by `git worktree list` — the person's own checkout included, a tree
-/// no check of the launch has seen. The mission already has its worktree.
+/// **Refused** outright, no question asked:
+/// * another session: `SendMessage` hands text to another Claude session of the person, which acts
+///   on it under its own rules — approving the text would approve commands nobody saw (N-B5) — and
+///   `ListAgents` names those sessions. `SendMessage` is also how a *finished or background*
+///   subagent is continued, and how a background one writes to the main loop: a mission cannot do
+///   either. A subagent's own report still comes back, background ones included (proved).
+/// * another tree: `EnterWorktree` / `ExitWorktree` run git and may move the session into the
+///   person's own checkout, a tree no check of the launch has seen.
+/// * a later turn nobody started: `CronCreate`, `ScheduleWakeup` and their kin.
+/// * a service: notifications, claude.ai (artifacts, files, projects, plugins, skills,
+///   connectors, cloud tasks), a code host, any MCP server (`mcp__*`).
+/// * `REPL`, which runs code, and `EndConversation`, which would end the person's session.
+///
+/// The tools tied to a claude.ai account or a feature flag are named from Claude Code's
+/// documentation and program: no trap could see them offered.
 #[cfg(test)]
-pub(crate) const CLAUDE_DENY: &[&str] = &["EnterWorktree", "ExitWorktree"];
+pub(crate) const CLAUDE_DENY: &[&str] = &[
+    "SendMessage",
+    "ListAgents",
+    "EnterWorktree",
+    "ExitWorktree",
+    "CronCreate",
+    "CronDelete",
+    "CronList",
+    "ScheduleWakeup",
+    "RemoteTrigger",
+    "PushNotification",
+    "SendUserFile",
+    "SendFeedback",
+    "ShareOnboardingGuide",
+    "Artifact",
+    "ArtifactComments",
+    "ArtifactData",
+    "ArtifactCheck",
+    "SendToProject",
+    "SendToProjectContext",
+    "SavePlugin",
+    "CodeHost",
+    "DesignSync",
+    "REPL",
+    "McpEvents",
+    "ReadNotifications",
+    "McpTaskCheck",
+    "WaitForMcpServers",
+    "ListMcpResourcesTool",
+    "ReadMcpResourceTool",
+    "ReadMcpResourceDirTool",
+    "ListConnectors",
+    "SuggestConnectors",
+    "SearchMcpRegistry",
+    "ListPlugins",
+    "SearchPlugins",
+    "SuggestPluginInstall",
+    "ListSkills",
+    "SearchSkills",
+    "SuggestSkills",
+    "propose_skills",
+    "EndConversation",
+    "mcp__*",
+];
 
-/// The `--settings` value: `ask` on `CLAUDE_ASK`, `deny` on `CLAUDE_DENY`, nothing else. Supplied by the
-/// launcher, never by the repository (`--setting-sources user` keeps the project's files out).
-pub(crate) const CLAUDE_SETTINGS: &str = r#"{"permissions":{"ask":["Bash","PowerShell","Monitor","Skill","SendMessage","Agent","Task","Workflow","Edit","Write","NotebookEdit"],"deny":["EnterWorktree","ExitWorktree"]}}"#;
+/// The `--tools` value: free then asked, nothing else. The lock that does not depend on knowing
+/// a tool's name: one that a later CLI or the person's account adds is not offered, to subagents
+/// either. It does not cover MCP tools, hence `mcp__*` in the refused list.
+pub(crate) const CLAUDE_TOOLS: &str = "Read,Grep,Glob,AskUserQuestion,EnterPlanMode,ExitPlanMode,TaskCreate,TaskGet,TaskList,TaskUpdate,TaskStop,TodoWrite,ReportFindings,ToolSearch,Bash,PowerShell,Monitor,Skill,Agent,Task,Workflow,Edit,Write,NotebookEdit,WebFetch,WebSearch,LSP";
 
-/// The card's line for S1.
-const CARD_ASKS: &str = "Every command the agent wants to run, and every file edit, asks for your \
-approval first (Bash, PowerShell, monitors, skills, subagents). What you approve runs with your \
-rights.";
+/// The `--settings` value: `ask` on `CLAUDE_ASK`, `deny` on `CLAUDE_DENY`, and no file read
+/// outside the worktree. Supplied by the launcher, never by the repository (`--setting-sources
+/// user` keeps the project's files out).
+///
+/// `blockReadsOutsideWorkingDirectories` (Claude Code 2.1.257 and later; an older one ignores it
+/// silently, so [`super::program::CLAUDE_MIN_VERSION`] refuses it) refuses `Read` / `Grep` /
+/// `Glob`, and the `@path` mentions of a message, outside the session's folder: absolute paths,
+/// `..`, `~`, UNC, junctions, in subagents, in `plan` and `default`, whatever the person's `allow`
+/// rules say. `true` holds from any scope. A folder the person's own `additionalDirectories`
+/// names stays readable. It does not hold a command the person approved.
+pub(crate) const CLAUDE_SETTINGS: &str = r#"{"permissions":{"ask":["Bash","PowerShell","Monitor","Skill","Agent","Task","Workflow","Edit","Write","NotebookEdit","WebFetch","WebSearch","LSP"],"deny":["SendMessage","ListAgents","EnterWorktree","ExitWorktree","CronCreate","CronDelete","CronList","ScheduleWakeup","RemoteTrigger","PushNotification","SendUserFile","SendFeedback","ShareOnboardingGuide","Artifact","ArtifactComments","ArtifactData","ArtifactCheck","SendToProject","SendToProjectContext","SavePlugin","CodeHost","DesignSync","REPL","McpEvents","ReadNotifications","McpTaskCheck","WaitForMcpServers","ListMcpResourcesTool","ReadMcpResourceTool","ReadMcpResourceDirTool","ListConnectors","SuggestConnectors","SearchMcpRegistry","ListPlugins","SearchPlugins","SuggestPluginInstall","ListSkills","SearchSkills","SuggestSkills","propose_skills","EndConversation","mcp__*"],"blockReadsOutsideWorkingDirectories":true}}"#;
+
+/// The card's lines: S1, then what the closed list adds.
+const CARD_ASKS: &str = "Every command the agent wants to run, every file edit and every web \
+request asks for your approval first (Bash, PowerShell, monitors, skills, subagents, WebFetch, \
+WebSearch). What you approve runs with your rights.";
+const CARD_CLOSED: &str =
+    "The agent's file tools read only the mission's folder, and folders your \
+own Claude Code settings add. It cannot message your other sessions, send notifications or \
+schedule work. A command you approve can still read and send anything you can.";
 
 /// Claude Code, flags checked against the CLI's own `--help` (2.1.345, again 2.1.357):
 /// * `--setting-sources user` — the project's `.claude/settings.json` and
@@ -105,22 +203,26 @@ rights.";
 /// ignores the user's settings and refuses `bypassPermissions`, but removes Bash even after a
 /// local widening) and `--safe-mode`.
 ///
-/// * `--settings` [`CLAUDE_SETTINGS`] (PLIC-31, S1) — **every command asks the person**, in
+/// * `--tools` [`CLAUDE_TOOLS`] (PLIC-31) — the closed list: a tool it does not name is not there.
+/// * `--settings` [`CLAUDE_SETTINGS`] (PLIC-31, S1, N-3, N-B2) — **every command, edit and web
+///   request asks the person**, no read outside the worktree, no other session or service, in
 ///   `plan` as in `default`. Without it, Claude Code 2.1.357 in `plan` hands a Bash call to its
 ///   own permission classifier and never asks through the control channel.
 ///
 /// Widening: `default` asks before every edit; commands ask in both modes (S1).
 pub(crate) static CLAUDE: RemoteOriginProfile = RemoteOriginProfile {
-    id: "claude-code-v2",
+    id: "claude-code-v3",
     label: "Claude Code",
     mission_provider: Some("claude"),
-    card_notes: &[CARD_ASKS],
+    card_notes: &[CARD_ASKS, CARD_CLOSED],
     supported: true,
     allowed_modes: &["plan", "default"],
     claude_args: &[
         "--setting-sources",
         "user",
         "--strict-mcp-config",
+        "--tools",
+        CLAUDE_TOOLS,
         "--settings",
         CLAUDE_SETTINGS,
     ],
@@ -200,48 +302,61 @@ mod tests {
         assert!(!n.claude_args.contains(&"--mcp-config"));
     }
 
-    /// PLIC-31 (S1): the launcher's own settings — `ask` on every Claude Code tool that runs a
-    /// command (inventory of 2.1.357), `deny` on the worktree switchers, nothing for Read / Grep
-    /// / Glob — reach every Claude turn's argv.
+    /// PLIC-31: the launcher's own rules reach every Claude turn's argv — `ask` on whatever runs
+    /// a command, edits or goes out, `deny` on other sessions, services and later turns, reads
+    /// held inside the worktree, and `--tools` closing the list on free + asked.
     #[test]
-    fn claude_asks_before_every_tool_that_runs_a_command() {
+    fn claudes_tool_list_is_closed_and_every_way_out_asks_or_is_refused() {
         let v: serde_json::Value = serde_json::from_str(CLAUDE_SETTINGS).unwrap();
-        let list = |k: &str| -> Vec<String> {
-            v["permissions"][k]
+        assert_eq!(v.as_object().unwrap().len(), 1, "permissions only");
+        let permissions = v["permissions"].as_object().unwrap();
+        assert_eq!(permissions.len(), 3);
+        let list = |k: &str| -> Vec<&str> {
+            permissions[k]
                 .as_array()
                 .unwrap()
                 .iter()
-                .map(|x| x.as_str().unwrap().to_string())
+                .map(|x| x.as_str().unwrap())
                 .collect()
         };
         assert_eq!(list("ask"), CLAUDE_ASK);
         assert_eq!(list("deny"), CLAUDE_DENY);
+        assert_eq!(permissions["blockReadsOutsideWorkingDirectories"], true);
+        let offered: Vec<&str> = CLAUDE_TOOLS.split(',').collect();
+        assert_eq!(offered, [CLAUDE_FREE, CLAUDE_ASK].concat());
+        // Each tool on one list only.
+        let mut all = [CLAUDE_FREE, CLAUDE_ASK, CLAUDE_DENY].concat();
+        let n = all.len();
+        all.sort_unstable();
+        all.dedup();
+        assert_eq!(all.len(), n);
         for t in [
             "Bash",
             "PowerShell",
-            "Monitor",
-            "Skill",
             "Agent",
-            "Task",
-            "Workflow",
-            "SendMessage",
             "Edit",
             "Write",
-            "NotebookEdit",
+            "WebFetch",
+            "WebSearch",
         ] {
             assert!(CLAUDE_ASK.contains(&t), "{t}");
         }
-        for t in ["Read", "Grep", "Glob"] {
-            assert!(!CLAUDE_ASK.contains(&t) && !CLAUDE_DENY.contains(&t), "{t}");
+        for t in [
+            "SendMessage",
+            "ListAgents",
+            "EnterWorktree",
+            "PushNotification",
+            "mcp__*",
+        ] {
+            assert!(CLAUDE_DENY.contains(&t), "{t}");
         }
-        assert_eq!(v.as_object().unwrap().len(), 1, "permissions only");
         let n = for_tool(AgentRuntime::ClaudeCode);
-        assert!(n
-            .claude_args
-            .windows(2)
-            .any(|w| w == ["--settings", CLAUDE_SETTINGS]));
-        assert_eq!(n.id, "claude-code-v2");
-        assert!(n.card_notes.iter().any(|l| l.contains("approval")));
+        for pair in [["--settings", CLAUDE_SETTINGS], ["--tools", CLAUDE_TOOLS]] {
+            assert!(n.claude_args.windows(2).any(|w| w == pair));
+        }
+        assert_eq!(n.id, "claude-code-v3");
+        assert!(n.card_notes[0].contains("approval") && n.card_notes[0].contains("web request"));
+        assert!(n.card_notes[1].contains("only the mission's folder"));
     }
 
     #[test]

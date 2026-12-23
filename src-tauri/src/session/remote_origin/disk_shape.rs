@@ -13,15 +13,23 @@
 //! * a file whose first bytes are `gitdir:` is refused — MI-11 H2-b, again on what was written
 //!   (a link checked out as a file included).
 //!
-//! Reparse points (symbolic links, junctions) count by their name but are never followed: the
-//! walk stays inside the worktree. Any error reading the tree refuses (fail closed).
+//! * a **link** — symbolic link or junction — is refused (N-B3): `--git-dir=vendor/archive` would
+//!   follow it to a git directory outside the tree, and nothing here can check where it will lead
+//!   later. git writes links as plain files unless `core.symlinks` is on (Git for Windows' default
+//!   is off), so this only meets a person who turned it on. `-c core.symlinks=false` on the
+//!   `worktree add` was the alternative; it is not free of side effects: the same person's own
+//!   git, link-aware, would then show every committed link as changed and could commit it as a
+//!   plain file.
+//!
+//! No link is ever followed: the walk stays inside the worktree. Any error reading the tree
+//! refuses (fail closed).
 
 use super::Refusal;
 use crate::ipc::AppError;
 use std::path::Path;
 
 /// The first folder of `root` (relative, `/` separated; `""` is `root` itself) shaped like a git
-/// directory, or the first file that points at one.
+/// directory, the first file that points at one, or the first link.
 pub(crate) fn find(root: &Path) -> std::io::Result<Option<String>> {
     let mut stack = vec![(root.to_path_buf(), String::new())];
     while let Some((dir, rel)) = stack.pop() {
@@ -43,8 +51,10 @@ pub(crate) fn find(root: &Path) -> std::io::Result<Option<String>> {
             } else {
                 format!("{rel}/{name}")
             };
-            if is_reparse_point(&meta) {
-                continue;
+            // A symbolic link or a junction (Windows: any name-surrogate reparse point). Other
+            // reparse points — a cloud placeholder — are ordinary files and folders: walked.
+            if meta.file_type().is_symlink() {
+                return Ok(Some(child));
             }
             if meta.is_dir() {
                 // The worktree's own `.git` is a file; a folder of that name is the repository's.
@@ -79,25 +89,13 @@ fn starts_with_gitdir(path: &Path) -> std::io::Result<bool> {
     Ok(super::git::is_gitfile(&buf[..n]))
 }
 
-#[cfg(windows)]
-fn is_reparse_point(meta: &std::fs::Metadata) -> bool {
-    use std::os::windows::fs::MetadataExt;
-    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
-    meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
-}
-
-#[cfg(not(windows))]
-fn is_reparse_point(meta: &std::fs::Metadata) -> bool {
-    meta.file_type().is_symlink()
-}
-
 /// [`find`] as the launch's refusal: `unsupported` when the worktree holds either shape, `git`
 /// when it cannot be read.
 pub(crate) fn check(worktree: &str) -> Result<(), AppError> {
     match find(Path::new(worktree)) {
         Ok(None) => Ok(()),
         Ok(Some(at)) => Err(Refusal::Unsupported.error(format!(
-            "the worktree as written on disk holds a git directory or a pointer to one ({})",
+            "the worktree as written on disk holds a git directory, a pointer to one or a link ({})",
             if at.is_empty() { "at its root" } else { &at }
         ))),
         Err(e) => Err(Refusal::Git.error(format!("could not read the worktree back: {e}"))),
