@@ -71,7 +71,7 @@ pub(crate) const CLAUDE_FREE: &[&str] = &[
 /// and `run_in_background`), `PowerShell` (when `CLAUDE_CODE_USE_POWERSHELL_TOOL` is set),
 /// `Monitor` (a watched command), `Skill` (a skill's `` !`…` `` lines run at load), `Agent` /
 /// `Task` (a subagent; `isolation: "worktree"` makes Claude Code run git), `Workflow` (subagents
-/// again), `LSP` (starts a language server). Each is named **whole** — a pattern like
+/// again), `LSP` (starts a language server; named from the documentation, never seen offered). Each is named **whole** — a pattern like
 /// `Bash(git *)` is bypassed by `cmd /c git`, `env git`, a variable, an absolute path or a script.
 /// A subagent's own calls ask too (proved): asking for the spawn is a second gate.
 ///

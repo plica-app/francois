@@ -57,7 +57,7 @@ it is (R6).
   run starts before you approve it — in the read-only mode and after you widen it: every tool that
   runs a command asks — the shell (`Bash`, `PowerShell`), background commands and monitors, skills
   (whose `` !`…` `` lines run commands), subagents and workflows (their own commands ask too), and
-  language servers. File edits (`Edit`, `Write`, `NotebookEdit`) ask
+  language servers (named by Francois's rule; no trap saw one offered). File edits (`Edit`, `Write`, `NotebookEdit`) ask
   too: in the read-only mode Claude Code would otherwise let its classifier approve a write to the
   worktree's own `.git` pointer, which would send the next git elsewhere. Switching to another
   worktree is refused, with no question: a mission stays in the worktree the card showed (an

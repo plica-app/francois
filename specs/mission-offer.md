@@ -482,8 +482,10 @@ and reads nothing outside the worktree. Every tool of the proven version (2.1.35
 - **Two locks.** `--tools` offers free + asked and nothing else, subagents included: a refused tool
   answers "No such tool available" (proved), and so would one a later CLI adds. `deny` names the
   refused ones again, and covers MCP tools, which `--tools` does not (probed by hand with a local
-  MCP server whose tool says it is read-only: without `mcp__*` it runs unasked, with it the tool is
-  gone).
+  MCP server whose tool says it is read-only: under `--tools` alone it runs unasked, with `mcp__*`
+  refused the tool is gone).
+- **Not on a list.** `SubagentHandback`, which the documentation gives to subagents in auto mode
+  only, was offered to none here; `--tools` leaves it out, and a report comes back without it.
 - **Other sessions.** `SendMessage` was asked in v2; it is refused now, because the card showed a
   text while the peer would run commands under its own rules. It is also Claude Code's way to
   continue a finished subagent, to write to a background one, and for a background one to write to
@@ -506,7 +508,9 @@ and reads nothing outside the worktree. Every tool of the proven version (2.1.35
   reopen the file tools (probed). Letter case counts: a path to the worktree spelled in another case
   than the session's folder is refused (fail closed). An approved command reads and sends whatever the
   person can. Secrets inside the worktree are readable. The tools tied to a claude.ai account or a
-  feature flag were named from the documentation and the program, never seen offered in a trap.
+  feature flag, and `LSP`, were named from the documentation and the program, never seen offered in
+  a trap. Claude Code's own files of the session stay readable: its plan file and the long outputs
+  it saved (probed: writing the plan file asks, like any edit).
 - **Proof** (`closed_list_trap_tests`, real CLI, `FRANCOIS_TRAPS_CLI=1`): a dummy secret outside the
   worktree and in the fixture's home, a local HTTPS receiver, a second real `claude` under the same
   temporary configuration with a fresh uuid as its name. Control (no launcher rules): the secret

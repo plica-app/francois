@@ -159,3 +159,14 @@ fn a_claude_code_older_than_the_proven_one_is_refused() {
         );
     }
 }
+
+/// The floor read off the real program, the way a launch reads it (opt-in, like the traps).
+#[test]
+fn the_installed_claude_code_answers_its_version_and_passes_the_floor() {
+    if !super::super::trap_repo_tests::cli_opted_in() || !cfg!(windows) {
+        eprintln!("skipped: FRANCOIS_TRAPS_CLI=1 on Windows runs this trap");
+        return;
+    }
+    let v = claude_version(&claude().unwrap()).unwrap();
+    assert!(parse_version(&v).unwrap() >= CLAUDE_MIN_VERSION, "{v}");
+}
