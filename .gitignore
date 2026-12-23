@@ -13,7 +13,10 @@ packaging/npm/vendor/
 Thumbs.db
 .serena/
 
-# local review/smoke reports (history from the retired Cohorte pipeline) — never committed
+# feature worktree slots (scripts/new-feature.sh)
+.worktrees/
+
+# local review/smoke reports (Cohorte pipeline) — never committed
 specs/reports/
 
 # VitePress build output + cache (docs deploy via .github/workflows/docs.yml)
@@ -31,3 +34,12 @@ docs/.vitepress/cache/
 # a checked-in report goes stale silently and starts getting believed.
 reports/
 .design-turn18a.html
+
+# cohorte — local-only pipeline artifacts (never commit these)
+.claude/preflight.ok
+.claude/ship.ok
+.claude/pipeline-metrics.jsonl
+.claude/journal/
+specs/journal/
+.claude/product-updates.md
+specs/_product-updates.md
