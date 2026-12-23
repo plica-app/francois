@@ -11,10 +11,9 @@ import type { AppState } from './store';
 
 /**
  * The panel's tabs, in the design's order. `ticket` (jira-tickets FR-29b) leads and shows only for
- * a session working a Jira ticket; `cohorte` (cohorte-native-v4 FR-30) trails and shows only in a
- * detected project.
+ * a session working a Jira ticket.
  */
-export const SESSION_PANEL_TABS = ['ticket', 'changes', 'plan', 'activity', 'context', 'cohorte'] as const;
+export const SESSION_PANEL_TABS = ['ticket', 'changes', 'plan', 'activity', 'context'] as const;
 export type SessionPanelTab = (typeof SESSION_PANEL_TABS)[number];
 
 const OPEN_KEY = 'francois.sessionPanel';

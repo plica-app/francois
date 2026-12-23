@@ -69,12 +69,7 @@ There are no accounts, roles or permissions inside Francois: it is a single-pers
 - Start a session from a ticket: the ticket gives the name, the branch and the first message, which can be edited.
 - Follow a ticket's acceptance criteria, ticked by hand with evidence proposed by the session, and read its comments.
 - Hand a ticket back: open the request, move the ticket, comment, log time — each previewed and optional.
-- Run a whole epic through Cohorte: the orchestrator proposes the order, the user approves it, each ticket starts when those it depends on are merged.
 
-### Cohorte
-- In a project that uses Cohorte, see its tickets, each feature's phase, cost and what waits on a person.
-- Take or create a ticket, reply to the lead, approve or correct a step, start, pause, resume or cancel the automatic run.
-- Take the decisions reserved for a person (validate, ship, merge, abandon) by typing the confirmation in the app.
 
 ### Accounts and usage
 - Use several accounts side by side, with a default per project.
@@ -96,7 +91,6 @@ There are no accounts, roles or permissions inside Francois: it is a single-pers
 - Francois writes to Jira in four ways only — move at start, move at hand-back, comment, log time — always as the user, each can be switched off.
 - It never guesses a Jira status, never creates or edits a ticket, and lists at most 50 tickets per query.
 - A Jira ticket is always read and written with its own account, never another one.
-- Francois never types a Cohorte confirmation for the user; an unanswered one expires and changes nothing.
 - An isolated copy with unsaved or unpushed work cannot be deleted from the app; its branch is never deleted with it.
 - An extension runs nothing until the user has seen its commands and agreed; any change to it asks again.
 - A message sent to a busy session waits its turn, up to 20 waiting messages.
@@ -109,7 +103,6 @@ There are no accounts, roles or permissions inside Francois: it is a single-pers
 - **Coding agents**: Claude Code, Codex, Gemini, Grok, and compatible model providers by key.
 - **GitHub and GitLab**, self-hosted GitLab included, through the sign-in already on the computer.
 - **Jira Cloud**, with a personal token per account.
-- **Cohorte** 1.x, when it is installed and the project uses it.
 - **Claude on the web and mobile**, to continue a session elsewhere.
 - **Hameau**, told which orchestrator, team and mission a session belongs to when it is installed.
 - **The computer**: notifications, Do Not Disturb, terminal, external editor, Linux environments on Windows.
@@ -120,8 +113,7 @@ There are no accounts, roles or permissions inside Francois: it is a single-pers
 - Agents other than Claude have fewer features: only Claude can be an orchestrator or continue on a phone.
 - Gemini sign-in and a full Gemini session have not been checked with a real account.
 - An orchestrator cannot run in a Linux environment on Windows.
-- An epic can only be run through Cohorte, not as plain sessions, and its own Jira status is not updated.
-- Some Cohorte questions (security, cost, irreversible choices) can only be answered in a terminal.
+- A Jira epic cannot be run as a whole: each ticket is started by hand.
 - A session cannot be duplicated from a point in its conversation, or rewound with its files.
 - A message cannot redirect an agent while it works: it waits for the end, or the user stops the agent.
 - Plans and to-do lists written by an agent have no view of their own beside the conversation.

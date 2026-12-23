@@ -639,21 +639,18 @@ mod tests {
 
     #[test]
     fn a_missing_provider_names_the_binary_and_the_command() {
-        let argv = vec!["cohorte".to_string(), "panels".to_string()];
+        let argv = vec!["docker".to_string(), "panels".to_string()];
         let value = error_of(provider_error::<PanelData>(
             ProviderError::Missing {
-                argv0: "cohorte".into(),
+                argv0: "docker".into(),
             },
             &argv,
         ));
         assert_eq!(value["ok"], json!(false));
         assert_eq!(value["error"]["code"], json!(ErrorCode::ExtProviderMissing));
-        assert_eq!(
-            value["error"]["message"],
-            json!("cohorte not found on PATH")
-        );
-        assert_eq!(value["error"]["detail"]["argv0"], json!("cohorte"));
-        assert_eq!(value["error"]["detail"]["command"], json!("cohorte panels"));
+        assert_eq!(value["error"]["message"], json!("docker not found on PATH"));
+        assert_eq!(value["error"]["detail"]["argv0"], json!("docker"));
+        assert_eq!(value["error"]["detail"]["command"], json!("docker panels"));
     }
 
     #[test]
@@ -661,7 +658,7 @@ mod tests {
         // belt-and-braces: a manifest-controlled argv element carrying a
         // bidi override or zero-width char must not reach `detail.command`/
         // `detail.argv0` unsanitized, even on the error path.
-        let dirty_argv0 = "cohort\u{202e}e";
+        let dirty_argv0 = "docke\u{202e}r";
         let argv = vec![dirty_argv0.to_string(), "pa\u{200b}nels".to_string()];
 
         let missing = error_of(provider_error::<PanelData>(
@@ -670,28 +667,28 @@ mod tests {
             },
             &argv,
         ));
-        assert_eq!(missing["error"]["detail"]["argv0"], json!("cohorte"));
+        assert_eq!(missing["error"]["detail"]["argv0"], json!("docker"));
         assert_eq!(
             missing["error"]["detail"]["command"],
-            json!("cohorte panels")
+            json!("docker panels")
         );
         assert_eq!(
             missing["error"]["message"],
-            json!("cohorte not found on PATH")
+            json!("docker not found on PATH")
         );
 
         let spawn = error_of(spawn_error::<PanelData>(
             &std::io::Error::new(std::io::ErrorKind::NotFound, "not found"),
             &argv,
         ));
-        assert_eq!(spawn["error"]["detail"]["argv0"], json!("cohorte"));
-        assert_eq!(spawn["error"]["detail"]["command"], json!("cohorte panels"));
+        assert_eq!(spawn["error"]["detail"]["argv0"], json!("docker"));
+        assert_eq!(spawn["error"]["detail"]["command"], json!("docker panels"));
     }
 
     #[test]
     fn a_non_zero_exit_carries_its_code_and_stderr() {
         let argv = vec![
-            "cohorte".to_string(),
+            "docker".to_string(),
             "panels".to_string(),
             "health".to_string(),
             "--json".to_string(),
@@ -773,12 +770,12 @@ mod tests {
 
     #[test]
     fn a_missing_home_directory_still_carries_a_command() {
-        let value = error_of(no_home::<PanelData>("cohorte panels health --json".into()));
+        let value = error_of(no_home::<PanelData>("docker panels health --json".into()));
         assert_eq!(value["error"]["code"], json!(ErrorCode::ExtNotDetected));
         assert_eq!(value["error"]["message"], json!("no home directory"));
         assert_eq!(
             value["error"]["detail"]["command"],
-            json!("cohorte panels health --json")
+            json!("docker panels health --json")
         );
     }
 

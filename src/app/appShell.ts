@@ -8,7 +8,6 @@
 import type { CapabilityState } from '../../contract/common';
 import { displayWslCwd } from '../../contract/wsl-filesystem';
 import { agentIdFromTab, workflowIdFromTab } from '../lib/agent-tab';
-import { isCohorteTab } from '../features/cohorte/tab';
 import { extIdFromTab } from '../features/extensions/extensions';
 import type { LayoutRegime } from '../lib/layoutStore';
 import { abbreviate } from '../lib/path';
@@ -180,18 +179,17 @@ export function shellFooterPath(cwd: string, shellName: string, home: string): s
  * `'workflow'` branches here and `MainPaneBody` handles those explicitly rather
  * than forcing them into the `Record<MainTab, renderer>` table.
  */
-export type MainPaneBranch = 'overview' | 'github' | 'code' | 'session' | 'diff' | 'shell' | 'panel' | 'agent' | 'workflow' | 'ext' | 'cohorte';
+export type MainPaneBranch = 'overview' | 'github' | 'code' | 'session' | 'diff' | 'shell' | 'panel' | 'agent' | 'workflow' | 'ext';
 
 export function mainPaneBranch(mainTab: MainTab): MainPaneBranch {
   if (mainTab === 'overview' || mainTab === 'github' || mainTab === 'code' || mainTab === 'session' || mainTab === 'diff' || mainTab === 'shell') return mainTab;
   if (isPanelTab(mainTab)) return 'panel';
   // extensions FR-9: `ext:<id>` is the third dynamic-tab kind. Checked before
-  // the agent fallback, which claims everything it does not recognise.
+  // the dynamic-tab checks.
   if (extIdFromTab(mainTab) !== null) return 'ext';
-  // cohorte-native-v4: `cohorte:<absolute root>[/<ticket>]`. A stale `cohorte:run_x` from the
-  // retired integration is not an absolute path and falls through, as before.
-  if (isCohorteTab(mainTab)) return 'cohorte';
-  return workflowIdFromTab(mainTab) !== null ? 'workflow' : 'agent';
+  if (workflowIdFromTab(mainTab) !== null) return 'workflow';
+  // A tab id nothing recognises (left over from an older build) falls back to SESSION.
+  return agentIdFromTab(mainTab) !== null ? 'agent' : 'session';
 }
 
 // ---------- the held session bodies (SessionViewHost) ----------
@@ -258,9 +256,7 @@ export function showsPanes(paneCount: number, mainTab: MainTab): boolean {
 /** The app-bar destinations that take the whole workspace: OVERVIEW, GitHub and
  *  Code (code-editor FR-2: no session header, no session panel, no panes). */
 export function isAppScopedTab(tab: MainTab): boolean {
-  // cohorte-native-v4: the Tickets list and a feature view are project-level, not one session's
-  // — they take the whole workspace (and so stay reachable while panes are split).
-  return tab === 'overview' || tab === 'github' || tab === 'code' || isCohorteTab(tab);
+  return tab === 'overview' || tab === 'github' || tab === 'code';
 }
 
 // ---------- global shortcuts (Phase 5 dispatch table) ----------

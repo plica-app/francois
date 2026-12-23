@@ -15,7 +15,6 @@
 // is what lets every domain reach them without an edge anyone chose:
 //  * ids — the wall clock and uuid minting (FR-9).
 //  * ipc — the Result envelope, `ErrorCode`, `ModelInfo` (FR-4/FR-5/FR-9).
-//  * ticket_ref — the Jira ticket a session or a fleet step carries.
 //  * process_util — the spawn facade every child process goes through (FR-7).
 //  * fs_util, wsl, window, diagnostics — filesystem, WSL paths, window chrome,
 //    the panic log.
@@ -23,7 +22,6 @@
 pub mod account;
 pub mod caller_identity;
 pub mod cli;
-pub mod cohorte;
 pub mod diagnostics;
 pub mod diff;
 pub mod dnd;
@@ -42,7 +40,6 @@ pub mod profiles;
 pub mod project;
 pub mod session;
 pub mod shell;
-pub(crate) mod ticket_ref;
 pub mod update;
 pub mod usage;
 pub mod usage_meter;

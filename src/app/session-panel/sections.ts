@@ -18,11 +18,9 @@
 import type { ComponentType } from 'react';
 import type { SessionMeta } from '../../../contract/common';
 import ActivitySection, { ActivityBadge } from '../../features/agents/ActivitySection';
-import CohortePanelSection, { CohorteBadge } from '../../features/cohorte/CohortePanelSection';
 import ChangesSection, { ChangesBadge } from '../../features/diff/ChangesSection';
 import ContextSection from '../../features/mcp/ContextSection';
 import TicketSection, { TicketBadge } from '../../features/jira/TicketSection';
-import type { CohorteDetection } from '../../../contract/cohorte-native-v4';
 import type { SessionPanelTab } from '../../lib/sessionPanelStore';
 import type { IconName } from '../../ui/icons';
 
@@ -47,15 +45,8 @@ export interface SessionPanelSection {
   /** The compact figure on the tab; render null for none. */
   Badge?: ComponentType<{ session: SessionMeta }>;
   Body: ComponentType<SessionPanelSectionProps>;
-  /**
-   * Whether the tab is offered for this session. Absent = always. The Cohorte tab (cohorte-native-v4
-   * FR-30) shows only for a session in a detected Cohorte project.
-   */
-  available?: (session: SessionMeta | null, ctx: SectionAvailabilityContext) => boolean;
-}
-
-export interface SectionAvailabilityContext {
-  cohorteDetections: Readonly<Record<string, CohorteDetection>>;
+  /** Whether the tab is offered for this session. Absent = always. */
+  available?: (session: SessionMeta | null) => boolean;
 }
 
 export const SESSION_PANEL_SECTIONS: readonly SessionPanelSection[] = [
@@ -71,12 +62,4 @@ export const SESSION_PANEL_SECTIONS: readonly SessionPanelSection[] = [
   { id: 'changes', label: 'Changes', icon: 'branch', Badge: ChangesBadge, Body: ChangesSection },
   { id: 'activity', label: 'Activity', icon: 'activity', Badge: ActivityBadge, Body: ActivitySection },
   { id: 'context', label: 'Context', icon: 'layers', Body: ContextSection },
-  {
-    id: 'cohorte',
-    label: 'Cohorte',
-    icon: 'cohorte',
-    Badge: CohorteBadge,
-    Body: CohortePanelSection,
-    available: (session, ctx) => session !== null && ctx.cohorteDetections[session.cwd]?.state === 'detected',
-  },
 ];

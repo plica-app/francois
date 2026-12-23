@@ -10,7 +10,6 @@
 // agent steps, a rising context meter — so a recording started at any moment
 // catches something happening, and loops rather than settling into a still.
 
-import { demoCohorteData, demoCohorteDetection, demoCohorteHealth, demoCohorteMetrics, demoCohorteRun } from './cohorte-fixtures';
 import {
   orchestratorAgents,
   orchestratorClocks,
@@ -27,7 +26,6 @@ import type { AgentBlock, AgentEvent } from '../../contract/agent-tab';
 import type { ConversationBlock } from '../../contract/conversation-view';
 import type { ShellEvent, ShellInfo, ShellOwner } from '../../contract/shell-terminal';
 import { COLLAPSED_STATES_KEY, DEFAULT_COLLAPSED_STATES } from '../features/sessions/state-groups';
-import { epicFeatures } from './orchestrator-epic-fixture';
 import {
   ACCOUNTS,
   AGENTS,
@@ -261,36 +259,6 @@ function route(cmd: string, a: Args): unknown {
         checkedAt: T0,
       });
 
-    // ---- cohorte-native-v4 (FR-39) ----
-    // The confirmation-input command is deliberately NOT scripted: the demo never answers a
-    // confirmation, so the strip waits for a person exactly as the real one does.
-    case 'cohorte_detect':
-      return ok(demoCohorteDetection(String(g?.startDir ?? a?.startDir ?? '')));
-    case 'cohorte_refresh':
-    case 'cohorte_confirm_cancel':
-      return ok(null);
-    case 'cohorte_tickets': {
-      // jira-epic-cohorte: the epic's tickets live in the same cohorte root.
-      const data = demoCohorteData();
-      return ok({ ...data, features: { ...data.features, ...epicFeatures() } });
-    }
-    case 'cohorte_health':
-      return ok(demoCohorteHealth());
-    case 'cohorte_metrics':
-      return ok(demoCohorteMetrics());
-    case 'cohorte_run':
-      return ok(demoCohorteRun(String(g?.runId ?? a?.runId ?? '')));
-    case 'cohorte_act':
-      return ok({ exitCode: 0, feature: null, ticket: null });
-    // The spec opens; the log answers like a machine with no IDE, so the inline error can be seen.
-    case 'cohorte_open':
-      return (g?.target ?? a?.target) === 'log' ? { ok: false, error: { code: 'EDITOR_NOT_FOUND', message: 'no supported IDE is installed' } } : ok(null);
-    case 'cohorte_confirm_start': {
-      const confirmId = `demo-confirm-${Date.now()}`;
-      setTimeout(() => emit('francois://cohorte/event', { type: 'confirm.output', confirmId, chunk: 'Ship this feature? Type yes to confirm: ' }), 50);
-      return ok({ confirmId, command: 'cohorte checkpoint T-44 approve' });
-    }
-
     // ---- accounts / projects ----
     case 'account_list':
       return ok(ACCOUNTS);
@@ -388,10 +356,7 @@ function route(cmd: string, a: Args): unknown {
     // ---- claude-project-health: a healthy fleet, nothing to show ----
     case 'session_project_health':
     case 'session_trust_folder':
-      return ok({
-        trust: { trusted: true, key: '', allowRuleCount: 0 },
-        guard: { registered: false, interpreterMissing: null },
-      });
+      return ok({ trust: { trusted: true, key: '', allowRuleCount: 0 } });
     // ---- token-viewer: measured a couple of minutes ago ----
     case 'session_context_breakdown':
       return ok({ breakdown: CONTEXT_BREAKDOWN, measuredAt: T0 - 2 * 60_000, stale: false });

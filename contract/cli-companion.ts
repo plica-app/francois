@@ -3,8 +3,7 @@
 // No Tauri command or event: the frontend is not involved. packaging/npm mirrors CLI_PROTOCOL_VERSION,
 // CLI_ENV and the method strings by hand; a packaging test fails when they drift from this file.
 
-import type { AgentInfo, AppError, JiraKey, PermissionMode, SessionId, SessionMeta } from './common';
-import type { FleetStepState, TicketHold } from './orchestrator';
+import type { AgentInfo, AppError, PermissionMode, SessionId, SessionMeta } from './common';
 
 /** Bump only on a breaking change to CliHello / CliRequest / CliResponse or method
  *  semantics. Adding a method is not breaking (FR-9). */
@@ -59,8 +58,7 @@ export interface SessionsListParams {
   parentId?: SessionId; // empty result until orchestrator adds SessionMeta.parentId
 }
 export interface SessionsListResult {
-  /** jira-epic-cohorte FR-31: a ticket's host also carries `cohorte`, which only the CLI reads. */
-  sessions: (SessionMeta & { cohorte?: SessionStatusResult['cohorte'] })[];
+  sessions: SessionMeta[];
 }
 
 // ---- agents.status ----
@@ -81,17 +79,6 @@ export interface SessionStatusResult {
   session: SessionMeta;
   waitingOnUser: boolean; // a pending approval or question — of the session itself
   agentsRunning: number;
-  /** jira-epic-cohorte FR-31: the ticket this session hosts, read only. */
-  cohorte?: { key: JiraKey; cohorteId: string; phase: string | null; step: FleetStepState };
-  /** jira-epic-cohorte FR-31: an epic's orchestrator, one line per step, queued ones included. */
-  epic?: {
-    key: JiraKey;
-    name: string;
-    step: FleetStepState;
-    phase: string | null;
-    after: JiraKey[];
-    hold?: TicketHold;
-  }[];
 }
 
 // ---- session.wait ----
@@ -122,14 +109,10 @@ export interface SpawnStep {
   branch?: string; // → WorktreeCreateOptions.branch; omitted ⇒ the gate derives one from `name`
   baseRef?: string; // → WorktreeCreateOptions.baseRef; omitted ⇒ the project's default branch
   after?: number[]; // 1-based indexes of EARLIER steps (FR-22)
-  /** jira-epic-cohorte FR-28: a Jira key makes it a ticket step. `model`, `permissionMode`,
-   *  `worktree`, `branch` and `baseRef` are then refused (INVALID_INPUT { step, field }), and
-   *  `after` means *merged*. */
-  ticket?: JiraKey;
 }
 
 export interface SessionSpawnParams {
-  steps: SpawnStep[]; // 1..32 (was 16: jira-epic-cohorte, an epic can have more tickets)
+  steps: SpawnStep[]; // 1..16
   // No parent field: the parent is the authenticated caller (FR-23).
 }
 

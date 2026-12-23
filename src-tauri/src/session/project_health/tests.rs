@@ -201,111 +201,6 @@ fn unparseable_settings_count_as_no_rules() {
     assert_eq!(allow_rule_count(&cwd_settings_docs(&s(&t.0))), 0);
 }
 
-// ---- guard detection ----
-
-fn cohorte_shell() -> Value {
-    json!({ "hooks": { "PreToolUse": [
-        { "matcher": "Bash|Task|Agent", "hooks": [
-            { "type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/cohorte-gate.py\"", "onFailure": "block" } ] },
-        { "matcher": "Write|Edit|MultiEdit|NotebookEdit", "hooks": [
-            { "type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/cohorte-gate.py\"", "onFailure": "block" } ] }
-    ] } })
-}
-
-fn cohorte_exec() -> Value {
-    json!({ "hooks": { "PreToolUse": [
-        { "matcher": "Bash|Task|Agent", "hooks": [
-            { "type": "command", "command": "python3", "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/cohorte-gate.py"], "onFailure": "block" } ] }
-    ] } })
-}
-
-#[test]
-fn find_guards_detects_the_shell_form() {
-    let g = find_guards(&[cohorte_shell()]);
-    assert_eq!(g.len(), 2);
-    assert_eq!(g[0].interpreter.as_deref(), Some("python3"));
-}
-
-#[test]
-fn find_guards_detects_the_exec_form() {
-    let g = find_guards(&[cohorte_exec()]);
-    assert_eq!(
-        g,
-        vec![GuardHook {
-            interpreter: Some("python3".into())
-        }]
-    );
-}
-
-#[test]
-fn find_guards_ignores_other_hooks_and_other_events() {
-    let docs = vec![json!({ "hooks": {
-        "PreToolUse": [ { "matcher": "Bash", "hooks": [ { "type": "command", "command": "python3 lint.py" } ] } ],
-        "PostToolUse": [ { "matcher": "Bash", "hooks": [ { "type": "command", "command": "python3 cohorte-gate.py" } ] } ]
-    } })];
-    assert!(find_guards(&docs).is_empty());
-}
-
-#[test]
-fn a_directly_invoked_script_needs_no_interpreter() {
-    let docs = vec![json!({ "hooks": { "PreToolUse": [ { "hooks": [
-        { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR/.claude/hooks/cohorte-gate.py\"" } ] } ] } })];
-    assert_eq!(find_guards(&docs), vec![GuardHook { interpreter: None }]);
-}
-
-#[test]
-fn guard_health_reports_the_missing_interpreter() {
-    let never = |_: &str| false;
-    let h = guard_health(&[cohorte_shell()], Some(&never));
-    assert_eq!(
-        h,
-        ClaudeGuardHealth {
-            registered: true,
-            interpreter_missing: Some("python3".into())
-        }
-    );
-}
-
-#[test]
-fn guard_health_is_quiet_when_the_interpreter_resolves() {
-    let always = |p: &str| p == "python3";
-    let h = guard_health(&[cohorte_exec()], Some(&always));
-    assert_eq!(
-        h,
-        ClaudeGuardHealth {
-            registered: true,
-            interpreter_missing: None
-        }
-    );
-}
-
-#[test]
-fn guard_health_skips_the_interpreter_check_when_asked() {
-    let h = guard_health(&[cohorte_shell()], None);
-    assert_eq!(
-        h,
-        ClaudeGuardHealth {
-            registered: true,
-            interpreter_missing: None
-        }
-    );
-}
-
-#[test]
-fn guard_health_without_a_guard_reports_nothing() {
-    let never = |_: &str| false;
-    let h = guard_health(&[json!({})], Some(&never));
-    assert_eq!(
-        h,
-        ClaudeGuardHealth {
-            registered: false,
-            interpreter_missing: None
-        }
-    );
-}
-
-// ---- writer ----
-
 #[test]
 fn write_trust_creates_a_missing_file() {
     let t = Tmp::new("write-new");
@@ -372,8 +267,7 @@ fn health_serializes_to_the_contract_shape() {
     assert_eq!(
         v,
         json!({
-            "trust": { "trusted": true, "key": "", "allowRuleCount": 0 },
-            "guard": { "registered": false, "interpreterMissing": null }
+            "trust": { "trusted": true, "key": "", "allowRuleCount": 0 }
         })
     );
 }

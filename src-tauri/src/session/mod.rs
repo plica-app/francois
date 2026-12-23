@@ -56,7 +56,7 @@ pub use orchestrator_gate::install_orchestrator_gate;
 #[cfg(test)]
 mod orchestrator_tests;
 mod persistence;
-// claude-project-health: folder trust as `-p` reads it + Cohorte guard checks.
+// claude-project-health: folder trust as `-p` reads it.
 mod project_health;
 mod remote;
 mod remote_discovery;
@@ -174,27 +174,24 @@ pub(crate) use commands::create_session_impl;
 pub(crate) use commands::switch_permission_mode_in_engine;
 pub(crate) use commands::validate_catalog_selection;
 pub use commands::{
-    __cmd__conversation_get_transcript, __cmd__jira_cohorte_host, __cmd__jira_epic_refresh,
-    __cmd__jira_epic_start, __cmd__jira_hand_back, __cmd__jira_request_report, __cmd__jira_start,
-    __cmd__jira_ticket_sessions, __cmd__jira_work, __cmd__orchestrator_config,
+    __cmd__conversation_get_transcript, __cmd__jira_hand_back, __cmd__jira_request_report,
+    __cmd__jira_start, __cmd__jira_ticket_sessions, __cmd__jira_work, __cmd__orchestrator_config,
     __cmd__orchestrator_create, __cmd__orchestrator_decide, __cmd__orchestrator_drop_step,
-    __cmd__orchestrator_edit_plan, __cmd__orchestrator_fleet, __cmd__orchestrator_retry_step,
-    __cmd__orchestrator_set_limits, __cmd__orchestrator_set_paused, __cmd__orchestrator_start_now,
-    __cmd__orchestrator_stop_all, __cmd__permissions_decide, __cmd__session_answer_question,
-    __cmd__session_clear, __cmd__session_compact, __cmd__session_create, __cmd__session_interrupt,
-    __cmd__session_list, __cmd__session_open_request_url, __cmd__session_pick_directory,
-    __cmd__session_remove, __cmd__session_rename, __cmd__session_send,
-    __cmd__session_switch_advisor, __cmd__session_switch_effort, __cmd__session_switch_model,
+    __cmd__orchestrator_edit_plan, __cmd__orchestrator_fleet, __cmd__orchestrator_set_limits,
+    __cmd__orchestrator_set_paused, __cmd__orchestrator_start_now, __cmd__orchestrator_stop_all,
+    __cmd__permissions_decide, __cmd__session_answer_question, __cmd__session_clear,
+    __cmd__session_compact, __cmd__session_create, __cmd__session_interrupt, __cmd__session_list,
+    __cmd__session_open_request_url, __cmd__session_pick_directory, __cmd__session_remove,
+    __cmd__session_rename, __cmd__session_send, __cmd__session_switch_advisor,
+    __cmd__session_switch_effort, __cmd__session_switch_model,
     __cmd__session_switch_permission_mode, __cmd__session_switch_response_mode,
     __cmd__session_unqueue, __cmd__session_update_settings,
-    __tauri_command_name_conversation_get_transcript, __tauri_command_name_jira_cohorte_host,
-    __tauri_command_name_jira_epic_refresh, __tauri_command_name_jira_epic_start,
-    __tauri_command_name_jira_hand_back, __tauri_command_name_jira_request_report,
-    __tauri_command_name_jira_start, __tauri_command_name_jira_ticket_sessions,
-    __tauri_command_name_jira_work, __tauri_command_name_orchestrator_config,
-    __tauri_command_name_orchestrator_create, __tauri_command_name_orchestrator_decide,
-    __tauri_command_name_orchestrator_drop_step, __tauri_command_name_orchestrator_edit_plan,
-    __tauri_command_name_orchestrator_fleet, __tauri_command_name_orchestrator_retry_step,
+    __tauri_command_name_conversation_get_transcript, __tauri_command_name_jira_hand_back,
+    __tauri_command_name_jira_request_report, __tauri_command_name_jira_start,
+    __tauri_command_name_jira_ticket_sessions, __tauri_command_name_jira_work,
+    __tauri_command_name_orchestrator_config, __tauri_command_name_orchestrator_create,
+    __tauri_command_name_orchestrator_decide, __tauri_command_name_orchestrator_drop_step,
+    __tauri_command_name_orchestrator_edit_plan, __tauri_command_name_orchestrator_fleet,
     __tauri_command_name_orchestrator_set_limits, __tauri_command_name_orchestrator_set_paused,
     __tauri_command_name_orchestrator_start_now, __tauri_command_name_orchestrator_stop_all,
     __tauri_command_name_permissions_decide, __tauri_command_name_session_answer_question,
@@ -207,10 +204,9 @@ pub use commands::{
     __tauri_command_name_session_switch_model, __tauri_command_name_session_switch_permission_mode,
     __tauri_command_name_session_switch_response_mode, __tauri_command_name_session_unqueue,
     __tauri_command_name_session_update_settings, apply_model_switch, conversation_get_transcript,
-    do_send, jira_cohorte_host, jira_epic_refresh, jira_epic_start, jira_hand_back,
-    jira_request_report, jira_start, jira_ticket_sessions, jira_work, migrate_ticket_work,
-    orchestrator_config, orchestrator_create, orchestrator_decide, orchestrator_drop_step,
-    orchestrator_edit_plan, orchestrator_fleet, orchestrator_retry_step, orchestrator_set_limits,
+    do_send, jira_hand_back, jira_request_report, jira_start, jira_ticket_sessions, jira_work,
+    migrate_ticket_work, orchestrator_config, orchestrator_create, orchestrator_decide,
+    orchestrator_drop_step, orchestrator_edit_plan, orchestrator_fleet, orchestrator_set_limits,
     orchestrator_set_paused, orchestrator_start_now, orchestrator_stop_all, permissions_decide,
     session_answer_question, session_clear, session_compact, session_create, session_interrupt,
     session_list, session_open_request_url, session_pick_directory, session_remove, session_rename,
@@ -1118,13 +1114,6 @@ impl Session {
         self.orchestrator.is_some()
     }
 
-    /// jira-epic-cohorte FR-30: it conducts a Jira epic, and so runs without the user's rules.
-    pub(crate) fn is_epic_orchestrator(&self) -> bool {
-        // The marker too: a fleet that failed to load must not turn an epic into a plain session.
-        self.orchestrator.as_ref().is_some_and(|m| m.epic.is_some())
-            || self.orchestrator_config().is_some_and(|c| c.epic.is_some())
-    }
-
     /// session-env FR-13 (FRAN-117): what this session declares to Hameau,
     /// derived from its CURRENT name, ticket, `parentId` and marker — so a
     /// rename is picked up by the next spawn. Never written to `session_env`.
@@ -1743,15 +1732,6 @@ impl Engine {
     /// The working directory of a session (used by the `diff` domain, FR-1). None if unknown.
     pub fn cwd_of(&self, session_id: &str) -> Option<String> {
         self.with_session(session_id, |s| s.cwd.clone())
-    }
-
-    /// cohorte-native-v4 FR-7: `(project_id, cwd)` of every session — a Cohorte
-    /// poller stays alive while a session of an open project sits in its root.
-    pub fn project_cwds(&self) -> Vec<(Option<String>, String)> {
-        self.sessions_guard()
-            .values()
-            .map(|s| (s.project_id.clone(), s.cwd.clone()))
-            .collect()
     }
 
     /// The display name of a session (code-editor FR-3: the root picker's label). None if unknown.

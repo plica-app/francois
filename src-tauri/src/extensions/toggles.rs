@@ -242,15 +242,15 @@ mod tests {
             },
         );
         map.insert(
-            "cohorte".to_string(),
+            "docker".to_string(),
             ToggleEntry {
                 enabled: false,
                 consent_sha256: None,
             },
         );
         let text = serde_json::to_string(&document(&map)).unwrap();
-        let cohorte = text.find("cohorte").unwrap();
+        let docker = text.find("docker").unwrap();
         let git = text.find("git").unwrap();
-        assert!(cohorte < git, "{text}");
+        assert!(docker < git, "{text}");
     }
 }

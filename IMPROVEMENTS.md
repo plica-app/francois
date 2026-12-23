@@ -101,7 +101,7 @@ Hand-off notes for the next session:
   `App.tsx` (7), `AgentsListBody.tsx` (5), `McpPanel.tsx` (4), `Block.tsx` (4). Some are
   legitimately runtime-computed. **V** count · S
 - [ ] **D3 · Shell not tuned for the 720px min width** — only `src/app/app-bar.css:225,231` has
-  tiers (1120/840). Roster defaults to 282px; fixed widths in `github.css`, `cohorte-run.css`,
+  tiers (1120/840). Roster defaults to 282px; fixed widths in `github.css`,
   `split-pane.css:242`; session panel unchecked. Needs a real resize pass. **I** · M
 
 ### Testing
@@ -132,7 +132,7 @@ Hand-off notes for the next session:
 
 - [ ] **S1 · ~33 specs have stale statuses** — built but still `frozen`: the 11 `process-*` /
   `*-process-adapter` specs (shipped by `e5753e8b`), `app-shell`, `cli-companion`,
-  `fix-agent-view`, `split-by-4`, `cohorte-integration`, `github-page`, `github-ci-logs`,
+  `fix-agent-view`, `split-by-4`, `github-page`, `github-ci-logs`,
   `core-architecture-fixes`, `core-architecture-wave3`. One reconciliation pass. **I** per spec
 - [x] **S2 · Pi is retired but still documented** *[done in #204 (retired-data compat code kept on purpose; `contract/pi-models-metrics.ts` still imported)]* — ~10 `pi-*` specs + contracts still
   `frozen`/`in-review`; README "Pi runtime (gated)" section (~lines 120–155) describes a runtime
@@ -142,8 +142,8 @@ Hand-off notes for the next session:
   vs spec in-review. **V**
 - [x] **S4 · `ARCHITECTURE-REVIEW-CORE.md`** *[done in #204 (open F1/F4/F9 now in CONVENTIONS.md §Known backlog)]* — nothing references it and 10 of its 12 findings
   are fixed. Fold the open ones (A1, R4, P2 here) somewhere live and remove it. **V**
-- [x] **S5 · Docs coverage** *[done in #204 (Cohorte left out: retired in #197)]* — check `docs/guide/accounts.md` covers Codex and endpoint
-  accounts, and that README mentions GitHub and Cohorte. **I**
+- [x] **S5 · Docs coverage** *[done in #204]* — check `docs/guide/accounts.md` covers Codex and endpoint
+  accounts, and that README mentions GitHub. **I**
 
 ### Repo hygiene
 

@@ -4,14 +4,13 @@
 //! The mappings of every connection are under `associations`, their options under `connections`.
 //! The keys an older version reads (`mappings`, `criteriaSource`, `writes.startStatus`,
 //! `writes.handBackStatus`) are still **written**, as a projection of the *old connection* alone:
-//! an older version mirrors cohorte to Jira without a click, and must never find there a project
+//! an older version writes to Jira from them without a click, and must never find there a project
 //! of another site. They are **read** only where `associations` is missing — which is both a file
 //! from before the connections, and what an older version leaves when it saves ([`migrate`]).
 
 use super::credentials::SavedConnection;
 use super::{
-    bridge_settings, CriteriaSource, JiraConnectionOptions, JiraProjectMapping, JiraSettings,
-    SETTINGS_FILE,
+    CriteriaSource, JiraConnectionOptions, JiraProjectMapping, JiraSettings, SETTINGS_FILE,
 };
 use crate::ipc::{AppError, ErrorCode};
 use serde::{Deserialize, Serialize};
@@ -61,7 +60,6 @@ struct Stored {
     loose: Option<LooseOptions>,
     /// `associations` is there: the old keys were not read.
     migrated: bool,
-    cohorte: Option<Value>,
 }
 
 /// `jira.json` has several writers, each a read-modify-write of one file; they take this lock so
@@ -100,7 +98,6 @@ fn write_doc(dir: &Path, doc: Map<String, Value>) -> Result<(), AppError> {
 
 fn decode(mut doc: Map<String, Value>) -> Result<Stored, AppError> {
     let invalid = |_| internal("The Jira settings file is not valid.");
-    let cohorte = doc.remove("cohorte");
     let associations = doc.remove(ASSOCIATIONS);
     let migrated = associations.is_some();
     let loose: Option<LooseOptions> = if migrated {
@@ -140,7 +137,6 @@ fn decode(mut doc: Map<String, Value>) -> Result<Stored, AppError> {
         settings,
         loose: loose.filter(|o| *o != LooseOptions::default()),
         migrated,
-        cohorte,
     })
 }
 
@@ -175,11 +171,6 @@ fn encode(stored: &Stored, accounts: &Accounts) -> Result<Map<String, Value>, Ap
 
     if let Some(loose) = &stored.loose {
         doc.insert(UNATTACHED_OPTIONS.into(), json!(loose));
-    }
-    let mut cohorte = stored.cohorte.clone();
-    bridge_settings::project(&mut cohorte, accounts.old.as_deref());
-    if let Some(cohorte) = cohorte {
-        doc.insert("cohorte".into(), cohorte);
     }
     Ok(doc)
 }
@@ -246,20 +237,18 @@ pub fn migrate(dir: &Path, accounts: &Accounts) -> Result<(), AppError> {
     if accounts.all.is_empty() {
         return Ok(());
     }
-    let attached = attach(&mut stored, accounts)
-        | bridge_settings::attach(&mut stored.cohorte, accounts.heir());
+    let attached = attach(&mut stored, accounts);
     let next = encode(&stored, accounts)?;
     // FR-27: an older version that went to another account left the projection of the last one.
     let same = |key: &&str| next.get(*key) == doc.get(*key);
-    let projected = ["mappings", "criteriaSource", "writes", "cohorte"];
+    let projected = ["mappings", "criteriaSource", "writes"];
     if stored.migrated && !attached && projected.iter().all(same) {
         return Ok(());
     }
     write_doc(dir, next)
 }
 
-/// FR-7: replaces the settings, atomically. The `cohorte` key (jira-cohorte-bridge, JI-12), which
-/// [`JiraSettings`] does not model, keeps what it holds.
+/// FR-7: replaces the settings, atomically. A key this version does not know is not written back.
 pub fn save_settings(
     dir: &Path,
     settings: &JiraSettings,
@@ -273,7 +262,7 @@ pub fn save_settings(
     write_doc(dir, encode(&stored, accounts)?)
 }
 
-/// FR-22, *Remove*: this connection's mappings, options and stage table, and no other's. Run before the
+/// FR-22, *Remove*: this connection's mappings and options, and no other's. Run before the
 /// connection itself goes (FR-8), so that an interrupted Remove leaves a connection without
 /// mappings, never mappings without a connection.
 pub fn forget_connection(dir: &Path, id: &str, accounts: &Accounts) -> Result<(), AppError> {
@@ -284,8 +273,6 @@ pub fn forget_connection(dir: &Path, id: &str, accounts: &Accounts) -> Result<()
     let mut stored = decode(doc)?;
     // An older version's rows are this connection's too, when the migration could not be written.
     let mut changed = !stored.migrated && attach(&mut stored, accounts);
-    changed |= bridge_settings::attach(&mut stored.cohorte, accounts.heir());
-    changed |= bridge_settings::forget(&mut stored.cohorte, id);
     let s = &mut stored.settings;
     let before = s.mappings.len() + s.connections.len();
     s.mappings
@@ -296,21 +283,6 @@ pub fn forget_connection(dir: &Path, id: &str, accounts: &Accounts) -> Result<()
         return Ok(());
     }
     write_doc(dir, encode(&stored, accounts)?)
-}
-
-/// The other writer of `jira.json` (jira-cohorte-bridge JI-12): replaces one top-level `key` with
-/// what `f` returns from its current value, keeping every other key. A missing file starts empty;
-/// a file that is not a JSON object is refused, never overwritten.
-pub(super) fn update_key(
-    dir: &Path,
-    key: &str,
-    f: impl FnOnce(Option<Value>) -> Result<Value, AppError>,
-) -> Result<(), AppError> {
-    let _guard = locked();
-    let mut doc = read_doc(dir)?.unwrap_or_default();
-    let value = f(doc.remove(key))?;
-    doc.insert(key.to_string(), value);
-    write_doc(dir, doc)
 }
 
 #[cfg(test)]
@@ -372,17 +344,8 @@ mod tests {
         }
     }
 
-    /// An older version still reads the stage table it saved: the rows it does not list are the
-    /// ones it fills in itself.
-    fn old_table_stays(doc: &Value) {
-        let mirrored = doc["cohorte"]["stages"].as_array().unwrap().iter();
-        let mirrored: Vec<&Value> = mirrored.filter(|r| !r["status"].is_null()).collect();
-        assert_eq!(mirrored, vec![&todays()["cohorte"]["stages"][0]]);
-        assert_eq!(doc["cohorte"]["tableSaved"], json!(true));
-    }
-
     #[test]
-    fn migrates_todays_file_and_keeps_cohorte() {
+    fn migrates_todays_file_and_drops_the_key_of_a_removed_feature() {
         let dir = Tmp::new();
         put(dir.path(), &todays());
         // Before: the rows are there, attached to nobody, and reading writes nothing.
@@ -413,15 +376,15 @@ mod tests {
         assert_eq!(s.session_name_template, "{key} {slug}");
         assert!(s.enabled && !s.writes.start_transition && s.writes.worklog);
 
-        // Every key an older version reads is as it was, `cohorte` included.
+        // Every key an older version reads is as it was. The settings of the removed integration
+        // (FRAN-131 §4) are not written back.
         let after = on_disk(dir.path());
         for (key, value) in todays().as_object().unwrap() {
             if key != "cohorte" {
                 assert_eq!(&after[key], value, "{key}");
             }
         }
-        assert_eq!(after["cohorte"]["enabled"], json!(true));
-        old_table_stays(&after);
+        assert!(after.get("cohorte").is_none());
         // Done: another start writes nothing.
         migrate(dir.path(), &who).unwrap();
         assert_eq!(on_disk(dir.path()), after);
@@ -442,7 +405,7 @@ mod tests {
         let s = load_settings(dir.path()).unwrap();
         assert_eq!(owners(&s), vec![("NEW", Some("a"))]);
         assert_eq!(s.connections[0].start_status.as_deref(), Some("Doing"));
-        old_table_stays(&on_disk(dir.path()));
+        assert!(on_disk(dir.path()).get("cohorte").is_none());
     }
 
     #[test]
@@ -583,8 +546,6 @@ mod tests {
         forget_connection(dir.path(), "a", &who).unwrap();
         assert!(!dir.path().join(SETTINGS_FILE).exists());
 
-        let cohorte = json!({ "enabled": true });
-        update_key(dir.path(), "cohorte", |_| Ok(cohorte.clone())).unwrap();
         let unattached = JiraProjectMapping {
             connection_id: None,
             ..mapped("", "OLD", "p3")
@@ -605,7 +566,6 @@ mod tests {
         assert_eq!(left.connections, vec![options("b", "Doing")]);
         let doc = on_disk(dir.path());
         assert_eq!(doc["mappings"], json!([]));
-        assert_eq!(doc["cohorte"], cohorte);
         // Again (an interrupted Remove): nothing left to do.
         forget_connection(dir.path(), "a", &who).unwrap();
         assert_eq!(on_disk(dir.path()), doc);

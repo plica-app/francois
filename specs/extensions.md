@@ -16,22 +16,19 @@ design_files: []
 
 > **AMENDED by `specs/extension-install.md`.** Everything below about the four primitives, the
 > provider caps (FR-19..FR-25), refresh & pagination, the streaming lifecycle, rendering hygiene and
-> the error states **still holds**. What no longer does: the **compiled-in registry** and its three
-> entries (`cohorte`, `git`, `docker`). Definitions now come from `~/.francois/extensions/`, detection
+> the error states **still holds**. What no longer does: the **compiled-in registry** and its two
+> entries (`git`, `docker`). Definitions now come from `~/.francois/extensions/`, detection
 > is a declarative predicate, and nothing runs before the user consents — read `extension-install`
-> for those three. The `cohorte` extension left with the registry, so the "BLOCKED on
-> `cohorte panels --json`" note this spec used to carry is moot; whether a manifest may declare a
-> mutating action is deferred to whenever cohorte returns as a plugin.
+> for those three.
 
 ## 1. Summary
 
 Francois can only show what Francois knows how to render. This feature adds a **compiled-in set of
-three extensions** — `cohorte`, `git`, `docker` — each contributing a main-pane `ext:<id>` tab built
+two extensions** — `git`, `docker` — each contributing a main-pane `ext:<id>` tab built
 from four declarative primitives and fed by an **out-of-process provider binary** spawned by the Rust
 core. The registry is a plain array in the Francois binary: no manifest is ever read from disk, at any
 scope, so a repository cannot declare a panel or impersonate one. Panels are **read-only** — no panel
-mutates data — with one deliberate exception, the cohorte-dashboard launch button. Extensions are
-detected per project root, user-toggleable, and default on.
+mutates data. Extensions are detected per project root, user-toggleable, and default on.
 
 ## 2. Goals & non-goals
 
@@ -50,31 +47,25 @@ detected per project root, user-toggleable, and default on.
 
 **Non-goals**
 
-- **Panel actions that mutate** — `git checkout`, `docker restart`, cohorte update/reset. With them go
+- **Panel actions that mutate** — `git checkout`, `docker restart`. With them go
   general argv slots (§5 I5 of the brainstorm brief) and row-level actions. They return **together**,
   as their own feature. The single `token` slot in FR-38 is not that feature arriving early: it is
   confined to `log-tail` targeting and cannot appear anywhere else.
-- **A section inside the Overview tab.** Fleet-scoped panels live in the `ext:cohorte` tab in v1 — one
+- **A section inside the Overview tab.** Fleet-scoped panels live in their extension's tab in v1 — one
   host for the renderers, one lifecycle to hang refresh and stream-kill on.
 - **A sparkline primitive.** `stat-row` + `table` carry cost & runtime.
 - Contributed JS or CSS · manifest discovery from disk at any scope · a published schema, third-party
   validator, or compatibility promise · signing or provenance · consent screens or a repo-trust gate.
-- **Embedding cohorte's web UI** in an iframe or child webview. Already settled by `specs/_decisions.md`
-  ("No third-party origin in the webview") and shipped as `frame-src 'none'; child-src 'none'` in
-  `tauri.conf.json`. Not an open question.
 - Panels in the right rail or the sidebar (main-pane tabs only) · write access to session state from a
   panel · a git commit graph · charts.
 - **No OS-level sandbox** around providers (no `sandbox-exec` / AppContainer promise) — they run with
   the user's privileges. Authorization and output distrust carry the weight, not confinement.
-- **Anything inside the cohorte repo.** A `cohorte panels <name> --json` entry in its `bin/cli.js`
-  reusing `dashboard/server/{doctor,fleet,metrics,usage}.js`, plus the loops provider it lacks, is a
-  separate feature on cohorte's side. cohorte ships no manifest and its distribution does not change.
 
 ## 3. User stories / flows
 
-1. **A panel appears where its tool is in use.** I open a session in a git repo that also runs cohorte.
-   The tab strip reads `SESSION · DIFF · SHELL · ext:cohorte · ext:git`. Docker is not installed, so no
-   docker tab is offered anywhere.
+1. **A panel appears where its tool is in use.** I open a session in a git repo. The tab strip
+   reads `SESSION · DIFF · SHELL · ext:git`. Docker is not installed, so no docker tab is offered
+   anywhere.
 2. **Reading an extension.** I click `ext:git`. The pane scrolls through Branches, Stashes, Remotes and
    Log, each a table with its own header. Nothing spawned until that click.
 3. **Paging.** The Log table shows 100 commits and a `Load more` row. Clicking it round-trips to the
@@ -85,15 +76,11 @@ detected per project root, user-toggleable, and default on.
 5. **Turning one off.** Docker's tab is noise on this machine. From the tab itself I click `disable`
    (or open Extensions from ⌘K and flip the toggle). The tab closes, any live stream is killed, and
    nothing docker-related spawns again until I turn it back on.
-6. **A provider is too old.** My cohorte predates `cohorte panels`. Every cohorte section shows an
-   error naming the cause and the required version — `needs cohorte ≥ 2.4.0 · exited 1` — with the
-   resolved command underneath. The tab is still there; nothing looks broken-without-explanation.
-7. **Reaching the real cockpit.** The cohorte tab's Health header carries a button. It reads `Open
-   dashboard` when a probe finds cohorte on :4317, `Launch dashboard` when the port is silent, and is
-   disabled with `port 4317 is taken by something else` when the port answers but is not cohorte.
-   Launching asks me to confirm the exact resolved command first, then spawns it detached and opens the
-   URL in my browser.
-8. **A project becomes detected.** I run `/cohorte-init-pipeline` in a repo Francois already knows.
+6. **A provider is too old.** My docker predates the `--format '{{json .}}'` output its
+   panels read. Every docker section shows an error naming the cause, and the required version where
+   the panel declares one — `needs docker ≥ 20.10 · exited 1` — with the resolved command underneath.
+   The tab is still there; nothing looks broken-without-explanation.
+7. **A project becomes detected.** I run `git init` in a folder Francois already knows.
    Nothing changes until I hit `Re-detect` in the Extensions modal (or reopen the project), which
    invalidates the cache for that root and the tab appears.
 
@@ -104,27 +91,25 @@ detected per project root, user-toggleable, and default on.
 - **FR-1** The extension registry is a **compiled-in array** of `ExtensionDefinition` values in the Rust
   core. No manifest is read from disk at any scope — not from a repo, not from `~/.claude`, not from an
   enabled Claude Code plugin. There is no code path that parses an extension definition from a file.
-- **FR-2** The registry contains exactly three entries in this order: `cohorte`, `git`, `docker`.
+- **FR-2** The registry contains exactly two entries in this order: `git`, `docker`.
 - **FR-3** Detection is a **filesystem or PATH predicate only** and never executes repo-supplied
   content. It grants nothing but whether a tab is offered.
   | Extension | Detected when |
   | --- | --- |
-  | `cohorte` | `<root>/.claude/pipeline.json` exists, parses, and carries `"pipeline": "cohorte"` |
   | `git` | `<root>/.git` exists (file or directory) |
   | `docker` | `docker` resolves on PATH **and** `docker info` exits 0 within the FR-21 timeout |
 - **FR-4** Detection results are **cached per normalized project root**. A cached entry is reused on
   every session switch and every tab open. The cache is invalidated only by (a) `extensions_detect`
   for that root, (b) the project being (re)opened, or (c) app restart. There is no watcher and no TTL.
-- **FR-5** The `docker` predicate runs `docker info` — an exec, unlike the other two. It is subject to
+- **FR-5** The `docker` predicate runs `docker info` — an exec, unlike `git`'s. It is subject to
   every provider cap in FR-19..FR-24, and its result is cached by FR-4 like any other, so a session
   switch never re-runs it.
 - **FR-6** An extension is **enabled by default**. `ExtensionToggles` (`{ [id]: boolean }`) is the only
   mutable input to the extension system and persists to `app_data_dir()` alongside the existing state
   written by `session/persistence.rs`. A missing key reads as `true`.
 - **FR-7** **Off means off.** A disabled extension contributes no tab, and its providers never spawn —
-  not lazily, not for detection, not for a badge count. `extensions_panel`, `extensions_open_stream`,
-  `extensions_probe` and `extensions_launch` all return `EXT_NOT_ENABLED` for a disabled extension,
-  before any process is created.
+  not lazily, not for detection, not for a badge count. `extensions_panel` and `extensions_open_stream`
+  both return `EXT_NOT_ENABLED` for a disabled extension, before any process is created.
 - **FR-8** Disabling an extension whose tab is open closes that tab, kills any live stream it owns, and
   discards its cursor state, within the same event loop turn as the toggle write. Enabling an extension
   spawns nothing until its tab is opened.
@@ -186,10 +171,9 @@ detected per project root, user-toggleable, and default on.
 - **FR-25** Provider stdout is parsed as JSON and **validated against the payload schema for the panel's
   declared primitive**. A payload that does not validate resolves `EXT_SCHEMA_INVALID`. A validated
   payload is forwarded whole; a partially-valid payload is never partially rendered.
-- **FR-26** Every panel definition declares `minVersionLabel` (e.g. `"cohorte ≥ 2.4.0"`). It is used
+- **FR-26** Every panel definition declares `minVersionLabel` (e.g. `"docker ≥ 20.10"`). It is used
   **only** to compose the error message (FR-49) — Francois runs **no version probe** and parses no
-  `--version` output. The value for `cohorte` is pinned to the first cohorte release shipping
-  `cohorte panels`; `git` and `docker` declare `null`.
+  `--version` output. `git` and `docker` declare `null`.
 - **FR-27** PATH resolution grants nothing new: Francois already spawns `git` for the DIFF tab and
   `claude` for every session. Recorded so a reviewer does not treat it as introduced here.
 
@@ -257,35 +241,6 @@ detected per project root, user-toggleable, and default on.
   renders the error state (FR-49) **below** the retained buffer rather than replacing it — the lines
   already read are still what the user wanted.
 
-### The launch action (the one exception to read-only)
-
-> "Read-only" here means **no data mutation from a panel**. Providers execute by design, and so does
-> this button. Stated explicitly so a reviewer does not read it as a contradiction.
-
-- **FR-46** The `cohorte:health` panel declares one action with **static argv** — `["cohorte",
-  "dashboard", "--open"]`. It has no slots and no interpolation. It is the only action in the registry,
-  and adding a second is a decision to reopen, not an implementation detail.
-- **FR-47** Its state comes from `extensions_probe`, which issues `GET http://127.0.0.1:4317/api/versions`
-  with a 2 000 ms timeout and classifies the result:
-  | Probe result | State | Control |
-  | --- | --- | --- |
-  | 200 + JSON carrying cohorte's expected key | `running` | `Open dashboard` → opens the URL |
-  | connection refused / no listener | `stopped` | `Launch dashboard` |
-  | any other answer (non-200, HTML, wrong shape, timeout) | `occupied` | disabled, `port 4317 is taken by something else` |
-  A foreign listener is never reported as running, and Launch is never offered against it — spawning
-  would hit `EADDRINUSE` and exit 1.
-- **FR-48** Launching requires a **human click** and an explicit confirmation showing the **resolved
-  command** verbatim. This is a Francois-owned confirm dialog in the `RemoveAccountConfirm` /
-  `src/ui/Modal` idiom — **not** the session permission card, which belongs to a Claude Code tool call
-  and has no meaning for an app-level spawn. The process is spawned **detached and never tracked**: no
-  PID ownership, no stop button, no kill-on-quit, no orphan reconciliation. A stop action belongs in
-  cohorte (`cohorte dashboard --stop` against a pidfile it writes itself), not here. On success Francois
-  re-probes after 1 500 ms and opens the URL when the probe turns `running`; if it does not within 10 s
-  it renders `EXT_LAUNCH_FAILED`. The detached launch **inherits Francois's environment** — a deliberate
-  exception to FR-20's provider scrub, recorded here at review round 2. The scrub exists because provider
-  spawns are unattended and auto-refreshing; a launch is one explicit human click on a named command, and
-  mirrors how `editor/mod.rs` already launches external tools.
-
 ### Rendering hygiene & error states
 
 - **FR-49** Once an extension is detected, **the tab always exists**. Every failure renders an explicit
@@ -303,20 +258,8 @@ detected per project root, user-toggleable, and default on.
   `font-src` in the CSP are the net behind this and **may not be relaxed to make a panel render** —
   `specs/_decisions.md` freezes them.
 
-### The three extensions
+### The two extensions
 
-- **FR-53** `ext:cohorte` — `minVersionLabel: "cohorte ≥ 2.4.0"`, provider `cohorte`. Sections in order:
-  | Panel | Primitive | Scope | Provider argv |
-  | --- | --- | --- | --- |
-  | `cohorte:health` | `key-value` (+ the FR-46 action) | project | `cohorte panels health --json` |
-  | `cohorte:fleet` | `table` | fleet | `cohorte panels fleet --json` |
-  | `cohorte:specs` | `table` | project | `cohorte panels specs --json` |
-  | `cohorte:loops` | `table`, `refreshMs: 5000` | project | `cohorte panels loops --json` |
-  | `cohorte:loop-log` | `log-tail`, file source `specs/reports/{token}.loop.log`, target from `cohorte:loops` | project | — |
-  | `cohorte:cost` | `stat-row` | project | `cohorte panels cost --json` |
-  Fleet needs **no fan-out from Francois**: cohorte's `fleet.js` already maps over every tracked project,
-  so Francois calls the provider **once** and receives the whole fleet. There is no per-project spawn and
-  no `--project` slot.
 - **FR-54** `ext:git` — `minVersionLabel: null`, provider `git`.
   | Panel | Primitive | Scope | Provider argv |
   | --- | --- | --- | --- |
@@ -356,7 +299,7 @@ import type { AppError, Result } from './common';
 
 // ---------- identity ----------
 
-export type ExtensionId = 'cohorte' | 'git' | 'docker';
+export type ExtensionId = 'git' | 'docker';
 /** `${ExtensionId}:${slug}` — e.g. 'git:log'. */
 export type PanelId = string;
 /** Core-minted, uuid v4. */
@@ -393,15 +336,6 @@ export interface PanelInfo {
   /** FR-38: the panel id whose rows fill this panel's `token`, and the row key
    * to read it from. `null` when the panel declares no slot. */
   tokenSource: { panelId: PanelId; rowKey: string } | null;
-  /** FR-46. Exactly one panel in the registry sets this. */
-  action: PanelAction | null;
-}
-
-export interface PanelAction {
-  id: 'cohorte-dashboard';
-  label: string;
-  /** The resolved command shown in the FR-48 confirmation. Static; no slots. */
-  resolvedCommand: string;
 }
 
 export interface ExtensionInfo {
@@ -489,16 +423,6 @@ export interface CloseStreamRequest {
   streamId: StreamId;
 }
 
-export interface LaunchRequest {
-  actionId: 'cohorte-dashboard';
-}
-
-export interface ProbeResult {
-  state: 'running' | 'stopped' | 'occupied';
-  /** Present only when `state === 'running'`. */
-  url: string | null;
-}
-
 // ---------- events ----------
 
 export type ExtensionEvent =
@@ -518,8 +442,6 @@ export type ExtensionEvent =
 | `francois:extensions:panel` | `extensions_panel` | `PanelRequest` | `Result<PanelData>` |
 | `francois:extensions:openStream` | `extensions_open_stream` | `OpenStreamRequest` | `Result<StreamId>` |
 | `francois:extensions:closeStream` | `extensions_close_stream` | `CloseStreamRequest` | `Result<null>` |
-| `francois:extensions:probe` | `extensions_probe` | `null` | `Result<ProbeResult>` |
-| `francois:extensions:launch` | `extensions_launch` | `LaunchRequest` | `Result<null>` |
 | `francois:extensions:event` | event `francois://extensions/event` | — | `ExtensionEvent` |
 
 `setEnabled` and `detect` return the **full refreshed list** rather than an ack, so the frontend never
@@ -539,8 +461,6 @@ re-queries to learn what changed.
   | 'EXT_PATH_OUTSIDE_ROOT' // extensions FR-39: a log-tail file source escaped its declared root
   | 'EXT_INVALID_TOKEN'     // extensions FR-38: the token slot failed its charset/length rule
   | 'EXT_STREAM_NOT_FOUND'  // extensions: closeStream addressed an unknown or already-ended stream
-  | 'EXT_PORT_OCCUPIED'     // extensions FR-47: :4317 answered but is not cohorte
-  | 'EXT_LAUNCH_FAILED'     // extensions FR-48: the detached spawn failed, or never came up in 10s
 ```
 
 ## 6. Data & state
@@ -554,7 +474,6 @@ re-queries to learn what changed.
   and the declared-`format` line adapter FR-54 needs.
 - `schema.rs` — per-primitive validation + FR-51 sanitization (FR-25).
 - `stream.rs` — live streams keyed by `StreamId`, kill-on-close, the FR-43 grace timer.
-- `launch.rs` — the probe and the detached spawn (FR-46..FR-48).
 - `toggles.rs` — `ExtensionToggles` persisted to `app_data_dir()` (FR-6).
 
 Persisted: **`ExtensionToggles` only.** The detection cache and every stream are in-memory and rebuild
@@ -574,8 +493,8 @@ Derived, never stored: whether a tab is offered (`enabled && detected`), and a p
 
 | Case | Behaviour |
 | --- | --- |
-| Provider binary absent from PATH | `EXT_PROVIDER_MISSING` → section error `cohorte not found on PATH` + resolved command |
-| Provider exits non-zero (the old-cohorte case) | `EXT_PROVIDER_EXIT` → `needs cohorte ≥ 2.4.0 · exited 1` + truncated stderr |
+| Provider binary absent from PATH | `EXT_PROVIDER_MISSING` → section error `docker not found on PATH` + resolved command |
+| Provider exits non-zero (the too-old-provider case) | `EXT_PROVIDER_EXIT` → `needs docker ≥ 20.10 · exited 1` + truncated stderr |
 | Provider runs 10 s | `EXT_PROVIDER_TIMEOUT` → `timed out after 10s`, child killed |
 | Provider prints 2 GB | `EXT_OUTPUT_CAPPED` → `output exceeded 4 MiB`, child killed, nothing rendered |
 | Provider returns valid JSON of the wrong shape | `EXT_SCHEMA_INVALID` → `unexpected output shape`. Never a partial render |
@@ -593,14 +512,12 @@ Derived, never stored: whether a tab is offered (`enabled && detected`), and a p
 | log-tail with no row selected | `select a row above`. Not an error; nothing spawns (FR-38) |
 | A token fails its charset | `EXT_INVALID_TOKEN`. The core re-validates and never trusts the frontend (FR-38) |
 | log-tail file path escapes the root | `EXT_PATH_OUTSIDE_ROOT`, no handle opened (FR-39) |
-| :4317 answers but is not cohorte | `occupied` → button disabled, `port 4317 is taken by something else` (FR-47) |
-| Launch confirmed but the spawn fails | `EXT_LAUNCH_FAILED`; nothing is tracked, nothing to clean up (FR-48) |
 | `docker info` hangs | The FR-21 timeout applies to the predicate too → docker reads as undetected, reason `docker daemon not reachable` (FR-5) |
 | Project root deleted while a tab is open | The next fetch fails at spawn → `EXT_PROVIDER_MISSING`; the tab stays |
 
 ## 8. Design brief
 
-Three `ext:<id>` main-pane tabs after SHELL, each a scrolling column of titled sections built from four
+Two `ext:<id>` main-pane tabs after SHELL, each a scrolling column of titled sections built from four
 primitives (`key-value`, `table`, `stat-row`, `log-tail`), plus an Extensions modal in the `AccountsModal`
 idiom and a per-tab `disable` affordance. Every section has its own loading, empty and error state; the
 error state always names its cause over the resolved command in monospace. Follows the v2 identity —
@@ -611,7 +528,7 @@ acid `#c3f53f` is the live thing, one per view, and status tones never borrow th
 ## 9. Acceptance criteria
 
 - [x] No code path parses an extension definition from disk; the registry is a compiled array (FR-1)
-- [ ] Three tabs appear in registry order after SHELL, only where detected and enabled (FR-2, FR-9..FR-11)
+- [ ] Two tabs appear in registry order after SHELL, only where detected and enabled (FR-2, FR-9..FR-11)
 - [x] Detection is cached per root and only an explicit re-detect, reopen or restart invalidates it (FR-4)
 - [x] A disabled extension spawns no process on any path, including detection (FR-7)
 - [x] Toggling off closes the tab, kills the stream and drops cursors in the same turn (FR-8)
@@ -627,8 +544,6 @@ acid `#c3f53f` is the live thing, one per view, and status tones never borrow th
 - [x] A `log-tail` file source cannot open a path outside its declared root, symlinks resolved (FR-39)
 - [x] One live stream per panel; a late chunk from a killed stream never appends (FR-42, FR-44)
 - [x] Leaving a tab kills its stream after 10s; returning after that restarts from empty (FR-43)
-- [ ] The probe reports `occupied` for a foreign listener and refuses to launch (FR-47)
-- [ ] Launch shows the resolved command, requires a click, and tracks no PID (FR-48)
 - [ ] Every failure renders an in-section error naming its cause; a zero-row success renders empty copy, and the two are visually distinct (FR-49)
 - [x] A branch named `<img src=x onerror=…>` renders as inert text (FR-50..FR-52)
 - [x] Control characters and ANSI are stripped in the **core**, verified by a serde round-trip test (FR-51)
@@ -639,7 +554,7 @@ acid `#c3f53f` is the live thing, one per view, and status tones never borrow th
 ## Remediation
 
 - 2026-08-06 — review round 1: 8 findings, all fixed (frontend 5, core 3; contract `EXT_*` `detail` shapes extended with `command` per FR-49)
-- 2026-08-07 — review round 2: 10 findings, all fixed (core 6, frontend 4; contract `SetExtensionEnabledRequest` gained `root: string | null`; FR-48 env-inheritance recorded as a deliberate FR-20 exception)
+- 2026-08-07 — review round 2: 10 findings, all fixed (core 6, frontend 4; contract `SetExtensionEnabledRequest` gained `root: string | null`)
 - 2026-08-07 — review round 3
   - [x] CRITICAL · `src/features/extensions/ExtensionView.tsx:983-986` · spec-violation (FR-12) · stale `selected` could leak the previous session's token into a just-remounted log-tail section — fixed: `selected` now resets synchronously during render (React "adjust state while rendering" pattern keyed on `sessionId`) instead of in a `useEffect`, so remounted children never observe a stale value.
   - [x] MEDIUM · `src-tauri/src/extensions/commands.rs:663-673` · quality · spawn-failure branch swallowed the real `io::Error` — fixed: `spawn_process_stream` now returns `Result<_, io::Error>`, and a new `spawn_error` helper distinguishes `NotFound` ("not found on PATH") from other causes ("could not be started: `{e}`"), with the raw detail in `detail.reason` on `EXT_PROVIDER_MISSING` (no dedicated code exists yet for this path — flagged as a minor contract note, not a shape break).
@@ -655,5 +570,5 @@ acid `#c3f53f` is the live thing, one per view, and status tones never borrow th
   - [x] LOW · `src/lib/extensionsStore.ts:95` · quality · fixed: `extStickyIds` narrowed from `string[]` to `ExtensionId[]`, matching every write site; no call-site changes needed.
   - (note: `src/features/palette/paletteCommands.ts:3210` was re-flagged as LOW/convention in this round's report too — it is the same open item already tracked above under round 3, not a new one; not duplicated here.)
 
-- 2026-08-07 — review round 3: 5 findings, all fixed (frontend 3, core 2; no contract change — FR-12 session-change teardown now goes through `sessionsStore.setActiveSessionId` → `closeStreamsForRemovedPanels`, probe timeout unified to a single budget, transport-failure classification fails safe to `Occupied`)
+- 2026-08-07 — review round 3: 5 findings, all fixed (frontend 3, core 2; no contract change — FR-12 session-change teardown now goes through `sessionsStore.setActiveSessionId` → `closeStreamsForRemovedPanels`)
 - 2026-08-10 — review round 5: 4 findings, all fixed (frontend 3, core 1; no contract change — `nextFetchOffset` pure helper extracted into `extensions.ts` fixes the stale-offset pagination bug via a `stateRef`, log-tail lines now keyed by a monotonic line counter, and `resolve_under_root` distinguishes a vanished root from a genuine containment escape with a corrected message)

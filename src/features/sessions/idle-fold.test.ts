@@ -84,7 +84,7 @@ describe('foldIdle', () => {
 
   it('the keyboard skips what is folded, stops on the fold, and walks it once open', () => {
     const closed = foldIdle([band('idle')], options());
-    expect(rosterCursorRows(closed, new Set(), undefined, []).map((r) => r.id)).toEqual(['a', 'b', 'c', 'd', 'e', 'fold:state:idle']);
+    expect(rosterCursorRows(closed, new Set(), undefined).map((r) => r.id)).toEqual(['a', 'b', 'c', 'd', 'e', 'fold:state:idle']);
     const open = foldIdle([band('idle')], options({ opened: new Set(['fold:state:idle']) }));
     expect(listCursorRows(open[0]).map((r) => r.id)).toEqual(['a', 'b', 'c', 'd', 'e', 'fold:state:idle', 'f', 'g', 'h']);
   });

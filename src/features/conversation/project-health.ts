@@ -1,6 +1,6 @@
-// claude-project-health — the pure half of the two pinned diagnostics banners
-// (folder trust as `claude -p` reads it, and Cohorte's guard interpreter) plus
-// the per-session probe cache. Contract: contract/claude-project-health.ts.
+// claude-project-health — the pure half of the pinned folder-trust banner
+// (folder trust as `claude -p` reads it) plus the per-session probe cache.
+// Contract: contract/claude-project-health.ts.
 
 import type { ClaudeProjectHealth } from '../../../contract/claude-project-health';
 import { sessionProjectHealth, sessionTrustFolder } from '../../lib/api';
@@ -10,19 +10,13 @@ export function trustBannerVisible(health: ClaudeProjectHealth | null | undefine
   return !!health && !dismissed && !health.trust.trusted && health.trust.allowRuleCount > 0;
 }
 
-/** The guard refuses every covered tool call while its interpreter is missing. */
-export function guardBannerVisible(health: ClaudeProjectHealth | null | undefined, dismissed: boolean): boolean {
-  return !!health && !dismissed && !!health.guard.interpreterMissing;
-}
-
 export function allowRulesPhrase(n: number): string {
   return n === 1 ? '1 permissions.allow rule' : `${n} permissions.allow rules`;
 }
 
 // ---- dismissal ----
-// Trust: persisted per session (like the worktree notice) — the user chose to
-// keep the approval prompts. Guard: in-memory only, so it returns next launch
-// while the interpreter is still missing.
+// Persisted per session (like the worktree notice) — the user chose to keep the
+// approval prompts.
 
 export const TRUST_BANNER_STORAGE_KEY = 'francois.trustBannerDismissed';
 
@@ -49,12 +43,6 @@ export function dismissTrustBanner(sessionId: string): void {
     /* ignore — the banner simply reappears next launch */
   }
 }
-
-const guardDismissed = new Set<string>();
-export const isGuardBannerDismissed = (sessionId: string): boolean => guardDismissed.has(sessionId);
-export const dismissGuardBanner = (sessionId: string): void => {
-  guardDismissed.add(sessionId);
-};
 
 // ---- per-session probe cache ----
 
@@ -83,5 +71,4 @@ export async function trustFolder(sessionId: string): Promise<string | null> {
 /** Test seam. */
 export function resetProjectHealthCache(): void {
   cache.clear();
-  guardDismissed.clear();
 }

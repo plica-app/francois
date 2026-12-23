@@ -26,9 +26,7 @@ export type ErrorCode =
   | 'ORCH_NOT_ORCHESTRATOR' // orchestrator: the id is not an orchestrator session
   | 'ORCH_REQUEST_NOT_PENDING' // orchestrator: edit/decide on a request that left awaitingApproval
   | 'ORCH_STEP_NOT_QUEUED' // orchestrator: startNow/drop on a non-queued step
-  | 'ORCH_LIMIT_REACHED' // orchestrator FR-16: detail: { limit: 'parallel' | 'budget' | 'cost' }
-  | 'ORCH_STEP_HELD' // jira-epic-cohorte FR-43: detail: { hold: TicketHold | 'unmergedDependency' }
-  | 'ORCH_STEP_NOT_FAILED' // jira-epic-cohorte FR-43a: retry on a step with nothing to retry
+  | 'ORCH_LIMIT_REACHED' // orchestrator FR-16: detail: { limit: 'parallel' | 'budget' }
   | 'USAGE_UNAVAILABLE' // usage bar: the CLI ran but returned no parseable meters
   | 'QUESTION_NOT_PENDING' // session-questions: answer arrived for a question that is not pending
   | 'PERMISSION_NOT_PENDING' // permission-guardrails: decision arrived for an ask that is not pending
@@ -141,28 +139,12 @@ export type ErrorCode =
   | 'VSX_INVALID_PACKAGE' // code-editor-vsx FR-4: checksum mismatch, bad zip, zip-slip, over a size cap (detail: { reason })
   | 'VSX_UNSUPPORTED' // code-editor-vsx FR-3: the extension has no declarative contribution Francois can load
   | 'INTERNAL'
-  | 'COHORTE_NOT_DETECTED' // cohorte-native-v4: no Cohorte root for the project
-  | 'COHORTE_CLI_MISSING' // cohorte-native-v4: `cohorte` is not on PATH
-  | 'COHORTE_CLI_INCOMPATIBLE' // cohorte-native-v4: installed version outside >=1.0.0 <2.0.0 (detail: { version, supportedRange })
-  | 'COHORTE_CLI_FAILED' // cohorte-native-v4: exited non-zero with no parseable document (detail: { exitCode, stderr })
-  | 'COHORTE_CLI_TIMEOUT' // cohorte-native-v4: spawn exceeded its timeout and was killed
-  | 'COHORTE_OUTPUT_INVALID' // cohorte-native-v4: stdout over 4 MiB or missing a required field
-  | 'COHORTE_DRIVEN_ELSEWHERE' // cohorte-native-v4: exit 4: another driver holds the feature (detail: { by, pid })
-  | 'COHORTE_PERSON_ONLY' // cohorte-native-v4: exit 5: the verb needs a person-typed confirmation
-  | 'COHORTE_CONFIRM_BUSY' // cohorte-native-v4: a confirmation PTY is already open for this root
-  | 'COHORTE_CONFIRM_GONE' // cohorte-native-v4: the confirmation PTY is no longer alive
   | 'JIRA_NOT_CONNECTED' // jira-tickets: no API token saved, or Jira refused it (401)
   | 'JIRA_UNREACHABLE' // jira-tickets: network / site down / timeout / 429 / 5xx
   | 'JIRA_JQL_INVALID' // jira-tickets: detail: { message }
   | 'JIRA_NO_MAPPING' // jira-tickets: list with zero mappings
   | 'JIRA_PROJECT_NOT_MAPPED' // jira-tickets: detail: { projectKey, site? }
   | 'JIRA_TICKET_NOT_FOUND' // jira-tickets: deleted, or no permission
-  | 'JIRA_EPIC_CONDUCTED' // jira-epic-cohorte FR-24: detail: { orchestratorId }
-  | 'JIRA_EPIC_CLI_UNSUPPORTED' // jira-epic-cohorte FR-30: detail: { version }
   | 'JIRA_WRITE_FAILED' // jira-tickets: detail: { kind, message }
   | 'JIRA_OUTPUT_INVALID' // jira-tickets: a response over 4 MiB, or missing a required field
-  | 'JIRA_CONNECTION_NOT_FOUND' // jira-multi-account: no such Jira connection (detail: { connectionId, jiraProjectKey? })
-  | 'JIRA_COHORTE_ID_MISMATCH' // jira-cohorte-bridge FR-9.1: the created cohorte id does not carry the key prefix
-  | 'JIRA_COHORTE_ALREADY_FILED' // jira-cohorte-bridge FR-7: a linked cohorte ticket exists (detail: { cohorteId })
-  | 'JIRA_COHORTE_READING' // jira-cohorte-bridge FR-10: cohorte's ticket list for the root is not read yet — retry
-  | 'JIRA_COHORTE_AMBIGUOUS'; // jira-multi-account FR-49: one Jira project key from two sites in one cohorte root (detail: { jiraProjectKey, sites })
+  | 'JIRA_CONNECTION_NOT_FOUND'; // jira-multi-account: no such Jira connection (detail: { connectionId, jiraProjectKey? })
