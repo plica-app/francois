@@ -82,21 +82,36 @@ describe('renderIconRGBA', () => {
     expect(at(1, 1)).toEqual([0, 0, 0, 0]);
   });
 
+  // At 200px the mark's box is 132px from (34, 34): bars at x 51.8, tops
+  // 51.8 / 88.1 / 123.8, widths 95.7 / 71.9 / 48.2, height 23.8.
+  const TILE = [0x11, 0x12, 0x15];
+  const BAR = [0xec, 0xea, 0xe5];
+  const faded = (opacity) => TILE.map((c, i) => c + (BAR[i] - c) * opacity);
+  const expectRgb = (pixel, rgb) => {
+    pixel.slice(0, 3).forEach((channel, i) => expect(Math.abs(channel - rgb[i])).toBeLessThanOrEqual(1));
+    expect(pixel[3]).toBe(255);
+  };
+
   it('is the tile fill colour on flat background, clear of the mark', () => {
-    expect(at(170, 30)).toEqual([0x12, 0x16, 0x0e, 255]);
-    expect(at(30, 170)).toEqual([0x12, 0x16, 0x0e, 255]);
+    expect(at(170, 30)).toEqual([...TILE, 255]);
+    expect(at(30, 170)).toEqual([...TILE, 255]);
   });
 
-  it('is the live colour at the centroid of the top two slabs', () => {
-    expect(at(111, 60)).toEqual([0xc3, 0xf5, 0x3f, 255]);
-    expect(at(100, 100)).toEqual([0xc3, 0xf5, 0x3f, 255]);
+  it('is the full tone at the centre of the top bar', () => {
+    expectRgb(at(100, 64), BAR);
   });
 
-  it('is the dim colour at the centroid of the bottom slab — never the accent', () => {
-    expect(at(89, 140)).toEqual([0x5f, 0x7a, 0x1e, 255]);
+  it('fades the middle bar to 70% and the bottom bar to 40% over the tile', () => {
+    expectRgb(at(88, 100), faded(0.7));
+    expectRgb(at(76, 136), faded(0.4));
   });
 
-  it('is opaque and clear of the mark in the gap between slabs', () => {
-    expect(at(105, 76)).toEqual([0x12, 0x16, 0x0e, 255]);
+  it('shortens the bars: the tile shows to the right of the lower two', () => {
+    expect(at(135, 100)).toEqual([...TILE, 255]);
+    expect(at(115, 136)).toEqual([...TILE, 255]);
+  });
+
+  it('is opaque and clear of the mark in the gap between bars', () => {
+    expect(at(100, 82)).toEqual([...TILE, 255]);
   });
 });

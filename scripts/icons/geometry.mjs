@@ -1,70 +1,59 @@
-// Pure geometry/colour decisions for the app-icon tile (design 6c —
-// "Francois Logo.dc.html" turn 6c, "Francois Design System v2.dc.html" §Mark).
-// No I/O lives here so it can be unit-tested; raster.mjs turns this into
-// pixels and render-icon.mjs is the side of the pair that writes a file.
+// Pure geometry/colour decisions for the app-icon tile — the "Graphite &
+// Signal" mark (Figma App bar 126:158, "Logo") on a graphite tile. No I/O
+// lives here so it can be unit-tested; raster.mjs turns this into pixels and
+// render-icon.mjs is the side of the pair that writes a file.
 //
-// Same three-slab formula as src/ui/Logo.tsx (clip-path: polygon(28% 0%,
-// 100% 0%, 72% 100%, 0% 100%)), just re-centred inside a rounded tile instead
-// of sitting at the origin: mark height is 54.8% of the tile, radius ~21% of
-// the tile (6c's reference: a 104px tile with a 22px radius).
+// The mark is the one src/ui/Logo.tsx draws in the app bar: three left-aligned
+// bars that shorten and fade top to bottom, a stack of sessions settling. The
+// fractions below are that file's, from the 20px Figma drawing — keep the two
+// in step. The tile is new with the icon: the in-app mark sits on the app bar,
+// an icon needs a ground of its own, so it takes the roster's graphite
+// (`--bg-rail`) with a hairline in `--line-default`'s tone.
 
-export const TILE_FILL = '#12160e';
-export const TILE_BORDER = '#2a3320';
-export const SLAB_LIVE = '#c3f53f';
-export const SLAB_DIM = '#5f7a1e';
+export const TILE_FILL = '#111215';
+export const TILE_BORDER = '#292a2d';
+/** `--text-primary` (dark theme) — the only tone the mark has; the fade is opacity. */
+export const BAR_COLOR = '#eceae5';
+export const BAR_OPACITY = [1, 0.7, 0.4];
 
-/** 6c's reference tile: 104px with a 22px corner radius and a 1px border. */
+/** A 104px tile with a 22px corner radius and a 1px border. */
 export const TILE_RADIUS_FRACTION = 22 / 104;
 export const TILE_BORDER_FRACTION = 1 / 104;
 
-/** Mark height as a fraction of the tile height (6c: "~54.8%"). */
-export const MARK_HEIGHT_FRACTION = 0.548;
+/** The mark's 20-unit box as a fraction of the tile; the bars fill its middle 72.5%. */
+export const MARK_BOX_FRACTION = 0.66;
 
-/** The mark's own formula (mirrors `logoGeometry` in src/ui/Logo.tsx). */
-const SLAB_WIDTH_FRACTION = 0.9;
-const SLAB_HEIGHT_FRACTION = 0.275;
-const SLAB_TOP_FRACTIONS = [0, 0.3625, 0.725];
-const SLAB_LEFT_FRACTIONS = [0.2, 0.1, 0];
-
-/**
- * The four vertices of the slanted-parallelogram clip-path
- * (`polygon(28% 0%, 100% 0%, 72% 100%, 0% 100%)`) mapped onto a rect at
- * `(x, y)` sized `width` × `height`, in clockwise order starting top-left.
- */
-export function parallelogramPoints(x, y, width, height) {
-  return [
-    [x + 0.28 * width, y],
-    [x + width, y],
-    [x + 0.72 * width, y + height],
-    [x, y + height],
-  ];
-}
+/** Fractions of the mark's box (mirrors `logoGeometry` in src/ui/Logo.tsx). */
+const BAR_LEFT = 2.7 / 20;
+const BAR_HEIGHT = 3.6 / 20;
+const BAR_WIDTHS = [14.5 / 20, 10.9 / 20, 7.3 / 20];
+const BAR_TOPS = [2.7 / 20, 8.2 / 20, 13.6 / 20];
+const BAR_RADIUS = 1 / 20;
 
 /**
  * Full icon geometry for a square tile of side `size`: the rounded tile
- * (fill + inset border) and the three slab polygons, centred.
+ * (fill + inset border) and the three bars, the mark's box centred.
  */
 export function computeIconGeometry(size) {
   const radius = size * TILE_RADIUS_FRACTION;
   const borderWidth = size * TILE_BORDER_FRACTION;
 
-  const markHeight = size * MARK_HEIGHT_FRACTION;
-  const slabWidth = markHeight * SLAB_WIDTH_FRACTION;
-  const slabHeight = markHeight * SLAB_HEIGHT_FRACTION;
-  const markWidth = markHeight * 1.1;
-  const originX = (size - markWidth) / 2;
-  const originY = (size - markHeight) / 2;
+  const box = size * MARK_BOX_FRACTION;
+  const origin = (size - box) / 2;
 
-  const colors = [SLAB_LIVE, SLAB_LIVE, SLAB_DIM];
-  const slabs = SLAB_TOP_FRACTIONS.map((topFraction, i) => {
-    const x = originX + SLAB_LEFT_FRACTIONS[i] * markHeight;
-    const y = originY + topFraction * markHeight;
-    return { points: parallelogramPoints(x, y, slabWidth, slabHeight), color: colors[i] };
-  });
+  const bars = BAR_WIDTHS.map((widthFraction, i) => ({
+    x: origin + BAR_LEFT * box,
+    y: origin + BAR_TOPS[i] * box,
+    width: widthFraction * box,
+    height: BAR_HEIGHT * box,
+    radius: BAR_RADIUS * box,
+    color: BAR_COLOR,
+    opacity: BAR_OPACITY[i],
+  }));
 
   return {
     size,
     tile: { x: 0, y: 0, width: size, height: size, radius, fill: TILE_FILL, borderColor: TILE_BORDER, borderWidth },
-    slabs,
+    bars,
   };
 }

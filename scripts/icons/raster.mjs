@@ -2,8 +2,8 @@
 // is unit-testable; render-icon.mjs is the side of the pair that encodes the
 // buffer to PNG bytes and writes the file.
 //
-// Both shapes here are convex (a rounded rect, and each slab's four-point
-// parallelogram), so coverage is computed analytically per pixel from a
+// Every shape here is convex (the tile and the bars are rounded rects; the
+// polygon helpers stay for marks cut from straight edges), so coverage is computed analytically per pixel from a
 // signed-distance approximation rather than by supersampling the whole
 // canvas: cheap, and the corners still come out smooth because the distance
 // (not just a hit-test) drives a half-pixel-wide antialiasing ramp.
@@ -96,7 +96,7 @@ export function renderIconRGBA(canvasSize) {
     height: geo.tile.height - 2 * geo.tile.borderWidth,
     radius: geo.tile.radius - geo.tile.borderWidth,
   };
-  const slabRgb = geo.slabs.map((s) => hexToRgb(s.color));
+  const barRgb = geo.bars.map((b) => hexToRgb(b.color));
 
   const buffer = new Uint8ClampedArray(canvasSize * canvasSize * 4);
   for (let py = 0; py < canvasSize; py++) {
@@ -111,10 +111,10 @@ export function renderIconRGBA(canvasSize) {
       compositeOver(dst, tileBorderRgb, roundedRectCoverage(x, y, geo.tile));
       compositeOver(dst, tileFillRgb, roundedRectCoverage(x, y, inner));
 
-      // Slabs never overlap (the formula's gap keeps them apart), so plain
-      // painter's-algorithm order is fine.
-      for (let i = 0; i < geo.slabs.length; i++) {
-        compositeOver(dst, slabRgb[i], polygonCoverage(x, y, geo.slabs[i].points));
+      // Bars never overlap, so plain painter's-algorithm order is fine. The
+      // fade is opacity over the tile, exactly as the app bar draws it.
+      for (let i = 0; i < geo.bars.length; i++) {
+        compositeOver(dst, barRgb[i], roundedRectCoverage(x, y, geo.bars[i]) * geo.bars[i].opacity);
       }
 
       const offset = (py * canvasSize + px) * 4;
