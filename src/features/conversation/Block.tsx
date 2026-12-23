@@ -32,7 +32,8 @@ import { useElapsedClock } from '../../lib/hooks/useElapsedClock';
 import { useMounted } from '../../lib/hooks/useMounted';
 import { usePresence } from '../../lib/hooks/usePresence';
 import { useDelayedFlag } from '../../lib/hooks/useDelayedFlag';
-import { formatStepElapsed, stepVerb, toolResultChips } from '../../lib/tool-step';
+import { usePaneCompact } from '../../lib/pane-compact';
+import { compactTarget, formatStepElapsed, stepVerb, toolResultChips } from '../../lib/tool-step';
 import { runtimeToolStatusLabel } from './runtime-tool-blocks';
 import Markdown, { StreamingMarkdown } from './MarkdownView';
 import PermissionCard from '../permissions/PermissionCard';
@@ -241,6 +242,8 @@ function ToolRowImpl({
   const hookReason = results.find((c) => c.tone === 'reason');
   const chips = results.filter((c) => c !== hookTag && c !== hookReason);
   const failed = !b.isStreaming && chips.some((c) => c.tone === 'error');
+  // FRAN-59: a narrow pane names the file; its path is in the tooltip below.
+  const compact = usePaneCompact();
   const [open, setOpen] = useState(false);
   const [detail, setDetail] = useState<StepDetail | null>(null);
   const [loading, setLoading] = useState(false);
@@ -347,7 +350,7 @@ function ToolRowImpl({
         {/* The full call stays reachable on hover — the target column truncates,
             and a truncated path is exactly when you want the whole one. */}
         <span className="toolrow__target" title={stepRowTitle(toolBody(b.tool, b.summary), timing)}>
-          <ToolTarget blockId={b.blockId}>{b.summary}</ToolTarget>
+          <ToolTarget blockId={b.blockId}>{compact ? compactTarget(b.tool, b.summary) : b.summary}</ToolTarget>
         </span>
         {expandable && (
           <span className="toolrow__caret" aria-hidden="true">
@@ -361,7 +364,7 @@ function ToolRowImpl({
               <LiveElapsed at={b.at ?? b.execution?.startedAt} />
             ) : (
               chips.map((c) => (
-                <span key={`${c.tone}:${c.text}`} className={`toolrow__chip toolrow__chip--${c.tone}`} title={c.title}>
+                <span key={`${c.tone}:${c.text}`} className={`toolrow__chip toolrow__chip--${c.tone}`} title={c.title ?? (compact ? c.text : undefined)}>
                   {c.text}
                 </span>
               ))

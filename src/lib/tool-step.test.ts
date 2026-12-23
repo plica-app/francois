@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatStepElapsed, isFailedMeta, stepVerb, toolResultChips } from './tool-step';
+import { compactTarget, fileName, formatStepElapsed, isFailedMeta, stepVerb, toolResultChips } from './tool-step';
 
 // FRAN-45 (TC-4): the step thread's words — the verb a row leads with and the
 // clock a running step shows on its right edge.
@@ -111,5 +111,28 @@ describe('isFailedMeta', () => {
   it('knows the whole metas the runtimes write for a failure, and no word inside a sentence', () => {
     expect(['error', 'failed', 'exit 1', 'exit -9'].map(isFailedMeta)).toEqual([true, true, true, true]);
     expect(['done', '12 lines', 'exit 0', 'fixed the failed test'].map(isFailedMeta)).toEqual([false, false, false, false]);
+  });
+});
+
+// FRAN-59: a narrow pane names the file; the tooltip keeps the path.
+describe('compactTarget', () => {
+  it('keeps only the file name of a file tool', () => {
+    expect(compactTarget('Edit', 'services/billing/src/charge.ts')).toBe('charge.ts');
+    expect(compactTarget('Read', 'C:\\work\\my app\\main.rs')).toBe('main.rs');
+    expect(compactTarget('Write', 'README.md')).toBe('README.md');
+  });
+
+  it('keeps the count of a several-file edit', () => {
+    expect(compactTarget('Edit', 'src/auth/retry.ts +2 more')).toBe('retry.ts +2 more');
+  });
+
+  it('never cuts a command or a pattern', () => {
+    expect(compactTarget('Bash', 'cat src/a.ts')).toBe('cat src/a.ts');
+    expect(compactTarget('Grep', 'src/.*/x')).toBe('src/.*/x');
+  });
+
+  it('returns a path with no name to keep whole', () => {
+    expect(fileName('src/')).toBe('src/');
+    expect(compactTarget('Edit', '')).toBe('');
   });
 });

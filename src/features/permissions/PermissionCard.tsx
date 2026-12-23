@@ -19,7 +19,9 @@ import { useElapsedClock } from '../../lib/hooks/useElapsedClock';
 import { useTimedError } from '../../lib/hooks/useTimedError';
 import { focusedSessionId } from '../../lib/layoutStore';
 import { askReasonLine, permissionActions, writesRule } from '../../lib/permission-actions';
+import { usePaneCompact } from '../../lib/pane-compact';
 import { useStore } from '../../lib/store';
+import { compactTarget, fileName } from '../../lib/tool-step';
 import { Button } from '../../ui/Button';
 import { LoaderCaret } from '../../ui/Loaders';
 import { AttentionBlock, StepIndent, StepRow, StepThread, type StepRowTone } from '../../ui/StepRow';
@@ -142,6 +144,7 @@ function PendingPermission({ block, sessionId }: { block: PermissionConversation
     return () => window.removeEventListener('keydown', onKey, true);
   }, [interactive, sessionId, actions, decide]);
 
+  const compact = usePaneCompact();
   const step = askStep(surface, block.ask.toolName);
   const why = surface.header.blast;
   // hook-diagnostics: why the CLI is asking at all (e.g. a project hook's `ask`).
@@ -154,7 +157,7 @@ function PendingPermission({ block, sessionId }: { block: PermissionConversation
     <div ref={rootRef}>
       <StepThread open>
         <StepRow tone="attention" verb={step.verb} title={step.target} figure={relativeAge(now - askedAt.current)}>
-          {step.target}
+          {compact && surface.kind === 'diff' ? fileName(step.target) : step.target}
         </StepRow>
         <AttentionBlock label="Permission" inFlight={inFlight} className={cardClass('pending', inFlight)}>
           <div className="attention-block__title">{askTitle(surface, block.ask.toolName)}</div>
@@ -180,7 +183,7 @@ function PendingPermission({ block, sessionId }: { block: PermissionConversation
                 size="sm"
                 className="pcard__choice"
                 shortcut={String(i + 1)}
-                title={a.label}
+                title={compact ? `${a.label} · ${i + 1}` : a.label}
                 disabled={!interactive}
                 busy={inFlight && pendingDecision === a.decision}
                 onClick={() => decide(a.decision)}
@@ -260,6 +263,7 @@ function PermissionOutcome({ block, sessionId }: { block: PermissionConversation
   const detail = hasDetail(block.ask, false);
   const rule = block.rule;
   const summary = block.ask.summary || block.ask.toolName || 'tool call';
+  const shown = usePaneCompact() ? compactTarget(block.ask.toolName, summary) : summary;
 
   // Figma 08 "Undo": remove the rule the `always` decision wrote. The decision
   // itself already happened — undo only stops it applying to the NEXT ask.
@@ -292,10 +296,10 @@ function PermissionOutcome({ block, sessionId }: { block: PermissionConversation
           `${rule.pattern} ${undo === 'done' ? 'removed from' : 'added to'} ${tierLabel(rule.tier)}`
         ) : detail ? (
           <button type="button" className="pdone__summary" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
-            {summary}
+            {shown}
           </button>
         ) : (
-          summary
+          shown
         )}
       </StepRow>
       {(open || error !== null) && (
