@@ -213,7 +213,7 @@ remain as evidence with explicit supersession notes.
 - Pi-only deferred findings: supersede when their code is removed; retained shared
   code keeps its findings. A disappearing feature does not erase unrelated debt.
 
-Tasks live in the repository and on the configured board. The Cohorte kanban helper succeeded during implementation preparation; earlier inference that no board was available was incorrect. Cards are moved through the helper as work progresses.
+Tasks live in the repository and on the configured board. The kanban helper succeeded during implementation preparation; earlier inference that no board was available was incorrect. Cards are moved through the helper as work progresses.
 
 ## Protocol evidence
 

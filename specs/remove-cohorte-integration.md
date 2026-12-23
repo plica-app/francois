@@ -19,7 +19,10 @@ Ticket: FRAN-131.
 Cohorte is now a tool this repository is developed with (#301), run from Claude Code. Enzo asked to remove
 the whole Cohorte integration from the Francois app: the Cohorte view, the Jira ↔ Cohorte bridge, and Jira
 epics, which only run through Cohorte. Francois goes back to sessions, plain Jira tickets and the
-plain orchestrator, and never runs the `cohorte` command again.
+plain orchestrator, and no longer runs the `cohorte` command.
+
+The aim is a clean base: the integration is to be designed again from scratch, as a feature of its own.
+Nothing here decides what that new integration is, and nothing here forbids it.
 
 ## 2. Scope
 
@@ -38,6 +41,7 @@ plain orchestrator, and never runs the `cohorte` command again.
   `scripts/new-feature.sh`, `scripts/remove-feature.sh`, the `cohorte doctor` CI job. They stay.
 - Plain Jira tickets, several Jira accounts, the plain orchestrator: same behaviour as today.
 - A replacement for epics (plain sessions per ticket, for example). It would be a feature of its own.
+- The new integration. The specs of the removed one are in git history (last present at `14fbd0ae`).
 - Stopping Cohorte work that is already running: it belongs to Cohorte, not to Francois.
 - Deleting merged branches or Figma frames.
 

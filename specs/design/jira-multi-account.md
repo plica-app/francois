@@ -6,7 +6,7 @@ the app stays as simple as it is today.
 
 **Design system:** Graphite & Signal, Figma `YEY4c6AiWq1bKYuaju9qdV`, page `124:2`, section
 **Jira multi-account · 75–79 (FRAN-94)** `463:55671`. Drawn on 2026-12-13 beside the existing
-frames: 63, 64, 65, 66 and 70 are unchanged, and so is FRAN-103's section `449:47165` (72–74).
+frames: 63, 64, 65 and 66 are unchanged.
 Behaviour is frozen in `specs/jira-multi-account.md` (FRAN-93, branch `feat/FRAN-93-spec-jira-multi-account`,
 commit `66599e51`); *FR-n* below is that spec's, and where the two disagree the spec wins. An
 *association* here is its *mapping*. This brief amends `specs/design/jira-tickets.md`; what it does not mention still comes from there,
@@ -29,7 +29,6 @@ Read a frame at `https://www.figma.com/design/YEY4c6AiWq1bKYuaju9qdV?node-id=<id
 | 75g | Query states | 66 | `468:57562` | `468:59038` |
 | 75h | Remove an account | 66 | `468:57674` | `468:59072` |
 | 75i | Map a project from an account | 66 | `468:61220` | `468:61345` |
-| 76 | Settings / Jira — several accounts, with cohorte | 70 | `465:56517` | `468:58024` |
 | 75j | Mappings that need a choice | 66 | `471:59541` | `471:59607` |
 | 77 | Pick up a ticket — several accounts | 63 | `466:56237` | `468:58356` |
 | 77a | List — one project in scope | 63 | `466:56870` | `468:59090` |
@@ -86,7 +85,7 @@ New, local to the feature, in the same Figma section:
 
 Reused as they are: `Jira / Ticket key` `338:32107`, `Jira / Ticket row` `338:32109`, `Button`
 `125:7935`, `Switch` `125:7953`, `State` `125:7904`, and the icons `plug` `125:143`, `plus` `125:9`,
-`dots` `125:154`, `chevron-right` `125:15`, `chevron-down` `125:12`, `cohorte` `168:17296`.
+`dots` `125:154`, `chevron-right` `125:15`, `chevron-down` `125:12`.
 
 In code: compose from `src/ui/` (`Button`, `IconButton`, `Icon`, `Switch`, `Modal`,
 `SettingsField`, `SettingsSelect`, `StateIcon`). The three rows live in `src/features/jira/`; the
@@ -115,10 +114,9 @@ The only raw paints are the Claude provider mark in 78, which is an existing bra
 One `action/primary` button per view: *Connect* or *Replace token* in an open form, *Start work*,
 *Hand back*, *Done*, *Set up Jira*. Everything else is secondary or ghost; *Remove* is `Kind=Danger`.
 
-## Settings › Jira (75, 75b, 76)
+## Settings › Jira (75, 75b)
 
-Order: title line + **Turn off** · Accounts · Projects ↔ repositories · With cohorte (when a mapped
-project has it) · Account settings · Default query · Branch and session names · What Francois may write to Jira ·
+Order: title line + **Turn off** · Accounts · Projects ↔ repositories · Account settings · Default query · Branch and session names · What Francois may write to Jira ·
 footer. Content column 680px, as today.
 
 **Turn off** moves from the connection card to the title line: it is about the whole integration, not
@@ -162,8 +160,7 @@ account. Branch and session names stay `(+)`.
 
 **One account** (75b): the row reads *Connected as Antoine G.* with *site · email · token saved · checked*
 as its detail. No name is shown and *Rename* is absent from the menu `(+)`; criteria and statuses
-stay where they are today, without an *Account settings* section. With cohorte, the stage map stays in
-*With cohorte*, as in frame 70 `(+)`. The name appears everywhere when the second account is added.
+stay where they are today, without an *Account settings* section. The name appears everywhere when the second account is added.
 
 ### Projects ↔ repositories, and each project's query
 
@@ -192,8 +189,7 @@ stay where they are today, without an *Account settings* section. With cohorte, 
 - `(+)` When two accounts share a site, the Account cell is a select that offers the accounts **of that
   site** only (FR-37). Otherwise it is plain text.
 - **Mappings that need a choice** (75j). *Choose an account*: a mapping from before this feature that could not
-  be attached (FR-20). It shows its select, lists nothing, and says why. *Ambiguous key*: the same key on two sites
-  in one cohorte root (FR-49). The same sentence goes under both rows. Neither is red: nothing failed. `(+)`
+  be attached (FR-20). It shows its select, lists nothing, and says why. It is not red: nothing failed. `(+)`
   Mapping the same key of two sites to one Francois project is refused: *<project> already has a WEB
   project, from northwind.atlassian.net.* in `state/danger-text` under the form.
 - **Map a Jira project** (75i): Account · Jira project · Francois project · Map · Cancel. Choosing the
@@ -204,7 +200,7 @@ stay where they are today, without an *Account settings* section. With cohorte, 
 ### Account settings (two accounts or more)
 
 One foldable block per account, in the order of the list. Each holds the criteria source, the start
-status, the hand-back status and, when a project mapped from it has cohorte, the stage map: status and *Also posts*.
+status and the hand-back status.
 Folded, the line shows `In Progress → In Review`; a missing status reads *pick a status*, and an
 account without a working token adds *saved names, token refused*. Blocks open by default for
 accounts that still need a status, and for the first account. Names come from each site's own
@@ -213,14 +209,6 @@ workflows and are never copied from one account to another.
 The four write switches stay global and lose their inline status picker. The line under a transition says
 where the name comes from, and names the accounts that have none: *To its account's status — off for
 Northwind until one is picked*.
-
-### With cohorte (76)
-
-*With cohorte* keeps what is global: the bridge switch and the three rules (*To Do counts as validated*, *Offer
-Through cohorte first*, the CP4 proposal). The stage table moves to *Account settings*, one per account (FR-52,
-FR-53), with its *Also posts* column and its switches. *Post the CP1 plan* is therefore a switch on the row
-*framing · building · checkpoint*, no longer a global line. `(+)` A table never saved keeps today's **Save stage
-map** line, per account.
 
 ## New task › From a ticket (77)
 

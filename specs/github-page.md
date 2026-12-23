@@ -23,7 +23,7 @@ force-pushes, or deletes a remote ref the user did not ask it to.
   (optional). Without `gh` the PR tab explains why (`GhStatus`) and the Commits/Branches tabs still work,
   minus PR numbers and checks.
 - **Session linkage**: frontend joins `SessionMeta.worktree.branch` (`src/features/github/linkage.ts`).
-  No Cohorte "run" concept exists in the app — the design's `run_…` chips are **not** rendered.
+  The design's `run_…` chips are **not** rendered: the app has no "run" concept.
 
 ## 3. Functional requirements
 
@@ -111,4 +111,4 @@ force-pushes, or deletes a remote ref the user did not ask it to.
 ## 4. Non-goals
 Merging a PR that isn't open + clean (GitHub owns admin overrides), closing, commenting, reverting,
 force-pushing, remote branch deletion outside FR-5a, the Checks tab body,
-Cohorte run chips.
+run chips.
