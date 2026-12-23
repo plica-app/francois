@@ -168,13 +168,11 @@ export function actionFace(decision: PermissionDecision): string {
 }
 
 /**
- * Figma 04: allow-once is the one Attention fill (it answers the blocked
- * session), always-deny is the quiet ghost, everything else is outlined.
+ * FRAN-51 (Figma T1 · 373:37478): allow-once is the one Attention fill (it
+ * answers the blocked session); every other decision is a quiet ghost.
  */
-export function actionButtonKind(decision: PermissionDecision): 'attention' | 'secondary' | 'ghost' {
-  if (decision === 'allowOnce') return 'attention';
-  if (decision === 'denyAlways') return 'ghost';
-  return 'secondary';
+export function actionButtonKind(decision: PermissionDecision): 'attention' | 'ghost' {
+  return decision === 'allowOnce' ? 'attention' : 'ghost';
 }
 
 /**

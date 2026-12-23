@@ -212,6 +212,22 @@
   max-width: 680px;
 }
 
+/* FRAN-51: an approval or a question is a step of the thread above it (Figma
+   373:37388), though it renders as its own item. It closes up under the reply —
+   14px after prose, flush after a step — and its spine runs up to that step. */
+.conv-item:has(> .turn--assistant) + .conv-item:has(> .step-thread, > div > .step-thread) {
+  margin-top: -6px;
+}
+.conv-item:has(> .turn > .turn__col > .turn__body > .toolrail:last-child) + .conv-item:has(> .step-thread, > div > .step-thread),
+.conv-item:has(> .step-thread, > div > .step-thread) + .conv-item:has(> .step-thread, > div > .step-thread) {
+  margin-top: calc(-1 * var(--space-20));
+}
+.conv-item:has(> .turn > .turn__col > .turn__body > .toolrail:last-child) + .conv-item .step-thread::before,
+.conv-item:has(> .step-thread, > div > .step-thread) + .conv-item .step-thread::before {
+  display: block;
+  top: -14px;
+}
+
 .conv-error-text {
   color: var(--error);
 }
@@ -1197,6 +1213,15 @@
   animation: live-breathe 2.4s var(--ease-calm) infinite;
 }
 
+/* FRAN-51: a step that went wrong is a red dot; one a hook refused is amber —
+   the project's own rule, not the agent failing. */
+.toolrow--error .toolrow__dot::after {
+  background: var(--state-danger);
+}
+.toolrow--refused .toolrow__dot::after {
+  background: var(--warn);
+}
+
 .toolrow__name {
   position: relative;
   flex-shrink: 0;
@@ -1303,18 +1328,16 @@
   color: var(--state-danger-text);
 }
 .toolrow__chip--error {
-  background: var(--tint-danger);
+  padding: 0;
   color: var(--state-danger-text);
 }
-/* hook-diagnostics: a PreToolUse hook's reason, after its `refused by hook`
-   chip. Capped so a long reason can never squeeze the target column to
-   nothing; the whole text is the chip's title and lives in the step detail. */
-.toolrow__chip--reason {
-  max-width: 48ch;
-  padding: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--state-danger-text);
+/* hook-diagnostics: why a PreToolUse hook refused, under its row and clear of
+   the spine (19px = dot slot 9 + gap 10). */
+.toolrow__reason {
+  padding: var(--space-4) 0 var(--space-6) 19px;
+  color: var(--text-muted);
+  font: var(--type-small);
+  overflow-wrap: anywhere;
 }
 /* The ordinary outcome — `176 lines`, `no matches`. No fill: a chip on every
    row would make the failures stop standing out, which is the whole point. */
@@ -1588,6 +1611,12 @@
   font-family: var(--font-mono);
   background: var(--bg-card);
   border-radius: 10px;
+}
+/* FRAN-51 (Figma "Output" 374:38237): what a failed step printed sits recessed,
+   on --bg-input — --bg-card stays the diff's. */
+.toolrow--error + .step-detail-wrap .step-detail {
+  background: var(--bg-input);
+  border-radius: var(--radius-6);
 }
 /* The command: prompt · code · actions. The code WRAPS (pre-wrap) and keeps
    every character the model wrote — heredocs, `\` continuations, alignment. */

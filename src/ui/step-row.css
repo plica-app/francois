@@ -1,0 +1,131 @@
+/* StepRow / AttentionBlock (src/ui/StepRow.tsx) — the ask and its outcome as
+   steps of the calm transcript. Figma T1: "Step / Wants to run" 373:37467,
+   "Approval" 373:37475, "Question" 373:37965, outcomes 377:40639. Geometry is
+   the tool row's (conversation.css `.toolrow`): 9px dot slot, 10px gap, 28px
+   tall. No frame anywhere — attention is a wash and a 2px left rule. Tokens
+   only, so the light frames follow. Motion: none (the block arrives as a whole,
+   see `.arrive` in styles.css). */
+.step-thread {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+/* The spine, from the first dot's centre. A lone settled row has nothing to
+   join; conversation.css draws it up into the thread above. */
+.step-thread::before {
+  content: '';
+  position: absolute;
+  display: none;
+  left: 4px;
+  top: 14px;
+  bottom: 14px;
+  width: 1px;
+  background: var(--line-default);
+  pointer-events: none;
+}
+.step-thread--open::before {
+  display: block;
+  bottom: 16px;
+}
+
+.step-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  min-width: 0;
+  padding: 5px 0;
+}
+.step-row__dot {
+  position: relative;
+  flex: 0 0 9px;
+  height: 18px;
+}
+.step-row__dot::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--text-faint);
+  translate: -50% -50%;
+}
+.step-row__verb {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  font: var(--type-ui);
+  white-space: nowrap;
+}
+.step-row__target {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font: var(--type-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.step-row__target--prose {
+  font: var(--type-ui);
+}
+.step-row__figure {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-8);
+  margin-left: auto;
+  padding-left: var(--space-10);
+  color: var(--text-faint);
+  font: var(--type-mono);
+}
+
+.step-row--attention .step-row__dot::after {
+  background: var(--state-attention);
+}
+.step-row--attention .step-row__verb {
+  color: var(--state-attention-text);
+}
+.step-row--allowed .step-row__verb {
+  color: var(--state-success-text);
+}
+.step-row--denied .step-row__verb {
+  color: var(--state-danger-text);
+}
+.step-row--cancelled .step-row__verb {
+  color: var(--text-faint);
+}
+
+/* 19px = dot slot 9 + gap 10: under the verb, clear of the spine. */
+.step-indent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  min-width: 0;
+  padding: var(--space-4) 0 var(--space-6) 19px;
+}
+
+.attention-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  min-width: 0;
+  padding: var(--space-14) var(--space-16);
+  border-left: 2px solid var(--state-attention);
+  border-radius: 0 var(--radius-6) var(--radius-6) 0;
+  background: var(--tint-attention);
+  color: var(--text-primary);
+}
+.attention-block--inflight {
+  opacity: 0.7;
+}
+.attention-block__title {
+  min-width: 0;
+  color: var(--text-primary);
+  font: var(--type-ask-title);
+  overflow-wrap: anywhere;
+}
+.attention-block__note {
+  color: var(--text-faint);
+  font: var(--type-small);
+}

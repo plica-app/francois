@@ -1,3 +1,4 @@
+import { Tag } from '../../ui/Tag';
 import { TargetText } from '../../ui/TargetText';
 // One rendered ConversationBlock (conversation-view §8). Extracted verbatim from
 // ConversationView so the agent-tab body renders a subagent's transcript with the
@@ -202,7 +203,9 @@ export const SubagentBanner = memo(SubagentBannerImpl);
  * thread — dot · verb · path · caret … figure. No frame, no rule: the rail's
  * 1px spine joins the dots. The figure (`176 lines`, `+11 −6`) stays at the
  * right edge so a column of calls can still be scanned for the one that went
- * wrong; errors and hook refusals keep their own chip colours.
+ * wrong. FRAN-51: an error is a red dot and a red figure; a hook refusal is an
+ * amber dot, a `blocked by hook` tag after the path and its reason on a line
+ * under the row.
  *
  * command-inspect (design 16a): a row with `hasDetail` also carries a caret
  * — the ONLY thing that makes it clickable (FR-12). Open/loading/fetched-detail
@@ -233,7 +236,11 @@ function ToolRowImpl({
   // tool-images: the images chip carries the count, so an image-only meta
   // (`image`, `3 images`) is not repeated as a plain chip beside it.
   const imageCount = b.images?.length ?? 0;
-  const chips = isImageCountMeta(b.meta, imageCount) ? [] : toolResultChips(b.meta, b.tone);
+  const results = isImageCountMeta(b.meta, imageCount) ? [] : toolResultChips(b.meta, b.tone);
+  const hookTag = results.find((c) => c.tone === 'hook');
+  const hookReason = results.find((c) => c.tone === 'reason');
+  const chips = results.filter((c) => c !== hookTag && c !== hookReason);
+  const failed = !b.isStreaming && chips.some((c) => c.tone === 'error');
   const [open, setOpen] = useState(false);
   const [detail, setDetail] = useState<StepDetail | null>(null);
   const [loading, setLoading] = useState(false);
@@ -318,6 +325,8 @@ function ToolRowImpl({
           'toolrow' +
           (b.isStreaming ? ' toolrow--live' : '') +
           (settled ? ' toolrow--settled' : '') +
+          (failed ? ' toolrow--error' : '') +
+          (hookTag ? ' toolrow--refused' : '') +
           (expandable ? ' toolrow--expandable' : '') +
           (open ? ' toolrow--open' : '') +
           arriveClass(arriving)
@@ -345,6 +354,7 @@ function ToolRowImpl({
             ▸
           </span>
         )}
+        {hookTag && <Tag title={hookTag.title}>{hookTag.text}</Tag>}
         <span className="toolrow__meta">
           <span className="toolrow__chips">
             {b.isStreaming && chips.length === 0 ? (
@@ -360,6 +370,7 @@ function ToolRowImpl({
           {b.images !== undefined && b.images.length > 0 && <ToolImages images={b.images} />}
         </span>
       </div>
+      {hookReason && <div className="toolrow__reason">{hookReason.text}</div>}
       {present && sessionId && b.hasDetail && phase && (
         <div key={phase} className={stepDetailWrapClass(exiting)}>
           <div className="step-detail-wrap__inner">

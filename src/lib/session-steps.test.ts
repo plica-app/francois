@@ -66,7 +66,7 @@ describe('what a settled step says of its result', () => {
   });
 
   it('names a hook refusal, with its reason on hover', () => {
-    expect(run('Bash', 'rm is forbidden', { tone: 'hookRefusal' })).toEqual([{ tone: 'error', text: 'refused by hook', title: 'rm is forbidden' }]);
+    expect(run('Bash', 'rm is forbidden', { tone: 'hookRefusal' })).toEqual([{ tone: 'error', text: 'blocked by hook', title: 'rm is forbidden' }]);
   });
 
   it('says a command was interrupted rather than how long it ran', () => {
