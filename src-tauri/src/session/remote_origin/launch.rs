@@ -622,7 +622,16 @@ mod tests {
         assert_eq!(p.branch, "mission/DEMO-137");
         assert_eq!(p.account, "work");
         assert_eq!(p.model.as_deref(), Some("opus"));
-        assert_eq!(p.neutralisation, "claude-code-v1+git-v1+git-session-v2");
+        assert_eq!(p.neutralisation, "claude-code-v2+git-v1+git-session-v2");
+        // PLIC-31 (S1): the "every command asks" settings are in the plan, hence the fingerprint.
+        assert!(p
+            .tool_args
+            .windows(2)
+            .any(|w| w == ["--settings", neutralize::CLAUDE_SETTINGS]));
+        assert!(p
+            .argv
+            .windows(2)
+            .any(|w| w == ["--settings", neutralize::CLAUDE_SETTINGS]));
         assert!(p.tool_args.contains(&"--strict-mcp-config".to_string()));
         assert!(!p.include_jira_comments && !p.jira_start_write);
         // Deterministic: the same inputs give the same plan.

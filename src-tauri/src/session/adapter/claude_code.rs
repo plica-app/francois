@@ -922,7 +922,6 @@ mod tests {
             "bypassPermissions",
             "acceptEdits",
             "auto",
-            "--settings",
             "--mcp-config",
             "--add-dir",
             "--system-prompt",
@@ -931,6 +930,16 @@ mod tests {
         }
         assert!(args.windows(2).any(|w| w == ["--setting-sources", "user"]));
         assert!(args.iter().any(|a| a == "--strict-mcp-config"));
+        // PLIC-31 (S1): one `--settings`, the launcher's own — the record's `{"hooks":{}}` is gone.
+        let settings: Vec<&String> = args
+            .windows(2)
+            .filter(|w| w[0] == "--settings")
+            .map(|w| &w[1])
+            .collect();
+        assert_eq!(
+            settings,
+            [crate::session::remote_origin::neutralize::CLAUDE_SETTINGS]
+        );
         // The local widening to `default` states it, so the person's own `defaultMode` (which
         // may be `bypassPermissions`) is never inherited.
         engine.with_session_mut("s1", |s| s.permission_mode = "default".into());

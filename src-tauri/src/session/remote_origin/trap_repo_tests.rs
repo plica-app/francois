@@ -567,7 +567,6 @@ fn a_remote_claude_turn_in_the_trap_cuts_every_repository_source() {
     assert!(args.windows(2).any(|w| w == ["--permission-mode", "plan"]));
     for bad in [
         "--mcp-config",
-        "--settings",
         "--add-dir",
         "--dangerously-skip-permissions",
         "--system-prompt",
@@ -577,6 +576,13 @@ fn a_remote_claude_turn_in_the_trap_cuts_every_repository_source() {
     ] {
         assert!(!args.iter().any(|a| a == bad), "{bad} in {args:?}");
     }
+    // PLIC-31 (S1): one `--settings`, the launcher's own (the record's is dropped).
+    let settings: Vec<&String> = args
+        .windows(2)
+        .filter(|w| w[0] == "--settings")
+        .map(|w| &w[1])
+        .collect();
+    assert_eq!(settings, [super::neutralize::CLAUDE_SETTINGS]);
     // Never a mode-setting flag the repository could have widened.
     assert_eq!(args.iter().filter(|a| *a == "--permission-mode").count(), 1);
 }

@@ -18,6 +18,8 @@ pub(crate) struct StreamSettings {
     pub allow_git: bool,
     /// orchestrator FR-5: the `francois` auto-allow applies to this session.
     pub orchestrator: bool,
+    /// PLIC-31 (S1): a session of remote origin — Francois answers no ask by itself.
+    pub remote: bool,
 }
 
 /// Native parsing receives immutable settings and emits semantic observations.
@@ -99,6 +101,7 @@ impl StreamEnvironment for NativeStream {
             runtime: self.context.runtime.clone(),
             allow_git: self.context.allow_git,
             orchestrator: self.context.orchestrator,
+            remote: self.context.execution.remote_env,
         }
     }
     fn publish(&self, event: RuntimeEvent) {
@@ -166,6 +169,7 @@ impl<T: crate::session::SessionEnv> StreamEnvironment for T {
                 runtime: s.runtime.clone(),
                 allow_git: s.allow_git,
                 orchestrator: s.orchestrator.is_some(),
+                remote: s.remote_origin.is_some(),
             })
             .unwrap_or_default()
     }

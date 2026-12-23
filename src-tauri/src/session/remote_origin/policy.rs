@@ -161,6 +161,21 @@ pub(crate) fn consent_guard(
     }
 }
 
+/// PLIC-31 (S1): a remote-origin session never records a permission rule (*Always allow* /
+/// *Always deny*): every command asks, one decision at a time. An unknown session passes.
+pub(crate) fn rule_guard(
+    engine: &crate::session::Engine,
+    session_id: &str,
+) -> Result<(), AppError> {
+    match engine.with_session(session_id, |s| s.remote_origin.is_some()) {
+        Some(true) => {
+            Err(Refusal::Consent
+                .error("a session of remote origin never records a permission rule"))
+        }
+        _ => Ok(()),
+    }
+}
+
 /// `true` for a session of remote origin. Readers that would otherwise offer a consent the
 /// guard above refuses (the trust banner, the MCP approval row) show nothing for it.
 pub(crate) fn is_remote(engine: &crate::session::Engine, session_id: &str) -> bool {
@@ -169,7 +184,9 @@ pub(crate) fn is_remote(engine: &crate::session::Engine, session_id: &str) -> bo
         .unwrap_or(false)
 }
 
-/// [`enforce_fields`] on a turn's snapshot, plus `allowGit` off.
+/// [`enforce_fields`] on a turn's snapshot, plus `allowGit` and the orchestrator grammar off,
+/// and the snapshot flagged remote (its environment, and no automatic answer on its control
+/// channel — PLIC-31 S1).
 pub(crate) fn enforce_turn(ctx: &mut TurnContext, runtime: AgentRuntime) {
     enforce_fields(
         runtime,
@@ -178,6 +195,8 @@ pub(crate) fn enforce_turn(ctx: &mut TurnContext, runtime: AgentRuntime) {
         &mut ctx.extra_args,
     );
     ctx.allow_git = false;
+    ctx.orchestrator = false;
+    ctx.execution.remote_env = true;
 }
 
 #[cfg(test)]

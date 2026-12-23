@@ -39,6 +39,51 @@ pub(crate) struct RemoteOriginProfile {
     pub verified: bool,
 }
 
+/// PLIC-31 (S1, decision delegated by Antoine): in a session of remote origin **no command runs
+/// without the person's approval**. The Claude Code tools that start a command, inventoried on
+/// 2.1.357 (`init` tools list and each tool's own schema): `Bash` (foreground and
+/// `run_in_background`), `PowerShell` (present when the person's environment sets
+/// `CLAUDE_CODE_USE_POWERSHELL_TOOL`), `Monitor` (a watched command), `Skill` (a skill's
+/// `` !`…` `` lines run at load), `Agent` / `Task` (a subagent; `isolation: "worktree"` makes
+/// Claude Code itself run git), `Workflow` (subagents again) and `SendMessage` (hands text to
+/// another Claude session on this machine, which may run anything). Each is named **whole** —
+/// a pattern like `Bash(git *)` is bypassed by `cmd /c git`, `env git`, a variable, an absolute
+/// path or a script. A subagent's or a workflow's own Bash asks too (proved), so asking for the
+/// spawn is a second gate, not the only one.
+///
+/// Proved with the real CLI against a fake API whose classifier answers "allow"
+/// ([`super::ask_trap_tests`]): the ask reaches the control channel in `plan` and `default`,
+/// beats the person's `allow` rules (`Bash`, `Bash(*)`, `Bash(git:*)`), a skill's
+/// `allowed-tools`, a user agent's `permissionMode: bypassPermissions` and a user `PreToolUse`
+/// hook answering `allow` (the hook still runs); a refusal or no answer runs nothing.
+///
+/// The lists are the tests' reading of [`CLAUDE_SETTINGS`], which is the value that ships.
+#[cfg(test)]
+pub(crate) const CLAUDE_ASK: &[&str] = &[
+    "Bash",
+    "PowerShell",
+    "Monitor",
+    "Skill",
+    "SendMessage",
+    "Agent",
+    "Task",
+    "Workflow",
+];
+
+/// Refused outright: `EnterWorktree` creates another worktree (Claude Code runs git) or moves the
+/// session into one listed by `git worktree list` — the person's own checkout included, a tree
+/// no check of the launch has seen. The mission already has its worktree.
+#[cfg(test)]
+pub(crate) const CLAUDE_DENY: &[&str] = &["EnterWorktree", "ExitWorktree"];
+
+/// The `--settings` value: `ask` on `CLAUDE_ASK`, `deny` on `CLAUDE_DENY`, nothing else. Supplied by the
+/// launcher, never by the repository (`--setting-sources user` keeps the project's files out).
+pub(crate) const CLAUDE_SETTINGS: &str = r#"{"permissions":{"ask":["Bash","PowerShell","Monitor","Skill","SendMessage","Agent","Task","Workflow"],"deny":["EnterWorktree","ExitWorktree"]}}"#;
+
+/// The card's line for S1.
+const CARD_ASKS: &str = "Every command the agent wants to run asks for your approval first \
+(Bash, PowerShell, monitors, skills, subagents). What you approve runs with your rights.";
+
 /// Claude Code, flags checked against the CLI's own `--help` (2.1.345):
 /// * `--setting-sources user` — the project's `.claude/settings.json` and
 ///   `.claude/settings.local.json` are not loaded: no repository hooks, `allow` rules,
@@ -50,15 +95,25 @@ pub(crate) struct RemoteOriginProfile {
 /// ignores the user's settings and refuses `bypassPermissions`, but removes Bash even after a
 /// local widening) and `--safe-mode`.
 ///
-/// Widening: `default` asks before every edit and every command — the approval card is the gate.
+/// * `--settings` [`CLAUDE_SETTINGS`] (PLIC-31, S1) — **every command asks the person**, in
+///   `plan` as in `default`. Without it, Claude Code 2.1.357 in `plan` hands a Bash call to its
+///   own permission classifier and never asks through the control channel.
+///
+/// Widening: `default` asks before every edit; commands ask in both modes (S1).
 pub(crate) static CLAUDE: RemoteOriginProfile = RemoteOriginProfile {
-    id: "claude-code-v1",
+    id: "claude-code-v2",
     label: "Claude Code",
     mission_provider: Some("claude"),
-    card_notes: &[],
+    card_notes: &[CARD_ASKS],
     supported: true,
     allowed_modes: &["plan", "default"],
-    claude_args: &["--setting-sources", "user", "--strict-mcp-config"],
+    claude_args: &[
+        "--setting-sources",
+        "user",
+        "--strict-mcp-config",
+        "--settings",
+        CLAUDE_SETTINGS,
+    ],
     // `default` is accepted by 2.1.345 (a hidden alias of `manual`) and by older CLIs.
     explicit_mode: &[("default", &["--permission-mode", "default"])],
     verified: true,

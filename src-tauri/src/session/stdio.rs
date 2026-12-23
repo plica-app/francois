@@ -3,7 +3,7 @@
 //! turn execution: spawning the CLI and reading its NDJSON stream.
 
 use crate::session::{
-    decide_control_request_for, now_ms, uuid, ControlDecision, PendingPermission, PendingQuestion,
+    decide_control_request_in, now_ms, uuid, ControlDecision, PendingPermission, PendingQuestion,
 };
 
 use crate::session::application::RuntimeEvent;
@@ -190,14 +190,19 @@ pub fn handle_control_request(
     pending_perms: &Arc<Mutex<HashMap<String, PendingPermission>>>,
 ) {
     let settings = env.settings(session_id);
-    match decide_control_request_for(v, settings.allow_git, settings.orchestrator) {
+    match decide_control_request_in(
+        v,
+        settings.allow_git,
+        settings.orchestrator,
+        settings.remote,
+    ) {
         ControlDecision::Permission {
             request_id,
             tool_name,
             input,
             reason,
         } => {
-            let mut ask = crate::permissions::build_ask(&tool_name, &input, &settings.cwd);
+            let mut ask = permission_ask(&settings, &tool_name, &input);
             reason.apply_to(&mut ask);
             let block_id = uuid();
             pending_perms.lock().unwrap().insert(
@@ -235,6 +240,20 @@ pub fn handle_control_request(
             publish_workflow_ask(env, v, block_id, "question", None);
         }
     }
+}
+
+/// The card of a parked permission ask. PLIC-31 (S1): on a session of remote origin it offers
+/// once-decisions only — no *Always* (the core refuses the rule write anyway, `rule_guard`).
+pub(crate) fn permission_ask(
+    settings: &crate::session::stream::StreamSettings,
+    tool_name: &str,
+    input: &Value,
+) -> crate::permissions::PermissionAsk {
+    let mut ask = crate::permissions::build_ask(tool_name, input, &settings.cwd);
+    if settings.remote {
+        ask.allowed_decisions = Some(vec!["allowOnce".into(), "denyOnce".into()]);
+    }
+    ask
 }
 
 fn publish_workflow_ask(
@@ -291,6 +310,26 @@ mod tests {
     use crate::session::testutil::*;
     use crate::session::*;
     use serde_json::json;
+
+    /// PLIC-31 (S1): a remote session's approval card offers no *Always*.
+    #[test]
+    fn a_remote_sessions_card_offers_once_decisions_only() {
+        use crate::session::stream::StreamSettings;
+        let input = json!({ "command": "git log -p" });
+        let mut settings = StreamSettings {
+            cwd: "/repo".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            permission_ask(&settings, "Bash", &input).allowed_decisions,
+            None
+        );
+        settings.remote = true;
+        assert_eq!(
+            permission_ask(&settings, "Bash", &input).allowed_decisions,
+            Some(vec!["allowOnce".to_string(), "denyOnce".to_string()])
+        );
+    }
 
     #[test]
     fn result_closes_the_channel_only_when_nothing_is_outstanding() {

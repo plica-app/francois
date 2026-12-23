@@ -220,6 +220,19 @@ pub fn decide_control_request_for(
     allow_git: bool,
     orchestrator: bool,
 ) -> ControlDecision {
+    decide_control_request_in(v, allow_git, orchestrator, false)
+}
+
+/// [`decide_control_request_for`] knowing whether the session is of remote origin. PLIC-31
+/// (S1): a remote session gets no automatic answer from Francois — neither fast path fires,
+/// whatever the snapshot says; every ask parks a card for the person.
+pub fn decide_control_request_in(
+    v: &Value,
+    allow_git: bool,
+    orchestrator: bool,
+    remote: bool,
+) -> ControlDecision {
+    let (allow_git, orchestrator) = (allow_git && !remote, orchestrator && !remote);
     let request_id = v
         .get("request_id")
         .and_then(|r| r.as_str())
