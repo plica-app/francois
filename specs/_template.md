@@ -1,61 +1,117 @@
 ---
-id: <feature-id>
-feature_id: <feature-id> # canonical pipeline id; keep aligned with id and filename
+feature_id: <slug>
 title: <Feature title>
-status: draft            # draft → frozen → in-progress → in-review → shipped · blocked (see SCHEMA.md §Spec status)
-branch: feat/<feature-id>
+status: draft # draft → frozen → in-progress → in-review → shipped → merged · blocked · abandoned (see `<core>/pipeline/schema/spec-status.md`)
+branch: <feature_branch_prefix><slug>
 created: <YYYY-MM-DD>
-depends_on: []           # feature ids this spec builds on
-reviewed_base:           # merge-base sha at the last SHIP verdict — freshness-gate anchor (written at review)
-reviewed_digest:         # sha256 (16 hex) of the reviewed source diff vs reviewed_base, specs excluded — re-checked before ship
-design_files: []         # design page links — full URLs https://claude.ai/design/p/<projectId>?file=<file>; blank until designed; omit if no UI
+migrations: false # true when §4 adds/changes a migration — ## Rollback becomes mandatory, /cohorte-verify runs it on the dev DB (`<core>/pipeline/schema/verify.md`)
+reviewed_base: # merge-base sha at the last SHIP verdict — freshness-gate anchor (written by /cohorte-review)
+reviewed_digest: # sha256 (16 hex) of the reviewed source diff vs reviewed_base, specs excluded — /cohorte-ship re-checks
+design_files: [] # design page links — full URLs of the form https://claude.ai/design/p/<projectId>?file=<file> (each carries its own project + page); blank until designed; omit if no UI
 ---
 
 # <Feature title>
 
-## 1. Summary
+## 1. Goal & user story
 
-One paragraph: what this feature is and why it exists.
+<one paragraph: what · who · why>
 
-## 2. Goals & non-goals
+## 2. Scope
 
-- **Goals**: bullet list.
-- **Non-goals**: what is explicitly out of scope for this feature (and where it lives instead, if known).
+**In:** …
+**Out (non-goals):** …
 
-## 3. User stories / flows
+**Effect on the product** — what a user of the product can now do differently, in `PRODUCT.md`'s register
+(business language, no paths, no technology). `/cohorte-build` folds it into `PRODUCT.md`, so the map stays
+true after every merge. One line per change; `none — technical change` when nothing visible moves.
 
-Concrete flows, step by step, from the user's point of view. Include keyboard and mouse paths.
+- added: …
+- changed: …
+- removed: …
 
-## 4. Functional requirements
+## 3. Roles & permissions
 
-Numbered `FR-1`, `FR-2`, … Each requirement testable and unambiguous.
+> Only if `PIPELINE.md` §rbac is enabled — which roles can do what; note the lowest-privilege experience.
 
-## 5. API contract
+## 4. Data model & migrations
 
-The exact interface that will live in `contract/<id>.ts` (mechanism: canonical TypeScript payload types mirrored by serde structs in the Rust core, bound to Tauri commands/events — see CONVENTIONS.md). Must include:
+> Additive only (never gate.deny commands). Omit if the feature has no persistence.
 
-- Every IPC channel: name (`francois:<domain>:<verb>`), direction, payload type, `Result<T>` data shape, and every error code it can return.
-- Every event this feature emits or consumes (tagged-union member names).
-- Exact TypeScript type definitions (import shared types from `contract/common.ts`; never redefine them).
+| table | column | type | null? | default | notes |
+| ----- | ------ | ---- | ----- | ------- | ----- |
+|       |        |      |       |         |       |
 
-Frontend and backend must each be able to build from this section with zero further questions.
+## 5. CONTRACT (frozen)
 
-## 6. Data & state
+> The only sync channel. Complete enough to build every surface independently. Uses the profile's
+> `contract.mechanism`. If `contract.enabled` is false, capture the interface precisely in prose here.
 
-State owned by this feature (Rust core and frontend), persistence (if any), and derived state.
+### `<METHOD> /<path>` · auth: `<middleware/role>`
 
-## 7. Edge cases & errors
+- **Request** — params / query / body: `field` · type · required? · nullable? · validation
+- **Success** — `<status>` · response shape
+- **Errors** — `<status>` · when (422 validation · 401 · 403 · 404 · 409 …)
 
-Enumerate failure modes and the exact behavior for each (UI state + error code).
+<repeat per endpoint/interface>
 
-## 8. Design brief
+### Contract types — lead authors `<contract.path>/<slug>.<ext>` before /cohorte-build
 
-Self-contained brief for the design step (see `.claude/templates/design-brief.md`): screens, components with their states, exact tokens/colors/glyphs from the mock, interactions, motion, responsive/resize behavior. Reference `Claude Terminal.dc.html` regions.
+- `<slug>...Request` / `<slug>...Response` / `<slug>Base` … (sketch the schemas here)
 
-## 9. Acceptance criteria
+## 6. Surface tasks
 
-Checkbox list; each maps to one or more FRs and is verifiable by a human or an e2e test.
+> One `###` subsection per surface in `PIPELINE.md` §surfaces (e.g. backend, frontend), each TDD.
+> Surfaces are subsections of §6, never top-level sections — §5, §8 and §9 are referenced by number
+> across the whole pipeline (the implementer and reviewer agents read "contract §5, acceptance §9",
+> `/cohorte-spec` writes the design brief summary into §8), so a third surface must not become a §7
+> or §8 of its own. (§7 is deliberately absent here — the patch template uses it for Out of scope.)
+
+### <surface.key>
+
+- …
+
+## 8. Design brief (the "spec return")
+
+> Only if the project has UI. Standalone; mirrors `<core>/templates/design-brief.md`.
+
+- **Screens / views:** …
+- **Flows:** …
+- **Responsive:** mobile (base) → `md:` → `lg:`
+- **States:** empty · loading · error · success
+
+## 9. Acceptance criteria / DoD
+
+> Defaults follow `PIPELINE.md` `project.kind` (absent ⇒ `web`). `web` ⇒ keep the five lines below
+> as they are. Any other kind ⇒ read only its `## <kind>` section of
+> `<core>/pipeline/schema/project-kinds.md` and apply its **DoD** line: add the lines it lists, drop
+> the ones it drops (mobile-first outside `web`/`mobile`). Then add this feature's own criteria.
+
+- [ ] Every contract endpoint/interface implemented exactly
+- [ ] Each surface's tests (TDD) green
+- [ ] `PIPELINE.md` commands.lint · typecheck · test green
+- [ ] The app starts and the feature's main flow works · runtime: e2e
+- [ ] Migrations apply and roll back on the dev DB (if `migrations: true`) · runtime: rollback <!-- N/A with no commands.migrate_down (forward-only DB, e.g. D1): /cohorte-verify notes it, ship-check skips it -->
+- [ ] Mobile-first / responsive verified (if UI) · runtime: mobile
+- [ ] User-facing copy in `ui_language`
+
+> `· runtime: <check>` marks an item only a running app can prove: `/cohorte-verify` ticks it when its
+> check (`smoke`, `e2e`, `rollback`, `mobile`, `smoke:<surface>`…) passed — `mobile`: the e2e passed and every route the
+> diff touched rendered at 360 px. A bare `· runtime` needs a human eye.
+
+## 10. Assumptions & open questions
+
+- …
+
+## Rollback
+
+> Mandatory when `migrations: true` (`/cohorte-ship` refuses the spec while this holds only stubs);
+> otherwise optional. It is what whoever rolls back production follows. Each line concrete — a command, a table, a flag.
+
+- **Revert:** … <!-- what goes back: the merge commit, a feature flag to flip first, a config to restore -->
+- **Data:** … <!-- what is lost or irreversible: rows written since, a dropped column's values, backfills -->
+- **Migration down:** … <!-- the exact step on the dev DB, e.g. `commands.migrate_down`; order vs. the code revert -->
 
 ## Remediation
 
-(Empty until a review returns findings.)
+> Filled by `/cohorte-fix` (or `/cohorte-spec` Mode B) from a REVIEW REPORT; empty otherwise. Each item:
+> `[ ] <SEVERITY> · <file:line> · <spec-violation|quality|security> · <concrete fix>`

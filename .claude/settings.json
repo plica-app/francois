@@ -25,7 +25,156 @@
       "PowerShell(git diff:*)",
       "PowerShell(git log:*)",
       "PowerShell(git rev-parse:*)",
-      "mcp__serena"
+      "mcp__serena",
+      "Bash(npx eslint:*)",
+      "Bash(npx vitest run packaging scripts/release:*)",
+      "Bash(cargo clippy:*)",
+      "Bash(~/.claude/cohorte/pipeline/scripts/feature-diff.sh:*)",
+      "Bash(bash ~/.claude/cohorte/pipeline/scripts/feature-diff.sh:*)",
+      "Bash(/Users/enzo/.claude/cohorte/pipeline/scripts/feature-diff.sh:*)",
+      "Bash(bash /Users/enzo/.claude/cohorte/pipeline/scripts/feature-diff.sh:*)",
+      "Bash(~/.claude/cohorte/pipeline/scripts/journal-count.sh:*)",
+      "Bash(bash ~/.claude/cohorte/pipeline/scripts/journal-count.sh:*)",
+      "Bash(/Users/enzo/.claude/cohorte/pipeline/scripts/journal-count.sh:*)",
+      "Bash(bash /Users/enzo/.claude/cohorte/pipeline/scripts/journal-count.sh:*)",
+      "Bash(~/.claude/cohorte/pipeline/scripts/kanban-move.sh:*)",
+      "Bash(bash ~/.claude/cohorte/pipeline/scripts/kanban-move.sh:*)",
+      "Bash(/Users/enzo/.claude/cohorte/pipeline/scripts/kanban-move.sh:*)",
+      "Bash(bash /Users/enzo/.claude/cohorte/pipeline/scripts/kanban-move.sh:*)",
+      "Bash(~/.claude/cohorte/pipeline/scripts/phase-clock.sh:*)",
+      "Bash(bash ~/.claude/cohorte/pipeline/scripts/phase-clock.sh:*)",
+      "Bash(/Users/enzo/.claude/cohorte/pipeline/scripts/phase-clock.sh:*)",
+      "Bash(bash /Users/enzo/.claude/cohorte/pipeline/scripts/phase-clock.sh:*)",
+      "Bash(~/.claude/cohorte/pipeline/scripts/preflight.sh:*)",
+      "Bash(bash ~/.claude/cohorte/pipeline/scripts/preflight.sh:*)",
+      "Bash(/Users/enzo/.claude/cohorte/pipeline/scripts/preflight.sh:*)",
+      "Bash(bash /Users/enzo/.claude/cohorte/pipeline/scripts/preflight.sh:*)",
+      "Bash(~/.claude/cohorte/pipeline/scripts/ship-check.sh:*)",
+      "Bash(bash ~/.claude/cohorte/pipeline/scripts/ship-check.sh:*)",
+      "Bash(/Users/enzo/.claude/cohorte/pipeline/scripts/ship-check.sh:*)",
+      "Bash(bash /Users/enzo/.claude/cohorte/pipeline/scripts/ship-check.sh:*)",
+      "Bash(~/.claude/cohorte/pipeline/scripts/verify-run.sh:*)",
+      "Bash(bash ~/.claude/cohorte/pipeline/scripts/verify-run.sh:*)",
+      "Bash(/Users/enzo/.claude/cohorte/pipeline/scripts/verify-run.sh:*)",
+      "Bash(bash /Users/enzo/.claude/cohorte/pipeline/scripts/verify-run.sh:*)",
+      "Read(**/.claude/pipeline-metrics.jsonl)",
+      "Read(**/.claude/journal/**)",
+      "Read(**/.claude/product-updates.md)",
+      "Read(//Users/enzo/.claude/cohorte/**)",
+      "Read(//Users/enzo/.claude/commands/cohorte-*)",
+      "Read(//Users/enzo/.claude/agents/cohorte-*)",
+      "Read(//Users/enzo/.claude/projects/**/tool-results/**)",
+      "Read(~/.claude/cohorte/**)",
+      "Read(~/.claude/commands/cohorte-*)",
+      "Read(~/.claude/agents/cohorte-*)",
+      "Read(~/.claude/projects/**/tool-results/**)",
+      "Bash(node /Users/enzo/.claude/cohorte/lib/project.js sync:*)",
+      "Bash(node \"/Users/enzo/.claude/cohorte/lib/project.js\" sync:*)",
+      "Bash(node ~/.claude/cohorte/lib/project.js sync:*)",
+      "Bash(node \"~/.claude/cohorte/lib/project.js\" sync:*)",
+      "Bash(cohorte sync:*)",
+      "Bash(git switch:*)",
+      "Bash(date:*)",
+      "Bash(cat:*)",
+      "Bash(ls:*)",
+      "Bash(head:*)",
+      "Bash(tail:*)",
+      "Bash(wc:*)",
+      "Bash(grep:*)",
+      "Bash(rg:*)",
+      "Bash(pwd)",
+      "Bash(shasum:*)",
+      "Bash(sha256sum:*)",
+      "Bash(test:*)",
+      "Bash(stat:*)",
+      "Bash(diff:*)",
+      "Bash(jq:*)",
+      "Bash(command -v:*)",
+      "Bash(cargo fmt --manifest-path src-tauri/Cargo.toml:*)",
+      "Bash(~/.claude-perso/cohorte/pipeline/scripts/feature-diff.sh:*)",
+      "Bash(bash ~/.claude-perso/cohorte/pipeline/scripts/feature-diff.sh:*)",
+      "Bash(/Users/enzo/.claude-perso/cohorte/pipeline/scripts/feature-diff.sh:*)",
+      "Bash(bash /Users/enzo/.claude-perso/cohorte/pipeline/scripts/feature-diff.sh:*)",
+      "Bash(~/.claude-perso/cohorte/pipeline/scripts/journal-count.sh:*)",
+      "Bash(bash ~/.claude-perso/cohorte/pipeline/scripts/journal-count.sh:*)",
+      "Bash(/Users/enzo/.claude-perso/cohorte/pipeline/scripts/journal-count.sh:*)",
+      "Bash(bash /Users/enzo/.claude-perso/cohorte/pipeline/scripts/journal-count.sh:*)",
+      "Bash(~/.claude-perso/cohorte/pipeline/scripts/kanban-move.sh:*)",
+      "Bash(bash ~/.claude-perso/cohorte/pipeline/scripts/kanban-move.sh:*)",
+      "Bash(/Users/enzo/.claude-perso/cohorte/pipeline/scripts/kanban-move.sh:*)",
+      "Bash(bash /Users/enzo/.claude-perso/cohorte/pipeline/scripts/kanban-move.sh:*)",
+      "Bash(~/.claude-perso/cohorte/pipeline/scripts/phase-clock.sh:*)",
+      "Bash(bash ~/.claude-perso/cohorte/pipeline/scripts/phase-clock.sh:*)",
+      "Bash(/Users/enzo/.claude-perso/cohorte/pipeline/scripts/phase-clock.sh:*)",
+      "Bash(bash /Users/enzo/.claude-perso/cohorte/pipeline/scripts/phase-clock.sh:*)",
+      "Bash(~/.claude-perso/cohorte/pipeline/scripts/preflight.sh:*)",
+      "Bash(bash ~/.claude-perso/cohorte/pipeline/scripts/preflight.sh:*)",
+      "Bash(/Users/enzo/.claude-perso/cohorte/pipeline/scripts/preflight.sh:*)",
+      "Bash(bash /Users/enzo/.claude-perso/cohorte/pipeline/scripts/preflight.sh:*)",
+      "Bash(~/.claude-perso/cohorte/pipeline/scripts/ship-check.sh:*)",
+      "Bash(bash ~/.claude-perso/cohorte/pipeline/scripts/ship-check.sh:*)",
+      "Bash(/Users/enzo/.claude-perso/cohorte/pipeline/scripts/ship-check.sh:*)",
+      "Bash(bash /Users/enzo/.claude-perso/cohorte/pipeline/scripts/ship-check.sh:*)",
+      "Bash(~/.claude-perso/cohorte/pipeline/scripts/verify-run.sh:*)",
+      "Bash(bash ~/.claude-perso/cohorte/pipeline/scripts/verify-run.sh:*)",
+      "Bash(/Users/enzo/.claude-perso/cohorte/pipeline/scripts/verify-run.sh:*)",
+      "Bash(bash /Users/enzo/.claude-perso/cohorte/pipeline/scripts/verify-run.sh:*)",
+      "Read(//Users/enzo/.claude-perso/cohorte/**)",
+      "Read(//Users/enzo/.claude-perso/commands/cohorte-*)",
+      "Read(//Users/enzo/.claude-perso/agents/cohorte-*)",
+      "Read(//Users/enzo/.claude-perso/projects/**/tool-results/**)",
+      "Read(~/.claude-perso/cohorte/**)",
+      "Read(~/.claude-perso/commands/cohorte-*)",
+      "Read(~/.claude-perso/agents/cohorte-*)",
+      "Read(~/.claude-perso/projects/**/tool-results/**)",
+      "Bash(node /Users/enzo/.claude-perso/cohorte/lib/project.js sync:*)",
+      "Bash(node \"/Users/enzo/.claude-perso/cohorte/lib/project.js\" sync:*)",
+      "Bash(node ~/.claude-perso/cohorte/lib/project.js sync:*)",
+      "Bash(node \"~/.claude-perso/cohorte/lib/project.js\" sync:*)"
+    ],
+    "ask": [
+      "Bash(npm publish:*)",
+      "Bash(gh release:*)",
+      "Bash(gh workflow run:*)"
+    ],
+    "deny": [
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=$(jq -r '.tool_input.file_path // empty'); case \"$f\" in *..*) exit 0 ;; \"$CLAUDE_PROJECT_DIR\"/src-tauri/*.rs) rustfmt --edition 2021 \"$f\" >/dev/null 2>&1 || true ;; esac"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Task|Agent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/cohorte-gate.py\"",
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/cohorte-gate.py\"",
+            "onFailure": "block"
+          }
+        ]
+      }
     ]
   }
 }

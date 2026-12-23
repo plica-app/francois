@@ -83,6 +83,30 @@ jobs:
           path: reports/
           retention-days: 14
 
+  # The Cohorte pipeline's own wiring: gate registered and committed, profile.json
+  # in step with PIPELINE.md, one agent per surface. Pinned; /cohorte-update bumps it.
+  cohorte:
+    name: cohorte doctor
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+
+      # doctor also checks the machine it runs on, and a runner has no git
+      # identity: without one it fails for a reason unrelated to the repo.
+      - name: Git identity for the runner
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: cohorte doctor
+        env:
+          COHORTE_NO_VERSION_CHECK: 1
+        run: npx -y @plica/cohorte@1.7.1 install && npx -y @plica/cohorte@1.7.1 doctor
+
   core:
     name: core (clippy · rustfmt)
     runs-on: ubuntu-latest
