@@ -5,13 +5,13 @@ import { defineConfig } from 'vitepress'
 export default defineConfig({
   title: 'Francois',
   description:
-    'Mission control for your Claude Code fleet — a native desktop app (Tauri 2, Rust core, React frontend) that spawns and supervises multiple Claude Code sessions in one window.',
+    'Mission control for your coding-agent fleet — a native desktop app that runs and supervises many Claude Code, Codex, Grok, Gemini and OpenAI-compatible sessions in one window.',
   base: '/francois/',
   lastUpdated: true,
-  head: [['link', { rel: 'icon', type: 'image/png', href: '/francois/favicon-32.png' }]],
+  head: [['link', { rel: 'icon', type: 'image/svg+xml', href: '/francois/favicon.svg' }]],
 
   themeConfig: {
-    logo: '/francois-mark.png',
+    logo: { light: '/francois-mark-light.svg', dark: '/francois-mark-dark.svg', alt: 'Francois' },
 
     nav: [
       { text: 'Guide', link: '/guide/what-is-francois' },
@@ -37,14 +37,17 @@ export default defineConfig({
           items: [
             { text: 'Sessions & projects', link: '/guide/sessions-and-projects' },
             { text: 'Conversation & permissions', link: '/guide/conversation-and-permissions' },
-            { text: 'Diff & shell', link: '/guide/diff-and-shell' },
+            { text: 'Changes & terminal', link: '/guide/diff-and-shell' },
+            { text: 'Code editor', link: '/guide/code-editor' },
             { text: 'GitHub & GitLab', link: '/guide/repositories' },
+            { text: 'Jira tickets', link: '/guide/jira' },
             { text: 'Notifications & sound', link: '/guide/notifications' },
           ],
         },
         {
           text: 'Agents & tools',
           items: [
+            { text: 'Orchestrator', link: '/guide/orchestrator' },
             { text: 'Agents, MCP & skills', link: '/guide/agents-mcp-skills' },
             { text: 'Command palette', link: '/guide/command-palette' },
             { text: 'Extensions', link: '/guide/extensions' },
@@ -55,7 +58,7 @@ export default defineConfig({
           items: [
             { text: 'Accounts & usage', link: '/guide/accounts' },
             { text: 'Worktree isolation', link: '/guide/worktree-isolation' },
-            { text: 'Remote control', link: '/guide/remote-control' },
+            { text: 'Remote control & cloud sessions', link: '/guide/remote-control' },
             { text: 'Overview dashboard', link: '/guide/overview-dashboard' },
           ],
         },

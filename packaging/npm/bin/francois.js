@@ -24,7 +24,7 @@ const {
   supportedList,
 } = require('../lib/platform.js');
 
-const USAGE = `francois — mission control for your Claude Code fleet
+const USAGE = `francois — mission control for your coding-agent fleet
 
 Usage
   francois                     launch the app (returns to the shell immediately)

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Render the app-icon tile (design 6c) to a big square PNG that `tauri icon`
+// Render the app-icon tile (Graphite & Signal) to a big square PNG that `tauri icon`
 // can consume to regenerate every platform icon under src-tauri/icons/.
 // Geometry lives in geometry.mjs, rasterisation in raster.mjs, PNG encoding
 // in png.mjs — all pure; this file is only the I/O half (CLI args + the

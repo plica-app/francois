@@ -7,29 +7,44 @@ Rust core and a React + TypeScript frontend rendered in the system webview (no E
 
 | Surface | Where | What it owns |
 | --- | --- | --- |
-| **core** | `src-tauri/` (Rust) | Session lifecycle, spawning `claude -p --output-format stream-json --include-partial-messages` per session and parsing its NDJSON event stream, PTY management (`portable-pty`) for the SHELL tab, and git operations via the system `git` CLI. |
-| **frontend** | `src/` (React 18 + TypeScript, `strict: true`) | Every pane, tab, and modal in the window. State lives in [zustand](https://github.com/pmndrs/zustand) stores; the terminal panes render with [xterm.js](https://xtermjs.org/); styling is plain CSS with design tokens — no component framework, no Tailwind. |
+| **core** | `src-tauri/` (Rust) | Session lifecycle, the agent processes and their event streams, terminals (`portable-pty`), git through the system `git` CLI, GitHub, GitLab and Jira access, language servers, and the socket the `francois` CLI talks to. |
+| **frontend** | `src/` (React 18 + TypeScript, `strict: true`) | Everything you see in the window. State lives in [zustand](https://github.com/pmndrs/zustand) stores; terminals render with [xterm.js](https://xtermjs.org/) and the Code view with [Monaco](https://microsoft.github.io/monaco-editor/); styling is plain CSS with design tokens — no component framework, no Tailwind. |
 
-Each domain on the core side is a module directory (`session/`, `diff/`, `permissions/`,
-`project/`, `profiles/`, `extensions/`, `account/`, `shell/`, `editor/`, `update/`) whose
-`mod.rs` owns the shared data model and declares child modules; each child owns one concern plus
-its own tests. The frontend groups by **feature**, not technical kind — `src/features/<feature>/`
-holds a feature's panel, its pure helper functions, its tests **and its stylesheet** together
-(`accounts`, `agents`, `cloud-sessions`, `commands`, `conversation`, `diff`, `extensions`, `mcp`,
-`notifications`, `overview`, `palette`, `permissions`, `profiles`, `projects`, `questions`,
-`remote`, `sessions`, `shell`, `skills`, `update`, `usage`, `workflows`). `src/ui/` is the shared UI
-kit every feature composes with (`Action`, `Button`, `Chip`, `ListRow`, `Logo`, `Modal`,
-`PanelHeader`, `StatusDot`, …), and `src/lib/` holds only what every feature
-imports — the contract-typed `invoke` wrappers, the per-domain zustand stores, and shared hooks.
-Styling is per-feature CSS plus class names, never inline styles; only design tokens live in
-`src/styles.css`.
+Each large domain on the core side is a module directory (`session/`, `orchestrator/`, `jira/`,
+`github/`, `diff/`, `shell/`, `permissions/`, `account/`, `editor/`, `lsp/`, `extensions/`, …). Its
+`mod.rs` owns the shared data model; each child owns one concern plus its own tests.
+
+The frontend groups by **feature**, not technical kind: `src/features/<feature>/` holds a feature's
+components, its pure helpers, its tests **and its stylesheet** together. Around the features:
+
+- `src/app/` is the shell: app bar, session header, session panel, split panes, settings.
+- `src/ui/` is the shared UI kit every feature composes with.
+- `src/lib/` holds what every feature imports: the contract-typed `invoke` wrappers, the stores and
+  the shared hooks.
+- `src/styles.css` holds the design tokens, for the dark and the light theme. The fonts, Geist and
+  Geist Mono, are self-hosted.
+
+## One adapter per runtime
+
+A session is driven by an **adapter**, and the rest of the app does not need to know which one. That
+is how several runtimes share one roster and one transcript.
+
+| Runtime | How Francois drives it |
+| --- | --- |
+| Claude Code | `claude -p` with `stream-json` in both directions; approvals come back over the same stdio channel |
+| Codex | the `codex` CLI's own app server |
+| Grok, Gemini | the vendor's CLI over the Agent Client Protocol (ACP) |
+| OpenAI-compatible endpoints | an agent loop built into the core, over `/chat/completions` |
+
+A capability table says what each runtime supports, so a view that has nothing to show for a session
+says why. The steps to add a provider are in
+[`docs/adding-a-provider.md`](https://github.com/plica-app/francois/blob/main/docs/adding-a-provider.md).
 
 ## The contract
 
-Every payload shape crossing the frontend↔core boundary lives in `contract/` — plain TypeScript
-type files, one per feature plus a shared `common.ts` — and the Rust core mirrors them with serde
-structs. This is the **only** sync channel between the two surfaces; nothing is
-stringly-typed IPC.
+The payload shapes crossing the frontend↔core boundary live in `contract/` — plain TypeScript type
+files, one per feature plus a shared `common.ts` — and the Rust core mirrors them with serde structs.
+This is the **only** sync channel between the two surfaces.
 
 The binding on top of Tauri is a fixed naming convention:
 
@@ -40,53 +55,56 @@ The binding on top of Tauri is a fixed naming convention:
 - An event stream `francois:<domain>:event` maps to the Tauri event `francois://<domain>/event`,
   subscribed via `listen(...)`, with a tagged-union payload (a `type` discriminator).
 
-Domains: `app`, `session`, `conversation`, `diff`, `shell`, `agents`, `workflows`, `mcp`,
-`skills`, `palette`, `cli`, `project`, `standards`, `profiles`, `permissions`, `remote`, `account`,
-`cloud`, `extensions`.
+Domains with commands: `account`, `agents`, `app`, `cloud`, `conversation`, `diff`, `editor`,
+`extensions`, `github`, `jira`, `lsp`, `mcp`, `orchestrator`, `permissions`, `profiles`, `project`,
+`remote`, `session`, `shell`, `skills`, `vsx`, `workflows`.
 
-One core-side rule worth knowing because it bites otherwise: **every child process is spawned
-against the login-shell `PATH`**, not the one the app inherited. A GUI app launched from the Dock or
-Start Menu inherits a minimal `PATH`, so a bare binary name — `claude`, or an extension provider —
-would fail to resolve for anyone whose tools live in nvm, Homebrew, pnpm, cargo or `~/.local/bin`.
-The core resolves the login shell's `PATH` once per run and prefixes it, dropping any relative or
-empty entries so a repo can never make a bare name resolve inside itself.
+## Child processes and `PATH`
+
+On macOS and Linux, a desktop app inherits a minimal `PATH`, so a bare binary name — `claude`, or an
+extension's command — would fail to resolve for anyone whose tools live in nvm, Homebrew, pnpm, cargo
+or `~/.local/bin`. The core reads the login shell's `PATH` once per run and puts it in front of its
+own. Windows apps already inherit the full user `PATH`.
+
+## The CLI companion
+
+The running app listens on a per-user socket (a named pipe on Windows), and
+[the francois CLI](/reference/cli) talks to it. Reading sessions and agents is open to your own
+terminal. Spawning sessions is not: the request must come from an
+[orchestrator](/guide/orchestrator) session, identified by a token the core gives it, and it goes
+through that orchestrator's scope, limits and approval.
 
 ## How a feature gets built
 
-Every feature ships from a **frozen spec** in `specs/<id>.md` — summary, goals/non-goals, user
-flows, numbered functional requirements, the exact contract shapes, data & state, edge cases, a
-design brief, and acceptance criteria. A feature moves through a disciplined pipeline: brainstorm
-→ spec (frozen) → contract authored → one implementer agent per surface, in parallel, strictly
-test-first → smoke-tested end to end → reviewed against the spec → shipped. The full doctrine
-lives in `CONVENTIONS.md` at the repo root, alongside every shipped feature's spec in `specs/`.
+Features are built from a **frozen spec** in `specs/<id>.md`: goals and non-goals, user flows,
+numbered requirements, the contract shapes, edge cases, and acceptance criteria. The contract is
+written from the spec, each surface is implemented test-first against it, and the result is reviewed
+against the spec before it ships. The conventions live in `CONVENTIONS.md` at the repo root.
 
 ## Testing
 
-- **Frontend** (`vitest`, `npm test`) — covers zustand stores, hooks, and the contract-typed
-  `invoke` wrappers and event handlers. Layout and visuals aren't unit-testable; the design mock
-  (`Francois Redesign.dc.html`) governs those.
+- **Frontend** (`vitest`, `npm test`) — covers zustand stores, hook logic, pure helpers, and the
+  contract-typed `invoke` wrappers and event handlers.
 - **Core** (`cargo test`, run inside `src-tauri`) — covers command handlers against the contract
-  shapes (serde round-trips of payloads and the tagged event unions), NDJSON stream parsing, and
+  shapes (serde round-trips of payloads and the tagged event unions), event stream parsing, and
   git operations against throwaway temp repos.
 - **Packaging and release scripts** (same `npm test` run) — the npm package's pure helpers (asset
   resolution, install records, desktop-entry generation) and the release version logic. Anything
   touching the real OS takes an injectable home directory, so no test writes outside a temp dir.
 
+`npm run quality` runs the static checks: typecheck, ESLint, repo conventions, rustfmt and clippy.
+
 ## CI & releases
 
-Every pull request runs `npm run build` (typecheck + Vite build) and `npm test`, plus
-`cargo test`. Every push to `main` cuts a release automatically: a version bump from conventional
-commits, a three-platform build (Windows, macOS universal, Linux), and a republish of the
-[`francois` npm package](/reference/cli) against the new binaries — no manual step at any point.
+Every pull request runs `npm run build` (typecheck + Vite build), `npm test` and `cargo test`, on
+Windows and Linux. Every push to `main` cuts a release automatically: a version bump from
+conventional commits, a three-platform build (Windows, macOS universal, Linux), and a publish of the
+`francois` npm package against the new binaries — no manual step at any point.
 
 ## Where to read more
 
-- **`PROJECT.md`** — the original product/design description, including the full visual design
-  system (colors, glyphs, motion). The reference mocks live at the repo root:
-  `Francois Redesign.dc.html` is the current system (through turn 7a — two chrome tiers, the
-  panels dissolved into the roster, agent tabs); `Francois Design System v2.dc.html` is the
-  extracted system; `Claude Terminal.dc.html` is the original.
-- **`CONVENTIONS.md`** — the complete build pipeline: stack decisions, contract conventions, code
-  layout rules, testing philosophy, and CI/release mechanics.
-- **`specs/`** — one frozen spec per shipped feature; the closest thing to a living functional
-  spec for the whole app.
+- **`CONVENTIONS.md`** — stack decisions, contract conventions, code layout rules, the design system,
+  testing, and CI/release mechanics.
+- **`PRODUCT.md`** — what the app does today and its known gaps, in plain language.
+- **`specs/`** — one spec per feature. A spec can describe more than what was built; the code is the
+  reference.

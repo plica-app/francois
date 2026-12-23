@@ -23,7 +23,7 @@ Code retrieval: Serena (`mcp__serena`). Feature branches: `feat/<id>`, fixes `fi
 - **Claude Code integration**: the core spawns `claude -p --output-format stream-json --include-partial-messages` per session and parses the NDJSON event stream. (Escape hatch if stream-json proves insufficient: a Node sidecar running `@anthropic-ai/claude-agent-sdk`, bundled as a Tauri sidecar binary.)
 - **Git**: system `git` CLI invoked from the Rust core (no libgit binding)
 - **Frontend state**: zustand
-- **Styling**: plain CSS with design tokens (from PROJECT.md §Visual design system); JetBrains Mono
+- **Styling**: plain CSS with design tokens (`src/styles.css`); Geist + Geist Mono, self-hosted
 - **Tests**: `cargo test` (core), vitest (frontend), WebDriver via `tauri-driver` (e2e)
 
 ## contract
@@ -37,7 +37,7 @@ Code retrieval: Serena (`mcp__serena`). Feature branches: `feat/<id>`, fixes `fi
 
 - `enabled: true`
 - **Source of truth (September 2026): Figma — "Redesign · Graphite & Signal"**, file `YEY4c6AiWq1bKYuaju9qdV`, page `124:2`. It **supersedes the Claude Design mirror below**, which is kept as history for the surfaces the redesign has not re-drawn yet. Read it with the Figma MCP tools on individual frames (never the page node — it is too large): `get_design_context` for code, `get_variable_defs` for tokens, `get_metadata` to orient. Every screen has a dark frame and a light twin prefixed `L` (e.g. `01 · Session / Running` `131:185` ↔ `L01` `142:8676`); the shared components are `Components / Icons` `125:2`, `State` `125:7904`, `Button` `125:7935`, `Tab` `125:7944`, `Tag` `125:7945`, `Kbd` `125:7947`, `Switch` `125:7953`, and the shell pieces `App bar` `126:158`, `Sidebar / Sessions` `127:28`, `Sidebar / Rail` `128:68`, `Composer` `128:110`, `Transcript / Tool row` `128:122`, `Transcript / User message` `128:126`, `Transcript / Thinking` `283:30601`, `Session panel` `130:378`.
-- **Identity "Graphite & Signal"** — a quiet graphite UI in which colour is reserved for *state*. Type is **Geist** (UI) and **Geist Mono** (code, paths, figures), self-hosted as woff2 in `src/assets/fonts/`. Surfaces are a warm-neutral graphite ladder (`--bg-canvas` → `--bg-rail` → `--bg-input` → `--bg-card` → `--bg-raised` → `--bg-selected` → `--bg-strong`) separated by **1px `--line-subtle` rules** (the 9a "no strokes" rule is retired). The one strong action per view is **ivory** (`--action-primary`, ink in light); **cyan** `--state-running` is the live thing, **violet** `--state-attention` is a session blocked on you (approvals and questions), green/red are success/danger, blue `--state-info` marks modified files. Two themes, **dark (default) and light**, switched by `data-theme` on `<html>` (moon/sun in the app bar, persisted). Token names are the Figma variable names with `/` → `-` (`bg/rail` → `--bg-rail`), documented at the top of `src/styles.css`; the pre-redesign names survive there as aliases so unconverted screens still theme. The shell is an app bar (48px) over roster · main column (session header, transcript, composer) · right-hand session panel (Changes · Plan · Activity · Context, `]`).
+- **Identity "Graphite & Signal"** — a quiet graphite UI in which colour is reserved for *state*. Type is **Geist** (UI) and **Geist Mono** (code, paths, figures), self-hosted as woff2 in `src/assets/fonts/`. Surfaces are a warm-neutral graphite ladder (`--bg-canvas` → `--bg-rail` → `--bg-input` → `--bg-card` → `--bg-raised` → `--bg-selected` → `--bg-strong`) separated by **1px `--line-subtle` rules** (the 9a "no strokes" rule is retired). The one strong action per view is **ivory** (`--action-primary`, ink in light); **cyan** `--state-running` is the live thing, **violet** `--state-attention` is a session blocked on you (approvals and questions), green/red are success/danger, blue `--state-info` marks modified files. Two themes, **dark (default) and light**, switched by `data-theme` on `<html>` (moon/sun in the app bar, persisted). Token names are the Figma variable names with `/` → `-` (`bg/rail` → `--bg-rail`), documented at the top of `src/styles.css`; the pre-redesign names survive there as aliases so unconverted screens still theme. The shell is an app bar (48px) over roster · main column (session header, transcript, composer) · right-hand session panel (Changes · Activity · Context, plus Ticket on a Jira session, `]`).
 - *History — before September 2026:* Source: Claude Design project **"Design system extraction plan"** (`a4b15728-147c-4932-b83c-f60a5fc60db7`), mirrored locally at the repo root. The mocks are authoritative for layout, colors, glyphs, and micro-interactions. Pull a fresh copy with the `DesignSync` tool (`list_files` / `get_file`) — the local copies go stale silently.
   - `Francois Redesign.dc.html` — the shell, variant 3a (Console chrome + Focus reading treatment + agent tabs). **The v2 identity is applied here**: turn 4 is the current shell.
   - `Francois Design System v2.dc.html` — the extracted system: surfaces, type roles, the colour families, geometry, components, and the six do/don't rules.
@@ -152,10 +152,11 @@ that owns the feature — never in a new top-level file.
   with zero dependencies, so a workflow can `node` them straight after `checkout`
   with no build and no install. Split pure-from-I/O the same way everywhere:
   `scripts/release/version.mjs` decides (and is unit-tested), `bump.mjs` touches git
-  and the filesystem (and takes `--dry-run`). The one exception to the ESM rule is
-  `scripts/capture/` — a PowerShell window-grabber that regenerates the README
-  screenshot and GIF from the app running against the `src/demo/` fake fleet
-  (`VITE_FRANCOIS_DEMO=1`). It is a local tool, never run by CI; see its README.
+  and the filesystem (and takes `--dry-run`). `scripts/capture/` regenerates the README and docs
+  screenshots and the GIF (`docs/public/screenshots/`) from the webview running against the
+  `src/demo/` fake fleet (`VITE_FRANCOIS_DEMO=1`): `capture-web.mjs` drives a headless Chrome
+  over the DevTools protocol, and `capture-window.ps1` — the one exception to the ESM rule —
+  grabs the native window. Local tools, never run by CI; see its README.
 - **examples** (`examples/extensions/`): worked `extension.json` manifests a plugin author
   copies to start — **not a surface**, and not shipped in any build. They are not inert
   documentation either: `src-tauri/src/extensions/manifest.rs` loads
@@ -207,7 +208,7 @@ that owns the feature — never in a new top-level file.
 | `mcp-panel` | pane [4]: MCP server status + attach | session-engine |
 | `skills-panel` | pane [5]: skills list + run | session-engine |
 | `command-palette` | ⌘K modal + command registry | all UI features |
-| `cli-companion` *(frozen)* | `francois` CLI ↔ running app over a per-user socket/pipe: read verbs (`version`, `sessions`, `agents --status`, `session status`), `session wait`, and `session spawn` behind caller identity (per-session token injected into turn children) and a core spawn gate — denies everything until `orchestrator` supplies the policy. Not built yet | session-engine, session-env, session-worktree, projects, durable-sessions, wsl-filesystem |
+| `cli-companion` *(frozen)* | `francois` CLI ↔ running app over a per-user socket/pipe: read verbs (`version`, `sessions`, `agents --status`, `session status`), `session wait`, and `session spawn` behind caller identity (per-session token injected into turn children) and a core spawn gate — denies everything until `orchestrator` supplies the policy | session-engine, session-env, session-worktree, projects, durable-sessions, wsl-filesystem |
 | `orchestrator` *(frozen)* | an Orchestrator session kind (New task modal, Figma 62) whose `francois session spawn` plans go through `OrchestratorGate` — scope, limits, token budget, approval card with canonical argv + Edit plan (61), `after` queue, `SessionMeta.parentId` + roster nesting, Conductor + Fleet pane (60); never merges, never answers a child's approval. | cli-companion, session-engine, session-worktree, projects, durable-sessions, permission-guardrails, sessions-sidebar, notifications, session-brake, session-settings-sheet, multi-account, wsl-filesystem |
 | `session-questions` | SESSION tab: AskUserQuestion cards over the stdio control channel | session-engine, conversation-view |
 | `slash-menu` | SESSION composer: "/" command autocomplete popup + per-session command registry | session-engine, conversation-view, interactive-commands, skills-panel |
