@@ -315,7 +315,8 @@ fn git_archive_runs_none_of_the_persons_filters_the_tree_selects() {
     )
     .unwrap();
     std::fs::write(t.repo.join("a.txt"), "a\n").unwrap();
-    ok(&t.repo, &["add", ".gitattributes", "a.txt"]);
+    std::fs::write(t.repo.join("b.dat"), "b\n").unwrap();
+    ok(&t.repo, &["add", ".gitattributes", "a.txt", "b.dat"]);
     let head = commit(&t);
     for m in names(&t.marks) {
         std::fs::remove_file(t.marks.join(m)).unwrap();
@@ -328,13 +329,13 @@ fn git_archive_runs_none_of_the_persons_filters_the_tree_selects() {
     );
     let out = t.root.0.join("out");
 
-    // Control: the session's environment as it was (`lfs` only) runs the smudge.
+    // Control: the session's environment as it was (`lfs` only) runs the smudge, and the
+    // long-running `process` filter (the witness speaks no protocol: archive may fail there).
     let before = super::env::apply(t.base.clone());
-    let o = git_out(&t.repo, &before, &["archive", "-o", &slash(&out), &head]);
-    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let _ = git_out(&t.repo, &before, &["archive", "-o", &slash(&out), &head]);
     assert_eq!(
         fired(&t.marks),
-        ["filter-smudge"],
+        ["filter-process", "filter-smudge"],
         "archive without the overrides"
     );
     for m in names(&t.marks) {
@@ -395,4 +396,22 @@ fn a_local_unset_env_vars_is_refused_at_launch() {
         &["config", "core.unsetEnvVars", "GIT_CONFIG_COUNT"],
     );
     unsupported(neutral(&t).check_session_config(), "core.unsetEnvVars");
+}
+
+/// The on-disk check sits between the worktree's creation and anything that runs in it, and a
+/// failure removes the worktree and its branch (`launch::start`).
+#[test]
+fn the_launch_checks_the_tree_on_disk_before_the_session_exists() {
+    let src = include_str!("launch.rs");
+    let start = &src[src.find("pub(crate) fn start(").unwrap()..];
+    let add = start.find("git.add_worktree(").unwrap();
+    let disk = start.find("super::disk_shape::check(&p.worktree)").unwrap();
+    let create = start.find("create_session_impl(").unwrap();
+    assert!(
+        add < disk && disk < create,
+        "add_worktree, then the disk check, then the session"
+    );
+    let after = &start[disk..create];
+    assert!(after.contains("git.remove_worktree(&p.branch, &p.worktree)"));
+    assert!(after.contains("return Err(e)"));
 }

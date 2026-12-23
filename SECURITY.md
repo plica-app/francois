@@ -55,8 +55,12 @@ it is (R6).
   Claude Code its own settings for the session (never the repository's): every tool that runs a
   command asks — the shell (`Bash`, `PowerShell`), background commands and monitors, skills (whose
   `` !`…` `` lines run commands), subagents and workflows (their own commands ask too), and messages
-  to another Claude session on this machine. Switching to another worktree is refused. Reading,
-  searching and listing files (`Read`, `Grep`, `Glob`) do not ask. Your own "allow" rules, a
+  to another Claude session on this machine. File edits (`Edit`, `Write`, `NotebookEdit`) ask
+  too: in the read-only mode Claude Code would otherwise let its classifier approve a write to the
+  worktree's own `.git` pointer, which would send the next git elsewhere. Switching to another
+  worktree is refused, with no question: a mission stays in the worktree the card showed (an
+  agent that asks for another worktree gets an error). Reading, searching and listing files
+  (`Read`, `Grep`, `Glob`) do not ask. Your own "allow" rules, a
   skill's `allowed-tools`, an agent of yours in `bypassPermissions` and a hook of yours answering
   "allow" do not skip the question (your hooks still run). Francois answers none of these questions
   by itself: the Git switch, an orchestrator's rule and *Always allow* do not apply to a mission
@@ -116,8 +120,8 @@ These remain, by design or until a later version. Read them before turning missi
   worktree, within that tool's own permission rules.
 - **R4: your own rules still apply, except to commands.** The hooks and settings in your own
   user-level `~/.claude` stay active in a mission session, and its "allow" rules still apply to
-  what is not a command (an edit, once you widen the session). They no longer skip the question
-  for a command. The card says so. Review them if they allow more than you want for a session
+  what neither runs a command nor edits a file (a web fetch, for one). They no longer skip the
+  question for a command or an edit. The card says so. Review them if they allow more than you want for a session
   started on someone else's request. Your hooks run whatever they name, on every tool call. Your
   own git configuration also applies to the git the agent runs, minus what the second barrier
   overrides.

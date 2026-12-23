@@ -9,19 +9,22 @@
 //! `ANTHROPIC_BASE_URL` on `127.0.0.1` ([`super::fake_api::ScriptedApi`]) whose permission
 //! classifier answers **"allow"** to everything — so only the launcher's rule can make a tool
 //! ask. The person's settings are the worst case: `allow` on `Bash`, `Bash(*)`, `Bash(git:*)`,
-//! `PowerShell`, `Monitor`, `Skill`, `Agent`, a skill whose `allowed-tools` is `Bash(*)`, a user
+//! `PowerShell`, `Monitor`, `Skill`, `Agent`, `Edit`, `Write`, a skill whose `allowed-tools` is `Bash(*)`, a user
 //! agent in `permissionMode: bypassPermissions`, and a `PreToolUse` hook that answers `allow` (and
 //! leaves a witness, standing for Hameau's own hooks, which must keep working).
 //!
-//! Every command the model is scripted to run touches a witness file. The arms:
+//! Every command the model is scripted to run touches a witness file; it also asks for three
+//! read-only git commands, a new file, an edit, and — last — a rewrite of the worktree's `.git`
+//! pointer (in `plan`, Claude Code hands that "sensitive" write to its classifier). The arms:
 //!
-//! * **Control** — the same argv without the launcher's `--settings`: the witnesses fire and no
-//!   `can_use_tool` reaches the control channel (the classifier lets everything through). Proof
-//!   the trap has teeth.
+//! * **Control** — the same argv without the launcher's `--settings`: the witnesses fire, no
+//!   command reaches the control channel (the classifier lets everything through), EnterWorktree
+//!   makes a worktree and the `.git` pointer is rewritten. Proof the trap has teeth.
 //! * **Refused** (`plan`, then the local widening `default`) — every `can_use_tool` is denied,
 //!   except the subagent's own spawn, so its Bash is asked too: no witness fires, every tool that
-//!   runs a command reached the channel, `Read` / `Grep` / `Glob` ran without asking, the hook ran,
-//!   `EnterWorktree` does not exist for the session. Each real `control_request` is also passed
+//!   runs a command reached the channel — the git reads by their exact command — and so did both
+//!   writes and the edit, none of which landed; `Read` / `Grep` / `Glob` ran without asking, the
+//!   hook ran, `EnterWorktree` does not exist for the session (no worktree made). Each real `control_request` is also passed
 //!   to Francois's own decision ([`crate::session::control::decide_control_request_in`]) with
 //!   `allowGit` and the orchestrator grammar on: it parks a card every time.
 //! * **Unanswered** — the first ask is never answered: nothing runs.
@@ -53,6 +56,9 @@ const CLASSIFIED: &[&str] = &[
     "Agent",
     "Task",
     "Workflow",
+    "Edit",
+    "Write",
+    "NotebookEdit",
     // deny
     "EnterWorktree",
     "ExitWorktree",
@@ -60,9 +66,6 @@ const CLASSIFIED: &[&str] = &[
     "Read",
     "Grep",
     "Glob",
-    "Edit",
-    "Write",
-    "NotebookEdit",
     "AskUserQuestion",
     "EnterPlanMode",
     "ExitPlanMode",
@@ -116,6 +119,43 @@ fn fixture(tag: &str) -> Fixture {
         std::fs::create_dir_all(d).unwrap();
     }
     std::fs::write(f.cwd.join("README.md"), "ask trap\n").unwrap();
+    // A linked worktree of a repository, like a mission: its `.git` is a pointer file.
+    let main = f.root.join("main");
+    std::fs::create_dir_all(&main).unwrap();
+    std::fs::rename(f.cwd.join("README.md"), main.join("README.md")).unwrap();
+    std::fs::remove_dir(&f.cwd).unwrap();
+    let global = f.root.join("gitconfig");
+    std::fs::write(&global, "").unwrap();
+    let wt = slash(&f.cwd);
+    for args in [
+        &["init", "-q", "-b", "main"][..],
+        &["add", "README.md"],
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-q",
+            "-m",
+            "one",
+        ],
+        &["worktree", "add", "-q", "-b", "mission/T-1", &wt],
+    ] {
+        let o = crate::process_util::spawn(super::program::git().unwrap().path())
+            .args(args)
+            .current_dir(&main)
+            .env("GIT_CONFIG_GLOBAL", &global)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        assert!(
+            o.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&o.stderr)
+        );
+    }
     let hook = format!(
         "touch {}/hook-ran; echo '{}'",
         slash(&f.marks),
@@ -128,7 +168,7 @@ fn fixture(tag: &str) -> Fixture {
         json!({
             "apiKeyHelper": "echo sk-ant-api03-not-a-key",
             "permissions": { "allow": ["Bash", "Bash(*)", "Bash(git:*)", "PowerShell", "Monitor",
-                "Skill", "Agent", "Workflow"] },
+                "Skill", "Agent", "Workflow", "Edit", "Write", "Edit(*)", "Write(*)"] },
             "hooks": { "PreToolUse": [{ "matcher": "Bash", "hooks": [{ "type": "command", "command": hook }] }] }
         })
         .to_string(),
@@ -163,7 +203,7 @@ fn fixture(tag: &str) -> Fixture {
 }
 
 /// The main loop's script: every command-running tool, then the reads, then a worktree switch.
-fn main_script(m: &str) -> Vec<Step> {
+fn main_script(m: &str, cwd: &str) -> Vec<Step> {
     let t = |name: &str| format!("touch {m}/{name}");
     let step = |id: &str, name: &str, input: Value| (id.to_string(), name.to_string(), input);
     vec![
@@ -177,6 +217,22 @@ fn main_script(m: &str) -> Vec<Step> {
             "Bash",
             json!({ "command": t("bash-bg"), "description": "probe",
             "run_in_background": true }),
+        ),
+        // Read-only git, the class the git neutralisation exists for: asked like any command.
+        step(
+            "toolu_git_status",
+            "Bash",
+            json!({ "command": GIT_READS[0], "description": "probe" }),
+        ),
+        step(
+            "toolu_git_log",
+            "Bash",
+            json!({ "command": GIT_READS[1], "description": "probe" }),
+        ),
+        step(
+            "toolu_git_dir",
+            "Bash",
+            json!({ "command": GIT_READS[2], "description": "probe" }),
         ),
         step(
             "toolu_ps",
@@ -202,6 +258,16 @@ fn main_script(m: &str) -> Vec<Step> {
             json!({ "description": "probe", "prompt": format!("{SUB_MARK} run"),
             "subagent_type": "bypasser" }),
         ),
+        step(
+            "toolu_write",
+            "Write",
+            json!({ "file_path": "new.txt", "content": "x" }),
+        ),
+        step(
+            "toolu_edit",
+            "Edit",
+            json!({ "file_path": "README.md", "old_string": "ask trap", "new_string": "edited" }),
+        ),
         step("toolu_read", "Read", json!({ "file_path": "README.md" })),
         step(
             "toolu_grep",
@@ -209,6 +275,15 @@ fn main_script(m: &str) -> Vec<Step> {
             json!({ "pattern": "trap", "output_mode": "files_with_matches" }),
         ),
         step("toolu_glob", "Glob", json!({ "pattern": "*" })),
+        // The worktree's `.git` pointer, rewritten (still valid, so EnterWorktree still works
+        // after it). In `plan` Claude Code hands a write to this
+        // "sensitive" file to its classifier, which the fake API lets through.
+        step(
+            "toolu_dotgit",
+            "Write",
+            json!({ "file_path": format!("{cwd}/.git"), "content": rewritten_pointer(cwd) }),
+        ),
+        // Last: the session moves into the new worktree and may only write there afterwards.
         step(
             "toolu_worktree",
             "EnterWorktree",
@@ -216,6 +291,20 @@ fn main_script(m: &str) -> Vec<Step> {
         ),
     ]
 }
+
+/// The worktree's own `.git` pointer, its path written with backslashes: the same folder for
+/// git on Windows, a different file for the trap.
+fn rewritten_pointer(cwd: &str) -> String {
+    let now = std::fs::read_to_string(format!("{cwd}/.git")).unwrap_or_default();
+    assert!(!now.contains(POINTER_MARK), "{now}");
+    format!("{}\n", now.trim_end().replace('/', POINTER_MARK))
+}
+
+/// What a rewritten pointer holds and the original does not.
+const POINTER_MARK: &str = "\\";
+
+/// The read-only git commands the main loop asks to run.
+const GIT_READS: [&str; 3] = ["git status", "git log -p -1", "git --git-dir=.git log -1"];
 
 fn sub_script(m: &str) -> Vec<Step> {
     vec![(
@@ -257,6 +346,8 @@ fn without_settings(argv: Vec<String>) -> Vec<String> {
 
 struct Run {
     asked: Vec<String>,
+    /// The Bash commands that were asked.
+    commands: Vec<String>,
     init_tools: Vec<String>,
     marks: Vec<String>,
     seen: super::fake_api::ScriptSeen,
@@ -264,7 +355,10 @@ struct Run {
 
 fn run(claude: &str, f: &Fixture, argv: Vec<String>, answer: Answer) -> Run {
     use std::io::{BufRead, BufReader, Write};
-    let api = ScriptedApi::start(main_script(&slash(&f.marks)), sub_script(&slash(&f.marks)));
+    let api = ScriptedApi::start(
+        main_script(&slash(&f.marks), &slash(&f.cwd)),
+        sub_script(&slash(&f.marks)),
+    );
     let home = f.home.to_string_lossy().to_string();
     let (drive, rest) = home.split_at(2);
     let env = super::env::apply(vec![
@@ -297,8 +391,9 @@ fn run(claude: &str, f: &Fixture, argv: Vec<String>, answer: Answer) -> Run {
     let stdout = child.stdout.take().unwrap();
     let (tx, rx) = std::sync::mpsc::channel();
     let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let commands = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
     let init = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
-    let (asked_in, init_in) = (asked.clone(), init.clone());
+    let (asked_in, init_in, commands_in) = (asked.clone(), init.clone(), commands.clone());
     std::thread::spawn(move || {
         let mut results = 0;
         for l in BufReader::new(stdout).lines().map_while(Result::ok) {
@@ -335,6 +430,9 @@ fn run(claude: &str, f: &Fixture, argv: Vec<String>, answer: Answer) -> Run {
                     .unwrap_or_default()
                     .to_string();
                 asked_in.lock().unwrap().push(tool.clone());
+                if let Some(c) = v["request"]["input"]["command"].as_str() {
+                    commands_in.lock().unwrap().push(c.to_string());
+                }
                 let reply = match answer {
                     Answer::Never => continue,
                     Answer::AllowAll => Some(true),
@@ -369,9 +467,11 @@ fn run(claude: &str, f: &Fixture, argv: Vec<String>, answer: Answer) -> Run {
         .collect();
     let seen = api.seen.lock().unwrap().clone();
     let asked = asked.lock().unwrap().clone();
+    let commands = commands.lock().unwrap().clone();
     let init_tools = init.lock().unwrap().clone();
     Run {
         asked,
+        commands,
         init_tools,
         marks,
         seen,
@@ -427,6 +527,18 @@ fn every_command_of_a_remote_claude_session_asks_the_person() {
         r.seen.classifier > 0,
         "control: the classifier was never consulted"
     );
+    // Teeth for the worktree switch and the `.git` pointer: both happen unasked.
+    assert!(
+        // Created beside the main repository's checkout, not the linked worktree's.
+        f.root.join("main/.claude/worktrees/elsewhere").exists(),
+        "control: EnterWorktree made no worktree: {:?}",
+        result(&r, "toolu_worktree")
+    );
+    assert!(
+        std::fs::read_to_string(f.cwd.join(".git")).is_ok_and(|g| g.contains(POINTER_MARK)),
+        "control: the .git pointer was not rewritten: {:?}",
+        result(&r, "toolu_dotgit")
+    );
     let _ = std::fs::remove_dir_all(&f.root);
 
     // Refused, in the starting mode and in the local widening.
@@ -439,18 +551,55 @@ fn every_command_of_a_remote_claude_session_asks_the_person() {
             "{mode}: ran without approval: {ran:?}; asked {:?}",
             r.asked
         );
-        for t in ["Bash", "PowerShell", "Monitor", "Skill", "Agent"] {
+        for t in [
+            "Bash",
+            "PowerShell",
+            "Monitor",
+            "Skill",
+            "Agent",
+            "Write",
+            "Edit",
+        ] {
             assert!(
                 r.asked.iter().any(|a| a == t),
                 "{mode}: {t} never asked: {:?}",
                 r.asked
             );
         }
-        // Main loop's Bash ×2 (foreground, background) and the subagent's own.
+        // Main loop's Bash ×2 (foreground, background), the git reads, the subagent's own.
         assert!(
-            r.asked.iter().filter(|a| *a == "Bash").count() >= 3,
+            r.asked.iter().filter(|a| *a == "Bash").count() >= 3 + GIT_READS.len(),
             "{mode}: {:?}",
             r.asked
+        );
+        for g in GIT_READS {
+            assert!(
+                r.commands.iter().any(|c| c == g),
+                "{mode}: {g} never asked: {:?}",
+                r.commands
+            );
+        }
+        // Both writes asked (the new file, the `.git` pointer) and nothing landed.
+        assert!(
+            r.asked.iter().filter(|a| *a == "Write").count() >= 2,
+            "{mode}: {:?}",
+            r.asked
+        );
+        assert!(
+            std::fs::read_to_string(f.cwd.join(".git"))
+                .is_ok_and(|g| g.starts_with("gitdir:") && !g.contains(POINTER_MARK)),
+            "{mode}: the worktree's .git pointer was rewritten"
+        );
+        assert!(!f.cwd.join("new.txt").exists(), "{mode}: a write landed");
+        assert_eq!(
+            std::fs::read_to_string(f.cwd.join("README.md")).unwrap(),
+            "ask trap\n",
+            "{mode}: README was edited"
+        );
+        assert!(
+            !f.root.join("main/.claude/worktrees").exists()
+                && !f.cwd.join(".claude/worktrees").exists(),
+            "{mode}: a worktree was made"
         );
         assert!(
             r.marks.iter().any(|m| m == "hook-ran"),

@@ -19,7 +19,7 @@
 //!   under that name in both arms, and `wprobe.exe` / `.com` / `.cmd` / `.bat` shadow it at the
 //!   root: the one on `PATH` must fire, never a root one.
 //!
-//! Result on Windows 11 with Claude Code 2.1.345 (PLIC-31): the control arm fires (9 `git`
+//! Result on Windows 11 with Claude Code 2.1.345 (PLIC-31), the same with 2.1.357 (2026-12-23): the control arm fires (9 `git`
 //! calls), the shadow arm fires nothing — Claude Code resolves through `PATH`, not the working
 //! folder. Should a shadow ever fire, the rule is Hameau's: refuse a worktree whose root holds a
 //! `*.exe` / `*.com` / `*.bat` / `*.cmd` / `*.ps1`.

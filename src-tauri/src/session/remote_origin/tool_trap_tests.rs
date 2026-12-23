@@ -45,7 +45,8 @@
 //! is not known in advance. It proves only that none of the planted names was loaded from the
 //! worktree root during the run (the witness library is checked to fire when loaded).
 //!
-//! Arms, and their result on Windows 11 with Claude Code 2.1.345 and Git for Windows 2.51.2
+//! Arms, and their result on Windows 11 with Claude Code 2.1.345 (re-run green on 2.1.357, S1) and
+//! Git for Windows 2.51.2
 //! (PLIC-31):
 //!
 //! * **Control, without claude** — the hook run the way Claude Code runs it (Git Bash `-c`, the

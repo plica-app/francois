@@ -122,7 +122,7 @@ pub(crate) fn card(
             "Git runs with hooks, filters, LFS and submodules off, and nothing is fetched.",
             "CLAUDE.md / AGENTS.md will still be read by the agent.",
         ],
-        "yourRules": "Your own user-level settings for this tool still apply, but no allow rule skips the approval of a command.",
+        "yourRules": "Your own user-level settings for this tool still apply, but no allow rule skips the approval of a command or a file edit.",
         "jira": {
             "comments": local.include_jira_comments,
             "startWrite": local.jira_start_write,

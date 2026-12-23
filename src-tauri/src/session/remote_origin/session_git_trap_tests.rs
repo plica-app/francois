@@ -1,4 +1,4 @@
-//! PLIC-31: **git's configuration during the session**. Claude Code (2.1.345) runs read-only git
+//! PLIC-31: **git's configuration during the session**. Claude Code (2.1.345, 2.1.357) runs read-only git
 //! commands without asking, even in plan mode, and so may the person's hooks; each reads the
 //! repository's configuration (`.git/config`, `config.worktree`, what they include) and runs the
 //! programs it names. Hameau's shadow-session trap saw `core.fsmonitor` and husky's

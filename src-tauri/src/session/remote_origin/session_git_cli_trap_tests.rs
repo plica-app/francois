@@ -15,7 +15,8 @@
 //! * **Real arm** — [`super::env::apply`]: no witness fires, and the six reads exit 0 with
 //!   output in the `Bash` tool's result.
 //!
-//! Result on Windows 11, Claude Code 2.1.345, Git for Windows 2.51.2 (PLIC-31, 2026-12-18):
+//! Result on Windows 11, Claude Code 2.1.345, Git for Windows 2.51.2 (PLIC-31, 2026-12-18), the same
+//! with Claude Code 2.1.357 (2026-12-23; the Bash calls now ask and are approved, S1):
 //!
 //! * control: 16 witnesses fire through Claude Code — `fsmonitor` and husky's
 //!   `post-index-change` already from Claude Code's own start-up `git`, then `filter-clean`,

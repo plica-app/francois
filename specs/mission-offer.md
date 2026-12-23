@@ -437,8 +437,13 @@ person's approval. The git neutralisation (§8) stays, as a second barrier.
 - **The settings.** Every Claude spawn of the session — first turn, later turns, `--resume`,
   `/compact`, the context and usage probes — carries the launcher's own `--settings`
   (`neutralize::CLAUDE_SETTINGS`, once: the CLI keeps only the last `--settings`): `ask` on
-  `Bash`, `PowerShell`, `Monitor`, `Skill`, `SendMessage`, `Agent`, `Task`, `Workflow`; `deny`
-  on `EnterWorktree`, `ExitWorktree`. Whole tools, never a pattern (`Bash(git *)` is bypassed by
+  `Bash`, `PowerShell`, `Monitor`, `Skill`, `SendMessage`, `Agent`, `Task`, `Workflow`, `Edit`,
+  `Write`, `NotebookEdit`; `deny` on `EnterWorktree`, `ExitWorktree` (refused outright, no
+  question: the mission stays in the worktree the card showed). The edit tools are there because
+  in `plan` Claude Code 2.1.357 hands a write to a "sensitive" file — the worktree's `.git`
+  pointer — to its classifier, which lets it through unasked (probed): a rewritten pointer would
+  send the next git, Claude Code's own and Francois's Changes panel, to a git directory the agent
+  chose. Whole tools, never a pattern (`Bash(git *)` is bypassed by
   `cmd /c git`, `env git`, a variable, an absolute path or a script). The repository never
   supplies it (`--setting-sources user`). It is in the plan's argv, hence the fingerprint, and
   the profile is `claude-code-v2`. The card's tool note says every command will ask.
@@ -456,8 +461,12 @@ person's approval. The git neutralisation (§8) stays, as a second barrier.
   answers "allow" to everything; the person's `allow` rules on `Bash`, `Bash(*)`, `Bash(git:*)`
   and the other tools, a skill with `allowed-tools: Bash(*)`, a user agent in
   `permissionMode: bypassPermissions`, a `PreToolUse` hook answering `allow`. Control arm (no
-  launcher settings): the commands run unasked. Plan and default: each command-running tool asks,
-  the subagent's own `Bash` too; with every ask denied (but the spawn) or left unanswered nothing
+  launcher settings): the commands run unasked, EnterWorktree makes a worktree and the `.git`
+  pointer is rewritten. Also probed by hand, not in the trap: a user `PermissionRequest` hook
+  answering `allow` and `sandbox.autoAllowBashIfSandboxed` (the Windows sandbox is off on 2.1.357)
+  — the ask still reaches the control channel. Plan and default: each command-running tool asks,
+  the subagent's own `Bash` too, `git status` / `git log -p` / `git --git-dir=.git log` by their
+  exact command, the writes and the edit; with every ask denied (but the spawn) or left unanswered nothing
   runs; `Read`/`Grep`/`Glob` run unasked; the hook still runs; `EnterWorktree` is refused. With
   every ask approved the commands run. Each real `control_request` parks in Francois with
   `allowGit` and the orchestrator flag on.

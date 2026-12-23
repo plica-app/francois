@@ -51,6 +51,12 @@ pub(crate) struct RemoteOriginProfile {
 /// path or a script. A subagent's or a workflow's own Bash asks too (proved), so asking for the
 /// spawn is a second gate, not the only one.
 ///
+/// The edit tools (`Edit`, `Write`, `NotebookEdit`) ask too: in `plan`, Claude Code 2.1.357
+/// hands a write to a "sensitive" file — the worktree's own `.git` pointer among them — to its
+/// classifier instead of refusing it, and a `.git` the agent rewrote would point the next git
+/// (Claude Code's own at start-up, Francois's Changes panel) at a git directory of its choice.
+/// In `default` the person's own `allow` rules would otherwise skip the question for edits.
+///
 /// Proved with the real CLI against a fake API whose classifier answers "allow"
 /// ([`super::ask_trap_tests`]): the ask reaches the control channel in `plan` and `default`,
 /// beats the person's `allow` rules (`Bash`, `Bash(*)`, `Bash(git:*)`), a skill's
@@ -68,6 +74,9 @@ pub(crate) const CLAUDE_ASK: &[&str] = &[
     "Agent",
     "Task",
     "Workflow",
+    "Edit",
+    "Write",
+    "NotebookEdit",
 ];
 
 /// Refused outright: `EnterWorktree` creates another worktree (Claude Code runs git) or moves the
@@ -78,11 +87,12 @@ pub(crate) const CLAUDE_DENY: &[&str] = &["EnterWorktree", "ExitWorktree"];
 
 /// The `--settings` value: `ask` on `CLAUDE_ASK`, `deny` on `CLAUDE_DENY`, nothing else. Supplied by the
 /// launcher, never by the repository (`--setting-sources user` keeps the project's files out).
-pub(crate) const CLAUDE_SETTINGS: &str = r#"{"permissions":{"ask":["Bash","PowerShell","Monitor","Skill","SendMessage","Agent","Task","Workflow"],"deny":["EnterWorktree","ExitWorktree"]}}"#;
+pub(crate) const CLAUDE_SETTINGS: &str = r#"{"permissions":{"ask":["Bash","PowerShell","Monitor","Skill","SendMessage","Agent","Task","Workflow","Edit","Write","NotebookEdit"],"deny":["EnterWorktree","ExitWorktree"]}}"#;
 
 /// The card's line for S1.
-const CARD_ASKS: &str = "Every command the agent wants to run asks for your approval first \
-(Bash, PowerShell, monitors, skills, subagents). What you approve runs with your rights.";
+const CARD_ASKS: &str = "Every command the agent wants to run, and every file edit, asks for your \
+approval first (Bash, PowerShell, monitors, skills, subagents). What you approve runs with your \
+rights.";
 
 /// Claude Code, flags checked against the CLI's own `--help` (2.1.345):
 /// * `--setting-sources user` — the project's `.claude/settings.json` and
@@ -215,6 +225,9 @@ mod tests {
             "Task",
             "Workflow",
             "SendMessage",
+            "Edit",
+            "Write",
+            "NotebookEdit",
         ] {
             assert!(CLAUDE_ASK.contains(&t), "{t}");
         }
