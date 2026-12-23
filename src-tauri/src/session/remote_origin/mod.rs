@@ -42,6 +42,8 @@ mod adverse_tests;
 #[cfg(test)]
 mod ask_trap_tests;
 #[cfg(test)]
+mod closed_list_trap_tests;
+#[cfg(test)]
 mod fake_api;
 #[cfg(test)]
 mod git_refusal_trap_tests;

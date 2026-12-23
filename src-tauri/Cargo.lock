@@ -1069,6 +1069,7 @@ dependencies = [
  "notify",
  "portable-pty",
  "regex",
+ "rustls",
  "serde",
  "serde_json",
  "sha2",

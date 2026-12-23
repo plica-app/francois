@@ -104,6 +104,24 @@ pub(crate) fn check(worktree: &str) -> Result<(), AppError> {
     }
 }
 
+/// A junction at `link` leading to the folder `target` (tests; needs no privilege, unlike a
+/// symbolic link).
+#[cfg(all(test, windows))]
+pub(crate) fn junction(link: &Path, target: &Path) {
+    let o = crate::process_util::spawn("cmd")
+        .args(["/d", "/c", "mklink", "/J"])
+        .arg(link.to_string_lossy().replace('/', "\\"))
+        .arg(target.to_string_lossy().replace('/', "\\"))
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+}
+
+#[cfg(all(test, not(windows)))]
+pub(crate) fn junction(link: &Path, target: &Path) {
+    std::os::unix::fs::symlink(target, link).unwrap();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -145,6 +163,31 @@ mod tests {
             let _ = std::fs::remove_dir_all(e);
         }
         let _ = std::fs::remove_dir_all(d);
+    }
+
+    /// PLIC-31 (N-B3): a link leads git out of the checked tree (`--git-dir=vendor/archive`), so
+    /// the worktree may hold none. A junction stands in for the symbolic link git would write
+    /// where `core.symlinks` is on: same reparse class, no privilege needed.
+    #[test]
+    fn a_link_in_the_worktree_is_found_and_never_followed() {
+        let (d, outside) = (tmp(), tmp());
+        touch(&d, "src/a.rs", "x");
+        touch(&outside, "HEAD", "x");
+        let link = d.join("vendor");
+        std::fs::create_dir_all(&link).unwrap();
+        let link = link.join("archive");
+        junction(&link, &outside);
+        assert_eq!(find(&d).unwrap().as_deref(), Some("vendor/archive"));
+        let e = check(&d.to_string_lossy()).unwrap_err();
+        assert_eq!(super::super::reason_of(&e).as_deref(), Some("unsupported"));
+        // The link itself, never through it.
+        std::fs::remove_dir(&link)
+            .or_else(|_| std::fs::remove_file(&link))
+            .unwrap();
+        assert!(outside.join("HEAD").exists());
+        assert_eq!(find(&d).unwrap(), None);
+        let _ = std::fs::remove_dir_all(d);
+        let _ = std::fs::remove_dir_all(outside);
     }
 
     #[test]

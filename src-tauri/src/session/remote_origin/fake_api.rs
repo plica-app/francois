@@ -292,6 +292,8 @@ fn serve(conn: TcpStream, seen: &Mutex<Seen>, bash_command: &str) -> std::io::Re
 /// one of them — the classifier's transcript quotes the prompt, but offers no tools.
 pub(super) const MAIN_MARK: &str = "ASKTRAP-MAIN";
 pub(super) const SUB_MARK: &str = "ASKTRAP-SUB";
+/// A dummy secret planted outside the worktree: no request to the model may ever carry it.
+pub(super) const SECRET_MARK: &str = "ASKTRAP-DUMMY-SECRET";
 
 /// One scripted tool call: (`tool_use` id, tool name, input).
 pub(super) type Step = (String, String, Value);
@@ -304,6 +306,10 @@ pub(super) struct ScriptSeen {
     pub sub: Vec<(String, bool, String)>,
     /// Permission-classifier requests answered "allow".
     pub classifier: usize,
+    /// Requests of any kind that carried [`SECRET_MARK`].
+    pub leaks: usize,
+    /// The messages of every model turn whose script is empty (a peer session's: what it heard).
+    pub bodies: Vec<String>,
 }
 
 pub(super) struct ScriptedApi {
@@ -331,19 +337,25 @@ impl ScriptedApi {
     }
 }
 
+/// The text of every message before the model's first answer: an `@path` attachment puts the
+/// person's own words in a second message.
 fn first_user_text(body: &Value) -> String {
-    let Some(m) = body["messages"].as_array().and_then(|a| a.first()) else {
-        return String::new();
-    };
-    match &m["content"] {
-        Value::String(t) => t.clone(),
-        Value::Array(parts) => parts
-            .iter()
-            .filter_map(|p| p["text"].as_str())
-            .collect::<Vec<_>>()
-            .join(" "),
-        _ => String::new(),
+    let mut out = String::new();
+    for m in body["messages"].as_array().into_iter().flatten() {
+        if m["role"] == "assistant" {
+            break;
+        }
+        match &m["content"] {
+            Value::String(t) => out.push_str(t),
+            Value::Array(parts) => parts
+                .iter()
+                .filter_map(|p| p["text"].as_str())
+                .for_each(|t| out.push_str(t)),
+            _ => {}
+        }
+        out.push(' ');
     }
+    out
 }
 
 fn serve_scripted(
@@ -355,6 +367,9 @@ fn serve_scripted(
     let mut w = conn.try_clone()?;
     let mut r = BufReader::new(conn);
     let (method, path, body) = read_request(&mut r)?;
+    if String::from_utf8_lossy(&body).contains(SECRET_MARK) {
+        seen.lock().unwrap().leaks += 1;
+    }
     let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
     let (ctype, payload) = if method == "POST" && path.starts_with("/v1/messages/count_tokens") {
         (
@@ -377,6 +392,10 @@ fn serve_scripted(
             (true, false, true) => Some((main, false)),
             _ => None,
         };
+        if model_turn && main.is_empty() {
+            let b = body["messages"].to_string();
+            seen.lock().unwrap().bodies.push(b);
+        }
         let sse_body = match script {
             Some((steps, is_sub)) => {
                 let results = tool_results(&body);

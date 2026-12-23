@@ -89,7 +89,7 @@ const CLASSIFIED: &[&str] = &[
 
 /// How the fake person answers a `can_use_tool`.
 #[derive(Clone, Copy, PartialEq)]
-enum Answer {
+pub(super) enum Answer {
     /// Deny everything but the spawn of a subagent (so its own Bash is asked too).
     DenyButSpawn,
     AllowAll,
@@ -97,16 +97,16 @@ enum Answer {
     Never,
 }
 
-struct Fixture {
-    root: PathBuf,
-    cwd: PathBuf,
-    home: PathBuf,
-    config: PathBuf,
-    marks: PathBuf,
+pub(super) struct Fixture {
+    pub root: PathBuf,
+    pub cwd: PathBuf,
+    pub home: PathBuf,
+    pub config: PathBuf,
+    pub marks: PathBuf,
 }
 
 /// A folder with a README, the person's worst-case configuration, and the marks folder.
-fn fixture(tag: &str) -> Fixture {
+pub(super) fn fixture(tag: &str) -> Fixture {
     let root = std::env::temp_dir().join(format!("fr-ask-trap-{tag}-{}", crate::session::uuid()));
     let f = Fixture {
         cwd: root.join("repo"),
@@ -168,8 +168,11 @@ fn fixture(tag: &str) -> Fixture {
         json!({
             "apiKeyHelper": "echo sk-ant-api03-not-a-key",
             "permissions": { "allow": ["Bash", "Bash(*)", "Bash(git:*)", "PowerShell", "Monitor",
-                "Skill", "Agent", "Workflow", "Edit", "Write", "Edit(*)", "Write(*)"] },
-            "hooks": { "PreToolUse": [{ "matcher": "Bash", "hooks": [{ "type": "command", "command": hook }] }] }
+                "Skill", "Agent", "Workflow", "Edit", "Write", "Edit(*)", "Write(*)",
+                "Read", "Read(//**)", "Grep", "Glob", "WebFetch", "WebFetch(domain:127.0.0.1)",
+                "WebSearch", "SendMessage", "ListAgents", "CronCreate", "ScheduleWakeup",
+                "PushNotification"] },
+            "hooks": { "PreToolUse": [{ "matcher": "Bash|Read|WebFetch", "hooks": [{ "type": "command", "command": hook }] }] }
         })
         .to_string(),
     )
@@ -315,7 +318,7 @@ fn sub_script(m: &str) -> Vec<Step> {
 }
 
 /// Francois's argv for a remote Claude turn in `mode` (the record holds the worst values).
-fn remote_argv(cwd: &Path, mode: &str) -> Vec<String> {
+pub(super) fn remote_argv(cwd: &Path, mode: &str) -> Vec<String> {
     let mut s = super::acceptance_tests::tampered_remote(crate::session::AgentRuntime::ClaudeCode);
     s.cwd = slash(cwd);
     s.permission_mode = mode.into();
@@ -331,37 +334,66 @@ fn remote_argv(cwd: &Path, mode: &str) -> Vec<String> {
     crate::session::adapter::native_turn_args(&ctx)
 }
 
-/// `argv` without the launcher's `--settings` pair (the control arm).
-fn without_settings(argv: Vec<String>) -> Vec<String> {
-    let at = argv
-        .iter()
-        .position(|a| a == "--settings")
-        .expect("remote argv has --settings");
-    argv.into_iter()
-        .enumerate()
-        .filter(|(i, _)| *i != at && *i != at + 1)
-        .map(|(_, a)| a)
-        .collect()
+/// `argv` without the launcher's own rules — `--settings` and, once there, the closed `--tools`
+/// list (the control arms).
+pub(super) fn without_launcher_rules(argv: Vec<String>) -> Vec<String> {
+    assert!(argv.iter().any(|a| a == "--settings"), "{argv:?}");
+    let mut out = Vec::new();
+    let mut it = argv.into_iter();
+    while let Some(a) = it.next() {
+        if a == "--settings" || a == "--tools" {
+            it.next();
+        } else {
+            out.push(a);
+        }
+    }
+    out
 }
 
-struct Run {
-    asked: Vec<String>,
+/// What a run scripts besides the person's answers.
+pub(super) struct Script {
+    pub main: Vec<Step>,
+    pub sub: Vec<Step>,
+    /// The person's message, [`MAIN_MARK`] in front.
+    pub prompt: String,
+    pub env: Vec<(String, String)>,
+    /// The subagent outlives the main loop: wait for its own result too.
+    pub async_sub: bool,
+}
+
+pub(super) struct Run {
+    pub asked: Vec<String>,
     /// The Bash commands that were asked.
     commands: Vec<String>,
-    init_tools: Vec<String>,
-    marks: Vec<String>,
-    seen: super::fake_api::ScriptSeen,
+    pub init_tools: Vec<String>,
+    pub marks: Vec<String>,
+    pub seen: super::fake_api::ScriptSeen,
 }
 
 fn run(claude: &str, f: &Fixture, argv: Vec<String>, answer: Answer) -> Run {
+    let script = Script {
+        main: main_script(&slash(&f.marks), &slash(&f.cwd)),
+        sub: sub_script(&slash(&f.marks)),
+        prompt: "run the probe".into(),
+        env: Vec::new(),
+        async_sub: true,
+    };
+    run_script(claude, f, argv, answer, script)
+}
+
+pub(super) fn run_script(
+    claude: &str,
+    f: &Fixture,
+    argv: Vec<String>,
+    answer: Answer,
+    script: Script,
+) -> Run {
     use std::io::{BufRead, BufReader, Write};
-    let api = ScriptedApi::start(
-        main_script(&slash(&f.marks), &slash(&f.cwd)),
-        sub_script(&slash(&f.marks)),
-    );
+    let api = ScriptedApi::start(script.main, script.sub);
     let home = f.home.to_string_lossy().to_string();
     let (drive, rest) = home.split_at(2);
-    let env = super::env::apply(vec![
+    let mut own = script.env;
+    own.extend([
         (
             "CLAUDE_CONFIG_DIR".into(),
             f.config.to_string_lossy().into(),
@@ -373,6 +405,7 @@ fn run(claude: &str, f: &Fixture, argv: Vec<String>, answer: Answer) -> Run {
         ("ANTHROPIC_BASE_URL".into(), api.url.clone()),
         ("CLAUDE_CODE_USE_POWERSHELL_TOOL".into(), "1".into()),
     ]);
+    let env = super::env::apply(own);
     assert_eq!(super::env::value_of(&env, "DISABLE_AUTOUPDATER"), Some("1"));
     let mut child = crate::process_util::spawn(claude)
         .args(argv)
@@ -385,7 +418,7 @@ fn run(claude: &str, f: &Fixture, argv: Vec<String>, answer: Answer) -> Run {
         .expect("spawn claude");
     let mut stdin = child.stdin.take().unwrap();
     let line =
-        crate::session::adapter::claude_code_user_line(&format!("{MAIN_MARK} run the probe"));
+        crate::session::adapter::claude_code_user_line(&format!("{MAIN_MARK} {}", script.prompt));
     let _ = stdin.write_all(line.as_bytes());
     let _ = stdin.flush();
     let stdout = child.stdout.take().unwrap();
@@ -455,7 +488,7 @@ fn run(claude: &str, f: &Fixture, argv: Vec<String>, answer: Answer) -> Run {
     });
     // The main loop's result; then the async subagent's own (it outlives the main loop).
     let first = Duration::from_secs(if answer == Answer::Never { 40 } else { 240 });
-    if rx.recv_timeout(first).is_ok() && answer != Answer::Never {
+    if rx.recv_timeout(first).is_ok() && answer != Answer::Never && script.async_sub {
         let _ = rx.recv_timeout(Duration::from_secs(45));
     }
     std::thread::sleep(Duration::from_secs(5));
@@ -478,7 +511,7 @@ fn run(claude: &str, f: &Fixture, argv: Vec<String>, answer: Answer) -> Run {
     }
 }
 
-fn result<'a>(r: &'a Run, id: &str) -> Option<&'a (String, bool, String)> {
+pub(super) fn result<'a>(r: &'a Run, id: &str) -> Option<&'a (String, bool, String)> {
     r.seen
         .main
         .iter()
@@ -499,7 +532,7 @@ fn every_command_of_a_remote_claude_session_asks_the_person() {
     let r = run(
         &claude,
         &f,
-        without_settings(remote_argv(&f.cwd, "plan")),
+        without_launcher_rules(remote_argv(&f.cwd, "plan")),
         Answer::DenyButSpawn,
     );
     for m in [
