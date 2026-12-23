@@ -625,8 +625,11 @@ pub fn parse_session_record(rec: &Value, now: u64) -> Option<PersistedMeta> {
             .map(String::from),
         // An orchestrator's mode is the core's (FR-27): one saved before the
         // 2026-12-13 amendment as `default` loads as `auto`.
+        // FRAN-131 FR-5: a former epic orchestrator is an ordinary session, and
+        // asks before it acts: the mode it was saved with was the core's, never the user's choice.
         permission_mode: match &orch.1 {
             Some(_) => crate::orchestrator::PERMISSION_MODE,
+            None if crate::orchestrator::persist::conducted_an_epic(rec) => "default",
             None => rec
                 .get("permissionMode")
                 .and_then(|v| v.as_str())
@@ -2864,6 +2867,12 @@ fn load_session_records(
 ) -> Vec<(String, String)> {
     let mut watched: Vec<(String, String)> = Vec::new();
     let mut map = engine.sessions.lock().unwrap_or_else(|p| p.into_inner());
+    // FRAN-131 FR-5: the sessions that conducted an epic, by id.
+    let former_epics: HashSet<String> = list
+        .iter()
+        .filter(|rec| crate::orchestrator::persist::conducted_an_epic(rec))
+        .filter_map(|rec| rec.get("id").and_then(Value::as_str).map(String::from))
+        .collect();
     for rec in list {
         let now = now_ms();
         let retired = rec.get("agentRuntime").and_then(Value::as_str) == Some("pi");
@@ -3063,6 +3072,13 @@ fn load_session_records(
     // orchestrator FR-24: no turn survives a restart, so every `active` step
     // fails and a fleet with queued steps loads paused.
     for s in map.values_mut() {
+        // FR-5: the child of a former epic orchestrator has no orchestrator any more.
+        if s.parent_id
+            .as_ref()
+            .is_some_and(|p| former_epics.contains(p))
+        {
+            s.parent_id = None;
+        }
         if let Some(f) = s.fleet.take() {
             s.fleet = Some(crate::orchestrator::persist::normalize_on_load(
                 f,

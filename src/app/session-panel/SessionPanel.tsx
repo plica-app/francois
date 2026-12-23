@@ -10,7 +10,6 @@
 import { useEffect } from 'react';
 import type { SessionMeta } from '../../../contract/common';
 import { takeTicketDefault } from '../../features/jira/ticket-tab';
-import { useCohorteStore } from '../../lib/cohorteStore';
 import { useStore } from '../../lib/store';
 import { Icon } from '../../ui/Icon';
 import { IconButton } from '../../ui/IconButton';
@@ -26,8 +25,7 @@ export default function SessionPanel({ session }: { session: SessionMeta | null 
   const tab = useStore((s) => s.sessionPanelTab);
   const setTab = useStore((s) => s.setSessionPanelTab);
   const setShow = useStore((s) => s.setShowSessionPanel);
-  const cohorteDetections = useCohorteStore((s) => s.detections);
-  const sections = SESSION_PANEL_SECTIONS.filter((s) => !s.available || s.available(session, { cohorteDetections }));
+  const sections = SESSION_PANEL_SECTIONS.filter((s) => !s.available || s.available(session));
   const current = resolveSection(sections, tab);
   // jira-tickets FR-29b: the Ticket tab is the default the first time a ticket session's panel
   // opens (this component renders only while the panel is open).

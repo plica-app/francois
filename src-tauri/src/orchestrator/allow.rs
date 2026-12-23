@@ -264,6 +264,23 @@ mod tests {
         }
     }
 
+    /// FR-5: no other program enters the auto-allow, alone, behind `francois`, or chained to it.
+    #[test]
+    fn no_other_program_is_auto_allowed() {
+        for c in [
+            "deploy take ORB-412 --detach",
+            "deploy autopilot orb-412 --detach",
+            "deploy ticket create --status validate",
+            "deploy checkpoint orb-412 yes",
+            "francois deploy take ORB-412",
+            "francois session status s1; deploy take ORB-1",
+            "francois session status s1 && deploy take ORB-1",
+            "deploy ui",
+        ] {
+            assert!(!is_auto_allowed(c), "{c}");
+        }
+    }
+
     #[test]
     fn early_terminator_in_the_body_asks() {
         // bash ends the heredoc at the FIRST delimiter line and runs the rest.
@@ -281,22 +298,5 @@ mod tests {
             "francois session spawn --plan - <<'EOF'\n{}\nEOF\nrm -rf ."
         ));
         assert!(!is_auto_allowed("francois session spawn --plan - <<'EOF'"));
-    }
-
-    /// jira-epic-cohorte FR-5 amended: no `cohorte` command enters the auto-allow, in any shape.
-    #[test]
-    fn no_cohorte_command_is_auto_allowed() {
-        for c in [
-            "cohorte take ORB-412 --detach",
-            "cohorte autopilot orb-412 --detach",
-            "cohorte ticket create --status validate",
-            "cohorte checkpoint orb-412 yes",
-            "francois cohorte take ORB-412",
-            "francois session status s1; cohorte take ORB-1",
-            "francois session status s1 && cohorte take ORB-1",
-            "cohorte ui",
-        ] {
-            assert!(!is_auto_allowed(c), "{c}");
-        }
     }
 }

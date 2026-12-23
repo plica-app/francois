@@ -19,6 +19,11 @@ design_files:
 
 # Jira tickets — work a ticket, not a session
 
+> **Amended 2026-12-23 by `remove-cohorte-integration` (FRAN-131).** Everything this spec says about
+> cohorte, the stage → status mirror and Jira epics is void: those features are removed. Francois
+> writes to Jira in the four ways of this spec only, each started by the user. Where the two specs
+> disagree, `remove-cohorte-integration` wins.
+
 > **Status: frozen (2026-12-10)**, from Jira FRAN-28 (JI-1) for epic FRAN-26. Every FR names the
 > JI-n ticket that builds it (§11). The transport (decision 1 of the epic) is settled by the
 > parallel spike JI-0 (FRAN-27): this spec is written against the `JiraClient` trait, and every

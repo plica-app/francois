@@ -160,9 +160,9 @@ describe('log-tail streams', () => {
   });
 
   it('records a refused open against the panel, with no streamId to key on', () => {
-    useStore.getState().startExtStream('cohorte:loop-log', '/repo', 's-1', 'extensions');
-    useStore.getState().failExtStreamPanel('cohorte:loop-log', { code: 'EXT_PATH_OUTSIDE_ROOT', message: 'nope' });
-    const s = useStore.getState().extStreams['cohorte:loop-log'];
+    useStore.getState().startExtStream('plugin:loop-log', '/repo', 's-1', 'extensions');
+    useStore.getState().failExtStreamPanel('plugin:loop-log', { code: 'EXT_PATH_OUTSIDE_ROOT', message: 'nope' });
+    const s = useStore.getState().extStreams['plugin:loop-log'];
     expect(s.error?.code).toBe('EXT_PATH_OUTSIDE_ROOT');
     expect(s.starting).toBe(false);
   });
@@ -207,11 +207,11 @@ describe('log-tail streams', () => {
   });
 
   it('a fleet-scoped stream (sessionId null) survives a session change', () => {
-    useStore.getState().startExtStream('cohorte:loop-log', null, null, null);
-    useStore.getState().attachExtStream('cohorte:loop-log', 's1');
+    useStore.getState().startExtStream('plugin:loop-log', null, null, null);
+    useStore.getState().attachExtStream('plugin:loop-log', 's1');
     useStore.getState().setActiveSessionId('s-1');
     useStore.getState().setActiveSessionId('s-2');
-    expect(useStore.getState().extStreams['cohorte:loop-log']).toBeDefined();
+    expect(useStore.getState().extStreams['plugin:loop-log']).toBeDefined();
     expect(closeStreamCalls).toEqual([]);
   });
 
@@ -252,14 +252,14 @@ describe('dropSessionExtStreams (session removal)', () => {
     useStore.getState().attachExtStream('docker:logs', 's1');
     useStore.getState().startExtStream('docker:other', '/repo', 's-2', 'web_1');
     useStore.getState().attachExtStream('docker:other', 's2');
-    useStore.getState().startExtStream('cohorte:loop-log', null, null, null);
-    useStore.getState().attachExtStream('cohorte:loop-log', 's3');
+    useStore.getState().startExtStream('plugin:loop-log', null, null, null);
+    useStore.getState().attachExtStream('plugin:loop-log', 's3');
 
     useStore.getState().dropSessionExtStreams('s-1');
 
     expect(useStore.getState().extStreams['docker:logs']).toBeUndefined();
     expect(useStore.getState().extStreams['docker:other']).toBeDefined();
-    expect(useStore.getState().extStreams['cohorte:loop-log']).toBeDefined();
+    expect(useStore.getState().extStreams['plugin:loop-log']).toBeDefined();
     expect(closeStreamCalls).toEqual([{ streamId: 's1' }]);
   });
 
@@ -286,9 +286,9 @@ describe('the pinned extensions', () => {
   });
 
   it('keeps the order things were pinned in — that IS the bar order', () => {
-    useStore.getState().toggleExtPin('cohorte');
+    useStore.getState().toggleExtPin('plugin');
     useStore.getState().toggleExtPin('docker');
-    expect(useStore.getState().extPinnedIds).toEqual(['cohorte', 'docker']);
+    expect(useStore.getState().extPinnedIds).toEqual(['plugin', 'docker']);
   });
 
   it('drops the pin when the extension is switched off (11a: one switch removes both)', () => {
@@ -299,8 +299,8 @@ describe('the pinned extensions', () => {
 
   it('leaves the pins of extensions that stayed enabled alone', () => {
     useStore.getState().toggleExtPin('docker');
-    useStore.getState().toggleExtPin('cohorte');
-    useStore.getState().setExtensions([ext({ id: 'docker' }), ext({ id: 'cohorte', enabled: false })]);
+    useStore.getState().toggleExtPin('plugin');
+    useStore.getState().setExtensions([ext({ id: 'docker' }), ext({ id: 'plugin', enabled: false })]);
     expect(useStore.getState().extPinnedIds).toEqual(['docker']);
   });
 });

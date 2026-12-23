@@ -118,13 +118,10 @@ pub fn begin_turn(
     };
     // orchestrator FR-3/FR-4: appended per turn, NEVER stored on the session, so
     // the prompt cannot reach a record, a payload or an event.
-    match crate::session::commands::turn_args_for(app, &engine, session_id) {
-        Ok(args) => ctx.extra_args.extend(args),
-        Err(e) => {
-            fail_session_error(app, session_id, e);
-            return;
-        }
-    }
+    ctx.extra_args
+        .extend(crate::session::commands::turn_args_for(
+            app, &engine, session_id,
+        ));
 
     if let Err(e) = adapter.preflight(app, &ctx) {
         fail_session_error(app, session_id, e);

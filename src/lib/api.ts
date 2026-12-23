@@ -1,24 +1,4 @@
 import type {
-  CohorteActData,
-  CohorteActPayload,
-  CohorteConfirmCancelPayload,
-  CohorteConfirmInputPayload,
-  CohorteConfirmStartData,
-  CohorteConfirmStartPayload,
-  CohorteDetectPayload,
-  CohorteDetection,
-  CohorteEvent,
-  CohorteHealth,
-  CohorteMetrics,
-  CohorteOpenPayload,
-  CohorteRefreshPayload,
-  CohorteRootPayload,
-  CohorteRun,
-  CohorteRunPayload,
-  CohorteTicketsData,
-  CohorteTicketsPayload,
-} from '../../contract/cohorte-native-v4';
-import type {
   JiraConnection,
   JiraConnectionId,
   JiraConnectInput,
@@ -40,8 +20,6 @@ import type {
   SetCriterionInput,
   TicketWork,
 } from '../../contract/jira-tickets';
-import type { CohorteDraftData, CohorteDraftInput, CohorteHostInput, JiraCohorteSettings } from '../../contract/jira-cohorte-bridge';
-import type { EpicSnapshot, JiraEpicDetail, JiraEpicInput, JiraEpicRefreshInput, JiraEpicStartInput, JiraEpicsData, JiraEpicsInput } from '../../contract/jira-epic-cohorte';
 import type { OpenTargetRequest, OpenTargetResponse } from '../../contract/open-target';
 import type { SessionProjectHealthResponse, SessionTrustFolderResponse } from '../../contract/claude-project-health';
 import type { ContextBreakdownResponse } from '../../contract/token-viewer';
@@ -573,9 +551,6 @@ export const orchestratorDecide = (input: DecideInput) =>
   ipc<Result<SpawnRequestState>>('orchestrator_decide', input);
 export const orchestratorStartNow = (input: StepInput) =>
   ipc<Result<FleetState>>('orchestrator_start_now', input);
-/** jira-epic-cohorte FR-43a: relaunch a failed ticket's drive (`cohorte autopilot <id> --detach`). */
-export const orchestratorRetryStep = (input: StepInput) =>
-  ipc<Result<FleetState>>('orchestrator_retry_step', input);
 export const orchestratorDropStep = (input: StepInput) =>
   ipc<Result<FleetState>>('orchestrator_drop_step', input);
 export const orchestratorSetPaused = (input: SetPausedInput) =>
@@ -607,9 +582,9 @@ export const mcpDetach = (sessionId: SessionId, name: string) => ipc<Result<null
 export const mcpRegistry = () => ipc<Result<McpRegistryEntry[]>>('mcp_registry');
 export const mcpAttach = (sessionId: SessionId, entry: McpAttachRequest) =>
   ipc<Result<null>>('mcp_attach', { sessionId, entry });
-// claude-project-health: folder trust as `claude -p` reads it + Cohorte guard
-// interpreter check. `sessionTrustFolder` writes the account's .claude.json —
-// only ever from an explicit click.
+// claude-project-health: folder trust as `claude -p` reads it.
+// `sessionTrustFolder` writes the account's .claude.json — only ever from an
+// explicit click.
 export const sessionProjectHealth = (sessionId: SessionId) =>
   ipc<SessionProjectHealthResponse>('session_project_health', { sessionId });
 export const sessionTrustFolder = (sessionId: SessionId) =>
@@ -817,27 +792,6 @@ export function onSessionEvent(cb: (e: SessionEvent) => void): Promise<UnlistenF
   return stream<SessionEvent>('francois://session/event', cb);
 }
 
-// ---------- cohorte-native-v4 (francois:cohorte:*) ----------
-
-export const cohorteDetect = (p: CohorteDetectPayload) => ipc<Result<CohorteDetection>>('cohorte_detect', p);
-export const cohorteRefresh = (p: CohorteRefreshPayload = {}) => ipc<Result<void>>('cohorte_refresh', p);
-export const cohorteTickets = (p: CohorteTicketsPayload) => ipc<Result<CohorteTicketsData>>('cohorte_tickets', p);
-export const cohorteHealth = (p: CohorteRootPayload) => ipc<Result<CohorteHealth>>('cohorte_health', p);
-export const cohorteMetrics = (p: CohorteRootPayload) => ipc<Result<CohorteMetrics>>('cohorte_metrics', p);
-export const cohorteRun = (p: CohorteRunPayload) => ipc<Result<CohorteRun | null>>('cohorte_run', p);
-/** cohorte-lisible CL-8: the feature's spec or its drive's log, in the first detected IDE. */
-export const cohorteOpen = (p: CohorteOpenPayload) => ipc<Result<null>>('cohorte_open', p);
-export const cohorteAct = (p: CohorteActPayload) => ipc<Result<CohorteActData>>('cohorte_act', p);
-export const cohorteConfirmStart = (p: CohorteConfirmStartPayload) => ipc<Result<CohorteConfirmStartData>>('cohorte_confirm_start', p);
-/** FR-15/FR-16: the ONLY write path to a confirmation PTY — one caller, the card's typed-answer field. */
-export const cohorteConfirmInput = (p: CohorteConfirmInputPayload) => ipc<Result<void>>('cohorte_confirm_input', p);
-export const cohorteConfirmCancel = (p: CohorteConfirmCancelPayload) => ipc<Result<void>>('cohorte_confirm_cancel', p);
-
-/** Subscribe to francois://cohorte/event. */
-export function onCohorteEvent(cb: (e: CohorteEvent) => void): Promise<UnlistenFn> {
-  return stream<CohorteEvent>('francois://cohorte/event', cb);
-}
-
 // ---------- jira-tickets (francois:jira:*) ----------
 
 /** Every connection, at once; one still `checking` reports by a `connection` event. */
@@ -879,25 +833,6 @@ export const jiraRequestReport = (input: RequestReportInput) => ipc<Result<null>
  * back modal; each line present only if ticked. Per-line failures are results, not errors.
  */
 export const jiraHandBack = (input: JiraHandBackInput) => ipc<Result<JiraHandBackData>>('jira_hand_back', input);
-
-// ---------- jira-epic-cohorte (francois:jira:epic*) ----------
-/** FR-1, FR-1a: one group per connection in scope, each with its own error; kept 30 s unless `refresh`. */
-export const jiraEpics = (input: JiraEpicsInput = {}) => ipc<Result<JiraEpicsData>>('jira_epics', input);
-/** FR-1b – FR-4: the epic and its tickets, read with the account its project is mapped with. Never cached. */
-export const jiraEpic = (input: JiraEpicInput) => ipc<Result<JiraEpicDetail>>('jira_epic', input);
-/** FR-24: one orchestrator per epic; nothing is filed before its order is approved. */
-export const jiraEpicStart = (input: JiraEpicStartInput) => ipc<Result<SessionMeta>>('jira_epic_start', input);
-/** FR-32: read the epic again by hand; never on a timer. */
-export const jiraEpicRefresh = (input: JiraEpicRefreshInput) => ipc<Result<EpicSnapshot>>('jira_epic_refresh', input);
-
-// ---------- jira-cohorte-bridge (francois:jira:cohorte*) — JI-9 ----------
-/** FR-22/FR-23: `jira.json` › `cohorte`, defaults when absent (read only until JI-12). */
-export const jiraCohorteSettings = () => ipc<Result<JiraCohorteSettings>>('jira_cohorte_settings');
-export const jiraSaveCohorteSettings = (settings: JiraCohorteSettings) => ipc<Result<JiraCohorteSettings>>('jira_save_cohorte_settings', { settings });
-/** FR-8: the `ticket create` a Jira ticket becomes; reads the issue, writes nothing. */
-export const jiraCohorteDraft = (input: CohorteDraftInput) => ipc<Result<CohorteDraftData>>('jira_cohorte_draft', input);
-/** FR-9b: the host session of a cohorte-driven ticket — no first turn, no Jira write. */
-export const jiraCohorteHost = (input: CohorteHostInput) => ipc<Result<SessionMeta>>('jira_cohorte_host', input);
 
 /** Subscribe to francois://jira/event. */
 export function onJiraEvent(cb: (e: JiraEvent) => void): Promise<UnlistenFn> {

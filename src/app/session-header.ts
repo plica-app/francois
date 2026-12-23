@@ -26,11 +26,8 @@ export function sessionMetaLine(
   session: Pick<SessionMeta, 'cwd'>,
   home: string,
   branchLabel: string | null,
-  /** jira-cohorte-bridge FR-9c: a cohorte host's `<feature.branch> / cohorte · <stage>` — cohorte's worktree, not the host's. */
-  hostLine: string | null = null,
 ): SessionMetaLine {
   const path = displayWslCwd(session.cwd) ?? abbreviate(session.cwd, home);
-  if (hostLine) return { branch: hostLine, text: hostLine, title: path };
   if (branchLabel) return { branch: branchLabel, text: `${branchLabel}  /  worktree`, title: path };
   return { branch: null, text: path, title: path };
 }
@@ -67,7 +64,7 @@ export function orchestratorPill(
   const phase = orchestratorPhase(fleet, sessions);
   const text = orchestratorPillText(phase);
   if (text === null) return null;
-  if (phase.kind === 'pending' || phase.kind === 'yes') return { tone: 'attention', text, ticks: false };
+  if (phase.kind === 'pending') return { tone: 'attention', text, ticks: false };
   const own = session.status;
   if (own === 'awaiting_approval' || own === 'awaiting_input' || own === 'error') return null;
   return { tone: 'running', text, ticks: true };

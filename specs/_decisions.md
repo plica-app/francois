@@ -100,15 +100,22 @@
 - 2026-09-21 · requests · Pending requests belong to live session state; transcript replay never grants reply authority · process-runtime-boundaries
 - 2026-09-24 · api · Live GitHub data is polled only while its view is visible AND something it shows is still in progress; a finished or hidden view makes zero gh calls — because every poll spends the user's own GitHub rate limit · github-ci-logs
 
-- 2026-12-07 · surfaces · Integrate Cohorte 4 natively through its public `cohorte` CLI only (`>=4.2.0 <5.0.0`, `--json` + exit codes) and never read or write its state files — because the CLI is the contract Cohorte publishes and its state layout is not · supersedes 2026-11-17 surfaces · cohorte-native-v4
-- 2026-12-07 · security · A relayed Cohorte answer always carries the user's own typed words; Francois never fills `--note` with a default — because Cohorte records that note as the developer's validation · cohorte-native-v4
-- 2026-12-07 · surfaces · The francois-plugin-cohorte extension is retired: the native integration is the only Cohorte path and Francois no longer hides or special-cases the plugin (FR-40 removed) — because two ways to show Cohorte meant two to keep in step with its CLI · cohorte-native-v4
 - 2026-12-09 · security · A NEW tool call Francois auto-approves for an agent matches an EXACT grammar (closed verb list, no shell metacharacters, quoted heredoc only), never a first-word match — because a prefix allow on a shell is a shell escape (allowGit's first-token match predates this rule and is a known gap) · orchestrator
 - 2026-12-09 · ui · Tree-wide limits (parallel slots, token budget, pause) gate what STARTS and never stop work already running — because killing a turn mid-edit leaves a worktree half-written · orchestrator
 - 2026-12-09 · scope · An agent may plan and spawn sessions but never decides for the user: no approval, question, plan or merge is answered by another session — because "nothing merges without you" is only true if no agent holds the pen · orchestrator
 - 2026-12-10 · scope · An external tracker feeds work in, it is never mirrored: one query, ≤ 50 rows, fetched on open, never on disk; its UI lives in Sessions, not a new app-bar view · jira-tickets
 - 2026-12-10 · api · A tracker write targets a status by NAME from that project's workflow; a name it lacks is skipped and reported, never matched to a nearest one — because a guess moves a ticket nobody moved · jira-tickets
 - 2026-12-10 · ui · Acceptance criteria are ticked by the user only; a session may PROPOSE with evidence — because an agent grading its own work closes the loop it should be checked by · jira-tickets
+- 2026-12-13 · scope · One tracker query per mapped project, ≤ 50 rows each, still on open and never on disk — because each account and project has its own idea of "my tickets" · amends 2026-12-10 scope · jira-multi-account
+- 2026-12-23 · surfaces · The app has no integration with the Cohorte pipeline at all — no CLI call, view, setting, Jira epic run or automatic Jira status change; the pipeline stays a tool installed on a repository, used from a terminal or a session — because one tool kept in step with another's CLI is two products to maintain · supersedes 2026-12-07 surfaces and every decision of cohorte-native-v4, jira-cohorte-bridge and jira-epic-cohorte · remove-cohorte-integration
+
+## Superseded
+
+- 2026-08-12 · data · A session's provider is DERIVED from its account's kind at creation and never chosen or re-derived — because two sources of truth for which wire a session speaks is how a session ends up pointed at a key it does not have · multi-provider-seam · superseded 2026-08-24 by core-architecture-fixes
+- 2026-08-12 · naming · A session's provider names the RUNNER (`claude-code` | `openai-compatible`), never the vendor — because an Anthropic-API-through-our-own-loop path would make a vendor name a lie the day it lands · multi-provider-seam
+- 2026-12-07 · surfaces · Integrate Cohorte 4 natively through its public `cohorte` CLI only (`>=4.2.0 <5.0.0`, `--json` + exit codes) and never read or write its state files — because the CLI is the contract Cohorte publishes and its state layout is not · supersedes 2026-11-17 surfaces · cohorte-native-v4
+- 2026-12-07 · security · A relayed Cohorte answer always carries the user's own typed words; Francois never fills `--note` with a default — because Cohorte records that note as the developer's validation · cohorte-native-v4
+- 2026-12-07 · surfaces · The francois-plugin-cohorte extension is retired: the native integration is the only Cohorte path and Francois no longer hides or special-cases the plugin (FR-40 removed) — because two ways to show Cohorte meant two to keep in step with its CLI · cohorte-native-v4
 - 2026-12-10 · data · Link records across tools by an identifier both sides already carry (the Jira key heading the cohorte title/id), never a side table — because a table is state to lose and to sync · jira-cohorte-bridge
 - 2026-12-10 · api · One writer per external record: while cohorte drives a ticket only the stage mirror writes Jira, and the user-facing writes are off for it — because two writers fight · jira-cohorte-bridge
 - 2026-12-10 · security · Third-party text enters a relayed answer only by an explicit user gesture (Quote), attributed and editable, never pre-filled — because the note is the user's validation · refines 2026-12-07 security · jira-cohorte-bridge
@@ -118,13 +125,7 @@
 - 2026-12-13 · api · Run `git fetch origin` before every `cohorte take`, and do not take when it fails — because cohorte branches off whatever `origin/<default>` is on disk and reports nothing · jira-epic-cohorte
 - 2026-12-13 · api · A background GitHub poll is allowed when its answer STARTS work, only while a step waits on it, at most once a minute — because no view needs to be open for a merge to count · refines 2026-09-24 api · jira-epic-cohorte
 - 2026-12-13 · scope · An epic adds two fixed tracker queries (epics, one epic's tickets), still ≤ 50 rows, on open, never on disk — because one JQL cannot list epics · amends 2026-12-10 scope · jira-epic-cohorte
-- 2026-12-13 · scope · One tracker query per mapped project, ≤ 50 rows each, still on open and never on disk — because each account and project has its own idea of "my tickets" · amends 2026-12-10 scope · jira-multi-account
 - 2026-12-14 · security · The orchestrator of a Jira epic runs in `auto` like the others, but with none of the user's own permission rules, hooks or mode — because it reads text other people wrote, where a broad `allow` rule is the way out, and a card per read trains the user to click Allow; a `curl` the classifier lets through is the accepted cost · supersedes 2026-12-13 security · jira-epic-cohorte
-
-## Superseded
-
-- 2026-08-12 · data · A session's provider is DERIVED from its account's kind at creation and never chosen or re-derived — because two sources of truth for which wire a session speaks is how a session ends up pointed at a key it does not have · multi-provider-seam · superseded 2026-08-24 by core-architecture-fixes
-- 2026-08-12 · naming · A session's provider names the RUNNER (`claude-code` | `openai-compatible`), never the vendor — because an Anthropic-API-through-our-own-loop path would make a vendor name a lie the day it lands · multi-provider-seam
 
 <!-- moved here when a line above supersedes them; never deleted -->
 - 2026-08-04 · surfaces · Extension definitions are a compiled-in array — never a manifest read from disk at any scope — because an id allowlist stops unknown extensions but never a repo impersonating a known one · extensions · superseded 2026-08-13 by extension-install

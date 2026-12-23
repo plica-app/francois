@@ -17,6 +17,11 @@ design_files:
 
 # Several Jira accounts at once
 
+> **Amended 2026-12-23 by `remove-cohorte-integration` (FRAN-131).** Everything this spec says about
+> cohorte, `jira-cohorte-bridge` and `jira-epic-cohorte` is void: the cohorte root, the stage table,
+> the mirror and CP4 per connection (FR-49, MJ-9, §5.3, §7.1) are removed with those features. The
+> `cohorte` key of `jira.json` is no longer read and is dropped at the next save. The rest holds.
+
 > **Status: frozen (2026-12-13)**, from Jira FRAN-93 (MJ-0) for epic FRAN-92. Every FR names the one
 > MJ-n ticket that builds it (§11). It amends `jira-tickets` and `jira-cohorte-bridge` (§12); where
 > this spec and one of those two disagree, **this one wins**. `jira-epic-cohorte` (FRAN-103), written in

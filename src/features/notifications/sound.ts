@@ -147,22 +147,11 @@ async function handleTrigger(trigger: Pick<NotifyTrigger, 'class'>, backend: Aud
 }
 
 let initialized = false;
-let activeBackend: AudioBackend | null = null;
-
-/**
- * cohorte-native-v4 FR-36: the "attention" cue for a blocked Cohorte feature, which has no
- * session and so cannot ride the shared trigger source. Same gates as any cue (toggle,
- * coalesce, DND); a no-op before initAudioCues().
- */
-export function playAttentionCue(): void {
-  if (activeBackend) void handleTrigger({ class: 'attention' }, activeBackend);
-}
 
 /** Called once from App's mount effect (FR-5), alongside initNotifications(). Idempotent. */
 export function initAudioCues(backend: AudioBackend = webAudioBackend): void {
   if (initialized) return;
   initialized = true;
-  activeBackend = backend;
   installGestureListener();
   registerTriggerSink((t) => {
     void handleTrigger(t, backend);

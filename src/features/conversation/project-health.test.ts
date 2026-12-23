@@ -7,10 +7,7 @@ import { sessionProjectHealth, sessionTrustFolder } from '../../lib/api';
 import {
   allowRulesPhrase,
   cachedProjectHealth,
-  dismissGuardBanner,
   dismissTrustBanner,
-  guardBannerVisible,
-  isGuardBannerDismissed,
   isTrustBannerDismissed,
   probeProjectHealth,
   resetProjectHealthCache,
@@ -18,10 +15,9 @@ import {
   trustFolder,
 } from './project-health';
 
-function health(over: { trusted?: boolean; allowRuleCount?: number; interpreterMissing?: string | null } = {}): ClaudeProjectHealth {
+function health(over: { trusted?: boolean; allowRuleCount?: number } = {}): ClaudeProjectHealth {
   return {
     trust: { trusted: over.trusted ?? false, key: '/repo', allowRuleCount: over.allowRuleCount ?? 3 },
-    guard: { registered: true, interpreterMissing: over.interpreterMissing ?? null },
   };
 }
 
@@ -56,18 +52,6 @@ describe('trustBannerVisible', () => {
   });
 });
 
-describe('guardBannerVisible', () => {
-  it('shows only while the interpreter is missing and not dismissed', () => {
-    expect(guardBannerVisible(health({ interpreterMissing: 'python3' }), false)).toBe(true);
-    expect(guardBannerVisible(health({ interpreterMissing: 'python3' }), true)).toBe(false);
-    expect(guardBannerVisible(health(), false)).toBe(false);
-    expect(guardBannerVisible(undefined, false)).toBe(false);
-  });
-  it('is independent of trust', () => {
-    expect(guardBannerVisible(health({ trusted: true, allowRuleCount: 0, interpreterMissing: 'python3' }), false)).toBe(true);
-  });
-});
-
 describe('allowRulesPhrase', () => {
   it('pluralises', () => {
     expect(allowRulesPhrase(1)).toBe('1 permissions.allow rule');
@@ -79,11 +63,6 @@ describe('dismissal', () => {
   it('trust dismissal never throws without localStorage (node env)', () => {
     expect(() => dismissTrustBanner('s1')).not.toThrow();
     expect(isTrustBannerDismissed('s1')).toBe(false);
-  });
-  it('guard dismissal is per session, in memory', () => {
-    dismissGuardBanner('s1');
-    expect(isGuardBannerDismissed('s1')).toBe(true);
-    expect(isGuardBannerDismissed('s2')).toBe(false);
   });
 });
 
