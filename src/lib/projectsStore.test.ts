@@ -301,6 +301,25 @@ describe('switchProject (FR-39)', () => {
     expect(useStore.getState().projectSwitchRollback).toBeNull();
   });
 
+  // see-my-cohorte-tickets FR-10: a scope change made on the Cohorte screen stays there.
+  it('stays on the Cohorte screen, whether the project has sessions or not', async () => {
+    const useStore = await seeded();
+    useStore.getState().setMainTab('cohorte');
+
+    useStore.getState().switchProject('p1');
+    expect(useStore.getState().mainTab).toBe('cohorte');
+    expect(useStore.getState().activeSessionId).toBe('a1');
+
+    useStore.getState().switchProject('empty');
+    expect(useStore.getState().activeProjectId).toBe('empty');
+    expect(useStore.getState().mainTab).toBe('cohorte');
+    expect(useStore.getState().newSessionOpen).toBe(false);
+    expect(useStore.getState().projectSwitchRollback).toBeNull();
+
+    useStore.getState().switchProject(null);
+    expect(useStore.getState().mainTab).toBe('cohorte');
+  });
+
   it('re-picking the project already active does nothing at all', async () => {
     const useStore = await seeded();
     useStore.getState().switchProject('p1');

@@ -82,8 +82,13 @@ mod tests {
             panic!("first bind must win");
         };
         let accepter = std::thread::spawn(move || {
-            let _ = l.accept();
-            let _ = l.accept();
+            let _ = l.accept(); // the second bind's probe
+            let mut stream = l.accept().expect("the client is accepted");
+            // Read before dropping: closing first breaks the client's write.
+            let mut b = [0u8; 1];
+            stream
+                .read_exact(&mut b)
+                .expect("the client's byte arrives");
         });
         assert!(matches!(bind(&addr).unwrap(), Bind::AlreadyServed));
         assert!(Path::new(&addr).exists(), "a refused bind never unlinks");
@@ -93,7 +98,7 @@ mod tests {
         c.write_all(b"x").unwrap();
         let mut b = [0u8; 1];
         let _ = c.read(&mut b);
-        drop(accepter);
+        accepter.join().unwrap();
         let _ = std::fs::remove_dir_all(&dir);
     }
 

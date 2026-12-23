@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { accountInitials, activeNav } from './app-bar';
+import { accountInitials, activeNav, navAriaLabel } from './app-bar';
+
+describe('navAriaLabel', () => {
+  it('is the view name while no badge shows', () => {
+    expect(navAriaLabel('Overview', null)).toBe('Overview');
+  });
+
+  it('says what the badge counts, so a screen reader hears it', () => {
+    expect(navAriaLabel('Overview', '3 waiting on you')).toBe('Overview, 3 waiting on you');
+  });
+});
 
 describe('accountInitials', () => {
   it('takes the first letter of the first two words', () => {
@@ -36,6 +46,10 @@ describe('activeNav', () => {
 
   it('reads GitHub only on the github tab', () => {
     expect(activeNav('github')).toBe('github');
+  });
+
+  it('reads Cohorte only on the cohorte tab', () => {
+    expect(activeNav('cohorte')).toBe('cohorte');
   });
 
   // code-editor FR-1: the Code pill, after GitHub.

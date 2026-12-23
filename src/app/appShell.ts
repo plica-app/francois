@@ -179,10 +179,10 @@ export function shellFooterPath(cwd: string, shellName: string, home: string): s
  * `'workflow'` branches here and `MainPaneBody` handles those explicitly rather
  * than forcing them into the `Record<MainTab, renderer>` table.
  */
-export type MainPaneBranch = 'overview' | 'github' | 'code' | 'session' | 'diff' | 'shell' | 'panel' | 'agent' | 'workflow' | 'ext';
+export type MainPaneBranch = 'overview' | 'github' | 'code' | 'cohorte' | 'session' | 'diff' | 'shell' | 'panel' | 'agent' | 'workflow' | 'ext';
 
 export function mainPaneBranch(mainTab: MainTab): MainPaneBranch {
-  if (mainTab === 'overview' || mainTab === 'github' || mainTab === 'code' || mainTab === 'session' || mainTab === 'diff' || mainTab === 'shell') return mainTab;
+  if (isAppScopedTab(mainTab) || mainTab === 'session' || mainTab === 'diff' || mainTab === 'shell') return mainTab as MainPaneBranch;
   if (isPanelTab(mainTab)) return 'panel';
   // extensions FR-9: `ext:<id>` is the third dynamic-tab kind. Checked before
   // the dynamic-tab checks.
@@ -253,10 +253,16 @@ export function showsPanes(paneCount: number, mainTab: MainTab): boolean {
   return paneCount > 1 && !isAppScopedTab(mainTab);
 }
 
-/** The app-bar destinations that take the whole workspace: OVERVIEW, GitHub and
- *  Code (code-editor FR-2: no session header, no session panel, no panes). */
+/** The app-bar destinations that take the whole workspace: OVERVIEW, GitHub,
+ *  Code (code-editor FR-2: no session header, no session panel, no panes) and Cohorte. */
 export function isAppScopedTab(tab: MainTab): boolean {
-  return tab === 'overview' || tab === 'github' || tab === 'code';
+  return tab === 'overview' || tab === 'github' || tab === 'code' || tab === 'cohorte';
+}
+
+/** Where widening the scope to All projects lands: OVERVIEW, except that the
+ *  Cohorte screen stays put (see-my-cohorte-tickets FR-10). */
+export function tabAfterScopeWidened(current: MainTab): MainTab {
+  return current === 'cohorte' ? 'cohorte' : 'overview';
 }
 
 // ---------- global shortcuts (Phase 5 dispatch table) ----------

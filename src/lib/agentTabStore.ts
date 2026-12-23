@@ -45,6 +45,8 @@ export type MainTab =
   // code-editor FR-1/FR-2: the app-bar "Code" destination — app-scoped like
   // 'github', and it also trades the roster for the explorer (App.tsx).
   | 'code'
+  // see-my-cohorte-tickets: the app-bar "Cohorte" destination — app-scoped like 'github'.
+  | 'cohorte'
   | 'agents'
   | 'mcp'
   | 'skills'

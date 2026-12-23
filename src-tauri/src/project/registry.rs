@@ -190,6 +190,7 @@ pub fn meta_of(p: &Project) -> ProjectMeta {
         // FR-2: derived on every read, never persisted.
         root_exists: root_exists(&p.root),
         group_id: p.group_id.clone(),
+        cohorte_dir: p.cohorte_dir.clone(),
     }
 }
 
@@ -350,6 +351,7 @@ pub fn create_entry(
         created_at: now,
         last_used_at: now, // FR-4: set on creation, then only FR-20 touches it
         group_id: None,    // FR-6: a new project is always created ungrouped
+        cohorte_dir: None,
     })
 }
 
@@ -498,7 +500,9 @@ pub fn persist(
             "could not resolve the app data directory",
         )
     })?;
-    save_to(&path, projects, groups)
+    save_to(&path, projects, groups)?;
+    crate::registry_signal::changed();
+    Ok(())
 }
 
 /// FR-10: the shared "swap the slot for `next`, persist, roll back on failure"

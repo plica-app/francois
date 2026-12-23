@@ -1,0 +1,516 @@
+//! FR-7 (lane), FR-8 (order) and FR-11 (safety): a document's entries become the contract's rows.
+
+use super::document::{Document, Feature, Ticket, Wait};
+use super::{comparable_root, CohorteAsk, CohorteLane, CohorteTicketRow, Member};
+use std::collections::HashMap;
+
+const MAX_TITLE: usize = 200;
+const MAX_STATE: usize = 40;
+const MAX_DETAIL: usize = 300;
+
+/// What the FR-7 table reads about one ticket.
+pub(super) struct Facts<'a> {
+    pub(super) kind: Option<&'a str>,
+    pub(super) phase: Option<&'a str>,
+    pub(super) status: Option<&'a str>,
+    pub(super) checkpoint: bool,
+    pub(super) waits: Vec<&'a str>,
+    pub(super) driver: bool,
+}
+
+/// A row with what FR-8 sorts it by beyond its own fields.
+pub(super) struct Ranked {
+    pub(super) row: CohorteTicketRow,
+    /// Cohorte's own position in its document.
+    position: usize,
+    project_name: String,
+}
+
+/// FR-7, first match wins. `None` = dropped.
+pub(super) fn classify(facts: &Facts) -> Option<(CohorteLane, Option<CohorteAsk>)> {
+    use CohorteAsk as Ask;
+    use CohorteLane as Lane;
+
+    if facts.kind == Some("epic") {
+        return None;
+    }
+    let named = match facts.phase {
+        Some(phase) => matches!(
+            phase,
+            "failed"
+                | "cp1"
+                | "cp2"
+                | "cp3"
+                | "framing"
+                | "pr"
+                | "provisioning"
+                | "freezing"
+                | "autopilot"
+                | "shipping"
+                | "merging"
+                | "closing"
+                | "done"
+                | "abandoned"
+        ),
+        None => matches!(
+            facts.status,
+            Some(
+                "validate"
+                    | "discussion"
+                    | "backlog"
+                    | "framing"
+                    | "building"
+                    | "checkpoint"
+                    | "pr"
+                    | "done"
+                    | "rejected"
+            )
+        ),
+    };
+    if !named {
+        return Some((Lane::Unknown, None));
+    }
+    let needs = |ask| Some((Lane::NeedsYou, Some(ask)));
+    let lane = |lane| Some((lane, None));
+
+    if facts.phase == Some("failed") {
+        return needs(Ask::Failed);
+    }
+    if facts.waits.contains(&"question") {
+        return needs(Ask::Question);
+    }
+    if facts.checkpoint || matches!(facts.phase, Some("cp1" | "cp2" | "cp3")) {
+        return needs(Ask::Checkpoint);
+    }
+    match facts.phase {
+        Some("framing") if !facts.waits.is_empty() && !facts.driver => needs(Ask::Lead),
+        Some("framing") => lane(Lane::Running),
+        Some("pr") => lane(Lane::ReadyToMerge),
+        Some("done" | "abandoned") => lane(Lane::Done),
+        Some(_) if facts.waits.iter().all(|kind| *kind == "pr") => lane(Lane::Running),
+        Some(_) => lane(Lane::Unknown),
+        None => match facts.status {
+            Some("validate") => needs(Ask::Validate),
+            Some("checkpoint") => needs(Ask::Checkpoint),
+            Some("discussion" | "backlog") => lane(Lane::Backlog),
+            Some("framing" | "building") => lane(Lane::Running),
+            Some("pr") => lane(Lane::ReadyToMerge),
+            _ => lane(Lane::Done),
+        },
+    }
+}
+
+/// FR-11: control characters (and bidirectional overrides) out, then cut.
+pub(super) fn sanitize(text: &str, max: usize) -> String {
+    text.chars()
+        .filter_map(|c| match c {
+            '\n' | '\r' | '\t' => Some(' '),
+            '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' => None,
+            c if c.is_control() => None,
+            c => Some(c),
+        })
+        .take(max)
+        .collect::<String>()
+        .trim()
+        .to_string()
+}
+
+/// One ticket as the document spreads it over `tickets[]` and `features[]`.
+struct Entry<'a> {
+    member: &'a Member,
+    id: &'a str,
+    ticket: Option<&'a Ticket>,
+    feature: Option<&'a Feature>,
+}
+
+/// The rows of one document that belong to `members`, unsorted.
+pub(super) fn rows(document: &Document, members: &[Member]) -> Vec<Ranked> {
+    // A group shares its distro. Each root the document names is resolved once.
+    let local = members.first().is_some_and(|m| m.local);
+    let mut roots: Roots = HashMap::new();
+    for root in (document.tickets.iter().map(|t| &t.project.root))
+        .chain(document.features.iter().map(|f| &f.project.root))
+        .chain(document.waiting.iter().map(|w| &w.project.root))
+    {
+        roots
+            .entry(root)
+            .or_insert_with(|| comparable_root(root, local));
+    }
+    let member_of = |root: &str| {
+        let root = roots.get(root)?;
+        members.iter().find(|m| &m.root == root)
+    };
+    let mut features: Vec<(&Member, &str, Option<&Feature>)> = document
+        .features
+        .iter()
+        .filter_map(|f| {
+            let member = member_of(&f.project.root)?;
+            Some((member, f.ticket_id.as_deref().unwrap_or(&f.id), Some(f)))
+        })
+        .collect();
+
+    // Cohorte's order: its tickets, then the features it lists no ticket for.
+    let mut entries = Vec::new();
+    for ticket in &document.tickets {
+        let Some(member) = member_of(&ticket.project.root) else {
+            continue;
+        };
+        let feature = features
+            .iter_mut()
+            .find(|(m, id, _)| m.project_id == member.project_id && *id == ticket.id)
+            .and_then(|(_, _, f)| f.take());
+        entries.push(Entry {
+            member,
+            id: &ticket.id,
+            ticket: Some(ticket),
+            feature,
+        });
+    }
+    entries.extend(features.into_iter().filter_map(|(member, id, feature)| {
+        feature.map(|f| Entry {
+            member,
+            id,
+            ticket: None,
+            feature: Some(f),
+        })
+    }));
+
+    entries
+        .into_iter()
+        .enumerate()
+        .filter_map(|(position, entry)| ranked(document, &roots, position, &entry))
+        .collect()
+}
+
+/// The document's roots, as written → comparable.
+type Roots<'a> = HashMap<&'a str, Vec<String>>;
+
+fn ranked(document: &Document, roots: &Roots, position: usize, entry: &Entry) -> Option<Ranked> {
+    let Entry {
+        member,
+        id,
+        ticket,
+        feature,
+    } = *entry;
+    let waits: Vec<&Wait> = document
+        .waiting
+        .iter()
+        .filter(|w| w.feature.as_deref().or(w.reference.as_deref()) == Some(id))
+        .filter(|w| roots.get(w.project.root.as_str()) == Some(&member.root))
+        .collect();
+    let phase = feature.and_then(|f| f.phase.as_deref());
+    let status = ticket.and_then(|t| t.status.as_deref());
+    let (lane, ask) = classify(&Facts {
+        kind: ticket.and_then(|t| t.kind.as_deref()),
+        phase,
+        status,
+        checkpoint: feature.is_some_and(|f| !f.checkpoint.is_null()),
+        waits: waits
+            .iter()
+            .map(|w| w.kind.as_deref().unwrap_or_default())
+            .collect(),
+        driver: feature.is_some_and(|f| !f.driver.is_null()),
+    })?;
+    // The wait the row quotes: the question when there is one.
+    let wait = waits
+        .iter()
+        .find(|w| w.kind.as_deref() == Some("question"))
+        .or_else(|| waits.first());
+    let id_text = sanitize(id, MAX_TITLE);
+    let title = ticket
+        .and_then(|t| t.title.as_deref())
+        .or_else(|| feature.and_then(|f| f.title.as_deref()))
+        .map(|t| sanitize(t, MAX_TITLE))
+        .filter(|t| !t.is_empty())
+        .unwrap_or_else(|| id_text.clone());
+
+    Some(Ranked {
+        position,
+        project_name: member.name.to_lowercase(),
+        row: CohorteTicketRow {
+            id: id_text,
+            project_id: member.project_id.clone(),
+            title,
+            lane,
+            ask,
+            state: sanitize(phase.or(status).unwrap_or_default(), MAX_STATE),
+            detail: wait
+                .and_then(|w| w.detail.as_deref())
+                .map(|d| sanitize(d, MAX_DETAIL))
+                .filter(|d| !d.is_empty()),
+            pr: feature.and_then(|f| f.pr.get("number")?.as_u64()),
+            waiting_since: wait
+                .and_then(|w| w.at.as_deref())
+                .and_then(|at| chrono::DateTime::parse_from_rfc3339(at).ok())
+                .and_then(|at| u64::try_from(at.timestamp_millis()).ok()),
+        },
+    })
+}
+
+/// FR-8.
+pub(super) fn ordered(mut rows: Vec<Ranked>) -> Vec<CohorteTicketRow> {
+    // Needs you: the longest wait first, undated last. Elsewhere: Cohorte's order.
+    let key = |r: &Ranked| {
+        if r.row.lane == CohorteLane::NeedsYou {
+            r.row.waiting_since.unwrap_or(u64::MAX)
+        } else {
+            r.position as u64
+        }
+    };
+    rows.sort_by(|a, b| {
+        a.row
+            .lane
+            .cmp(&b.row.lane)
+            .then_with(|| key(a).cmp(&key(b)))
+            .then_with(|| a.project_name.cmp(&b.project_name))
+            .then_with(|| a.row.id.cmp(&b.row.id))
+    });
+    rows.into_iter().map(|r| r.row).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::document::{parse_hello, Hello};
+    use super::*;
+    use CohorteAsk as A;
+    use CohorteLane as L;
+
+    fn facts<'a>(phase: Option<&'a str>, status: Option<&'a str>) -> Facts<'a> {
+        Facts {
+            kind: Some("feature"),
+            phase,
+            status,
+            checkpoint: false,
+            waits: Vec::new(),
+            driver: false,
+        }
+    }
+
+    fn phase(p: &str) -> Facts<'_> {
+        facts(Some(p), Some("building"))
+    }
+
+    #[test]
+    fn rule_1_an_epic_is_dropped() {
+        let mut f = phase("failed");
+        f.kind = Some("epic");
+        assert_eq!(classify(&f), None);
+    }
+
+    #[test]
+    fn rule_2_an_unnamed_phase_or_status_is_unknown_even_with_a_question() {
+        for mut f in [
+            phase("acceptance"),
+            facts(None, Some("parked")),
+            facts(None, None),
+        ] {
+            f.waits = vec!["question"];
+            f.checkpoint = true;
+            assert_eq!(classify(&f), Some((L::Unknown, None)));
+        }
+    }
+
+    #[test]
+    fn rules_3_to_5_what_needs_an_answer() {
+        let mut f = phase("failed");
+        f.waits = vec!["question"];
+        assert_eq!(classify(&f), Some((L::NeedsYou, Some(A::Failed))));
+        let mut f = phase("cp1");
+        f.waits = vec!["pr", "question"];
+        assert_eq!(classify(&f), Some((L::NeedsYou, Some(A::Question))));
+        for p in ["cp1", "cp2", "cp3"] {
+            assert_eq!(
+                classify(&phase(p)),
+                Some((L::NeedsYou, Some(A::Checkpoint)))
+            );
+        }
+        let mut f = phase("autopilot");
+        f.checkpoint = true;
+        assert_eq!(classify(&f), Some((L::NeedsYou, Some(A::Checkpoint))));
+    }
+
+    #[test]
+    fn rules_6_and_7_a_lead_needs_you_only_once_it_stopped_working() {
+        let mut f = phase("framing");
+        f.waits = vec!["anything"];
+        assert_eq!(classify(&f), Some((L::NeedsYou, Some(A::Lead))));
+        f.driver = true;
+        assert_eq!(classify(&f), Some((L::Running, None)));
+        assert_eq!(classify(&phase("framing")), Some((L::Running, None)));
+    }
+
+    #[test]
+    fn rules_8_to_11_the_other_phases() {
+        assert_eq!(classify(&phase("pr")), Some((L::ReadyToMerge, None)));
+        for p in [
+            "provisioning",
+            "freezing",
+            "autopilot",
+            "shipping",
+            "merging",
+            "closing",
+        ] {
+            assert_eq!(classify(&phase(p)), Some((L::Running, None)), "{p}");
+            let mut f = phase(p);
+            f.waits = vec!["pr"];
+            assert_eq!(classify(&f), Some((L::Running, None)), "{p}");
+            f.waits = vec!["pr", "gate"];
+            assert_eq!(classify(&f), Some((L::Unknown, None)), "{p}");
+        }
+        for p in ["done", "abandoned"] {
+            assert_eq!(classify(&phase(p)), Some((L::Done, None)));
+        }
+    }
+
+    #[test]
+    fn rules_12_and_13_a_ticket_with_no_feature_goes_by_its_status() {
+        let of = |s| classify(&facts(None, Some(s)));
+        assert_eq!(of("validate"), Some((L::NeedsYou, Some(A::Validate))));
+        assert_eq!(of("checkpoint"), Some((L::NeedsYou, Some(A::Checkpoint))));
+        assert_eq!(of("pr"), Some((L::ReadyToMerge, None)));
+        for s in ["discussion", "backlog"] {
+            assert_eq!(of(s), Some((L::Backlog, None)));
+        }
+        for s in ["framing", "building"] {
+            assert_eq!(of(s), Some((L::Running, None)));
+        }
+        for s in ["done", "rejected"] {
+            assert_eq!(of(s), Some((L::Done, None)));
+        }
+    }
+
+    #[test]
+    fn sanitizing_strips_controls_and_cuts_by_characters() {
+        assert_eq!(sanitize("a\u{1b}[31m\nb\u{202e}c\u{0}", 100), "a[31m bc");
+        assert_eq!(sanitize("éééé", 2), "éé");
+    }
+
+    const CAPTURE: &str = include_str!("fixtures/v1.0.1/watch-pr-merged.ndjson");
+    const SYNTHETIC: &str = include_str!("fixtures/v1.0.1/hello-waits.synthetic.ndjson");
+
+    fn read(line: &str) -> Document {
+        match parse_hello(line) {
+            Hello::Read(document) => document,
+            other => panic!("not a hello: {other:?}"),
+        }
+    }
+
+    fn member(id: &str, name: &str, root: &str) -> Member {
+        Member::new(id, name, root)
+    }
+
+    #[test]
+    fn the_capture_lands_in_its_lanes_in_cohortes_order() {
+        let document = read(CAPTURE.lines().next().unwrap());
+        let members = [member("p1", "app", "/tmp/cohorte-sandbox/app43/")];
+        let tickets = ordered(rows(&document, &members));
+        let got: Vec<_> = tickets.iter().map(|t| (t.id.as_str(), t.lane)).collect();
+        assert_eq!(
+            got,
+            vec![
+                ("prb-6-base-with-script", L::Running),
+                ("prb-5-base-without-script", L::Running),
+                ("adopt-43", L::ReadyToMerge),
+                ("prb-4-multiply-two-numbers", L::Backlog),
+                ("prb-7-to-reject", L::Done),
+            ]
+        );
+        let adopted = &tickets[2];
+        assert_eq!(adopted.state, "pr");
+        assert_eq!(adopted.pr, Some(2));
+        assert_eq!(adopted.project_id, "p1");
+        assert_eq!(
+            adopted.detail.as_deref(),
+            Some("PR #2 open — merge it, or tell cohorte to")
+        );
+        assert_eq!(adopted.waiting_since, Some(1_797_189_381_137));
+        assert_eq!(tickets[4].state, "rejected");
+    }
+
+    #[test]
+    fn waits_checkpoints_and_leads_are_read_and_the_longest_wait_comes_first() {
+        let document = read(SYNTHETIC.trim());
+        let tickets = ordered(rows(&document, &[member("p1", "app", "/w/app")]));
+        let got: Vec<_> = tickets
+            .iter()
+            .map(|t| (t.id.as_str(), t.lane, t.ask))
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                ("f-lead", L::NeedsYou, Some(A::Lead)),
+                ("f-question", L::NeedsYou, Some(A::Question)),
+                // Undated: after the dated ones, by id.
+                ("f-cp", L::NeedsYou, Some(A::Checkpoint)),
+                ("f-failed", L::NeedsYou, Some(A::Failed)),
+                ("t-validate", L::NeedsYou, Some(A::Validate)),
+                ("f-busy", L::Running, None),
+                ("f-odd", L::Unknown, None),
+                ("f-wait", L::Unknown, None),
+            ]
+        );
+        let question = &tickets[1];
+        assert_eq!(question.title, "Asks[31m a question");
+        assert_eq!(question.state, "autopilot");
+        assert_eq!(tickets[0].title, "f-lead", "no title falls back to the id");
+        assert_eq!(tickets[7].waiting_since, None);
+    }
+
+    #[test]
+    fn roots_of_other_projects_are_dropped() {
+        let document = read(SYNTHETIC.trim());
+        assert!(rows(&document, &[member("p1", "x", "/w/none")]).is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlinked_project_root_matches_the_resolved_root_cohorte_reports() {
+        let dir = super::super::testutil::TempDir::new("symlink");
+        dir.write("real/PIPELINE.md", "");
+        std::os::unix::fs::symlink(dir.path("real"), dir.path("link")).unwrap();
+        let resolved = std::fs::canonicalize(dir.path("real")).unwrap();
+        let resolved = resolved.to_string_lossy();
+        let line = |root: &str| {
+            format!(
+                r#"{{"schema":"cohorte.watch-event/1","type":"hello","tickets":[{{"project":{{"root":"{root}"}},"id":"a","status":"backlog"}}],"waiting":[{{"project":{{"root":"{root}"}},"ref":"a","detail":"why"}}]}}"#
+            )
+        };
+        let through_link = [member("p1", "app", &dir.path("link"))];
+        // Resolved (what Cohorte does) and spelled as the project has it.
+        for root in [resolved.as_ref(), &dir.path("link")] {
+            let tickets = ordered(rows(&read(&line(root)), &through_link));
+            assert_eq!(tickets.len(), 1, "{root}");
+            assert_eq!(tickets[0].detail.as_deref(), Some("why"), "{root}");
+        }
+    }
+
+    #[test]
+    fn equal_positions_across_documents_tie_by_project_name_then_id() {
+        let line = |root: &str, id: &str| {
+            format!(
+                r#"{{"schema":"cohorte.watch-event/1","type":"hello","tickets":[{{"project":{{"root":"{root}"}},"id":"{id}","status":"backlog"}}]}}"#
+            )
+        };
+        let mut all = rows(&read(&line("/w/z", "a")), &[member("p2", "Zulu", "/w/z")]);
+        all.extend(rows(
+            &read(&line("/w/a", "b")),
+            &[member("p1", "alpha", "/w/a")],
+        ));
+        let ids: Vec<_> = ordered(all).into_iter().map(|t| t.id).collect();
+        assert_eq!(ids, ["b", "a"]);
+    }
+
+    #[test]
+    fn a_row_serializes_to_the_contract_shape() {
+        let document = read(SYNTHETIC.trim());
+        let tickets = ordered(rows(&document, &[member("p1", "app", "/w/app")]));
+        let lead = serde_json::to_value(&tickets[0]).unwrap();
+        assert_eq!(lead["projectId"], "p1");
+        assert_eq!(lead["lane"], "needsYou");
+        assert_eq!(lead["ask"], "lead");
+        assert!(lead["waitingSince"].is_u64());
+        assert!(lead.get("pr").is_none());
+        let odd = serde_json::to_value(&tickets[6]).unwrap();
+        assert!(odd.get("ask").is_none() && odd.get("detail").is_none());
+    }
+}

@@ -301,7 +301,7 @@ export default function Sidebar({ home }: { home: string }) {
     if (focusedPaneIndex > 0) assignToFocusedPane(id);
     else setActiveSessionId(id);
     const t = useStore.getState().mainTab;
-    if (t === 'overview' || t === 'github') setMainTab('session');
+    if (t === 'overview' || t === 'github' || t === 'cohorte') setMainTab('session');
   };
 
   // FRAN-71: Review plan lands on the Conductor, so unlike a plain pick it leaves DIFF or SHELL too.

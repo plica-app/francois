@@ -1,6 +1,7 @@
 import { useCallback, type ReactNode } from 'react';
 import type { SessionMeta } from '../../contract/common';
 import AgentView from '../features/agents/AgentView';
+import CohorteView from '../features/cohorte/CohorteView';
 import { workflowIdFromTab } from '../lib/agent-tab';
 import DiffView from '../features/diff/DiffView';
 import type { ExtensionId } from '../../contract/extensions';
@@ -130,6 +131,7 @@ function MainPaneBranchBody({
     panel: () => null,
     overview: () => <OverviewView home={home} />,
     github: () => <GitHubView />,
+    cohorte: () => <CohorteView />,
     // code-editor FR-2: App.tsx renders the Code view in place of the whole grid.
     code: () => null,
     // SESSION/SHELL: the body itself is the host's (see MainPaneBody above) —

@@ -12,6 +12,7 @@ import {
   shellFooterPath,
   showsPanes,
   splitCandidate,
+  tabAfterScopeWidened,
   type ShortcutActionsContext,
 } from './appShell';
 
@@ -136,6 +137,19 @@ describe('mainPaneBranch', () => {
     expect(isAppScopedTab('github')).toBe(true);
     expect(isAppScopedTab('session')).toBe(false);
     expect(showsPanes(2, 'code')).toBe(false);
+  });
+
+  it('routes the cohorte tab to its own branch, app-scoped like github', () => {
+    expect(mainPaneBranch('cohorte')).toBe('cohorte');
+    expect(hostedTab('cohorte')).toBeNull();
+    expect(isAppScopedTab('cohorte')).toBe(true);
+    expect(showsPanes(2, 'cohorte')).toBe(false);
+  });
+
+  it('widening to All projects lands on Overview, except from the Cohorte screen', () => {
+    expect(tabAfterScopeWidened('session')).toBe('overview');
+    expect(tabAfterScopeWidened('github')).toBe('overview');
+    expect(tabAfterScopeWidened('cohorte')).toBe('cohorte');
   });
 
   // workflow-details FR-11: the second dynamic tab kind gets its own branch.

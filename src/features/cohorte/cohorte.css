@@ -1,0 +1,201 @@
+/* Cohorte screen — Figma frames 85 / 88 (505:64440, 511:67815): a 48px view header over a
+   400px ticket column. The column to its right is left for the ticket itself (FRAN-134). */
+.cohorte {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-canvas);
+}
+
+.cohorte__head {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  height: 48px;
+  min-width: 0;
+  padding: 0 var(--space-20);
+  border-bottom: 1px solid var(--line-subtle);
+}
+.cohorte__heading {
+  flex-shrink: 0;
+  margin: 0;
+  font: var(--type-title);
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+.cohorte__scope {
+  min-width: 0;
+  font: var(--type-mono);
+  color: var(--text-muted);
+}
+.cohorte__spacer {
+  flex: 1;
+}
+.cohorte__waiting,
+.cohorte__running,
+.cohorte__sep {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.cohorte__waiting {
+  font: var(--type-small-medium);
+  color: var(--state-attention-text);
+}
+.cohorte__running {
+  font: var(--type-small);
+  color: var(--text-muted);
+}
+.cohorte__sep {
+  font: var(--type-small);
+  color: var(--text-faint);
+}
+
+/* The rows drop their detail by the column's own width, not the window's. */
+.cohorte__scroll {
+  flex: 1;
+  min-height: 0;
+  width: 400px;
+  max-width: 100%;
+  overflow-y: auto;
+  padding: var(--space-12) var(--space-8);
+  border-right: 1px solid var(--line-subtle);
+  container-type: inline-size;
+}
+.cohorte__scroll:focus-visible,
+.cohorte-lane__toggle:focus-visible {
+  outline: 1px solid var(--line-strong);
+  outline-offset: -1px;
+}
+.cohorte__unavailable {
+  margin: 0;
+  padding: var(--space-6) var(--space-12);
+  font: var(--type-small);
+  color: var(--text-muted);
+}
+
+.cohorte-lane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+.cohorte-lane__heading {
+  margin: 0;
+}
+.cohorte-lane__toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  width: 100%;
+  padding: var(--space-12) var(--space-12) var(--space-6);
+  border: 0;
+  border-radius: var(--radius-6);
+  background: none;
+  color: var(--text-muted);
+  font: var(--type-label);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.cohorte-lane__toggle:hover {
+  color: var(--text-primary);
+}
+.cohorte-lane__caret {
+  color: var(--text-faint);
+  font: var(--type-small);
+}
+.cohorte-lane__count {
+  color: var(--text-faint);
+  font: var(--type-mono-small);
+  letter-spacing: 0;
+}
+.cohorte-lane__rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cohorte-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-10);
+  padding: 9px var(--space-12);
+}
+.cohorte-row__tile {
+  display: flex;
+  flex-shrink: 0;
+}
+.cohorte-row__state {
+  flex-shrink: 0;
+  margin-top: var(--space-2);
+}
+.cohorte-row__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.cohorte-row__title {
+  font: var(--type-ui-medium);
+  color: var(--text-primary);
+}
+.cohorte-row__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font: var(--type-small);
+}
+/* The detail gives way first, then the id; what is asked stays whole. */
+.cohorte-row__id {
+  flex: 0 1 auto;
+  min-width: 6ch;
+  font: var(--type-mono-small);
+  color: var(--text-muted);
+}
+.cohorte-row__sep {
+  color: var(--text-faint);
+}
+.cohorte-row__ask {
+  flex-shrink: 0;
+}
+.cohorte-row__ask--neutral {
+  color: var(--text-muted);
+}
+.cohorte-row__ask--attention {
+  color: var(--state-attention-text);
+}
+.cohorte-row__ask--danger {
+  color: var(--state-danger-text);
+}
+.cohorte-row__ask--running {
+  color: var(--state-running);
+}
+.cohorte-row__ask--success {
+  color: var(--state-success-text);
+}
+.cohorte-row__detail {
+  flex: 1 1000 0;
+  min-width: 0;
+}
+.cohorte-row__figure {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font: var(--type-mono-small);
+}
+
+@container (max-width: 340px) {
+  .cohorte-row__detail {
+    display: none;
+  }
+}

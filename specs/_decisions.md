@@ -108,6 +108,8 @@
 - 2026-12-10 · ui · Acceptance criteria are ticked by the user only; a session may PROPOSE with evidence — because an agent grading its own work closes the loop it should be checked by · jira-tickets
 - 2026-12-13 · scope · One tracker query per mapped project, ≤ 50 rows each, still on open and never on disk — because each account and project has its own idea of "my tickets" · amends 2026-12-10 scope · jira-multi-account
 - 2026-12-23 · surfaces · The Cohorte integration is removed from the app whole (views, Jira bridge, Jira epics), so that it can be designed again from a clean base — because three layers had grown on each other and each change touched all of them; until that new design exists the app starts no `cohorte` process, and this line forbids nothing about it · remove-cohorte-integration
+- 2026-12-23 · api · Cohorte state comes only from `cohorte watch` snapshots, mapped to a lane in the core; a state it does not name is `unknown`, never guessed · see-my-cohorte-tickets-and-how-many-wait-for-me
+- 2026-12-23 · data · A project's Cohorte folder is its account's config dir unless the project names another — because accounts cannot point at an existing folder · see-my-cohorte-tickets-and-how-many-wait-for-me
 
 ## Superseded
 

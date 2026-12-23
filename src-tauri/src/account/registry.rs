@@ -147,7 +147,9 @@ pub fn persist(app: &AppHandle, inner: &AccountInner) -> Result<(), AppError> {
         )
     })?;
     let doc = retained_registry_doc(inner);
-    crate::permissions::write_json_atomic(&path, &doc)
+    crate::permissions::write_json_atomic(&path, &doc)?;
+    crate::registry_signal::changed();
+    Ok(())
 }
 
 // ---------- FR-2/FR-4: the list ----------

@@ -80,6 +80,13 @@ export const createProjectsSlice: StateCreator<AppState, [], [], ProjectsState> 
     }
 
     const first = firstSessionInProject(s.sessions, id);
+    // see-my-cohorte-tickets FR-10: a scope change made on the Cohorte screen stays on it,
+    // and an empty project opens no new-session modal from there.
+    if (s.mainTab === 'cohorte') {
+      if (first) s.setActiveSessionId(first.id);
+      set({ projectSwitchRollback: null });
+      return;
+    }
     if (first) {
       s.setActiveSessionId(first.id);
       // Same rule as picking a card in the sidebar: arriving at a session means

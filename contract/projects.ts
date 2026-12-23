@@ -43,6 +43,11 @@ export interface ProjectMeta {
   rootExists: boolean;
   /** project-groups FR-6: the group this project belongs to; absent ⇒ ungrouped. */
   groupId?: GroupId;
+  /**
+   * The folder holding this project's Cohorte tickets (absolute path); absent ⇒ the
+   * folder of the project's account. See contract/cohorte-tickets.ts.
+   */
+  cohorteDir?: string;
 }
 
 // ---------- project-groups: the entity ----------
@@ -167,6 +172,12 @@ export interface ProjectUpdateRequest {
    * "inherit" — this is how a default is cleared (FR-7).
    */
   defaults?: ProjectDefaults;
+  /**
+   * A string sets it, `null` clears it, omitted leaves it. The core trims it and expands a
+   * leading `~/`. Not absolute or not an existing directory ⇒ 'INVALID_INPUT', and nothing
+   * of the update is written.
+   */
+  cohorteDir?: string | null;
 }
 /**
  * Changing `root` does NOT re-link, unlink, or move any session (FR-7).

@@ -21,6 +21,7 @@
 // piece of project state that reaches other features — SessionMeta.projectId —
 // rides on the existing `session.meta` SessionEvent.
 
+mod cohorte_dir;
 mod commands;
 mod registry;
 mod repo_brief;
@@ -29,6 +30,7 @@ mod standards;
 /// observer `profiles_remove` notifies instead of calling in here by name.
 mod teardown;
 
+pub use cohorte_dir::*;
 pub use commands::*;
 pub use registry::*;
 pub use repo_brief::*;
@@ -140,6 +142,13 @@ pub struct Project {
     /// discipline as every `ProjectDefaults` field.
     #[serde(rename = "groupId", default, skip_serializing_if = "Option::is_none")]
     group_id: Option<String>,
+    /// The folder holding this project's Cohorte tickets; absent ⇒ its account's.
+    #[serde(
+        rename = "cohorteDir",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    cohorte_dir: Option<String>,
 }
 
 /// Mirrors `ProjectMeta` in contract/projects.ts — a `Project` plus the derived
@@ -158,6 +167,8 @@ pub struct ProjectMeta {
     root_exists: bool,
     #[serde(rename = "groupId", skip_serializing_if = "Option::is_none")]
     group_id: Option<String>,
+    #[serde(rename = "cohorteDir", skip_serializing_if = "Option::is_none")]
+    cohorte_dir: Option<String>,
 }
 
 // ---------- project-groups: the entity ----------

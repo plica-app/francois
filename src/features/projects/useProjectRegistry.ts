@@ -44,6 +44,11 @@ export interface ProjectRegistry {
   setRootDraft: (n: string) => void;
   draftOwner: string | null;
   syncDrafts: (p: ProjectMeta | undefined) => void;
+  /** The *Cohorte folder* field's text. */
+  cohorteDraft: string;
+  setCohorteDraft: (value: string) => void;
+  /** Reseed the field after a write, only while it still belongs to `projectId`. */
+  syncCohorteDraft: (projectId: string, value: string) => void;
   errors: Record<ProjectSection, string | null>;
   setError: (section: ProjectSection, message: string | null) => void;
   reload: (preferId?: string | null) => Promise<void>;
@@ -83,6 +88,8 @@ export function useProjectRegistry(): ProjectRegistry {
   // Which project the Identity drafts belong to. Free-text state outlives a
   // selection change, so the commit guard needs to know whose text this is.
   const [draftOwner, setDraftOwner] = useState<string | null>(null);
+  // Owned by project id so a write landing after a selection change cannot paint the wrong row.
+  const [cohorte, setCohorte] = useState<{ owner: string | null; value: string }>({ owner: null, value: '' });
   const [errors, setErrors] = useState<Record<ProjectSection, string | null>>(EMPTY_SECTION_ERRORS);
   const [removeConfirm, setRemoveConfirm] = useState(false);
   // project-groups FR-19/FR-20: the groups block's own inline errors + the
@@ -99,7 +106,15 @@ export function useProjectRegistry(): ProjectRegistry {
     setNameDraft(p?.name ?? '');
     setRootDraft(p?.root ?? '');
     setDraftOwner(p?.id ?? null);
+    setCohorte((prev) =>
+      // A refused path stays typed when another Identity field saves on the same project.
+      prev.owner === (p?.id ?? null) && errors.cohorte !== null ? prev : { owner: p?.id ?? null, value: p?.cohorteDir ?? '' },
+    );
   };
+
+  const setCohorteDraft = (value: string) => setCohorte((prev) => ({ ...prev, value }));
+  const syncCohorteDraft = (projectId: string, value: string) =>
+    setCohorte((prev) => (prev.owner === projectId ? { owner: projectId, value } : prev));
 
   // FR-32: the ONE read path — on open and after every registry mutation.
   const reload = async (preferId?: string | null): Promise<void> => {
@@ -176,6 +191,7 @@ export function useProjectRegistry(): ProjectRegistry {
     setError('identity', null);
     setError('defaults', null);
     setError('standards', null);
+    setError('cohorte', null);
     if (selectedId === null) {
       setStandards(null);
       setNotes('');
@@ -233,6 +249,9 @@ export function useProjectRegistry(): ProjectRegistry {
     setRootDraft,
     draftOwner,
     syncDrafts,
+    cohorteDraft: cohorte.value,
+    setCohorteDraft,
+    syncCohorteDraft,
     errors,
     setError,
     reload,
