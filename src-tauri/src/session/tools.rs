@@ -644,6 +644,20 @@ mod tests {
         assert_eq!(tool_summary("Read", &input, "/proj/acme"), "src/x.ts");
     }
 
+    /// PLIC-31 V5-1: the step row beside a pending card never cuts or joins lines in silence.
+    #[test]
+    fn a_cut_or_multi_line_command_summary_says_so() {
+        let s = |c: String| tool_summary("Bash", &json!({ "command": c }), "");
+        let long = s("y".repeat(90));
+        assert_eq!(long.chars().count(), 60);
+        assert!(long.ends_with('\u{2026}'), "{long}");
+        assert_eq!(s("y".repeat(60)), "y".repeat(60));
+        assert_eq!(
+            s("git status # ok\r\nEVIL".into()),
+            "git status # ok \u{23CE} EVIL"
+        );
+    }
+
     #[test]
     fn grep_summary_truncates() {
         let long = "x".repeat(80);

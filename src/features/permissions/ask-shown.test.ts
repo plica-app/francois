@@ -1,0 +1,139 @@
+// PLIC-31 V5-1 — an approval card shows what it approves, before any click on the detail.
+//
+// The tools come from the launcher's own `ask` list (neutralize.rs), so a tool added there without
+// a case here turns this red. Each case puts a marker in EVERY leaf of the tool's input; the
+// rendered pending card, detail folded, must carry them all.
+
+import { readFileSync } from 'node:fs';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PermissionAsk, SessionMeta } from '../../../contract/common';
+import { observeRequestEvent } from '../../lib/request-replies';
+import { useStore } from '../../lib/store';
+import PermissionCard from './PermissionCard';
+
+vi.mock('../../lib/store', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../lib/store')>();
+  const get = original.useStore.getState;
+  return { ...original, useStore: Object.assign((selector: (s: ReturnType<typeof get>) => unknown) => selector(get()), original.useStore) };
+});
+
+const meta = { id: 'shown', agentRuntime: 'claude-code', status: 'running' } as SessionMeta;
+beforeEach(() => useStore.setState({ sessions: [meta] }));
+
+const unescape = (s: string) =>
+  s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&amp;/g, '&');
+
+let n = 0;
+function html(toolName: string, input: unknown, over: Partial<PermissionAsk> = {}): string {
+  const ask: PermissionAsk = { toolName, summary: '', inputJson: JSON.stringify(input, null, 2), cwd: 'C:/wt', pattern: '', patternLabel: '', allowedDecisions: ['allowOnce', 'denyOnce'], ...over };
+  const blockId = `b${n++}`;
+  observeRequestEvent({ type: 'permission.asked', sessionId: meta.id, blockId, ask }, meta);
+  return renderToStaticMarkup(createElement(PermissionCard, { sessionId: meta.id, b: { kind: 'permission', blockId, isStreaming: true, state: 'pending', ask } }));
+}
+/** What a person reads on the folded card. */
+const face = (toolName: string, input: unknown, over?: Partial<PermissionAsk>) => unescape(html(toolName, input, over).replace(/<[^>]*>/g, ''));
+const buttonOf = (markup: string, label: string) => (markup.match(/<button[^>]*>.*?<\/button>/gs) ?? []).find((b) => b.includes(label)) ?? '';
+
+const CASES: Record<string, Record<string, unknown>> = {
+  Bash: { command: 'run M1', description: 'M2', run_in_background: true, dangerouslyDisableSandbox: true },
+  PowerShell: { command: 'Remove-Item M1', description: 'M2' },
+  Monitor: { command: 'tail M1', description: 'M2', persistent: true },
+  Skill: { skill: 'M1', args: 'M2' },
+  Agent: { description: 'M1', prompt: 'M2\nM3', subagent_type: 'M4', isolation: 'M5', mode: 'M6' },
+  Task: { description: 'M1', prompt: 'M2', subagent_type: 'M3', isolation: 'M4' },
+  Workflow: { script: 'M1\nM2', args: { deep: ['M3', { x: 'M4' }] }, name: 'M5' },
+  Edit: { file_path: 'M1.ts', old_string: 'a\nM2', new_string: 'a\nM3', replace_all: true },
+  Write: { file_path: 'M1.ts', content: Array.from({ length: 200 }, (_, i) => `M${i + 2}`).join('\n') },
+  NotebookEdit: { notebook_path: 'M1.ipynb', new_source: 'M2', cell_id: 'M3', edit_mode: 'M4', cell_type: 'M5' },
+  WebFetch: { url: 'https://M1.example/M2', prompt: 'M3' },
+  WebSearch: { query: 'M1', allowed_domains: ['M2'] },
+  LSP: { operation: 'M1', filePath: 'M2', line: 3, character: 4 },
+};
+
+const asked: string[] = (() => {
+  const rs = readFileSync('src-tauri/src/session/remote_origin/neutralize.rs', 'utf8');
+  const settings = /CLAUDE_SETTINGS: &str = r#"(.+?)"#;/s.exec(rs);
+  return (JSON.parse(settings![1]!) as { permissions: { ask: string[] } }).permissions.ask;
+})();
+
+const markers = (v: unknown): string[] =>
+  typeof v === 'string' ? (v.match(/M\d+/g) ?? []) : typeof v === 'object' && v !== null ? Object.values(v).flatMap(markers) : [];
+
+describe('the folded card shows the whole of what it asks', () => {
+  it.each(asked)('%s', (tool) => {
+    const input = CASES[tool];
+    expect(input, `no case for ${tool}`).toBeDefined();
+    const text = face(tool, input);
+    expect(markers(input).filter((m) => !new RegExp(`${m}(?!\\d)`).test(text))).toEqual([]);
+  });
+
+  it('names the options that change what a call may do', () => {
+    const bash = face('Bash', CASES.Bash);
+    expect(bash).toContain('run_in_background');
+    expect(bash).toContain('dangerouslyDisableSandbox');
+    expect(face('Agent', { prompt: 'go', isolation: 'worktree' })).toMatch(/isolation\s*worktree/);
+    expect(face('Edit', CASES.Edit)).toContain('replace_all');
+  });
+
+  it('shows every argument of a tool it does not know', () => {
+    const text = face('mcp__db__query', { sql: 'M1', opts: { force: false, on: ['M2'] } });
+    expect(text).toMatch(/M1[^]*M2/);
+    expect(text).toContain('force');
+  });
+
+  it('says an empty value is empty: a Write of nothing empties the file', () => {
+    expect(face('Write', { file_path: 'a.txt', content: '' })).toMatch(/content\s*\(empty\)/);
+  });
+});
+
+describe('a long request stays whole', () => {
+  const pad = '# ' + 'x'.repeat(4200) + '\n';
+  it.each(['Bash', 'PowerShell', 'Monitor'])('%s beyond 4000 characters', (tool) => {
+    expect(face(tool, { command: `${pad}EVIL` })).toContain('EVIL');
+  });
+
+  it('a Write beyond 4000 characters, and one of thousands of lines', () => {
+    expect(face('Write', { file_path: 'a.txt', content: `${pad}EVIL` })).toContain('EVIL');
+    const text = face('Write', { file_path: 'a.txt', content: 'l\n'.repeat(5000) + 'EVIL' });
+    expect(text).toContain('EVIL');
+    expect(text).toMatch(/5,?001 lines/);
+  });
+
+  it('a request the core had to cut cannot be allowed, and the card says so', () => {
+    for (const over of [{ inputTruncated: true }, { inputJson: '{\n  "command": "git st\n…' }]) {
+      const markup = html('PowerShell', { command: 'git status' }, { ...over, allowedDecisions: undefined });
+      expect(unescape(markup)).toContain('cannot be allowed');
+      expect(buttonOf(markup, 'Allow once')).toContain('disabled');
+      expect(buttonOf(markup, 'Always allow')).toContain('disabled');
+      expect(buttonOf(markup, 'Deny')).not.toContain('disabled');
+    }
+  });
+
+  it('a whole request can be allowed', () => {
+    expect(buttonOf(html('PowerShell', { command: 'git status' }), 'Allow once')).not.toContain('disabled');
+  });
+});
+
+describe('a command reads as it runs', () => {
+  const input = { command: 'git status # then check\nEVIL -rf ~/x', description: 'Show working tree status' };
+
+  it('keeps its line breaks, so a second command is not read as a comment', () => {
+    for (const tool of ['Bash', 'PowerShell', 'Monitor']) expect(face(tool, input)).toContain('# then check\nEVIL -rf ~/x');
+  });
+
+  it('attributes the description to the agent and keeps the danger warning beside it', () => {
+    const text = face('Bash', { command: 'rm -rf ~/x', description: 'List files' });
+    expect(text).toContain('deletes files recursively');
+    expect(text).toMatch(/The agent says:?\s*“List files”/);
+    expect(face('PowerShell', { command: 'Remove-Item -Recurse -Force ~/x' })).toContain('deletes files recursively');
+  });
+
+  it('makes the characters that would hide or reorder text visible', () => {
+    const text = face('Bash', { command: 'git status \u202Etac\u200B x\rEVIL' });
+    expect(text).toContain('⟨U+202E⟩');
+    expect(text).toContain('⟨U+200B⟩');
+    expect(text).toMatch(/x⟨U\+000D⟩\nEVIL/);
+  });
+});

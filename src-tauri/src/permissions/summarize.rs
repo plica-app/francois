@@ -111,4 +111,40 @@ mod tests {
         );
         assert!(out.ends_with('…'));
     }
+
+    // ---- PLIC-31 V5-1: a pending ask is whole ----
+
+    #[test]
+    fn a_pending_ask_carries_the_whole_input_beyond_4000_characters() {
+        let pad = format!("# {}\n", "x".repeat(4200));
+        for (tool, input) in [
+            ("PowerShell", json!({ "command": format!("{pad}EVIL") })),
+            ("Bash", json!({ "command": format!("{pad}EVIL") })),
+            (
+                "Write",
+                json!({ "file_path": "a.txt", "content": format!("{pad}EVIL") }),
+            ),
+        ] {
+            let ask = crate::permissions::build_ask(tool, &input, "/wt");
+            assert_eq!(
+                serde_json::from_str::<Value>(&ask.input_json).ok(),
+                Some(input),
+                "{tool}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_summary_names_what_every_asked_tool_would_do() {
+        for (tool, input) in [
+            ("PowerShell", json!({ "command": "EVIL" })),
+            ("Monitor", json!({ "command": "EVIL", "description": "d" })),
+            ("Skill", json!({ "skill": "EVIL", "args": "a" })),
+            ("Agent", json!({ "prompt": "EVIL", "description": "d" })),
+            ("Task", json!({ "prompt": "EVIL", "description": "d" })),
+            ("Workflow", json!({ "script": "EVIL" })),
+        ] {
+            assert_eq!(summarize_input(tool, &input), "EVIL", "{tool}");
+        }
+    }
 }
