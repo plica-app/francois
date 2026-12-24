@@ -176,7 +176,7 @@ pub fn blocking_prompt(normalized: &str) -> Option<&'static str> {
     if normalized.contains(MCP) && normalized.contains(MCP_CONFIRM) {
         return Some(
             "the Remote Control host is waiting for MCP server approval in this folder — \
-             approve it in the MCP SERVERS panel [4], then retry",
+             approve it in the MCP servers view, then retry",
         );
     }
     if normalized.contains(TRUST_DIALOG)
@@ -185,7 +185,7 @@ pub fn blocking_prompt(normalized: &str) -> Option<&'static str> {
     {
         return Some(
             "Claude Code has not been told it may run in this folder — \
-             trust it in the MCP SERVERS panel [4], then retry",
+             trust it in the MCP servers view, then retry",
         );
     }
     None
@@ -513,7 +513,7 @@ mod tests {
         let why = blocking_prompt(&normalize_pty(raw)).expect("should detect the stall");
         assert!(why.contains("MCP server approval"), "actionable: {why}");
         assert!(
-            why.contains("panel [4]"),
+            why.contains("in the MCP servers view"),
             "should point at the in-app fix, not a terminal: {why}"
         );
     }
@@ -550,7 +550,7 @@ mod tests {
         let raw = "Error: Workspace not trusted. Please run `claude` in D:\\repo first \
                    to review and accept the workspace trust dialog.";
         let why = blocking_prompt(&normalize_pty(raw)).expect("must be diagnosed");
-        assert!(why.contains("panel [4]"), "actionable: {why}");
+        assert!(why.contains("in the MCP servers view"), "actionable: {why}");
     }
 
     #[test]

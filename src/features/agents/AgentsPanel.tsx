@@ -152,7 +152,7 @@ export default function AgentsPanel({ sessionId }: { sessionId: string | null })
       onClick={() => setFocusedPane('agents')}
       className={focused ? 'agents-panel agents-panel--focused' : 'agents-panel'}
     >
-      <PanelHeader title="AGENTS" count={agents.size} paneKey={3} focused={focused} />
+      <PanelHeader title="AGENTS" count={agents.size} focused={focused} />
 
       <AgentsListBody
           capability={capability}

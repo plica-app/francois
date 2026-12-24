@@ -391,7 +391,7 @@ export default function AdoptCloudSessionModal({ onClose }: { onClose: () => voi
         {inFlight && (
           <div className="cloud-modal__hint">
             {/* Honest: §5 has no cancel channel, so leaving stops watching, not adopting. */}
-            leaving keeps the adoption running — the session appears in pane [1] when it is ready
+            leaving keeps the adoption running — the session appears in the roster when it is ready
           </div>
         )}
       </ModalBody>

@@ -156,7 +156,7 @@ export default function AppBar({ appVersion }: AppBarProps) {
           <button
             type="button"
             className={nav === 'sessions' ? 'app-bar__nav-item app-bar__nav-item--on' : 'app-bar__nav-item'}
-            title="the selected session · 2"
+            title="the selected session"
             onClick={() => go('session')}
           >
             <MessagesSquare className="app-bar__nav-icon" size={14} aria-hidden />

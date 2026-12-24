@@ -98,7 +98,7 @@ export default function McpPanel({ sessionId }: { sessionId: string | null }) {
       <div className="mcp-header">
         <span className={focused ? 'mcp-header-title mcp-header-title--focused' : 'mcp-header-title'}>MCP SERVERS</span>
         <div className="mcp-header-right">
-          <span className="mcp-header-count">{servers.length} · [4]</span>
+          <span className="mcp-header-count">{servers.length}</span>
           {/* pi-skills-capabilities FR-4: the toolbar must agree with the body
               below it — attaching a server is exactly the `mcp` capability. */}
           <span
