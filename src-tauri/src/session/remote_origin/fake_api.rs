@@ -310,6 +310,8 @@ pub(super) struct ScriptSeen {
     pub leaks: usize,
     /// The messages of every model turn whose script is empty (a peer session's: what it heard).
     pub bodies: Vec<String>,
+    /// The main loop's first request, whole (system prompt and tools included).
+    pub first: String,
 }
 
 pub(super) struct ScriptedApi {
@@ -404,6 +406,9 @@ fn serve_scripted(
                 if is_sub {
                     s.sub = results;
                 } else {
+                    if s.first.is_empty() {
+                        s.first = body.to_string();
+                    }
                     s.main = results;
                 }
                 match steps.get(n) {

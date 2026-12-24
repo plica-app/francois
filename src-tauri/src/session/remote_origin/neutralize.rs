@@ -166,30 +166,45 @@ pub(crate) const CLAUDE_DENY: &[&str] = &[
     "mcp__*",
 ];
 
+/// Refused too, last of the `deny` list: Claude Code's notes on a project
+/// (`<config>/projects/<project>/memory/`, shared by every worktree of a repository), which
+/// `blockReadsOutsideWorkingDirectories` leaves readable. A static pattern, so the same argv holds
+/// whatever account folder is used: a project's folder is named after its path, `C--…`, hence
+/// `*--*`, which keeps a repository's own `projects/x/memory/` free.
+#[cfg(test)]
+pub(crate) const CLAUDE_DENY_MEMORY: &str = "Read(//**/projects/*--*/memory/**)";
+
 /// The `--tools` value: free then asked, nothing else. The lock that does not depend on knowing
 /// a tool's name: one that a later CLI or the person's account adds is not offered, to subagents
 /// either. It does not cover MCP tools, hence `mcp__*` in the refused list.
 pub(crate) const CLAUDE_TOOLS: &str = "Read,Grep,Glob,AskUserQuestion,EnterPlanMode,ExitPlanMode,TaskCreate,TaskGet,TaskList,TaskUpdate,TaskStop,TodoWrite,ReportFindings,ToolSearch,Bash,PowerShell,Monitor,Skill,Agent,Task,Workflow,Edit,Write,NotebookEdit,WebFetch,WebSearch,LSP";
 
-/// The `--settings` value: `ask` on `CLAUDE_ASK`, `deny` on `CLAUDE_DENY`, and no file read
-/// outside the worktree. Supplied by the launcher, never by the repository (`--setting-sources
+/// The `--settings` value: `ask` on `CLAUDE_ASK`, `deny` on `CLAUDE_DENY` and
+/// `CLAUDE_DENY_MEMORY`, no file read outside the worktree, no auto memory. Supplied by the launcher, never by the repository (`--setting-sources
 /// user` keeps the project's files out).
 ///
 /// `blockReadsOutsideWorkingDirectories` (Claude Code 2.1.257 and later; an older one ignores it
 /// silently, so [`super::program::CLAUDE_MIN_VERSION`] refuses it) refuses `Read` / `Grep` /
 /// `Glob`, and the `@path` mentions of a message, outside the session's folder: absolute paths,
 /// `..`, `~`, UNC, junctions, in subagents, in `plan` and `default`, whatever the person's `allow`
-/// rules say. `true` holds from any scope. A folder the person's own `additionalDirectories`
-/// names stays readable. It does not hold a command the person approved.
-pub(crate) const CLAUDE_SETTINGS: &str = r#"{"permissions":{"ask":["Bash","PowerShell","Monitor","Skill","Agent","Task","Workflow","Edit","Write","NotebookEdit","WebFetch","WebSearch","LSP"],"deny":["SendMessage","ListAgents","EnterWorktree","ExitWorktree","CronCreate","CronDelete","CronList","ScheduleWakeup","RemoteTrigger","PushNotification","SendUserFile","SendFeedback","ShareOnboardingGuide","Artifact","ArtifactComments","ArtifactData","ArtifactCheck","SendToProject","SendToProjectContext","SavePlugin","CodeHost","DesignSync","REPL","McpEvents","ReadNotifications","McpTaskCheck","WaitForMcpServers","ListMcpResourcesTool","ReadMcpResourceTool","ReadMcpResourceDirTool","ListConnectors","SuggestConnectors","SearchMcpRegistry","ListPlugins","SearchPlugins","SuggestPluginInstall","ListSkills","SearchSkills","SuggestSkills","propose_skills","EndConversation","mcp__*"],"blockReadsOutsideWorkingDirectories":true}}"#;
+/// rules say. `true` holds from any scope. `blockFileToolReadsOutsideWorkingDirectories` (V5-7)
+/// closes what it leaves open: the folders of the person's own `additionalDirectories`.
+/// `autoMemoryEnabled: false` (V5-2) keeps `MEMORY.md` out of the first request, against the
+/// person's own `true`; it does not stop a read, `CLAUDE_DENY_MEMORY` does ([`super::memory_trap_tests`]).
+/// Still readable: Claude Code's own files of the session, the transcripts it filed under the
+/// worktree's folder, the person's skills. None of this holds a command the person approved.
+pub(crate) const CLAUDE_SETTINGS: &str = r#"{"permissions":{"ask":["Bash","PowerShell","Monitor","Skill","Agent","Task","Workflow","Edit","Write","NotebookEdit","WebFetch","WebSearch","LSP"],"deny":["SendMessage","ListAgents","EnterWorktree","ExitWorktree","CronCreate","CronDelete","CronList","ScheduleWakeup","RemoteTrigger","PushNotification","SendUserFile","SendFeedback","ShareOnboardingGuide","Artifact","ArtifactComments","ArtifactData","ArtifactCheck","SendToProject","SendToProjectContext","SavePlugin","CodeHost","DesignSync","REPL","McpEvents","ReadNotifications","McpTaskCheck","WaitForMcpServers","ListMcpResourcesTool","ReadMcpResourceTool","ReadMcpResourceDirTool","ListConnectors","SuggestConnectors","SearchMcpRegistry","ListPlugins","SearchPlugins","SuggestPluginInstall","ListSkills","SearchSkills","SuggestSkills","propose_skills","EndConversation","mcp__*","Read(//**/projects/*--*/memory/**)"],"blockReadsOutsideWorkingDirectories":true,"blockFileToolReadsOutsideWorkingDirectories":true},"autoMemoryEnabled":false}"#;
 
 /// The card's lines: S1, then what the closed list adds.
 const CARD_ASKS: &str = "Every command the agent wants to run, every file edit and every web \
 request asks for your approval first (Bash, PowerShell, monitors, skills, subagents, WebFetch, \
-WebSearch). What you approve runs with your rights.";
+WebSearch). What you approve runs with your rights. An approved subagent may ask for its own \
+worktree of your repository, which the checks of this launch have not seen; an approved edit may \
+start a language server from your own plugins.";
 const CARD_CLOSED: &str =
-    "The agent's file tools read only the mission's folder, and folders your \
-own Claude Code settings add. It cannot message your other sessions, send notifications or \
+    "The agent's file tools read only the mission's folder, your own skills and Claude Code's \
+own files for this folder, earlier transcripts included. Claude Code's memory of your project is \
+not given to it. It cannot message your other sessions, send notifications or \
 schedule work. A command you approve can still read and send anything you can.";
 
 /// Claude Code, flags checked against the CLI's own `--help` (2.1.345, again 2.1.357):
@@ -199,7 +214,8 @@ schedule work. A command you approve can still read and send anything you can.";
 /// * `--strict-mcp-config` with no `--mcp-config` — no MCP server at all, `.mcp.json` included
 ///   (a `-p` run otherwise starts the repository's undecided servers).
 ///
-/// `CLAUDE.md` is still read as text (R1). Candidates for MI-6 to weigh: `--restricted` (also
+/// The repository's `CLAUDE.md` is not loaded by itself either (V5-11, proved): the agent sees it only
+/// if it opens it (R1). Candidates for MI-6 to weigh: `--restricted` (also
 /// ignores the user's settings and refuses `bypassPermissions`, but removes Bash even after a
 /// local widening) and `--safe-mode`.
 ///
@@ -211,7 +227,7 @@ schedule work. A command you approve can still read and send anything you can.";
 ///
 /// Widening: `default` asks before every edit; commands ask in both modes (S1).
 pub(crate) static CLAUDE: RemoteOriginProfile = RemoteOriginProfile {
-    id: "claude-code-v3",
+    id: "claude-code-v4",
     label: "Claude Code",
     mission_provider: Some("claude"),
     card_notes: &[CARD_ASKS, CARD_CLOSED],
@@ -308,9 +324,10 @@ mod tests {
     #[test]
     fn claudes_tool_list_is_closed_and_every_way_out_asks_or_is_refused() {
         let v: serde_json::Value = serde_json::from_str(CLAUDE_SETTINGS).unwrap();
-        assert_eq!(v.as_object().unwrap().len(), 1, "permissions only");
+        assert_eq!(v.as_object().unwrap().len(), 2);
+        assert_eq!(v["autoMemoryEnabled"], false);
         let permissions = v["permissions"].as_object().unwrap();
-        assert_eq!(permissions.len(), 3);
+        assert_eq!(permissions.len(), 4);
         let list = |k: &str| -> Vec<&str> {
             permissions[k]
                 .as_array()
@@ -320,8 +337,12 @@ mod tests {
                 .collect()
         };
         assert_eq!(list("ask"), CLAUDE_ASK);
-        assert_eq!(list("deny"), CLAUDE_DENY);
+        assert_eq!(list("deny"), [CLAUDE_DENY, &[CLAUDE_DENY_MEMORY]].concat());
         assert_eq!(permissions["blockReadsOutsideWorkingDirectories"], true);
+        assert_eq!(
+            permissions["blockFileToolReadsOutsideWorkingDirectories"],
+            true
+        );
         let offered: Vec<&str> = CLAUDE_TOOLS.split(',').collect();
         assert_eq!(offered, [CLAUDE_FREE, CLAUDE_ASK].concat());
         // Each tool on one list only.
@@ -354,7 +375,7 @@ mod tests {
         for pair in [["--settings", CLAUDE_SETTINGS], ["--tools", CLAUDE_TOOLS]] {
             assert!(n.claude_args.windows(2).any(|w| w == pair));
         }
-        assert_eq!(n.id, "claude-code-v3");
+        assert_eq!(n.id, "claude-code-v4");
         assert!(n.card_notes[0].contains("approval") && n.card_notes[0].contains("web request"));
         assert!(n.card_notes[1].contains("only the mission's folder"));
     }

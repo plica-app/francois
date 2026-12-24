@@ -50,6 +50,8 @@ mod git_refusal_trap_tests;
 #[cfg(test)]
 mod launch_identity_tests;
 #[cfg(test)]
+mod memory_trap_tests;
+#[cfg(test)]
 mod session_git_cli_trap_tests;
 #[cfg(test)]
 mod session_git_trap_tests;

@@ -120,7 +120,7 @@ pub(crate) fn card(
         "disabled": [
             "The repository's settings, hooks and MCP servers are turned off for this session.",
             "Git runs with hooks, filters, LFS and submodules off, and nothing is fetched.",
-            "CLAUDE.md / AGENTS.md will still be read by the agent.",
+            "The repository's CLAUDE.md is not loaded by itself; the agent can still open it, like any file here.",
         ],
         "yourRules": "Your own user-level settings for this tool still apply, but no allow rule skips the approval of a command, a file edit or a web request.",
         "jira": {
@@ -163,7 +163,7 @@ mod tests {
             effort: None,
             response_mode: None,
             mode: "plan".into(),
-            neutralisation: "claude-code-v3+git-v1".into(),
+            neutralisation: "claude-code-v4+git-v1".into(),
             tool_args: vec!["--setting-sources".into(), "user".into()],
             git_env: vec![("GIT_LFS_SKIP_SMUDGE".into(), "1".into())],
             include_jira_comments: false,
