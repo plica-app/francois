@@ -20,7 +20,7 @@
 //!
 //! Pure over `Session`; the projection emits what these return.
 
-use super::agents::{evict_old_agents, revive_agent};
+use super::agents::{evict_old_agents, push_step, revive_agent};
 use super::*;
 use serde_json::Value;
 
@@ -38,6 +38,8 @@ pub(crate) enum AgentTaskLine {
         task_id: String,
         tool_use_id: String,
         failed: bool,
+        /// It was stopped on request, foreground or background (FRAN-180).
+        stopped: bool,
     },
 }
 
@@ -83,6 +85,10 @@ pub(crate) fn parse_agent_task_line(v: &Value) -> Option<AgentTaskLine> {
                 v.get("status").and_then(Value::as_str),
                 Some("failed" | "error" | "killed" | "stopped")
             ),
+            stopped: matches!(
+                v.get("status").and_then(Value::as_str),
+                Some("killed" | "stopped")
+            ),
         }),
         _ => None,
     }
@@ -118,6 +124,7 @@ pub(crate) fn apply_agent_task(
                 if !tool_use_id.is_empty() {
                     s.agent_by_tool.insert(tool_use_id, agent_id.clone());
                 }
+                s.agents_stopped.remove(&agent_id);
                 return revive_agent(s, &agent_id);
             }
             let agent = AgentInfo {
@@ -143,10 +150,24 @@ pub(crate) fn apply_agent_task(
             task_id,
             tool_use_id,
             failed,
+            stopped,
         } => {
             let Some(agent_id) = agent_for_task(s, &task_id, &tool_use_id) else {
                 return Vec::new();
             };
+            if stopped {
+                match s.agents.get_mut(&agent_id) {
+                    Some(a) if a.status == "running" => {
+                        a.status = "error".into();
+                        a.ended_at = Some(at);
+                    }
+                    _ => return Vec::new(),
+                }
+                s.agents_stopped.insert(agent_id.clone());
+                let out = push_step(s, &agent_id, "notice", None, "stopped", at);
+                evict_old_agents(s);
+                return out;
+            }
             // A synchronous dispatch is closed by its own tool_result, which
             // lands right after and carries the summary — closing it here
             // too would only emit a redundant update.
@@ -295,5 +316,55 @@ mod tests {
         assert_eq!(status(&s), vec!["error"]);
         let mut empty = test_session();
         assert!(apply(&mut empty, notification("toolu_x", "completed")).is_empty());
+    }
+
+    // FRAN-180. Order captured from CLI 2.1.357 answering `stop_task`: the
+    // `stopped` notification first, THEN the aborted tool call's own lines.
+    fn late_line(s: &mut Session, id: &str) -> Vec<AgentEmission> {
+        let line = json!({ "type": "user", "parent_tool_use_id": "toolu_agent", "agent_id": "aad9fe",
+            "message": { "content": [{ "type": "text", "text": "[Request interrupted by user for tool use]" }] } });
+        super::super::agents::apply_attributed_line(s, id, &line, "/x", 20)
+    }
+
+    #[test]
+    fn a_stopped_agent_is_not_brought_back_by_its_late_lines_but_a_resume_is_real() {
+        let mut s = test_session();
+        apply(&mut s, started("toolu_agent"));
+        let id = s.agent_order[0].clone();
+        let ems = apply(&mut s, notification("toolu_agent", "stopped"));
+        assert_eq!(status(&s), vec!["error"]);
+        assert_eq!(s.agents[&id].last_activity.as_deref(), Some("stopped"));
+        assert!(ems
+            .iter()
+            .any(|e| matches!(e, AgentEmission::Step { step, .. } if step.label == "stopped")));
+        late_line(&mut s, &id);
+        assert_eq!(status(&s), vec!["error"], "a late line is not life");
+        // SendMessage can still wake it: `task_started` is a new run.
+        apply(&mut s, started("toolu_send"));
+        assert_eq!(status(&s), vec!["running"]);
+        late_line(&mut s, &id);
+        assert_eq!(status(&s), vec!["running"]);
+    }
+
+    #[test]
+    fn a_stopped_foreground_agent_closes_at_once_and_its_result_changes_nothing() {
+        let mut s = test_session();
+        let mut line = started("toolu_agent");
+        line["is_backgrounded"] = json!(false);
+        apply(&mut s, line);
+        let id = s.agent_order[0].clone();
+        apply(&mut s, notification("toolu_agent", "stopped"));
+        assert_eq!(status(&s), vec!["error"]);
+        let task = s.agents[&id].task.clone();
+        let ems = super::super::agents::apply_dispatch_result(
+            &mut s,
+            &id,
+            "[Request interrupted by user for tool use]",
+            true,
+            30,
+        );
+        assert!(ems.is_empty());
+        assert_eq!(s.agents[&id].task, task, "the card keeps its task");
+        assert_eq!(s.agents[&id].ended_at, Some(10));
     }
 }

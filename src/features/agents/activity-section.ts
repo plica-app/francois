@@ -84,6 +84,13 @@ export function activityElapsed(item: Pick<ActivityItem, 'startedAt' | 'endedAt'
   return formatElapsed(Math.max(0, (item.endedAt ?? now) - item.startedAt));
 }
 
+/** The stops still in flight. An agent that left `running` has settled its
+ *  stop, so the control is offered again if it is resumed later. */
+export function pendingStops(stopping: ReadonlySet<string>, groups: ActivityGroups): ReadonlySet<string> {
+  const next = new Set(stoppableIds(groups).filter((id) => stopping.has(id)));
+  return next.size === stopping.size ? stopping : next;
+}
+
 /** The ids "Stop all" would stop. */
 export function stoppableIds(groups: ActivityGroups): string[] {
   return groups.running.filter((i) => i.stoppable).map((i) => i.id);

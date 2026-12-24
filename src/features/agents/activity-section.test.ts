@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentInfo, WorkflowRun } from '../../../contract/common';
-import { activityElapsed, groupActivity, stoppableIds } from './activity-section';
+import { activityElapsed, groupActivity, pendingStops, stoppableIds } from './activity-section';
 
 const agent = (id: string, status: AgentInfo['status'], startedAt: number, extra: Partial<AgentInfo> = {}): AgentInfo => ({
   id,
@@ -59,6 +59,14 @@ describe('groupActivity', () => {
   it('stops only running subagents', () => {
     const g = groupActivity([agent('a', 'running', 0), agent('b', 'idle', 1)], [run('w', 'running', 2)]);
     expect(stoppableIds(g)).toEqual(['a']);
+  });
+
+  // FRAN-180: a stopped agent can be resumed, and must be stoppable again.
+  it('forgets a stop once its agent settled, and keeps the ones in flight', () => {
+    const g = groupActivity([agent('a', 'error', 0, { endedAt: 5 }), agent('b', 'running', 1)], []);
+    expect([...pendingStops(new Set(['a', 'b']), g)]).toEqual(['b']);
+    const same = new Set(['b']);
+    expect(pendingStops(same, g)).toBe(same);
   });
 });
 

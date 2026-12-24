@@ -42,8 +42,6 @@ and a scrollable trail in the expanded card.
     (`session.rs`, the `result` line drops stdin so the CLI can exit); a background agent dies with
     that process. FR-16 finalizes accordingly — keeping agents alive across turns is a separate
     feature and would require the persistent-session runtime, not this spec.
-  - Actually *interrupting* a harness-side background agent from `francois:agents:kill`. The v1 note
-    in `session.rs` stands: kill is a local bookkeeping operation (FR-18).
   - Persisting the trail. It is in-memory, per session, discarded on restart (§6) — durable-sessions
     owns the transcript file and gains nothing here.
   - The nested rendering of a subagent's inner conversation inside the SESSION tab's subagent block.
@@ -191,11 +189,13 @@ and a scrollable trail in the expanded card.
     ` · {lastActivity}`, ellipsized to the row width. The elapsed portion never truncates.
   - `lastActivity` is rendered for every status, not only `running` — a finished agent's last line is
     its `ended with the turn` / completion notice, which is useful.
-- **FR-18.** Killing an agent (agents-panel FR-19/FR-20/FR-21) additionally appends an
-  `AgentStep { kind: 'notice', label: 'killed from the panel' }` and sets `endedAt = now` alongside
-  the existing `status: 'error'`. The v1 limitation is unchanged: the harness-side background agent is
-  not actually interrupted, so FR-11 may legitimately resurrect the card if it keeps emitting — that
-  is the honest reading of what happened and is not treated as an error.
+- **FR-18.** *(amended by FRAN-180)* Killing an agent (agents-panel FR-19/FR-20/FR-21) really stops it:
+  the core writes a `stop_task` control request naming the CLI's task id to the live process. The CLI
+  answers `success` even for a task it does not know, so that answer settles nothing. The card settles
+  on the `task_notification` with `status: 'stopped'`: `status: 'error'`, `endedAt = now` and an
+  `AgentStep { kind: 'notice', label: 'stopped' }`, for background and foreground agents alike. With
+  no confirmation within 10s, no live process or no known task id, the command fails and the card is
+  unchanged. A row added from the panel with no agent behind it is closed locally as `dismissed`.
 - **FR-19.** Expanding a card (agents-panel FR-13, `⏎`) issues `francois:agents:activity` for that
   `agentId` and renders the returned steps below the full task text. While the request is in flight
   the trail area renders nothing (no spinner, matching agents-panel's `loading` convention).
@@ -369,8 +369,9 @@ string (`elapsed` + `lastActivity`), and the `async` marker (`agent.background`)
 - **Two background agents complete and only FR-14 step 3 could have matched.** Step 3 requires
   *exactly one* running background agent, so with two in flight an unmatched notice is ignored and
   both are closed by FR-16 at turn end. No agent is ever attributed another's result.
-- **Inner activity arrives for an agent that was killed (FR-18).** FR-11 resurrects it to `running`.
-  Documented and intended — the kill did not actually stop the harness-side agent.
+- **Inner activity arrives for an agent that was stopped (FR-18).** The CLI emits the aborted tool
+  call's lines after its `stopped` notification. They join the trail but do not resurrect the card;
+  only a new `task_started` (a `SendMessage` resume) does.
 - **`agent.step` arrives for a collapsed or unknown card.** Ignored by the panel (FR-22); the core's
   trail is authoritative and FR-19 will serve it on expand.
 - **`activity` returns 200 steps but `stepCount` is 640.** The trail is a window (FR-12). The expanded

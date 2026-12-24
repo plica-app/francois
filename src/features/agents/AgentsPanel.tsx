@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AgentInfo, AppError } from '../../../contract/common';
-import { agentsActivity, agentsDispatch, agentsKill } from '../../lib/api';
+import { agentsActivity, agentsDispatch } from '../../lib/api';
 import { agentIdToDropForTrailError, collapseTrail, receiveTrailActivity, toggleTrail } from './agent-trail';
 import { setPaletteAgents } from '../palette/paletteData';
 import { useSessionMeta } from '../../lib/hooks/useSessionMeta';
@@ -10,6 +10,7 @@ import { HintBar } from '../../ui/HintBar';
 import { Modal, ModalHeader } from '../../ui/Modal';
 import { PanelHeader } from '../../ui/PanelHeader';
 import { AgentsListBody } from './AgentsListBody';
+import { stopAgent } from './stop-agent';
 import { useAgentsFeed } from './useAgentsFeed';
 import { useAgentsKeyboard } from './useAgentsKeyboard';
 import './agents.css';
@@ -77,7 +78,7 @@ export default function AgentsPanel({ sessionId }: { sessionId: string | null })
     // process-native-capabilities FR-5: an observed agent is not a stop control.
     if (!capability.available || pendingKill.has(agentId)) return;
     setPendingKill((prev) => new Set(prev).add(agentId));
-    const res = await agentsKill(agentId);
+    const res = await stopAgent(agentId);
     if (!res.ok) {
       setPendingKill((prev) => {
         const n = new Set(prev);

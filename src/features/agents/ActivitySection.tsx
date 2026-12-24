@@ -11,10 +11,9 @@
 // tabs use (useAgentsFeed / useWorkflowsFeed), scoped to this one session.
 
 import { LocateFixed } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { SessionMeta } from '../../../contract/common';
 import type { SessionPanelSectionProps } from '../../app/session-panel/sections';
-import { agentsKill } from '../../lib/api';
 import { clampPaneIndex, paneCount } from '../../lib/layoutStore';
 import { requestReveal } from '../../lib/transcriptReveal';
 import { useElapsedClock } from '../../lib/hooks/useElapsedClock';
@@ -30,8 +29,9 @@ import { StateIcon } from '../../ui/StateIcon';
 import { Tag } from '../../ui/Tag';
 import type { StateKind } from '../../ui/state-kind';
 import { useWorkflowsFeed } from '../workflows/useWorkflowsFeed';
-import { activityElapsed, groupActivity, stoppableIds, type ActivityItem } from './activity-section';
+import { activityElapsed, groupActivity, pendingStops, stoppableIds, type ActivityItem } from './activity-section';
 import './activity-section.css';
+import { stopAgent } from './stop-agent';
 import { useAgentsFeed } from './useAgentsFeed';
 
 /** The tab's compact figure: the subagents the fleet sync already counts as running. */
@@ -58,6 +58,7 @@ export default function ActivitySection({ session }: SessionPanelSectionProps) {
   const [stopping, setStopping] = useState<ReadonlySet<string>>(new Set());
 
   const groups = useMemo(() => groupActivity(agents.values(), runs.values()), [agents, runs]);
+  useEffect(() => setStopping((prev) => pendingStops(prev, groups)), [groups]);
   const now = useElapsedClock(groups.running.length > 0);
   const canStop = sessionCapability(session, 'subagents').available;
   const stoppable = canStop ? stoppableIds(groups).filter((id) => !stopping.has(id)) : [];
@@ -66,8 +67,8 @@ export default function ActivitySection({ session }: SessionPanelSectionProps) {
     if (ids.length === 0) return;
     setStopping((prev) => new Set([...prev, ...ids]));
     for (const id of ids) {
-      void agentsKill(id).then((res) => {
-        // Success clears on the next agent.update; a refusal re-arms the control.
+      void stopAgent(id).then((res) => {
+        // Success clears once the agent settles (pendingStops); a refusal re-arms the control.
         if (!res.ok)
           setStopping((prev) => {
             const next = new Set(prev);

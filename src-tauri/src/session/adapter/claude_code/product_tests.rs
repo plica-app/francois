@@ -471,6 +471,76 @@ fn an_agent_resumed_by_send_message_after_a_restart_shows_runs_and_ends() {
     assert_reaped(&fake);
 }
 
+/// FRAN-180: the agent's id once the CLI announced it, and its current status.
+fn running_agent(env: &TestEnv) -> String {
+    wait_event(env, |e| match e {
+        SessionEvent::AgentUpdate { agent } => Some(agent.id.clone()),
+        _ => None,
+    })
+}
+fn agent_status(env: &TestEnv, id: &str) -> String {
+    env.engine
+        .with_session("s1", |s| s.agents[id].status.clone())
+        .unwrap()
+}
+
+#[test]
+fn stopping_an_agent_reaches_the_cli_and_settles_on_its_confirmation() {
+    let fake = FakeClaude::new("stop-agent");
+    let (env, effects) = setup(None);
+    start(&env, &effects, &fake, "s1");
+    let id = running_agent(&env);
+    crate::session::agent_stop::stop_tracked_agent(
+        env.as_ref(),
+        "s1",
+        &id,
+        Duration::from_secs(10),
+    )
+    .unwrap();
+    let sent = fake.stdin().pop().unwrap();
+    assert_eq!(sent["type"], "control_request");
+    assert_eq!(
+        sent["request"],
+        serde_json::json!({ "subtype": "stop_task", "task_id": "task-beat" })
+    );
+    // The late lines of the aborted call are in by the time the turn is over.
+    assert_eq!(effects.settled(), vec!["finished"]);
+    assert_eq!(agent_status(&env, &id), "error");
+    let updates: Vec<String> = events(&env)
+        .into_iter()
+        .filter_map(|e| match e {
+            SessionEvent::AgentUpdate { agent } => Some(agent.status),
+            _ => None,
+        })
+        .collect();
+    let stopped = updates.iter().position(|s| s == "error").unwrap();
+    assert!(
+        updates[stopped..].iter().all(|s| s == "error"),
+        "never back to running: {updates:?}"
+    );
+    assert_reaped(&fake);
+}
+
+#[test]
+fn a_stop_the_cli_only_acknowledges_is_an_error_and_the_agent_stays_running() {
+    let fake = FakeClaude::new("stop-ignored");
+    let (env, effects) = setup(None);
+    start(&env, &effects, &fake, "s1");
+    let id = running_agent(&env);
+    let error = crate::session::agent_stop::stop_tracked_agent(
+        env.as_ref(),
+        "s1",
+        &id,
+        Duration::from_millis(500),
+    )
+    .unwrap_err();
+    assert_eq!(error.code, ErrorCode::RuntimeUnavailable);
+    assert_eq!(agent_status(&env, &id), "running");
+    let control = env.engine.with_session("s1", |s| s.current.clone());
+    control.flatten().unwrap().kill();
+    assert_reaped(&fake);
+}
+
 #[test]
 fn tool_use_and_result_project_as_one_settled_tool_block() {
     let fake = FakeClaude::new("tool");
