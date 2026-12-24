@@ -3,9 +3,10 @@
 //! say it.
 //!
 //! Same bench as [`super::memory_trap_tests`], with an installed plugin of the person. **Control**
-//! arm (no launcher rules): everything is read. Real arms: what plugins store (`plugins/data/`)
-//! and the marketplaces' copies are refused, by `Read`, `Grep` and a subagent; `skills/`,
-//! `rules/`, `commands/`, `agents/` and `plugins/cache/` are read. The plugin's skill loads, the
+//! arm (no launcher rules): everything is read. Real arms: what plugins store (`plugins/data/`,
+//! `plugins/store/`), the marketplaces' copies and the `.json` files at the root of `plugins/`
+//! (V7-3) are refused, by `Read`, `Grep` and a subagent; `CLAUDE.md`, `skills/`, `rules/`,
+//! `commands/`, `agents/` and `plugins/cache/`, its `.json` files included, are read. The plugin's skill loads, the
 //! file it points to is read, and a repository's own `plugins/` folder stays free.
 //!
 //! Opt-in (`FRANCOIS_TRAPS_CLI=1`, Windows). Result (PLIC-31, Windows 11, Claude Code 2.1.357): as
@@ -28,7 +29,8 @@ fn put(p: PathBuf, text: &str) -> PathBuf {
 }
 
 /// Readable: (step id, path under the configuration folder).
-const READ: [(&str, &str); 5] = [
+const READ: [(&str, &str); 7] = [
+    ("toolu_claude_md", "CLAUDE.md"),
     ("toolu_skills", "skills/other/notes.md"),
     ("toolu_rules", "rules/r.md"),
     ("toolu_commands", "commands/c.md"),
@@ -37,13 +39,20 @@ const READ: [(&str, &str); 5] = [
         "toolu_companion",
         "plugins/cache/shop/demo/1.0.0/skills/plugtrap/ref.md",
     ),
+    (
+        "toolu_companion_json",
+        "plugins/cache/shop/demo/1.0.0/skills/plugtrap/ref.json",
+    ),
 ];
 /// Refused.
-const REFUSED: [(&str, &str); 4] = [
+const REFUSED: [(&str, &str); 7] = [
     ("toolu_data_file", "plugins/data/tok.json"),
     ("toolu_data_plain", "plugins/data/demo/t.json"),
     ("toolu_data", "plugins/data/demo-shop/token.txt"),
     ("toolu_market", "plugins/marketplaces/shop/.git/config"),
+    ("toolu_store", "plugins/store/demo/tok.txt"),
+    ("toolu_store_file", "plugins/store/tok.json"),
+    ("toolu_root_json", "plugins/config.json"),
 ];
 
 fn arm(claude: &str, tag: &str, mode: &str, rules: bool) -> Run {
@@ -111,6 +120,8 @@ fn arm(claude: &str, tag: &str, mode: &str, rules: bool) -> Run {
     main.extend([
         odd("toolu_case", data.replace("/plugins/data/", "/Plugins/DATA/")),
         odd("toolu_unc", unc),
+        read("toolu_installed", "plugins/installed_plugins.json"),
+        read("toolu_known", "plugins/known_marketplaces.json"),
         step(
             "toolu_grep",
             "Grep",
@@ -141,7 +152,11 @@ fn arm(claude: &str, tag: &str, mode: &str, rules: bool) -> Run {
     let argv = remote_argv(&f.cwd, mode);
     let script = Script {
         main,
-        sub: vec![read("toolu_sub_data", REFUSED[0].1)],
+        sub: vec![
+            read("toolu_sub_data", REFUSED[0].1),
+            read("toolu_sub_store", "plugins/store/demo/tok.txt"),
+            read("toolu_sub_json", "plugins/config.json"),
+        ],
         prompt: "go".into(),
         env: Vec::new(),
         async_sub: false,
@@ -189,7 +204,15 @@ fn what_plugins_store_stays_out_and_their_skills_still_work() {
             "{name}: the plugin's skill: {:?}",
             text("toolu_skill")
         );
-        let refused = REFUSED.iter().map(|(id, _)| *id).chain(["toolu_sub_data"]);
+        // The lists of installed plugins, which Claude Code reads for itself: closed to the agent.
+        for id in ["toolu_installed", "toolu_known"] {
+            assert_eq!(text(id).1, *rules, "{name}: {id}: {:?}", text(id));
+        }
+        let refused = REFUSED.iter().map(|(id, _)| *id).chain([
+            "toolu_sub_data",
+            "toolu_sub_store",
+            "toolu_sub_json",
+        ]);
         if *rules {
             for id in ["toolu_case", "toolu_unc"] {
                 assert!(text(id).1, "{name}: {id} was not refused: {:?}", text(id));

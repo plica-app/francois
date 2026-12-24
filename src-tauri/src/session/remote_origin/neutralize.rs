@@ -174,15 +174,18 @@ pub(crate) const CLAUDE_DENY: &[&str] = &[
 #[cfg(test)]
 pub(crate) const CLAUDE_DENY_MEMORY: &str = "Read(//**/projects/*--*/memory/**)";
 
-/// Refused too, last of all (PLIC-31 V6-7): of the person's `plugins/` folder, what plugins store
-/// (`data/`, where one may keep a token) and the marketplaces' own copies
-/// (repositories, with their `.git/config`). An installed plugin runs from `cache/`, which stays
-/// readable: its skills keep working, the files they point to included. Static, for the same
-/// reason as above; a repository's own `plugins/data/` and `plugins/marketplaces/` are refused with them.
+/// Refused too, last of all (PLIC-31 V6-7, V7-3; the same four as Hameau): of the person's
+/// `plugins/` folder, what plugins store (`data/`, `store/`, where one may keep a token), the
+/// marketplaces' own copies (repositories, with their `.git/config`) and the `.json` files at its
+/// root. An installed plugin runs from `cache/`, which stays readable: its skills keep working, the
+/// files they point to included. Static, for the same reason as above; the same four places of any
+/// folder named `plugins`, a repository's own included, are refused with them.
 #[cfg(test)]
-pub(crate) const CLAUDE_DENY_PLUGINS: [&str; 2] = [
+pub(crate) const CLAUDE_DENY_PLUGINS: [&str; 4] = [
     "Read(//**/plugins/data/**)",
+    "Read(//**/plugins/store/**)",
     "Read(//**/plugins/marketplaces/**)",
+    "Read(//**/plugins/*.json)",
 ];
 
 /// The `--tools` value: free then asked, nothing else. The lock that does not depend on knowing
@@ -205,10 +208,10 @@ pub(crate) const CLAUDE_TOOLS: &str = "Read,Grep,Glob,AskUserQuestion,EnterPlanM
 /// `CLAUDE_CODE_DISABLE_AUTO_MEMORY=0`, which would win over it. Neither stops a
 /// read: `CLAUDE_DENY_MEMORY` does ([`super::memory_trap_tests`]).
 /// Still readable without a question: Claude Code's own files of the session, the transcripts it
-/// filed under the worktree's folder, and of the person's configuration `skills/`, `rules/`,
+/// filed under the worktree's folder, and of the person's configuration `CLAUDE.md`, `skills/`, `rules/`,
 /// `commands/`, `agents/` and the rest of `plugins/` ([`super::config_trap_tests`]).
 /// None of this holds a command the person approved.
-pub(crate) const CLAUDE_SETTINGS: &str = r#"{"permissions":{"ask":["Bash","PowerShell","Monitor","Skill","Agent","Task","Workflow","Edit","Write","NotebookEdit","WebFetch","WebSearch","LSP"],"deny":["SendMessage","ListAgents","EnterWorktree","ExitWorktree","CronCreate","CronDelete","CronList","ScheduleWakeup","RemoteTrigger","PushNotification","SendUserFile","SendFeedback","ShareOnboardingGuide","Artifact","ArtifactComments","ArtifactData","ArtifactCheck","SendToProject","SendToProjectContext","SavePlugin","CodeHost","DesignSync","REPL","McpEvents","ReadNotifications","McpTaskCheck","WaitForMcpServers","ListMcpResourcesTool","ReadMcpResourceTool","ReadMcpResourceDirTool","ListConnectors","SuggestConnectors","SearchMcpRegistry","ListPlugins","SearchPlugins","SuggestPluginInstall","ListSkills","SearchSkills","SuggestSkills","propose_skills","EndConversation","mcp__*","Read(//**/projects/*--*/memory/**)","Read(//**/plugins/data/**)","Read(//**/plugins/marketplaces/**)"],"blockReadsOutsideWorkingDirectories":true,"blockFileToolReadsOutsideWorkingDirectories":true},"autoMemoryEnabled":false,"env":{"CLAUDE_CODE_DISABLE_AUTO_MEMORY":"1"}}"#;
+pub(crate) const CLAUDE_SETTINGS: &str = r#"{"permissions":{"ask":["Bash","PowerShell","Monitor","Skill","Agent","Task","Workflow","Edit","Write","NotebookEdit","WebFetch","WebSearch","LSP"],"deny":["SendMessage","ListAgents","EnterWorktree","ExitWorktree","CronCreate","CronDelete","CronList","ScheduleWakeup","RemoteTrigger","PushNotification","SendUserFile","SendFeedback","ShareOnboardingGuide","Artifact","ArtifactComments","ArtifactData","ArtifactCheck","SendToProject","SendToProjectContext","SavePlugin","CodeHost","DesignSync","REPL","McpEvents","ReadNotifications","McpTaskCheck","WaitForMcpServers","ListMcpResourcesTool","ReadMcpResourceTool","ReadMcpResourceDirTool","ListConnectors","SuggestConnectors","SearchMcpRegistry","ListPlugins","SearchPlugins","SuggestPluginInstall","ListSkills","SearchSkills","SuggestSkills","propose_skills","EndConversation","mcp__*","Read(//**/projects/*--*/memory/**)","Read(//**/plugins/data/**)","Read(//**/plugins/store/**)","Read(//**/plugins/marketplaces/**)","Read(//**/plugins/*.json)"],"blockReadsOutsideWorkingDirectories":true,"blockFileToolReadsOutsideWorkingDirectories":true},"autoMemoryEnabled":false,"env":{"CLAUDE_CODE_DISABLE_AUTO_MEMORY":"1"}}"#;
 
 /// The card's lines: S1, then what the closed list adds.
 const CARD_ASKS: &str = "Every command the agent wants to run, every file edit and every web \
@@ -218,8 +221,8 @@ worktree of your repository, which the checks of this launch have not seen; an a
 start a language server from your own plugins.";
 const CARD_CLOSED: &str =
     "The agent's file tools read the mission's folder without asking and are refused elsewhere, \
-but for some of Claude Code's own files: your skills, rules, commands, agents and installed \
-plugins, and its transcripts for this folder. What your plugins store is refused, and its \
+but for some of Claude Code's own files: your CLAUDE.md, skills, rules, commands, agents and \
+installed plugins, and its transcripts for this folder. What your plugins store is refused, and its \
 memory of your project is not given to the agent. The agent cannot message your other sessions, send notifications or \
 schedule work. A command you approve can still read and send anything you can.";
 
@@ -243,7 +246,7 @@ schedule work. A command you approve can still read and send anything you can.";
 ///
 /// Widening: `default` asks before every edit; commands ask in both modes (S1).
 pub(crate) static CLAUDE: RemoteOriginProfile = RemoteOriginProfile {
-    id: "claude-code-v5",
+    id: "claude-code-v6",
     label: "Claude Code",
     mission_provider: Some("claude"),
     card_notes: &[CARD_ASKS, CARD_CLOSED],
@@ -398,10 +401,17 @@ mod tests {
         for pair in [["--settings", CLAUDE_SETTINGS], ["--tools", CLAUDE_TOOLS]] {
             assert!(n.claude_args.windows(2).any(|w| w == pair));
         }
-        assert_eq!(n.id, "claude-code-v5");
+        assert_eq!(n.id, "claude-code-v6");
         assert!(n.card_notes[0].contains("approval") && n.card_notes[0].contains("web request"));
         assert!(n.card_notes[1].contains("refused elsewhere"));
-        for kept in ["skills", "rules", "commands", "agents", "plugins"] {
+        for kept in [
+            "CLAUDE.md",
+            "skills",
+            "rules",
+            "commands",
+            "agents",
+            "plugins",
+        ] {
             assert!(n.card_notes[1].contains(kept), "{kept}");
         }
     }

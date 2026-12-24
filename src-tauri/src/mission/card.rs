@@ -163,7 +163,7 @@ mod tests {
             effort: None,
             response_mode: None,
             mode: "plan".into(),
-            neutralisation: "claude-code-v5+git-v1".into(),
+            neutralisation: "claude-code-v6+git-v1".into(),
             tool_args: vec!["--setting-sources".into(), "user".into()],
             git_env: vec![("GIT_LFS_SKIP_SMUDGE".into(), "1".into())],
             include_jira_comments: false,
