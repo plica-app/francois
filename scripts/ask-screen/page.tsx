@@ -8,6 +8,7 @@
 import type { ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { PermissionAsk, SessionMeta } from '../../contract/common';
+import '../../src/assets/fonts/fonts.css';
 import '../../src/styles.css';
 import '../../src/app/app.css';
 import '../../src/features/orchestrator/fleet-card-needs-you.css';
@@ -97,6 +98,15 @@ const park = (r: Loose) => {
   observeRequestEvent(event, meta);
   if (r.questions) useStore.getState().parkQuestion('s', { blockId: event.blockId, text: r.questions[0].question, questions: r.questions } as Loose);
   else useStore.getState().parkAsk('s', { blockId: event.blockId, ask: event.ask });
+};
+
+/** A request is over, whoever ended it. */
+const resolve = (kind: 'permission' | 'question', blockId: string, state: string) => {
+  const event = { type: `${kind}.resolved`, sessionId: 's', blockId, state } as Loose;
+  observeRequestEvent(event, meta);
+  if (kind === 'question') useStore.getState().settleQuestion('s', blockId);
+  else useStore.getState().settleAsk('s', blockId);
+  emit(event);
 };
 
 // ---------- the surfaces ----------
@@ -205,10 +215,16 @@ host.t = {
     emit(request(r).event);
   },
   settle(id: string) {
-    const event = { type: 'permission.resolved', sessionId: 's', blockId: id, state: 'allowed' } as Loose;
-    observeRequestEvent(event, meta);
-    useStore.getState().settleAsk('s', id);
-    emit(event);
+    resolve('permission', id, 'allowed');
+  },
+  /** The agent takes a request back, then asks for something else, as fast as Claude Code does it. */
+  withdraw(id: string, next?: Loose) {
+    resolve(id.startsWith('q') ? 'question' : 'permission', id, 'cancelled');
+    if (next) setTimeout(() => host.t.arrive(next), 15);
+  },
+  /** The session's name. */
+  rename(name: string) {
+    useStore.setState({ sessions: [{ ...meta, name }] } as Loose);
   },
   /** The agent goes on writing. */
   write(blockId: string, text: string) {
@@ -262,6 +278,22 @@ host.t = {
     const r = b.getBoundingClientRect();
     return { x: r.left + r.width / 2, y: r.top + r.height / 2, off: b.disabled };
   },
+  /** The middle of a painted place of `text`. */
+  spot(text: string) {
+    const place = placesOf(text).filter(painted).pop();
+    if (!place) throw new Error(`"${text}" is not on screen`);
+    const r = place.getBoundingClientRect();
+    return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
+  },
+  /** What the webview would show in a tooltip where the mouse is. */
+  tooltip: () => [...document.querySelectorAll('[title]:hover')].map((el) => el.getAttribute('title')).filter((t) => t !== '').pop() ?? null,
+  /** The middle of the element whose tooltip is `title`. */
+  titled(title: string) {
+    const r = document.querySelector(`[title="${title}"]`)!.getBoundingClientRect();
+    return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
+  },
+  /** The app's own font files that are in use, and those that failed. */
+  fonts: () => [...document.fonts].map((f) => `${f.family.replace(/"/g, '')} ${f.status}`),
   focusOn(label: string | null) {
     if (label === null) (document.activeElement as HTMLElement | null)?.blur();
     else if (label === 'composer') document.querySelector('textarea')!.focus();
@@ -270,4 +302,5 @@ host.t = {
   text: () => document.body.innerText,
   sent: () => sent,
 };
-host.ready = true;
+// The fonts of the app are what a person reads: nothing is looked at before they are there.
+void Promise.all([...document.fonts].map((f) => f.load())).then(() => { host.ready = true; });

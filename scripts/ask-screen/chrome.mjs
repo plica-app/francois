@@ -170,6 +170,10 @@ export async function openPage({ dir, url }, { width = 1000, height = 900, zoom 
       await mouse('mouseReleased', x, y, { button: 'left', clickCount: 1 });
       await sleep(80);
     },
+    hover: async ({ x, y }) => {
+      await mouse('mouseMoved', x, y);
+      await sleep(300);
+    },
     wheel: async (at, deltaY) => {
       await mouse('mouseWheel', at.x, at.y, { deltaX: 0, deltaY });
       await sleep(250);
