@@ -53,6 +53,7 @@ import { isSettingsOpen } from './settings/settings-nav';
 import SplitDivider from './SplitDivider';
 import SplitPane from './SplitPane';
 import AppBoot from './AppBoot';
+import AskZoneHost from './AskZoneHost';
 import { useAppIdentity } from './useAppIdentity';
 import { useAppShortcuts } from './useAppShortcuts';
 import { useDiffBadge } from './useDiffBadge';
@@ -517,6 +518,9 @@ function AppShell() {
           )}
         </div>
       </div>
+
+      {/* PLIC-31: the approval zone, under every pane: nothing the agent writes moves it. */}
+      <AskZoneHost />
 
       {/* projects FR-39: this modal is also what a switch into an EMPTY project
           opens, so cancelling it has to undo that switch. Both handlers are

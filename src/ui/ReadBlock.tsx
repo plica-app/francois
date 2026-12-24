@@ -4,7 +4,7 @@
 // to its end leaves the middle unread (V7-2).
 
 import { useEffect, useRef, type ReactNode } from 'react';
-import { useSeenRegion } from '../lib/hooks/useAskGuard';
+import { useSeenRegion } from '../lib/hooks/useAskGate';
 
 export interface ReadBlockProps {
   /** The text shown: a new one has to be read again. */

@@ -388,7 +388,7 @@ export function useSessionFleetSync(): SessionFleetSync {
       },
       onQuestionAsked: (sessionId, blockId, questions) => {
         const text = questionText(questions);
-        parkQuestion(sessionId, { blockId, text: text ?? 'Asked you a question.' });
+        parkQuestion(sessionId, { blockId, text: text ?? 'Asked you a question.', questions });
       },
       onQuestionResolved: (sessionId, blockId) => {
         settleQuestion(sessionId, blockId);

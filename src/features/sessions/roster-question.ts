@@ -21,7 +21,7 @@ export function pendingQuestionIn(blocks: readonly ConversationBlock[]): RosterQ
     const b = blocks[i];
     if (b.kind !== 'question' || b.state !== 'pending') continue;
     const text = questionText(b.questions);
-    return text === null ? null : { blockId: b.blockId, text };
+    return text === null ? null : { blockId: b.blockId, text, questions: b.questions };
   }
   return null;
 }

@@ -1,15 +1,13 @@
-// PLIC-31 V6-1, V6-3, V6-6 — what a person has really had in front of them. An approval counts only
-// when its request was on screen, for a moment, whole, and still: this file watches that, for every
-// surface that can answer one (hooks/useAskGuard) and for the keyboard (ask-keys).
+// PLIC-31 — what a person really has in front of them. An approval counts only when its request, its
+// name and its buttons are on screen together, still, for a moment, in a window that has the focus: this
+// file looks at that, for the one gate every approval goes through (ask-gate, hooks/useAskGate).
 //
-// The rules are pure and take the time as an argument; the DOM half is two probes and one ticker.
+// The rules are pure and take the time as an argument; the DOM half is a few probes and one ticker.
 
-/** How long a request must have been on screen before anything allows it. */
+/** How long a request must have been on screen, whole and still, before anything allows it. */
 export const ASK_ARM_MS = 800;
-/** How long its buttons must have stayed where they are before a click counts. */
-export const ASK_STILL_MS = 300;
-/** Less than the distance between two requests' buttons, more than a transcript grows meanwhile. */
-const STILL_PX = 40;
+/** More than this is a move (V9-6). Nothing moves the zone by itself, so only a rounding is excused. */
+const MOVE_PX = 2;
 /** How often the screen is looked at while a request waits. */
 export const ASK_TICK_MS = 100;
 /** Two looks further apart than this say nothing of what was on screen between them. */
@@ -22,10 +20,11 @@ export interface Spot {
 
 type Trail<T = unknown> = readonly (Spot & { at: number } & T)[];
 
-/** Since when a thing is on screen without a break, and where it has been lately. */
+/** The parts that must be seen together: since when they all are, where they were then, the last look. */
 export interface AskSight {
   since: number;
-  trail: Trail;
+  spots: readonly Spot[];
+  at: number;
 }
 
 /** The samples of the last `ms`, and the one before: where the thing was as they began. */
@@ -35,27 +34,21 @@ function recent<T>(trail: Trail<T>, now: number, ms: number): Trail<T> {
   return trail.slice(Math.max(0, from));
 }
 
-const near = (trail: Trail, to: Spot): boolean =>
-  trail.every((p) => Math.abs(p.top - to.top) <= STILL_PX && Math.abs(p.left - to.left) <= STILL_PX);
+const stayed = (a: Spot, b: Spot): boolean => Math.abs(a.top - b.top) <= MOVE_PX && Math.abs(a.left - b.left) <= MOVE_PX;
 
-/** One look: `spot` is where the thing is, null when it is not on screen. */
-export function nextSight(prev: AskSight | null, spot: Spot | null, now: number): AskSight | null {
-  if (spot === null) return null;
-  const last = prev?.trail[prev.trail.length - 1];
-  const since = prev && last && now - last.at <= ASK_GAP_MS ? prev.since : now;
-  return { since, trail: [...recent(prev?.trail ?? [], now, ASK_STILL_MS), { ...spot, at: now }] };
+/**
+ * One look: where each part is, null when any of them is not whole on screen. Places are compared with
+ * those of the first look, so a slow slide is a move too.
+ */
+export function nextSight(prev: AskSight | null, spots: readonly Spot[] | null, now: number): AskSight | null {
+  if (spots === null || spots.length === 0) return null;
+  const same = prev !== null && now - prev.at <= ASK_GAP_MS && prev.spots.length === spots.length && prev.spots.every((p, i) => stayed(p, spots[i]!));
+  return same ? { ...prev, at: now } : { since: now, spots, at: now };
 }
 
-/** On screen long enough, and nothing arrived or was settled meanwhile (`changedAt`). */
-export function isArmed(sight: AskSight | null, changedAt: number, now: number): boolean {
-  return sight !== null && now - Math.max(sight.since, changedAt) >= ASK_ARM_MS;
-}
-
-/** False just after the thing jumped: the click may have been meant for what was there before. */
-export function isStill(sight: AskSight | null, now: number): boolean {
-  const last = sight?.trail[sight.trail.length - 1];
-  if (!sight || !last) return false;
-  return near(recent(sight.trail, now, ASK_STILL_MS), last);
+/** All of it on screen, together and still, for long enough. */
+export function isSettled(sight: AskSight | null, now: number): boolean {
+  return sight !== null && now - sight.at <= ASK_GAP_MS && now - sight.since >= ASK_ARM_MS;
 }
 
 // ---------- a block of the request, which may scroll ----------
@@ -130,7 +123,7 @@ const moved = (spans: readonly Span[], by: number): Span[] => spans.map((s) => (
 function settled(trail: Region['trail'], now: number): readonly Span[] {
   const last = trail[trail.length - 1];
   const window = recent(trail, now, ASK_ARM_MS);
-  if (!last || now - window[0]!.at < ASK_ARM_MS || !near(window, last)) return [];
+  if (!last || now - window[0]!.at < ASK_ARM_MS || !window.every((p) => stayed(p, last))) return [];
   return window.reduce<readonly Span[]>((held, look) => common(held, look.box), last.box);
 }
 
@@ -180,6 +173,11 @@ export function regionNote(r: Region | null): string | null {
 
 // ---------- the DOM half ----------
 
+/** The window is the one in front. A webview may call itself visible behind another window: focus is asked for too. */
+export function inFront(): boolean {
+  return document.visibilityState === 'visible' && document.hasFocus();
+}
+
 /** What is painted at a point belongs to `el`: it is on screen, and nothing covers it. */
 function paintedAt(el: Element, x: number, y: number): boolean {
   if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) return false;
@@ -198,25 +196,25 @@ function insetBox(el: Element): { left: number; right: number; top: number; bott
   return { left: r.left + dx, right: r.right - dx, top: r.top + dy, bottom: r.bottom - dy, mid: (r.left + r.right) / 2 };
 }
 
+/** Rows this far apart are looked at: less than a line of text. */
+const ROW_PX = 14;
+
 /** Where `el` is, when the whole of it is on screen and uncovered; else null. */
 export function wholeOnScreen(el: Element | null): Spot | null {
-  if (el === null || document.visibilityState !== 'visible') return null;
-  const b = insetBox(el);
-  if (b === null) return null;
-  const middle = (b.top + b.bottom) / 2;
-  const points: [number, number][] = [
-    [b.left, b.top], [b.mid, b.top], [b.right, b.top],
-    [b.left, middle], [b.right, middle],
-    [b.left, b.bottom], [b.mid, b.bottom], [b.right, b.bottom],
-  ];
-  if (!points.every(([x, y]) => paintedAt(el, x, y))) return null;
+  const b = el !== null && inFront() ? insetBox(el) : null;
+  if (el === null || b === null) return null;
+  const rows = Math.max(1, Math.ceil((b.bottom - b.top) / ROW_PX));
+  for (let i = 0; i <= rows; i += 1) {
+    const y = b.top + ((b.bottom - b.top) * i) / rows;
+    if (![b.left, (b.left + b.mid) / 2, b.mid, (b.mid + b.right) / 2, b.right].every((x) => paintedAt(el, x, y))) return null;
+  }
   const { top, left } = el.getBoundingClientRect();
   return { top, left };
 }
 
 /** The rows of `el` that are on screen and uncovered, looked at twice per line, on its left, middle and right. */
 function shownRows(el: HTMLElement, lineHeight: number): Span[] {
-  const b = document.visibilityState === 'visible' ? insetBox(el) : null;
+  const b = inFront() ? insetBox(el) : null;
   if (b === null) return [];
   const box = el.getBoundingClientRect();
   const scale = el.offsetHeight / box.height;

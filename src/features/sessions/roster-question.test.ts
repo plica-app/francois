@@ -20,7 +20,7 @@ describe('questionText', () => {
 describe('pendingQuestionIn — a session restored while waiting', () => {
   it('finds the newest question still pending', () => {
     const blocks = [block('q1', 'answered', 'old'), block('q2', 'pending', 'Deploy where?'), { kind: 'user', blockId: 'u', isStreaming: false, text: 'x' } as ConversationBlock];
-    expect(pendingQuestionIn(blocks)).toEqual({ blockId: 'q2', text: 'Deploy where?' });
+    expect(pendingQuestionIn(blocks)).toMatchObject({ blockId: 'q2', text: 'Deploy where?', questions: [{ question: 'Deploy where?' }] });
   });
 
   it('is null when every question was answered', () => {

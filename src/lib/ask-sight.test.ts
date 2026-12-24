@@ -1,44 +1,40 @@
-// PLIC-31 V6-1, V6-3, V6-6 — what a person has really had in front of them before an answer counts.
+// PLIC-31 V6-1, V6-3, V9-2, V9-6 — what a person has really had in front of them before an answer counts.
 
 import { describe, expect, it } from 'vitest';
-import { ASK_ARM_MS, ASK_STILL_MS, isArmed, isStill, nextRegion, nextSight, regionNote, type Region, type RegionMeasure } from './ask-sight';
+import { ASK_ARM_MS, isSettled, nextRegion, nextSight, regionNote, type AskSight, type Region, type RegionMeasure } from './ask-sight';
 
-const at = (top: number, left = 0) => ({ top, left });
+/** The two parts looked at: the content and the row of the buttons. */
+const at = (top: number, left = 0) => [{ top, left }, { top: top + 200, left }];
+/** One look every 100 ms at the places given. */
+const watch = (places: (ReturnType<typeof at> | null)[]) => places.reduce<AskSight | null>((s, p, i) => nextSight(s, p, i * 100), null);
+const still = (n: number, top = 10) => Array.from({ length: n }, () => at(top));
 
-describe('an Allow is armed a short while after its request arrived on screen', () => {
-  it('counts from the first moment it was visible, and starts again when it was hidden', () => {
-    let s = nextSight(null, null, 0);
-    expect(isArmed(s, 0, 10_000)).toBe(false);
-    s = nextSight(s, at(10), 10_000);
-    expect(isArmed(s, 0, 10_000 + ASK_ARM_MS - 1)).toBe(false);
-    expect(isArmed(s, 0, 10_000 + ASK_ARM_MS)).toBe(true);
-    s = nextSight(nextSight(s, null, 20_000), at(10), 20_100);
-    expect(isArmed(s, 0, 20_200)).toBe(false);
+describe('the parts of a request settle once they were on screen together, still, for a while', () => {
+  it('not before the wait, and from the first moment all of them were there', () => {
+    expect(isSettled(watch(still(8)), 700)).toBe(false);
+    expect(isSettled(watch(still(9)), 800)).toBe(true);
+    expect(isSettled(watch([null, null, ...still(8)]), 900)).toBe(false);
+  });
+
+  it('starts again when one of them went out of sight, even for one look', () => {
+    expect(isSettled(watch([...still(9), null, ...still(8)]), 1700)).toBe(false);
   });
 
   it('starts again when nobody looked for a while: the window may have been stuck, nothing drawn', () => {
-    const s = nextSight(nextSight(null, at(10), 0), at(10), 5000);
-    expect(isArmed(s, 0, 5000)).toBe(false);
+    const s = nextSight(watch(still(9)), at(10), 5000);
+    expect(isSettled(s, 5000)).toBe(false);
+    expect(isSettled(watch(still(9)), 5000)).toBe(false);
   });
 
-  it('starts again when any request arrived or was settled: the screen may have moved', () => {
-    const s = nextSight(null, at(10), 0);
-    expect(isArmed(s, 5000, 5000 + ASK_ARM_MS - 1)).toBe(false);
-    expect(isArmed(s, 5000, 5000 + ASK_ARM_MS)).toBe(true);
+  // V9-6
+  it('starts again at any move, a slow one included; a rounding is not one', () => {
+    expect(isSettled(watch([...still(9), at(13)]), 900)).toBe(false);
+    expect(isSettled(watch(Array.from({ length: 30 }, (_, i) => at(100 - i))), 2900)).toBe(false);
+    expect(isSettled(watch(Array.from({ length: 30 }, (_, i) => at(100 + (i % 2)))), 2900)).toBe(true);
   });
 
-  it('refuses a click on a button that has just slid under the pointer', () => {
-    let s = nextSight(null, at(100), 0);
-    s = nextSight(s, at(400), 5000);
-    expect(isStill(s, 5000 + ASK_STILL_MS - 1)).toBe(false);
-    s = nextSight(s, at(400), 5000 + ASK_STILL_MS + 1);
-    expect(isStill(s, 5000 + ASK_STILL_MS + 1)).toBe(true);
-  });
-
-  it('tolerates a transcript that grows line by line', () => {
-    let s = nextSight(null, at(400), 0);
-    for (let t = 100; t <= 3000; t += 100) s = nextSight(s, at(400 - t / 20), t);
-    expect(isStill(s, 3000)).toBe(true);
+  it('starts again when only one of the parts moved', () => {
+    expect(isSettled(nextSight(watch(still(9)), [at(10)[0]!, { top: 215, left: 0 }], 900), 900)).toBe(false);
   });
 });
 
@@ -141,7 +137,7 @@ describe('what the conversation scrolled past does not count', () => {
     expect(looks(rest(SETTLE), s).region!.seen).toBe(true);
   });
 
-  it('a conversation that grows by a line does not stop the reading', () => {
-    expect(looks(Array.from({ length: 12 }, (_, i) => ({ top: 300 - i * 3 }))).region!.seen).toBe(true);
+  it('a box that moves by a line starts the reading again', () => {
+    expect(looks(Array.from({ length: 12 }, (_, i) => ({ top: 300 - i * 3 }))).region!.seen).toBe(false);
   });
 });

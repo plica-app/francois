@@ -19,7 +19,7 @@
 // read by the roster's rows.
 
 import type { StateCreator } from 'zustand';
-import type { BlockId, PermissionAsk, SessionId } from '../../contract/common';
+import type { BlockId, PermissionAsk, SessionId, SessionQuestion } from '../../contract/common';
 import { NO_STEPS, type SessionSteps } from './session-steps';
 import type { AppState } from './store';
 
@@ -29,10 +29,11 @@ export interface RosterAsk {
   ask: PermissionAsk;
 }
 
-/** The question a session waits on: its first one's text, and the block that resolves it. */
+/** The question a session waits on: its first one's text, the block that resolves it, and all of it. */
 export interface RosterQuestion {
   blockId: BlockId;
   text: string;
+  questions?: SessionQuestion[];
 }
 
 export interface RosterSlice {
@@ -163,7 +164,7 @@ export const createRosterSlice: StateCreator<AppState, [], [], RosterSlice> = (s
   pendingQuestions: new Map(),
   parkQuestion: (id, question) =>
     set((s) => {
-      const next = withEntry(s.pendingQuestions, id, parked(s.pendingQuestions.get(id) ?? [], question, (x, y) => x.text === y.text), sameQueue);
+      const next = withEntry(s.pendingQuestions, id, parked(s.pendingQuestions.get(id) ?? [], question, (x, y) => x.text === y.text && (x.questions !== undefined || y.questions === undefined)), sameQueue);
       return next === null ? {} : { pendingQuestions: next };
     }),
   settleQuestion: (id, blockId) =>

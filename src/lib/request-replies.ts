@@ -13,14 +13,11 @@ export function subscribeRequestReplies(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-let changedAt = 0;
+let version = 0;
 
-/**
- * PLIC-31 V6-1, V6-6: when a request last arrived or was settled, in any session — cards and rows
- * then move, so every Allow on screen waits a moment again (ask-sight).
- */
-export function requestsChangedAt(): number {
-  return changedAt;
+/** Grows with each change of a request, in any session: what a reader of the ones below subscribes to. */
+export function requestRepliesVersion(): number {
+  return version;
 }
 
 /** Every request of a session still waiting for its answer, approvals and questions alike. */
@@ -31,7 +28,7 @@ export function waitingRequestIds(sessionId: string): string[] {
 
 function setReply(state: SessionRequests, blockId: string, reply: ReplyState): void {
   if (state.requests.get(blockId) === reply) return;
-  if (reply !== 'submitting') changedAt = Date.now();
+  version += 1;
   state.requests.set(blockId, reply);
   for (const listener of listeners) listener();
 }
