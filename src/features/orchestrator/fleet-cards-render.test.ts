@@ -120,7 +120,7 @@ describe('a card that needs you', () => {
   const ask: PermissionAsk = {
     toolName: 'Bash',
     summary: `git push origin ${'x'.repeat(200)}`,
-    inputJson: '{}',
+    inputJson: JSON.stringify({ command: `git push origin ${'x'.repeat(200)}` }),
     cwd: '/r',
     pattern: 'Bash(git push:*)',
     patternLabel: 'git push (any arguments)',
@@ -138,6 +138,13 @@ describe('a card that needs you', () => {
       { label: 'Deny', off: false },
       { label: 'Allow', off: false },
     ]);
+  });
+
+  // PLIC-31 V5-1
+  it('offers no Allow on what its line does not say in full', () => {
+    const labels = (over: Partial<PermissionAsk>) => decisions(approval('b1', over)).map((d) => d.label);
+    expect(labels({ toolName: 'PowerShell', summary: '' })).toEqual(['Open', 'Deny']);
+    expect(labels({ summary: 'ls #\nrm x', inputJson: JSON.stringify({ command: 'ls #\nrm x' }) })).toEqual(['Open', 'Deny']);
   });
 
   it('says why a hook asks, as the roster does', () => {

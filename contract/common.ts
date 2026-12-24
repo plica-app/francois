@@ -846,9 +846,8 @@ export interface SessionQuestion {
 }
 
 // ---------- permission guardrails ----------
-// Shared vocabulary for permission-guardrails (the SessionEvent union below
-// needs both types — same placement rule as SessionQuestion).
-// contract/permission-guardrails.ts re-exports them. Spec §5.2.
+// Shared by the SessionEvent union below (same placement rule as SessionQuestion);
+// contract/permission-guardrails.ts re-exports both types. Spec §5.2.
 
 /** Where a permission rule is written. 'local' = <cwd>/.claude/settings.local.json. */
 export type PermissionTier = 'local' | 'global';
@@ -865,7 +864,8 @@ export interface PermissionAsk {
   allowedDecisions?: PermissionDecision[];
   toolName: string; // verbatim from the control request, e.g. 'Bash'
   summary: string; // one-line human rendering (command / path / url); '' when none
-  inputJson: string; // whole tool input, pretty JSON, truncated to 4000 chars
+  inputJson: string; // whole tool input, pretty JSON, while pending; cut to 4000 chars once resolved
+  inputTruncated?: boolean; // PLIC-31 V5-1: `inputJson` is not the whole input — a pending ask cannot be allowed
   cwd: string; // the session's working directory
   pattern: string; // the Claude rule an "always" decision would write, e.g. 'Bash(npm test:*)'
   patternLabel: string; // human reading of that pattern, e.g. 'npm test (any arguments)'

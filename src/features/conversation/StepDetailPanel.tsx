@@ -33,11 +33,10 @@ import {
 import {
   claudeEditDiffLines,
   highlightJson,
-  highlightShell,
   isUnifiedDiff,
   tokenizeUnifiedDiff,
-  type SyntaxToken,
 } from './step-syntax';
+import { highlightShell, type SyntaxToken } from '../../lib/shell-syntax';
 
 export interface StepDetailPanelProps {
   detail: StepDetail;

@@ -51,7 +51,7 @@ export function RosterRow({ session, state, ctx }: { session: SessionMeta; state
   const parked = useStore((s) => (session.status === 'awaiting_approval' ? s.pendingAsk.get(session.id) : undefined));
   const cohorteAsk = ctx.cohorte.bySession.get(session.id)?.line ?? null;
   if (session.orchestrator) {
-    return <ConductorCard session={session} state={state} ctx={ctx} note={cohorteAsk} ask={parked ? <AskBody session={session} parked={parked} /> : null} />;
+    return <ConductorCard session={session} state={state} ctx={ctx} note={cohorteAsk} ask={parked ? <AskBody session={session} parked={parked} onReview={() => ctx.onSelect(session.id)} /> : null} />;
   }
   const nested = ctx.ticketNested.has(session.id);
   const tone = state !== 'attention' ? null : session.status === 'error' && !cohorteAsk ? 'danger' : 'attention';
@@ -98,7 +98,7 @@ function AttentionRow({ session, ctx, ticket, parked, cohorteAsk }: BodyProps & 
         <ViaLine text={ctx.placement.via.get(session.id)} />
         {ticketLine && (ticket.keyed || !parked) && <div className="roster-row__sub truncate">{ticketLine}</div>}
         {parked ? (
-          <AskBody session={session} parked={parked} />
+          <AskBody session={session} parked={parked} onReview={() => ctx.onSelect(session.id)} />
         ) : (
           <AttentionNote
             text={cohorteAsk ?? attentionNote(session, question)}
@@ -129,16 +129,18 @@ export function AttentionNote({ text, kind }: { text: string; kind: 'question' |
 /**
  * The parked ask: what it wants to run, and Allow / Deny. Once-only decisions — "always" writes a
  * rule, a trust decision that stays in the transcript's own card, beside the full tool input.
- * Clicking anywhere else on the row opens the session, so there is no Open button.
+ * Clicking anywhere else on the row opens the session, so there is no Open button. PLIC-31 V5-1:
+ * when the line is not the whole request, *Review* stands where Allow would, and opens the card
+ * that shows it.
  */
-function AskBody({ session, parked }: { session: SessionMeta; parked: RosterAsk }) {
-  const { actions, writable, inFlight, failed, decide } = useInlineDecision(session, parked);
+function AskBody({ session, parked, onReview }: { session: SessionMeta; parked: RosterAsk; onReview: () => void }) {
+  const { actions, whole, writable, inFlight, failed, decide } = useInlineDecision(session, parked);
   const pill = askPill(parked.ask);
   const reason = askReasonLine(parked.ask);
   return (
     <>
       <div className="roster-row__command" title={parked.ask.summary || parked.ask.toolName}>
-        <code className="truncate">
+        <code className={whole ? 'roster-row__command-whole' : 'truncate'}>
           {pill.prefix && <span className="roster-row__command-prefix">{pill.prefix} </span>}
           {pill.text}
         </code>
@@ -150,6 +152,11 @@ function AskBody({ session, parked }: { session: SessionMeta; parked: RosterAsk 
       )}
       {failed && <AttentionNote text={failed} kind="danger" />}
       <div className="roster-row__actions" onClick={(e) => e.stopPropagation()}>
+        {!whole && (
+          <Button size="sm" variant="attention" className="roster-row__decide" title="Open the session to read the whole request" onClick={onReview}>
+            Review
+          </Button>
+        )}
         {actions.map((action) => (
           <Button
             key={action.decision}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { claudeEditDiffLines, highlightJson, highlightShell, isUnifiedDiff, tokenizeUnifiedDiff, type SyntaxToken } from './step-syntax';
+import { claudeEditDiffLines, highlightJson, isUnifiedDiff, tokenizeUnifiedDiff } from './step-syntax';
+import { highlightShell, type SyntaxToken } from '../../lib/shell-syntax';
 
 const join = (tokens: SyntaxToken[]) => tokens.map((t) => t.text).join('');
 const tones = (tokens: SyntaxToken[]) => tokens.filter((t) => t.text.trim() !== '').map((t) => [t.tone, t.text]);

@@ -87,6 +87,20 @@ fn remember_rule(
     crate::permissions::write_rule(&path, &tier, effect, &pattern)
 }
 
+/// PLIC-31 V5-1: the card of `block_id` could not carry the whole request (`inputTruncated`), so
+/// nobody saw what an Allow would run. The card disables its buttons; this is the core's own no.
+fn shown_in_part(engine: &Engine, session_id: &str, block_id: &str) -> bool {
+    engine
+        .with_session(session_id, |s| {
+            s.block_buffer
+                .iter()
+                .find(|b| b.block_id == block_id)
+                .and_then(|b| b.card.as_ref()?.pointer("/ask/inputTruncated")?.as_bool())
+        })
+        .flatten()
+        .unwrap_or(false)
+}
+
 /// francois:permissions:decide (permission-guardrails FR-6..FR-9, §5.4).
 ///
 /// Ordering matters and is spec'd (FR-7): an `*Always` decision writes the RULE
@@ -123,6 +137,12 @@ pub fn permissions_decide(
     } else {
         return err(ErrorCode::InvalidInput, "unknown decision");
     };
+    if choice == PermissionDecision::Allow && shown_in_part(&engine, &session_id, &block_id) {
+        return err(
+            ErrorCode::InvalidInput,
+            "this request is too large to show in full, so it cannot be allowed",
+        );
+    }
     application::decide_permission(
         &runtime_bridge::EngineState(&engine),
         &runtime_bridge::AppEffects {
@@ -145,6 +165,20 @@ mod tests {
     use super::*;
     use crate::session::testutil::{test_engine_with, test_session, FakeTurnControl};
     use std::path::{Path, PathBuf};
+
+    #[test]
+    fn an_ask_shown_in_part_is_known_to_the_core() {
+        let engine = test_engine_with(test_session());
+        for (id, chars, cut) in [("whole", 9_000, false), ("cut", 1_000_001, true)] {
+            let input = serde_json::json!({ "command": "x".repeat(chars) });
+            let ask = crate::permissions::build_ask("Bash", &input, "/r");
+            engine.with_session_mut("s1", |s| {
+                s.buf_permission(id, serde_json::to_value(&ask).unwrap())
+            });
+            assert_eq!(shown_in_part(&engine, "s1", id), cut, "{id}");
+        }
+        assert!(!shown_in_part(&engine, "s1", "unknown"));
+    }
 
     fn tmpdir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("francois-decide-{tag}-{}", uuid()));

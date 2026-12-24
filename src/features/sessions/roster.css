@@ -256,6 +256,11 @@
   min-width: 0;
   font: inherit;
 }
+/* Allow stands under this line, so a narrow roster wraps it rather than cut it. */
+.roster-row__command-whole {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .roster-row__command-prefix {
   color: var(--text-muted);
 }

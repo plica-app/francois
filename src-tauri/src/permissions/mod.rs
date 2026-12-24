@@ -45,6 +45,9 @@ pub struct PermissionAsk {
     pub summary: String,
     #[serde(rename = "inputJson")]
     pub input_json: String,
+    /// PLIC-31 V5-1: `input_json` is not the whole input. Such an ask cannot be allowed.
+    #[serde(rename = "inputTruncated", skip_serializing_if = "std::ops::Not::not")]
+    pub input_truncated: bool,
     pub cwd: String,
     pub pattern: String,
     #[serde(rename = "patternLabel")]

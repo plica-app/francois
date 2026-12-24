@@ -16,13 +16,16 @@ pub fn rel_path(path: &str, cwd: &str) -> String {
     path.to_string()
 }
 
+/// One line of at most `n` characters. PLIC-31 V5-1: a cut ends on `…` and a line break reads
+/// `⏎` — never a silent cut, nor a second command that looks like the end of a comment.
 pub(crate) fn truncate(s: &str, n: usize) -> String {
-    let collapsed: String = s
-        .chars()
-        .map(|c| if c == '\n' || c == '\r' { ' ' } else { c })
-        .collect();
+    let collapsed = s
+        .trim_end()
+        .replace("\r\n", "\n")
+        .replace(['\n', '\r'], " \u{23CE} ");
     if collapsed.chars().count() > n {
-        collapsed.chars().take(n).collect()
+        let head: String = collapsed.chars().take(n.saturating_sub(1)).collect();
+        format!("{head}\u{2026}")
     } else {
         collapsed
     }

@@ -119,8 +119,10 @@ trusted: it lists rules across both tiers and can toggle, delete, or re-tier eac
 - **FR-4** (**input summary**): `summary` is a one-line human rendering of the call —
   `Bash` → `input.command`; `Read`/`Edit`/`Write`/`MultiEdit`/`NotebookEdit` → `file_path` (or
   `notebook_path`); `Glob`/`Grep`/`LS` → `path`; `WebFetch` → `url`; `WebSearch` → `query`;
-  anything else → `''`. `inputJson` is the whole input pretty-printed (2-space) and truncated to
-  4000 chars with a `…` marker; it is what the card shows in its monospace box.
+  anything else → `''`. `inputJson` is the whole input pretty-printed (2-space) and sent
+  whole while the ask is pending (PLIC-31 V5-1; beyond 1,000,000 chars it is cut, flagged
+  `inputTruncated`, and *Allow* is refused by the card and by the core), cut to 4000 chars with a
+  `…` marker in the stored card once resolved. The card shows every argument before any click.
 - **FR-5** (**pattern generation**), pure and unit-tested. `(tool, input, cwd)` → `(pattern, label)`:
 
   | tool | condition | pattern | label |
@@ -311,7 +313,7 @@ export type PermissionEffect = 'allow' | 'deny' | 'ask';
 export interface PermissionAsk {
   toolName: string;                 // verbatim from the control request
   summary: string;                  // one-line human rendering (FR-4); '' when none
-  inputJson: string;                // whole tool input, pretty JSON, ≤ 4000 chars (FR-4)
+  inputJson: string;                // whole tool input, pretty JSON (FR-4)
   cwd: string;                      // the session's cwd
   pattern: string;                  // the Claude rule an "always" decision would write (FR-5)
   patternLabel: string;             // human reading of that pattern (FR-5)

@@ -6,6 +6,7 @@
 import { memo, useState } from 'react';
 import type { SessionId, SessionMeta } from '../../../contract/common';
 import { useInlineDecision } from '../../lib/hooks/useInlineDecision';
+import { askFitsOneLine } from '../../lib/ask-content';
 import { askReasonLine } from '../../lib/permission-actions';
 import type { RosterAsk } from '../../lib/rosterStore';
 import { useStore } from '../../lib/store';
@@ -47,8 +48,10 @@ export const FleetCardNeedsYou = memo(function FleetCardNeedsYou({ card, motion 
 
 /** Keyed by its request: the next one starts folded, without the last one's failure. */
 export function ApprovalAsk({ child, task, parked }: { child: SessionMeta; task: string; parked: RosterAsk }): JSX.Element {
-  const { actions, writable, inFlight, failed, decide } = useInlineDecision(child, parked);
-  const [unfolded, setUnfolded] = useState(false);
+  // This card can unfold its command, so any one-line command is whole here — unfolded at once when
+  // the folded line would cut it (PLIC-31 V5-1). Anything else is answered in the session (Open).
+  const { actions, whole, writable, inFlight, failed, decide } = useInlineDecision(child, parked, undefined, Infinity);
+  const [unfolded, setUnfolded] = useState(whole && !askFitsOneLine(parked.ask));
   const { prefix, text } = askCommand(parked.ask);
   const reason = askReasonLine(parked.ask);
   return (

@@ -78,7 +78,17 @@
 .csurf--toggle:hover .csurf__caret {
   color: var(--text-primary);
 }
-.csurf--toggle:focus-visible {
+.csurf__toggle {
+  flex-shrink: 0;
+  display: flex;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-4);
+  background: none;
+  cursor: pointer;
+}
+.csurf__scroll:focus-visible,
+.csurf__toggle:focus-visible {
   outline: 2px solid var(--border-focus);
   outline-offset: 1px;
 }
@@ -121,9 +131,49 @@
   font: var(--type-mono);
 }
 
+/* PLIC-31 V5-1: whatever is tall scrolls here, and .csurf__size says how much there is. */
+.csurf__scroll {
+  min-width: 0;
+  max-height: 260px;
+  overflow: auto;
+}
+.csurf__size {
+  color: var(--text-muted);
+  font: var(--type-small);
+}
+
+/* Every other argument of the call, one per line. */
+.csurf__fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+  font: var(--type-mono-small);
+}
+.csurf__field {
+  display: flex;
+  gap: var(--space-8);
+  min-width: 0;
+}
+.csurf__key {
+  flex-shrink: 0;
+  max-width: 40%;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.csurf__value {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* The command stays one voice (Figma sets it in a single weight); only the
    glue between commands and quoted strings step back, so a chain still reads
-   as a chain. */
+   as a chain. A comment does NOT step back: the lexer is not a parser, and what
+   it takes for a comment may run. */
 .csurf__tok--operator {
   color: var(--text-muted);
 }
@@ -131,9 +181,6 @@
   color: var(--text-secondary);
 }
 .csurf__tok--host {
-  color: var(--text-primary);
-}
-.csurf__tok--arg {
   color: var(--text-primary);
 }
 
@@ -169,8 +216,6 @@
 .csurf__diff {
   display: flex;
   flex-direction: column;
-  max-height: 260px;
-  overflow: auto;
   font: var(--type-mono);
 }
 
@@ -249,6 +294,14 @@
 .pcard__why--reason {
   color: var(--text-primary);
   overflow-wrap: anywhere;
+}
+
+/* PLIC-31 V5-1: the danger warning, and the one thing that stops an Allow. */
+.pcard__why--danger {
+  color: var(--text-primary);
+}
+.pcard__why--blocked {
+  color: var(--state-danger-text);
 }
 
 /* ── the rule an "always" would write ── */

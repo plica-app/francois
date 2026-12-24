@@ -91,12 +91,14 @@ function PendingPermission({ block, sessionId }: { block: PermissionConversation
   const detail = hasDetail(block.ask, true);
   // The ask never changes while the card lives, so it is parsed once per block.
   const surface = useMemo(() => askCodeSurface(block.ask), [block.ask]);
+  // PLIC-31 V5-1: what the card could not show in full can only be refused.
+  const refusedOnly = !surface.whole;
 
   const decide = useCallback(
     (decision: PermissionDecision) => {
       if (
         !interactive ||
-        !actions.some((a) => a.decision === decision) ||
+        !actions.some((a) => a.decision === decision && !(refusedOnly && a.allow)) ||
         !requestReplyAvailable(useStore.getState().sessions.find((s) => s.id === sessionId), block.blockId)
       )
         return;
@@ -117,7 +119,7 @@ function PendingPermission({ block, sessionId }: { block: PermissionConversation
         schedule,
       });
     },
-    [interactive, actions, sessionId, block.blockId, tier, setError, schedule],
+    [interactive, actions, refusedOnly, sessionId, block.blockId, tier, setError, schedule],
   );
 
   // The keycaps on each button answer from the keyboard. Capture phase +
@@ -174,10 +176,25 @@ function PendingPermission({ block, sessionId }: { block: PermissionConversation
         </div>
       )}
 
+      {refusedOnly && (
+        <div className="pcard__why pcard__why--blocked" role="alert">
+          <Icon name="info" size={13} />
+          <span>This request is not shown in full, so it cannot be allowed here. Deny it and ask the agent for a smaller step.</span>
+        </div>
+      )}
+
       {why !== null && (
-        <div className="pcard__why">
+        <div className="pcard__why pcard__why--danger">
           <Icon name="info" size={13} />
           <span>{why}</span>
+        </div>
+      )}
+
+      {/* The agent's words, said to be its own: they describe the call, they do not vouch for it. */}
+      {surface.header.said !== '' && (
+        <div className="pcard__why">
+          <Icon name="info" size={13} />
+          <span>The agent says: “{surface.header.said}”</span>
         </div>
       )}
 
@@ -196,7 +213,7 @@ function PendingPermission({ block, sessionId }: { block: PermissionConversation
             className="pcard__choice"
             shortcut={String(i + 1)}
             title={a.label}
-            disabled={!interactive}
+            disabled={!interactive || (refusedOnly && a.allow)}
             busy={inFlight && pendingDecision === a.decision}
             onClick={() => decide(a.decision)}
             onMouseEnter={interactive ? () => setHovered(a.decision) : undefined}

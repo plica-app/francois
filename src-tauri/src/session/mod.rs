@@ -1611,6 +1611,9 @@ impl Session {
             .find(|b| b.block_id == block_id && b.kind == BlockKind::Permission)?;
         if let Some(card) = b.card.as_mut() {
             card["state"] = Value::String(state.into());
+            if let Some(ask) = card.get_mut("ask") {
+                crate::permissions::shrink_resolved_ask(ask);
+            }
             if let Some(r) = rule {
                 card["rule"] = r.clone();
             }

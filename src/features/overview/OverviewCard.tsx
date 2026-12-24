@@ -98,7 +98,7 @@ export function OverviewCard({ session, kind, derived, projectName, now, onOpen 
         )}
         <span className="ov-card__note truncate">{cardNote(kind, derived, session.model.label)}</span>
         {kind === 'approval' && parked ? (
-          <AskActions session={session} parked={parked} />
+          <AskActions session={session} parked={parked} onReview={() => onOpen()} />
         ) : (
           <button
             type="button"
@@ -122,9 +122,9 @@ function parkedOutput(parked: RosterAsk): string {
 }
 
 /** Once-only Allow · Deny, the same reply path the roster's approval card uses. */
-function AskActions({ session, parked }: { session: SessionMeta; parked: RosterAsk }) {
+function AskActions({ session, parked, onReview }: { session: SessionMeta; parked: RosterAsk; onReview: () => void }) {
   // The roster's own reply path, narrowed to the two once-only faces the card has room for.
-  const { actions, writable, inFlight, failed, decide } = useInlineDecision(
+  const { actions, whole, writable, inFlight, failed, decide } = useInlineDecision(
     session,
     parked,
     (a) => a.decision === 'allowOnce' || a.decision === 'denyOnce',
@@ -133,9 +133,17 @@ function AskActions({ session, parked }: { session: SessionMeta; parked: RosterA
   return (
     <span className="ov-card__actions" onClick={(e) => e.stopPropagation()} title={failed ?? undefined}>
       {failed && <span className="ov-card__failed">failed</span>}
+      {/* PLIC-31 V5-1: the card's line is not the whole request, so the answer is in the session. */}
+      {!whole && (
+        <span className="ov-card__actions-item">
+          <button type="button" className="ov-card__action" title="Open the session to read the whole request" onClick={onReview}>
+            Review
+          </button>
+        </span>
+      )}
       {actions.map((action, i) => (
         <span key={action.decision} className="ov-card__actions-item">
-          {i > 0 && <span className="ov-card__sep">·</span>}
+          {(i > 0 || !whole) && <span className="ov-card__sep">·</span>}
           <button
             type="button"
             className="ov-card__action"

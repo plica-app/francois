@@ -10,7 +10,9 @@
 // tool input as JSON (contract/common.ts PermissionAsk.inputJson).
 
 import type { PermissionAsk } from '../../../contract/common';
+import { SHELL_TOOLS, askDescription, askFields, askIsWhole, revealHidden, type AskField } from '../../lib/ask-content';
 import { diffRows, editHunks, parseInput, str, type DiffRow } from '../../lib/edit-diff';
+import { highlightShell, type SyntaxToken } from '../../lib/shell-syntax';
 
 // ---------- shape ----------
 
@@ -21,106 +23,33 @@ export interface CodeSurfaceHeader {
   context: string;
   /** Right: how big the blast radius is. null when there is nothing to warn about. */
   blast: string | null;
+  /** What the agent says the call does — its words, never a stand-in for `blast`. '' when it says nothing. */
+  said: string;
   /** Right: an edit's line counts, which take the blast slot on a diff surface. */
   counts: { added: number; removed: number } | null;
 }
 
-export type CommandTokenTone = 'binary' | 'flag' | 'arg' | 'operator' | 'string';
-
-export interface CommandToken {
-  tone: CommandTokenTone;
-  text: string;
-}
-
-export type CodeSurface =
-  | { kind: 'command'; header: CodeSurfaceHeader; tokens: CommandToken[] }
-  | { kind: 'fetch'; header: CodeSurfaceHeader; method: string; scheme: string; host: string; path: string }
-  | { kind: 'diff'; header: CodeSurfaceHeader; rows: DiffRow[] }
-  | { kind: 'plain'; header: CodeSurfaceHeader; text: string };
-
-// ---------- command tokenizing ----------
-
-/** Chain and redirect forms, longest first so `>>` never matches as two `>`. */
-const OPERATORS = ['&&', '||', '>>', '2>&1', '|', ';', '>', '<'];
-
 /**
- * The subset that starts a NEW command, so the word after it is a binary. A
- * redirect is not one of them: the word after `>` is a file, and colouring it
- * as a binary would say a program runs that does not.
+ * PLIC-31 V5-1: together, `body` and `fields` hold EVERY argument of the call (ask-shown.test.ts),
+ * so the folded card already says all that Allow would do.
  */
-const CHAIN_OPERATORS = ['&&', '||', '|', ';'];
+export type CodeSurface = {
+  header: CodeSurfaceHeader;
+  /** The arguments the body does not show. */
+  fields: AskField[];
+  /** False when the ask does not hold the whole request: it cannot be allowed. */
+  whole: boolean;
+} & CodeSurfaceBody;
 
-/**
- * Split a command into coloured tokens: the binary, its flags, its arguments,
- * and the chain operators between them.
- *
- * Deliberately NOT a shell parser — it is a colouring pass over a line the user
- * is about to read, and a wrong colour is a cosmetic error where a wrong parse
- * would be a lie. What it does respect is quoting, because a quoted argument
- * containing a space or a `|` must not fracture into three tokens that suggest
- * a pipeline the command does not have.
- */
-export function tokenizeCommand(command: string): CommandToken[] {
-  const out: CommandToken[] = [];
-  // The head of each segment is the binary; every operator re-arms this.
-  let expectBinary = true;
-  for (const word of splitWords(command)) {
-    if (OPERATORS.includes(word)) {
-      out.push({ tone: 'operator', text: word });
-      expectBinary = CHAIN_OPERATORS.includes(word);
-      continue;
-    }
-    if (expectBinary) {
-      out.push({ tone: 'binary', text: word });
-      expectBinary = false;
-      continue;
-    }
-    if (word.startsWith('"') || word.startsWith("'")) {
-      out.push({ tone: 'string', text: word });
-      continue;
-    }
-    out.push({ tone: word.startsWith('-') ? 'flag' : 'arg', text: word });
-  }
-  return out;
-}
+export type CodeSurfaceBody =
+  /** The tokens' texts, joined, are the command. */
+  | { kind: 'command'; tokens: SyntaxToken[] }
+  | { kind: 'fetch'; method: string; scheme: string; host: string; path: string }
+  | { kind: 'diff'; rows: DiffRow[] }
+  | { kind: 'plain'; text: string };
 
-/** Whitespace split that keeps quoted runs whole and lifts operators out of a word. */
-function splitWords(command: string): string[] {
-  const words: string[] = [];
-  let buf = '';
-  let quote: string | null = null;
-  const flush = () => {
-    if (buf !== '') words.push(buf);
-    buf = '';
-  };
-  for (let i = 0; i < command.length; i++) {
-    const c = command[i]!;
-    if (quote !== null) {
-      buf += c;
-      if (c === quote) quote = null;
-      continue;
-    }
-    if (c === '"' || c === "'") {
-      quote = c;
-      buf += c;
-      continue;
-    }
-    if (/\s/.test(c)) {
-      flush();
-      continue;
-    }
-    const op = OPERATORS.find((o) => command.startsWith(o, i));
-    if (op !== undefined) {
-      flush();
-      words.push(op);
-      i += op.length - 1;
-      continue;
-    }
-    buf += c;
-  }
-  flush();
-  return words;
-}
+/** Past this a command is set in one colour: thousands of spans would only slow the card. */
+const MAX_COLOURED = 20_000;
 
 // ---------- blast radius ----------
 
@@ -137,13 +66,15 @@ const BLAST_PATTERNS: { re: RegExp; note: string }[] = [
   { re: /\bgit\s+reset\b.*--hard\b/, note: 'discards uncommitted changes' },
   { re: /\bgit\s+clean\b.*-[a-z]*f/, note: 'deletes untracked files' },
   { re: /\brm\b[^|;&]*\s-[a-z]*r/, note: 'deletes files recursively' },
+  { re: /\b(remove-item|ri|del|erase|rd|rmdir)\b[^|;&]*\s(-r|\/s)/i, note: 'deletes files recursively' },
+  { re: /\b(iex|invoke-expression)\b/i, note: 'runs text as a script' },
+  { re: /\b(powershell|pwsh)(\.exe)?\b[^|;&]*\s-e(c|nc\w*)?\s/i, note: 'runs an encoded script' },
 ];
 
+/** Every shape found: one warning must not hide another. */
 function blastRadius(command: string): string | null {
-  for (const { re, note } of BLAST_PATTERNS) {
-    if (re.test(command)) return note;
-  }
-  return null;
+  const notes = new Set(BLAST_PATTERNS.filter(({ re }) => re.test(command)).map(({ note }) => note));
+  return notes.size > 0 ? [...notes].join(' · ') : null;
 }
 
 // ---------- language ----------
@@ -203,43 +134,50 @@ export function fileLanguage(path: string): string {
 const FETCH_TOOLS = ['WebFetch', 'Fetch', 'WebSearch'];
 const EDIT_TOOLS = ['Edit', 'MultiEdit', 'Write', 'NotebookEdit'];
 
+/** The argument a tool with no surface of its own is about; the others follow as fields. */
+const LEAD_KEY: Record<string, string> = {
+  Agent: 'prompt',
+  Task: 'prompt',
+  Workflow: 'script',
+  Skill: 'skill',
+  WebSearch: 'query',
+};
+
 /** FR-20/9b: the ask, rendered as the code surface the card sets it in. */
 export function askCodeSurface(ask: PermissionAsk): CodeSurface {
   const input = parseInput(ask.inputJson);
+  const header = { language: '', context: '', blast: null, said: askDescription(ask), counts: null };
+  const rest = (...consumed: string[]) => ({ fields: askFields(ask, consumed), whole: askIsWhole(ask) });
 
-  if (ask.toolName === 'Bash' || ask.toolName === 'BashOutput') {
-    // The summary is the fallback, not the source: it is already truncated for
-    // a one-line label, and the surface has room for the real command.
+  if (SHELL_TOOLS.has(ask.toolName) || ask.toolName === 'BashOutput') {
     const command = str(input, 'command') || ask.summary;
-    const described = str(input, 'description');
-    return {
-      kind: 'command',
-      header: {
-        language: 'bash',
-        context: ask.cwd,
-        // The tool's OWN description wins over a pattern match — it describes
-        // this call, where the pattern list only recognizes a shape.
-        blast: described !== '' ? described : blastRadius(command),
-        counts: null,
-      },
-      tokens: tokenizeCommand(command),
-    };
+    // A Monitor may watch something other than a command: then its fields say what.
+    if (command !== '') {
+      const text = revealHidden(command);
+      return {
+        kind: 'command',
+        header: {
+          ...header,
+          language: ask.toolName === 'PowerShell' ? 'powershell' : 'bash',
+          context: ask.cwd,
+          blast: blastRadius(command),
+        },
+        ...rest(...(str(input, 'command') !== '' ? ['command'] : [])),
+        tokens: text.length > MAX_COLOURED ? [{ tone: 'plain', text }] : highlightShell(text),
+      };
+    }
   }
 
   if (FETCH_TOOLS.includes(ask.toolName)) {
     const url = str(input, 'url') || (/^https?:\/\//.test(ask.summary) ? ask.summary : '');
-    const parts = splitUrl(url);
+    const parts = splitUrl(revealHidden(url));
     // A tool with no URL is not a request line — a search query set as one
     // would invent a host that was never contacted.
     if (parts !== null) {
       return {
         kind: 'fetch',
-        header: {
-          language: 'network',
-          context: '',
-          blast: parts.scheme === 'http://' ? 'unencrypted request' : null,
-          counts: null,
-        },
+        header: { ...header, language: 'network', blast: parts.scheme === 'http://' ? 'unencrypted request' : null },
+        ...rest('url', ...(str(input, 'method') !== '' ? ['method'] : [])),
         method: str(input, 'method').toUpperCase() || 'GET',
         ...parts,
       };
@@ -247,27 +185,46 @@ export function askCodeSurface(ask: PermissionAsk): CodeSurface {
   }
 
   if (EDIT_TOOLS.includes(ask.toolName)) {
-    const path = str(input, 'file_path') || str(input, 'notebook_path');
+    const pathKey = str(input, 'file_path') !== '' ? 'file_path' : 'notebook_path';
+    const path = revealHidden(str(input, pathKey));
     const hunks = editHunks(ask.toolName, input);
     if (path !== '' && hunks.length > 0) {
       const added = hunks.reduce((n, h) => n + h.added.length, 0);
       const removed = hunks.reduce((n, h) => n + h.removed.length, 0);
+      // A MultiEdit's own per-edit options are in no row: its raw edits are then shown too.
+      const perEdit = Array.isArray(input.edits) && input.edits.some((e) => (e as { replace_all?: unknown } | null)?.replace_all === true);
       return {
         kind: 'diff',
-        header: { language: fileLanguage(path), context: path, blast: null, counts: { added, removed } },
-        rows: diffRows(hunks),
+        header: { ...header, language: fileLanguage(path), context: path, counts: { added, removed } },
+        ...rest(pathKey, ...(perEdit ? [] : EDIT_KEYS[ask.toolName]!)),
+        rows: diffRows(hunks, Infinity).map((r) => ({ ...r, text: revealHidden(r.text) })),
       };
     }
   }
 
+  const leadKey = LEAD_KEY[ask.toolName] ?? '';
+  const lead = str(input, leadKey);
+  // Never empty: a tool that exposes no one-liner still states its own name,
+  // so the surface is never a blank box asking for a decision.
+  const text = revealHidden(lead || ask.summary || ask.toolName || 'tool');
+  const { fields, whole } = rest(...(lead !== '' ? [leadKey] : []));
   return {
     kind: 'plain',
-    header: { language: ask.toolName.toLowerCase() || 'tool', context: ask.cwd, blast: null, counts: null },
-    // Never empty: a tool that exposes no one-liner still states its own name,
-    // so the surface is never a blank box asking for a decision.
-    text: ask.summary || ask.toolName || 'tool',
+    header: { ...header, language: ask.toolName.toLowerCase() || 'tool', context: ask.cwd },
+    // The one-liner is often one of the arguments: said once.
+    fields: fields.filter((f) => lead !== '' || f.value !== text),
+    whole,
+    text,
   };
 }
+
+/** What an edit's diff already shows. */
+const EDIT_KEYS: Record<string, string[]> = {
+  Edit: ['old_string', 'new_string'],
+  MultiEdit: ['edits'],
+  Write: ['content'],
+  NotebookEdit: ['new_source'],
+};
 
 function splitUrl(url: string): { scheme: string; host: string; path: string } | null {
   const m = /^(https?:\/\/)([^/?#]+)(.*)$/.exec(url);

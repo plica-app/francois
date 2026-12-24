@@ -6,6 +6,7 @@ import type { PermissionAsk, SessionMeta } from '../../../contract/common';
 import { formatElapsed, type ConversationBlock } from '../../../contract/conversation-view';
 import { formatRelativeTime } from '../../../contract/fleet-board';
 import type { FleetState, FleetStep } from '../../../contract/orchestrator';
+import { revealHidden } from '../../lib/ask-content';
 import { askLine } from '../../lib/ask-line';
 import { deepEqual } from '../../lib/deep-equal';
 import { fleetCardKind, stepDeadDeps, type FleetAsk, type FleetCard, type FleetCardKind } from '../../lib/fleet-cards';
@@ -155,7 +156,7 @@ export function askTitle(ask: PermissionAsk): string {
 export function askCommand(ask: PermissionAsk): { prefix: string; text: string } {
   const tool = ask.toolName.trim();
   const input = ask.inputJson.trim();
-  return { prefix: tool === 'Bash' ? '$' : tool, text: ask.summary.trim() || (input === '{}' ? '' : input) };
+  return { prefix: tool === 'Bash' ? '$' : tool, text: revealHidden(ask.summary.trim() || (input === '{}' ? '' : input)) };
 }
 
 export function failedLine(card: FleetCard): string {

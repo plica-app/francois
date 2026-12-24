@@ -273,11 +273,13 @@ pub fn split_pattern(pattern: &str) -> Option<(&str, &str)> {
 /// control request plus the session's cwd.
 pub fn build_ask(tool: &str, input: &Value, cwd: &str) -> PermissionAsk {
     let pattern = generate_pattern(tool, input, cwd);
+    let (input_json, input_truncated) = ask_input(input);
     PermissionAsk {
         allowed_decisions: None,
         tool_name: tool.to_string(),
         summary: summarize_input(tool, input),
-        input_json: input_json(input),
+        input_json,
+        input_truncated,
         cwd: cwd.to_string(),
         pattern_label: label_for_pattern(&pattern),
         pattern,

@@ -4,13 +4,13 @@
 // a case here turns this red. Each case puts a marker in EVERY leaf of the tool's input; the
 // rendered pending card, detail folded, must carry them all.
 
-import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PermissionAsk, SessionMeta } from '../../../contract/common';
 import { observeRequestEvent } from '../../lib/request-replies';
 import { useStore } from '../../lib/store';
+import neutralize from '../../../src-tauri/src/session/remote_origin/neutralize.rs?raw';
 import PermissionCard from './PermissionCard';
 
 vi.mock('../../lib/store', async (importOriginal) => {
@@ -33,7 +33,7 @@ function html(toolName: string, input: unknown, over: Partial<PermissionAsk> = {
   return renderToStaticMarkup(createElement(PermissionCard, { sessionId: meta.id, b: { kind: 'permission', blockId, isStreaming: true, state: 'pending', ask } }));
 }
 /** What a person reads on the folded card. */
-const face = (toolName: string, input: unknown, over?: Partial<PermissionAsk>) => unescape(html(toolName, input, over).replace(/<[^>]*>/g, ''));
+const face = (toolName: string, input: unknown, over?: Partial<PermissionAsk>) => unescape(html(toolName, input, over).replace(/<\/(div|dd|dt)>/g, '\n').replace(/<[^>]*>/g, ''));
 const buttonOf = (markup: string, label: string) => (markup.match(/<button[^>]*>.*?<\/button>/gs) ?? []).find((b) => b.includes(label)) ?? '';
 
 const CASES: Record<string, Record<string, unknown>> = {
@@ -53,8 +53,7 @@ const CASES: Record<string, Record<string, unknown>> = {
 };
 
 const asked: string[] = (() => {
-  const rs = readFileSync('src-tauri/src/session/remote_origin/neutralize.rs', 'utf8');
-  const settings = /CLAUDE_SETTINGS: &str = r#"(.+?)"#;/s.exec(rs);
+  const settings = /CLAUDE_SETTINGS: &str = r#"(.+?)"#;/s.exec(neutralize);
   return (JSON.parse(settings![1]!) as { permissions: { ask: string[] } }).permissions.ask;
 })();
 

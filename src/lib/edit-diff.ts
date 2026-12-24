@@ -17,7 +17,7 @@ export interface DiffRow {
 
 /** 9b: "two lines of unchanged context" — one pair, so the change stays the subject. */
 const CONTEXT_LINES = 2;
-/** A change taller than this is elided: the card is a decision, not a code review. */
+/** A settled step's change taller than this is elided. A pending approval passes no limit (PLIC-31 V5-1). */
 const MAX_CHANGE_ROWS = 12;
 
 export interface Hunk {
@@ -64,12 +64,12 @@ export function hunkOf(oldText: string, newText: string): Hunk {
  * it in the header. The sign column, the row tint and the context lines carry
  * the same information without inviting that misreading.
  */
-export function diffRows(hunks: Hunk[]): DiffRow[] {
+export function diffRows(hunks: Hunk[], maxChangeRows: number = MAX_CHANGE_ROWS): DiffRow[] {
   const rows: DiffRow[] = [];
   let dropped = 0;
   for (const h of hunks) {
     const changed = h.removed.length + h.added.length;
-    const budget = Math.max(0, MAX_CHANGE_ROWS - rows.filter((r) => r.kind !== 'context').length);
+    const budget = Math.max(0, maxChangeRows - rows.filter((r) => r.kind !== 'context').length);
     for (const text of h.context.before) rows.push({ kind: 'context', text });
     let shown = 0;
     for (const text of h.removed) {
@@ -116,9 +116,10 @@ export function editHunks(toolName: string, input: Record<string, unknown>): Hun
       .map((e) => hunkOf(str(e, 'old_string'), str(e, 'new_string')))
       .filter((h) => h.removed.length > 0 || h.added.length > 0);
   }
-  // A Write is an edit with no old side: every line is an addition.
-  const oldText = toolName === 'Write' ? '' : str(input, 'old_string');
-  const newText = toolName === 'Write' ? str(input, 'content') : str(input, 'new_string');
+  // A Write (or a notebook cell) is an edit with no old side: every line is an addition.
+  const whole = toolName === 'Write' ? 'content' : toolName === 'NotebookEdit' ? 'new_source' : null;
+  const oldText = whole !== null ? '' : str(input, 'old_string');
+  const newText = str(input, whole ?? 'new_string');
   if (oldText === '' && newText === '') return [];
   const h = hunkOf(oldText, newText);
   return h.removed.length > 0 || h.added.length > 0 ? [h] : [];
