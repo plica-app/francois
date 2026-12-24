@@ -193,11 +193,10 @@
   font: var(--type-small);
 }
 
+/* An edit names its file here and nowhere else: it wraps, it is never cut. */
 .csurf__context {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .csurf__count {

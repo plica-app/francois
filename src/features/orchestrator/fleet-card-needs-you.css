@@ -46,6 +46,10 @@
 .fleet-ask__cmd:focus-visible {
   outline: 1px solid var(--border-focus);
 }
+/* Allow stands under it, so a narrow card wraps it rather than cut it. */
+.fleet-ask__cmd--short {
+  overflow-wrap: anywhere;
+}
 /* Unfolded, it is the command as written: its own lines, all of it, selectable. */
 .fleet-ask__cmd--unfolded {
   max-height: 240px;

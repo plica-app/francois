@@ -421,7 +421,7 @@ Differences that remain, each on purpose:
 | `alias.*` | refused | emptied on the command scope | same result (no alias runs); Hameau accepts more repositories |
 | Transports | none (`protocol.allow=never`, `GIT_ALLOW_PROTOCOL=` empty) | `http`, `https`, `ssh`; `file` at `user` (git's default) | Francois: no fetch at all; Hameau keeps fetch/push for a widened session |
 | `includeIf.*` | read, the check run again in the worktree | refused | same keys refused; Hameau refuses more repositories |
-| `GIT_EDITOR`, `GIT_SEQUENCE_EDITOR`, `GIT_CONFIG_PARAMETERS` | set (`:`, `:`, empty) | not set | none: Hameau's session env is an allow-list, so none of them is inherited |
+| `GIT_EDITOR`, `GIT_SEQUENCE_EDITOR`, `GIT_CONFIG_PARAMETERS` | set (`:`, `:`, empty) | not set | none: both sessions' environments are allow-lists, so none of them is inherited |
 | `protocol.<x>.allow`, `remote.<x>.vcs`, any `submodule.<x>.update` | not refused (no protocol is allowed at all) | refused | none for Francois: the transport block covers them |
 | `core.hooksPath` | `/dev/null` | an empty folder of its own | same: no hook runs (both proven) |
 | `core.attributesFile` | empty | an empty file of its own | same: no attribute read |
@@ -529,8 +529,9 @@ and reads nothing outside the worktree. Every tool of the proven version (2.1.35
   (V5-11), `--setting-sources user` leaves it out; the agent can open it.
 - **Environment** (V5-8). Every claude of the session — turns, `/compact`, probes, `--version` —
   inherits `remote_origin::env::INHERITED` only (Hameau's list, plus `HOME`, `NODE_EXTRA_CA_CERTS` and
-  the other ways of signing in). Before, all of Francois's environment went through, and
-  `CLAUDE_COWORK_MEMORY_PATH_OVERRIDE` opened a folder to the file tools. The person's hooks and approved
+  the other ways of signing in, and the switches that send less, `DISABLE_TELEMETRY` and kin). Before, all of Francois's environment went through, and
+  `CLAUDE_COWORK_MEMORY_PATH_OVERRIDE` opened a folder to the file tools; set
+  by the person's own settings (`env`, which still applies) it no longer does (proved below). The person's hooks and approved
   commands see the same list. AWS keys given as variables are not on it: `AWS_PROFILE` is.
 - **Proof** (`closed_list_trap_tests`, real CLI, `FRANCOIS_TRAPS_CLI=1`): a dummy secret outside the
   worktree and in the fixture's home, a local HTTPS receiver, a second real `claude` under the same
@@ -541,7 +542,8 @@ and reads nothing outside the worktree. Every tool of the proven version (2.1.35
   nothing. The inventory is read off the control arms' `init` line: a tool on none of the three lists
   fails the trap.
 - **Proof for memory, added folders, `CLAUDE.md`** (`memory_trap_tests`, same bench): the person's
-  settings turn memory on, add a folder, and in one pair of arms name a memory folder of their own.
+  settings turn memory on, add a folder, and in some arms name a memory folder of their own, by
+  setting or by variable. The main checkout's transcripts are planted too.
   Control: the index is in the first request and the notes and the added folder are read. Real,
   `plan` and `default`: no request carries the planted mark, by `Read`, `Grep`, `Glob`, a subagent or
   an `@path` mention.

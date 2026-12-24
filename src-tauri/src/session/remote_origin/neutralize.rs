@@ -202,9 +202,9 @@ WebSearch). What you approve runs with your rights. An approved subagent may ask
 worktree of your repository, which the checks of this launch have not seen; an approved edit may \
 start a language server from your own plugins.";
 const CARD_CLOSED: &str =
-    "The agent's file tools read only the mission's folder, your own skills and Claude Code's \
-own files for this folder, earlier transcripts included. Claude Code's memory of your project is \
-not given to it. It cannot message your other sessions, send notifications or \
+    "The agent's file tools read the mission's folder without asking and are refused elsewhere, \
+but for some of Claude Code's own files: your skills, and its transcripts for this folder. Its \
+memory of your project is not given to the agent. The agent cannot message your other sessions, send notifications or \
 schedule work. A command you approve can still read and send anything you can.";
 
 /// Claude Code, flags checked against the CLI's own `--help` (2.1.345, again 2.1.357):
@@ -377,7 +377,7 @@ mod tests {
         }
         assert_eq!(n.id, "claude-code-v4");
         assert!(n.card_notes[0].contains("approval") && n.card_notes[0].contains("web request"));
-        assert!(n.card_notes[1].contains("only the mission's folder"));
+        assert!(n.card_notes[1].contains("refused elsewhere"));
     }
 
     #[test]

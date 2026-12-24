@@ -22,8 +22,8 @@
 //!   are dropped so the count is ours.
 
 //! * **What it inherits is a fixed list** (V5-8, [`INHERITED`], applied by [`inherit`]): any other
-//!   variable of the machine stops at Francois. One like `CLAUDE_COWORK_MEMORY_PATH_OVERRIDE`
-//!   opens a folder to the agent's file tools, and `CLAUDE_CODE_*` / `ANTHROPIC_*` / `GIT_*` ones
+//!   variable of the machine stops at Francois. `CLAUDE_COWORK_MEMORY_PATH_OVERRIDE` opened a
+//!   folder to the agent's file tools (the settings close it too, `memory_trap_tests`), and `CLAUDE_CODE_*` / `ANTHROPIC_*` / `GIT_*` ones
 //!   change what was proven. The person's hooks and approved commands get no more than the list.
 
 use crate::caller_identity::{ENV_SESSION_ID, ENV_SOCKET, ENV_TOKEN};
@@ -31,7 +31,8 @@ use crate::process_util::{env_name_eq, CommandBuilder};
 
 /// The variables a claude of a remote session takes from Francois's own environment, and no other.
 /// Hameau's list, plus: `HOME` (git and Git Bash read it), `NODE_EXTRA_CA_CERTS` (a company proxy)
-/// and the ways of signing in Hameau leaves out.
+/// the ways of signing in Hameau leaves out, and
+/// the switches that send less.
 pub(crate) const INHERITED: &[&str] = &[
     // The machine: where programs, folders and temporary files are.
     "ALLUSERSPROFILE",
@@ -87,6 +88,10 @@ pub(crate) const INHERITED: &[&str] = &[
     "CLAUDE_CODE_USE_VERTEX",
     "ANTHROPIC_VERTEX_PROJECT_ID",
     "CLOUD_ML_REGION",
+    // What a person set to send less: dropping these would undo it.
+    "DISABLE_TELEMETRY",
+    "DISABLE_ERROR_REPORTING",
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
 ];
 
 /// `cmd` inheriting [`INHERITED`] only when `remote`; unchanged otherwise. It clears what was set

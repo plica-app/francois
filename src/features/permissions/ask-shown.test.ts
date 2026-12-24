@@ -87,6 +87,19 @@ describe('the folded card shows the whole of what it asks', () => {
   });
 });
 
+describe('the stylesheet cuts nothing either', () => {
+  it('no part of the block clips its text: an edit names its file only there', async () => {
+    // vitest empties a stylesheet it imports, even `?raw`; the name is a variable because src/ has no node types.
+    const fsModule = 'node:fs';
+    const { readFileSync } = (await import(/* @vite-ignore */ fsModule)) as { readFileSync(path: URL, encoding: string): string };
+    const css = readFileSync(new URL('./permissions.css', import.meta.url), 'utf8');
+    const rules = [...css.replace(/\/\*[^]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)].filter(([, selector]) => selector!.includes('.csurf'));
+    expect(rules.length).toBeGreaterThan(10);
+    const clipping = rules.filter(([, , body]) => /ellipsis|nowrap|line-clamp|overflow(-[xy])?:\s*(hidden|clip)|display:\s*none/.test(body!));
+    expect(clipping.map(([, selector]) => selector!.trim())).toEqual([]);
+  });
+});
+
 describe('a long request stays whole', () => {
   const pad = '# ' + 'x'.repeat(4200) + '\n';
   it.each(['Bash', 'PowerShell', 'Monitor'])('%s beyond 4000 characters', (tool) => {

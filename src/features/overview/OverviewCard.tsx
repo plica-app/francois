@@ -14,6 +14,7 @@ import type { MouseEvent } from 'react';
 import type { SessionMeta } from '../../../contract/common';
 import { formatElapsed } from '../../../contract/conversation-view';
 import { formatRelativeTime, type SessionDerived } from '../../../contract/fleet-board';
+import { askFitsOneLine } from '../../lib/ask-content';
 import { askLine } from '../../lib/ask-line';
 import { useOrchestratorStore } from '../../lib/orchestratorStore';
 import { useInlineDecision } from '../../lib/hooks/useInlineDecision';
@@ -85,7 +86,8 @@ export function OverviewCard({ session, kind, derived, projectName, now, onOpen 
 
       {output && (
         <div className="ov-card__output" title={output}>
-          <span className="truncate">{output}</span>
+          {/* Allow may stand under this line: then it wraps, it is never cut (PLIC-31 V5-1). */}
+          <span className={parked && askFitsOneLine(parked.ask) ? 'ov-card__ask' : 'truncate'}>{output}</span>
         </div>
       )}
 

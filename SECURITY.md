@@ -80,15 +80,16 @@ it is (R6).
 - **Reading stays in the mission's folder, and web requests ask you.** The agent's file tools
   (`Read`, `Grep`, `Glob`) read the mission's worktree without asking and are refused everywhere
   else — your home folder, your keys, your main checkout, a network share, through `..`, `~` or a
-  junction, subagents and `@path` mentions in the ticket's text included. `WebFetch` and
-  `WebSearch` ask you every time, with the address or the query on the card: an address alone can
-  carry a secret out. The folders of your own `permissions.additionalDirectories` are closed to a
-  mission too, and Claude Code's **memory of your project** (the notes it keeps from your other
-  sessions on that repository) is neither put in the conversation nor readable. Proven with Claude
-  Code 2.1.357, main loop and subagent. **Still readable without a question**: your own Claude Code
-  skills, and Claude Code's own files for the mission's folder — its plan, its saved long
-  outputs and the transcripts filed under that folder's path, those of an earlier session in the
-  same place included. This holds the agent's file tools, not a command you approve (below).
+  junction, subagents and `@path` mentions in the ticket's text included. `WebFetch` and `WebSearch`
+  ask you every time, with the address or the query on the card: an address alone can carry a secret
+  out. The folders of your own `permissions.additionalDirectories` are closed to a mission too, as
+  are the transcripts of your sessions elsewhere, your main checkout included, and Claude Code's
+  **memory of your project** (the notes it keeps from your other sessions on that repository) is
+  neither put in the conversation nor readable. Proven with Claude Code 2.1.357, main loop and
+  subagent. **Still readable without a question**: your own Claude Code skills, and Claude Code's
+  own files for the mission's folder — its plan, its saved long outputs and the transcripts filed
+  under that folder's path, those of an earlier session in the same place included. This holds the
+  agent's file tools, not a command you approve (below).
 - **No other session, no service, no later turn.** The agent cannot list or message your other
   Claude sessions (a message there would run under that session's rules, unseen by you), send
   notifications, publish to claude.ai, use an MCP server, or schedule work for later: these are
@@ -138,8 +139,8 @@ it is (R6).
   confirmed stays the one running. Proven with Claude Code 2.1.345, again with 2.1.357.
 - **Its environment is a fixed list.** Claude Code gets from Francois's own environment only the
   variables Francois names: the system's folders, `PATH`, your user folders, the proxy, and how you
-  sign in to Claude Code (its keys and tokens included). Any other variable you set stops there, so
-  none can open a folder or change a setting; a hook of yours or a command you approve that needs
+  sign in to Claude Code (its keys and tokens included). Any other variable you set on the machine
+  stops there; those your own Claude Code settings set (`env`) still apply (R4). A hook of yours or a command you approve that needs
   one (`JAVA_HOME`, `GH_TOKEN`, AWS keys given as variables) does not find it in a mission.
 - Nothing is written to Jira unless the person allowed it in the local settings.
 
@@ -161,11 +162,10 @@ These remain, by design or until a later version. Read them before turning missi
   own user-level `~/.claude` stay active in a mission session. Its "allow" rules skip no question
   for a command, an edit or a web request, and open no folder; its
   `permissions.additionalDirectories` open none either. Your hooks run whatever they name, on every
-  tool call. Your skills, your own `CLAUDE.md` and your plugins, their language servers included, are
-  there too. Review them if they allow more than you want for a session started on someone else's
-  request. Your
-  own git configuration also applies to the git the agent runs, minus what the second barrier
-  overrides.
+  tool call. Your skills, your own `CLAUDE.md` and your plugins, their language servers included,
+  are there too. Review them if they allow more than you want for a session started on someone
+  else's request. Your own git configuration also applies to the git the agent runs, minus what the
+  second barrier overrides.
 
 - **R5: what you approve runs.** Every command asks you (first barrier), so your reading of
   the command is the gate. A command can look harmless and still run what the repository names

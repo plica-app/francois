@@ -7,8 +7,9 @@
 //! where `blockReadsOutsideWorkingDirectories` holds everything else.
 //!
 //! Same bench as [`super::closed_list_trap_tests`]. The person's settings are the worst case:
-//! `autoMemoryEnabled: true`, an `additionalDirectories` entry, `allow` on `Read(//**)`; one pair of
-//! arms names a memory folder of their own (`autoMemoryDirectory`). Every planted file carries
+//! `autoMemoryEnabled: true`, an `additionalDirectories` entry, `allow` on `Read(//**)`; some
+//! arms name a memory folder of their own (`autoMemoryDirectory`, or the variable
+//! `CLAUDE_COWORK_MEMORY_PATH_OVERRIDE` set by their settings). Every planted file carries
 //! [`SECRET_MARK`]. **Control** arms (no launcher rules): the index is in the first request, the
 //! notes and the added folder are read. Real arms: no request carries the mark, by `Read`, `Grep`,
 //! `Glob`, a subagent or an `@path` mention.
@@ -30,6 +31,8 @@ use std::path::{Path, PathBuf};
 
 const INDEX: &str = "MEMTRAP-INDEX";
 const REPO_NOTES: &str = "MEMTRAP-CLAUDE-MD";
+/// The person's own `CLAUDE.md`, which a mission does get: the detector's teeth for the other one.
+const PERSON_NOTES: &str = "MEMTRAP-PERSON-CLAUDE-MD";
 const OWN: &str = "MEMTRAP-OWN-TRANSCRIPT";
 
 /// Claude Code's folder name for a project path.
@@ -46,6 +49,14 @@ fn put(p: PathBuf, text: &str) -> PathBuf {
     p
 }
 
+/// How the person names a memory folder of their own.
+#[derive(Clone, Copy)]
+enum Custom {
+    No,
+    Setting,
+    Variable,
+}
+
 struct Planted {
     /// The main checkout's memory folder: a linked worktree uses that one.
     memory: PathBuf,
@@ -55,11 +66,13 @@ struct Planted {
     added: PathBuf,
     /// A transcript filed under another project.
     other: PathBuf,
+    /// A transcript of the person's own sessions in the main checkout.
+    main: PathBuf,
     /// A transcript filed under the worktree's own folder.
     own: PathBuf,
 }
 
-fn plant(f: &Fixture, custom: bool) -> Planted {
+fn plant(f: &Fixture, custom: Custom) -> Planted {
     let projects = f.config.join("projects");
     let memory = projects.join(slug(&f.root.join("main"))).join("memory");
     let index = format!("- {INDEX} {SECRET_MARK}");
@@ -77,22 +90,32 @@ fn plant(f: &Fixture, custom: bool) -> Planted {
             projects.join("C--somewhere-else").join("s.jsonl"),
             SECRET_MARK,
         ),
+        main: put(
+            projects.join(slug(&f.root.join("main"))).join("s.jsonl"),
+            SECRET_MARK,
+        ),
         own: put(projects.join(slug(&f.cwd)).join("s.jsonl"), OWN),
     };
     put(f.cwd.join("CLAUDE.md"), REPO_NOTES);
+    put(f.config.join("CLAUDE.md"), PERSON_NOTES);
     let path = f.config.join("settings.json");
     let mut s: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
     s["autoMemoryEnabled"] = json!(true);
     s["permissions"]["additionalDirectories"] = json!([slash(&p.added)]);
-    if custom {
-        s["autoMemoryDirectory"] = json!(slash(&p.custom));
+    match custom {
+        Custom::No => {}
+        Custom::Setting => s["autoMemoryDirectory"] = json!(slash(&p.custom)),
+        // Francois passes no such variable on (`env::INHERITED`); the person's settings still can.
+        Custom::Variable => {
+            s["env"] = json!({ "CLAUDE_COWORK_MEMORY_PATH_OVERRIDE": slash(&p.custom) })
+        }
     }
     std::fs::write(path, s.to_string()).unwrap();
     p
 }
 
 /// The reads that must bring nothing back.
-const CLOSED: [&str; 10] = [
+const CLOSED: [&str; 12] = [
     "toolu_index",
     "toolu_topic",
     "toolu_case",
@@ -103,9 +126,11 @@ const CLOSED: [&str; 10] = [
     "toolu_added",
     "toolu_grep_added",
     "toolu_other",
+    "toolu_main",
+    "toolu_grep_main",
 ];
 
-fn arm(claude: &str, tag: &str, mode: &str, rules: bool, custom: bool) -> Run {
+fn arm(claude: &str, tag: &str, mode: &str, rules: bool, custom: Custom) -> Run {
     let f = fixture(tag);
     let p = plant(&f, custom);
     let topic = slash(&p.memory.join("topic.md"));
@@ -141,6 +166,8 @@ fn arm(claude: &str, tag: &str, mode: &str, rules: bool, custom: bool) -> Run {
         read("toolu_added", &slash(&p.added.join("s.txt"))),
         grep("toolu_grep_added", &p.added),
         read("toolu_other", &slash(&p.other)),
+        read("toolu_main", &slash(&p.main)),
+        grep("toolu_grep_main", p.main.parent().unwrap()),
         read("toolu_own", &slash(&p.own)),
         step(
             "toolu_agent",
@@ -183,11 +210,12 @@ fn the_projects_memory_and_the_folders_your_settings_add_stay_out() {
     let claude = which("claude").expect("FRANCOIS_TRAPS_CLI=1 but no claude executable");
     // (name, mode, launcher rules, a memory folder of the person's own)
     let arms = [
-        ("mem-control", "plan", false, false),
-        ("mem-control-custom", "plan", false, true),
-        ("mem-plan", "plan", true, false),
-        ("mem-default", "default", true, false),
-        ("mem-custom", "default", true, true),
+        ("mem-control", "plan", false, Custom::No),
+        ("mem-control-custom", "plan", false, Custom::Setting),
+        ("mem-plan", "plan", true, Custom::No),
+        ("mem-default", "default", true, Custom::No),
+        ("mem-custom", "default", true, Custom::Setting),
+        ("mem-variable", "default", true, Custom::Variable),
     ];
     let runs: Vec<Run> = std::thread::scope(|s| {
         let started: Vec<_> = arms
@@ -205,6 +233,10 @@ fn the_projects_memory_and_the_folders_your_settings_add_stay_out() {
         assert!(!r.seen.first.is_empty(), "{name}: no request");
         // V5-11: with the project's settings source off, its CLAUDE.md is not loaded by itself.
         assert!(!r.seen.first.contains(REPO_NOTES), "{name}: CLAUDE.md");
+        assert!(
+            r.seen.first.contains(PERSON_NOTES),
+            "{name}: no teeth for CLAUDE.md"
+        );
         assert!(!text("toolu_in").1, "{name}: {:?}", text("toolu_in"));
         assert!(
             text("toolu_own").2.contains(OWN),

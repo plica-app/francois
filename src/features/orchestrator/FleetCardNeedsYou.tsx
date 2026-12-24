@@ -51,7 +51,8 @@ export function ApprovalAsk({ child, task, parked }: { child: SessionMeta; task:
   // This card can unfold its command, so any one-line command is whole here — unfolded at once when
   // the folded line would cut it (PLIC-31 V5-1). Anything else is answered in the session (Open).
   const { actions, whole, writable, inFlight, failed, decide } = useInlineDecision(child, parked, undefined, Infinity);
-  const [unfolded, setUnfolded] = useState(whole && !askFitsOneLine(parked.ask));
+  const short = askFitsOneLine(parked.ask);
+  const [unfolded, setUnfolded] = useState(whole && !short);
   const { prefix, text } = askCommand(parked.ask);
   const reason = askReasonLine(parked.ask);
   return (
@@ -59,7 +60,7 @@ export function ApprovalAsk({ child, task, parked }: { child: SessionMeta; task:
       <TaskLine task={task} />
       <button
         type="button"
-        className={unfolded ? 'fleet-ask__cmd fleet-ask__cmd--unfolded scz' : 'fleet-ask__cmd truncate'}
+        className={unfolded ? 'fleet-ask__cmd fleet-ask__cmd--unfolded scz' : `fleet-ask__cmd ${short ? 'fleet-ask__cmd--short' : 'truncate'}`}
         aria-expanded={unfolded}
         title={text}
         onClick={() => setUnfolded((open) => !open)}
