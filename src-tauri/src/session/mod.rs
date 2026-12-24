@@ -666,7 +666,9 @@ pub struct WorkflowPhaseInfo {
 #[derive(Serialize, Deserialize, Clone)]
 pub struct McpServerInfo {
     name: String,
-    status: String, // connected | connecting | error
+    // contract McpStatus: connected | connecting | error | needsAuth | disabled
+    // | pending | rejected | approved
+    status: String,
     #[serde(rename = "toolCount", skip_serializing_if = "Option::is_none")]
     tool_count: Option<u32>,
     #[serde(rename = "errorMessage", skip_serializing_if = "Option::is_none")]

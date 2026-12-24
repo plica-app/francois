@@ -6,12 +6,15 @@
 
 import type { McpServerInfo, McpStatus, SkillInfo } from '../../../contract/common';
 import type { StateKind } from '../../ui/state-kind';
+import { canSignIn } from './mcp';
 
 /** The State glyph an MCP row leads with. */
 const MCP_GLYPH: Record<McpStatus, StateKind> = {
   connected: 'done',
   connecting: 'running',
   error: 'failed',
+  needsAuth: 'approval',
+  disabled: 'idle',
   pending: 'approval',
   rejected: 'idle',
   approved: 'pending',
@@ -28,7 +31,7 @@ export type NoteTone = 'faint' | 'danger' | 'attention';
  * figure the stream reports (it reports no per-server call count); a down one
  * reads `unavailable`, since its reason is in the banner above.
  */
-export function mcpNote(server: Pick<McpServerInfo, 'status' | 'toolCount'>, nativeAuth = false): { text: string; tone: NoteTone } {
+export function mcpNote(server: Pick<McpServerInfo, 'status' | 'toolCount'>): { text: string; tone: NoteTone } {
   switch (server.status) {
     case 'connected': {
       const n = server.toolCount ?? 0;
@@ -36,8 +39,12 @@ export function mcpNote(server: Pick<McpServerInfo, 'status' | 'toolCount'>, nat
     }
     case 'connecting':
       return { text: 'connecting', tone: 'faint' };
+    case 'needsAuth':
+      return { text: 'needs sign-in', tone: 'attention' };
+    case 'disabled':
+      return { text: 'off', tone: 'faint' };
     case 'pending':
-      return { text: nativeAuth ? 'needs sign-in' : 'needs approval', tone: 'attention' };
+      return { text: 'needs approval', tone: 'attention' };
     case 'rejected':
       return { text: 'not approved', tone: 'faint' };
     case 'approved':
@@ -47,8 +54,13 @@ export function mcpNote(server: Pick<McpServerInfo, 'status' | 'toolCount'>, nat
   }
 }
 
+/**
+ * The servers that earn a banner: the failed ones, and the ones a native-auth
+ * runtime (Codex) can sign in from here. A Claude server that needs a sign-in
+ * only says so on its row — a banner would carry a Retry that cannot help.
+ */
 export function downServers(servers: readonly McpServerInfo[], nativeAuth = false): McpServerInfo[] {
-  return servers.filter((s) => s.status === 'error' || (nativeAuth && s.status === 'pending'));
+  return servers.filter((s) => s.status === 'error' || canSignIn(s.status, nativeAuth));
 }
 
 /** "4 · 1 down", or just "4". */
@@ -62,8 +74,8 @@ export function mcpHeading(servers: readonly McpServerInfo[]): string {
  * tool count is only said when the core reported one — a server that never
  * connected has none to lose that we know of.
  */
-export function downMessage(server: Pick<McpServerInfo, 'errorMessage' | 'toolCount'> & { status?: McpStatus }, nativeAuth = false): string {
-  if (nativeAuth && server.status === 'pending') return 'Sign in to connect this MCP server and load its tools.';
+export function downMessage(server: Pick<McpServerInfo, 'errorMessage' | 'toolCount'> & { status?: McpStatus }): string {
+  if (server.status === 'needsAuth') return 'Sign in to connect this MCP server and load its tools.';
   const raw = server.errorMessage?.trim() || 'It stopped answering';
   const reason = /[.!?]$/.test(raw) ? raw : `${raw}.`;
   const cost =

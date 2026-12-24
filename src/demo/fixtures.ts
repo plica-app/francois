@@ -584,6 +584,8 @@ export const MCP: McpServerInfo[] = [
   { name: 'postgres', status: 'connected', toolCount: 6, scope: 'project' },
   { name: 'sentry', status: 'connecting', scope: 'project' },
   { name: 'puppeteer', status: 'error', errorMessage: 'handshake timeout', scope: 'local' },
+  { name: 'linear', status: 'needsAuth', scope: 'user' },
+  { name: 'fetch', status: 'disabled', scope: 'user' },
 ];
 
 // ---------- context breakdown (token-viewer) ----------

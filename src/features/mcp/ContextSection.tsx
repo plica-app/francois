@@ -112,7 +112,7 @@ function McpBlock({ session, onAttach }: { session: SessionMeta; onAttach: () =>
   return (
     <>
       {down.map((server) => (
-        <DownBanner key={server.name} sessionId={session.id} server={server} nativeAuth={nativeAuth} onSettled={reload} />
+        <DownBanner key={server.name} sessionId={session.id} server={server} onSettled={reload} />
       ))}
       <SidePanelLabel count={servers.length > 0 ? mcpHeading(servers) : undefined}>MCP servers</SidePanelLabel>
       {error ? (
@@ -121,7 +121,7 @@ function McpBlock({ session, onAttach }: { session: SessionMeta; onAttach: () =>
         <SidePanelEmpty>No MCP servers configured.</SidePanelEmpty>
       ) : (
         servers.map((server) => {
-          const note = mcpNote(server, nativeAuth);
+          const note = mcpNote(server);
           return (
             <div key={server.name} className="context-row-wrap">
               <div className="context-row" title={server.errorMessage ?? server.name}>
@@ -141,9 +141,11 @@ function McpBlock({ session, onAttach }: { session: SessionMeta; onAttach: () =>
   );
 }
 
-function DownBanner({ sessionId, server, nativeAuth, onSettled }: { sessionId: string; server: McpServerInfo; nativeAuth: boolean; onSettled: () => void }) {
+function DownBanner({ sessionId, server, onSettled }: { sessionId: string; server: McpServerInfo; onSettled: () => void }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  // `downServers` only lets this status through when the runtime can run the login.
+  const signIn = server.status === 'needsAuth';
 
   const act = (call: () => Promise<{ ok: boolean; error?: { message: string } }>) => {
     if (busy) return;
@@ -164,14 +166,14 @@ function DownBanner({ sessionId, server, nativeAuth, onSettled }: { sessionId: s
             <Icon name="warn" size={13} />
           </span>
           <span className="context-down__title">
-            <span className="context-down__name">{server.name}</span> {nativeAuth && server.status === 'pending' ? 'needs sign-in' : 'is down'}
+            <span className="context-down__name">{server.name}</span> {signIn ? 'needs sign-in' : 'is down'}
           </span>
         </div>
-        <p className="context-down__body">{downMessage(server, nativeAuth)}</p>
+        <p className="context-down__body">{downMessage(server)}</p>
         {failed && <p className="context-down__failed">{failed}</p>}
         <div className="context-down__actions">
           <Button size="sm" variant="primary" disabled={busy} title="Reconnect this server" onClick={() => act(() => mcpReconnect(sessionId, server.name))}>
-            {nativeAuth && server.status === 'pending' ? 'Connect · sign in' : 'Retry'}
+            {signIn ? 'Connect · sign in' : 'Retry'}
           </Button>
           <Button size="sm" disabled={busy} title="Detach this server from the session" onClick={() => act(() => mcpDetach(sessionId, server.name))}>
             Detach

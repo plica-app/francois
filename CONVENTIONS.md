@@ -207,6 +207,7 @@ that owns the feature — never in a new top-level file.
 | `shell-terminal` | main tab SHELL: PTY terminal | session-engine |
 | `agents-panel` | pane [3]: subagents + progress | session-engine |
 | `mcp-panel` | pane [4]: MCP server status + attach | session-engine |
+| `mcp-manager` *(draft)* | MCP servers per project and Claude account, with no session open (epic FRAN-118, Figma 80–84): the list comes from Claude Code's own `mcp_status` over stdio control requests (CLI ≥ 2.1.63, config files otherwise), sign-in with Claude Code keeping the token, sign-out, on/off for the project, add / edit / remove in the local, project and user scopes; undecided `.mcp.json` servers are never started by the manager; amends `mcp-panel` (`francois:mcp:*`, `francois://mcp/event`) | mcp-panel, session-engine, multi-account, projects, durable-sessions, claude-project-health, wsl-filesystem, conversation-view, command-palette, webview-hardening, app-shell |
 | `skills-panel` | pane [5]: skills list + run | session-engine |
 | `command-palette` | ⌘K modal + command registry | all UI features |
 | `cli-companion` *(frozen)* | `francois` CLI ↔ running app over a per-user socket/pipe: read verbs (`version`, `sessions`, `agents --status`, `session status`), `session wait`, and `session spawn` behind caller identity (per-session token injected into turn children) and a core spawn gate — denies everything until `orchestrator` supplies the policy | session-engine, session-env, session-worktree, projects, durable-sessions, wsl-filesystem |
