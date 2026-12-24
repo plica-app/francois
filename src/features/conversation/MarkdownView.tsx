@@ -1,5 +1,6 @@
 import { createContext, Fragment, memo, useContext, useMemo, useRef } from 'react';
 import { codeTarget } from '../../lib/open-target';
+import { ClipText } from '../../ui/ClipText';
 import { TargetLink, TargetText } from '../../ui/TargetText';
 import { parseInline, parseMarkdown, type MdBlock, type MdInline, type TableAlign } from './markdown';
 import { CodeSpanLink } from './CodeLinks';
@@ -14,7 +15,10 @@ import './conversation.css';
  *  through StreamText (chunked fade, no autolink until the reply settles). */
 const StreamTailContext = createContext(false);
 
-/** PLIC-31 V8-3: true where a link has to say where it leads — in what someone is asked to answer. */
+/**
+ * PLIC-31: true in what someone is asked to answer. A link says where it leads and what else is
+ * written in it (V8-3, V9-4), and no letter draws outside its place (V9-1).
+ */
 const AddressContext = createContext(false);
 
 /**
@@ -40,6 +44,14 @@ function StreamText({ value }: { value: string }) {
   );
 }
 
+/** What a link does not show by itself: its address, unless that is its very text, and its title. */
+function linkNote(n: Extract<MdInline, { type: 'link' }>): string {
+  const [only] = n.children;
+  const bare = n.children.length === 1 && only?.type === 'text' && only.value === n.href;
+  const parts = [...(bare ? [] : [n.href]), ...(n.title ? [n.title] : [])];
+  return parts.length === 0 ? '' : ` (${parts.join(' ')})`;
+}
+
 function Inline({ nodes, autolink = true }: { nodes: MdInline[]; autolink?: boolean }) {
   const streamTail = useContext(StreamTailContext);
   const addresses = useContext(AddressContext);
@@ -55,6 +67,7 @@ function Inline({ nodes, autolink = true }: { nodes: MdInline[]; autolink?: bool
                 </span>
               );
             }
+            if (addresses) return <ClipText key={i} text={n.value} />;
             return <span key={i}>{autolink ? <TargetText text={n.value} /> : n.value}</span>;
           case 'br':
             return <br key={i} />;
@@ -79,7 +92,9 @@ function Inline({ nodes, autolink = true }: { nodes: MdInline[]; autolink?: bool
           case 'code':
             return (
               <code key={i} className="md-code">
-                {autolink ? (
+                {addresses ? (
+                  <ClipText text={n.value} />
+                ) : autolink ? (
                   // code-editor-agents FR-14: a file in the session root opens in the Code tab.
                   <CodeSpanLink
                     text={n.value}
@@ -96,7 +111,7 @@ function Inline({ nodes, autolink = true }: { nodes: MdInline[]; autolink?: bool
                 <TargetLink target={n.href}>
                   <Inline nodes={n.children} autolink={false} />
                 </TargetLink>
-                {addresses && ` (${n.href})`}
+                {addresses && <ClipText text={linkNote(n)} />}
               </Fragment>
             );
         }
