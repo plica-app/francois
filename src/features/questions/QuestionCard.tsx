@@ -122,7 +122,7 @@ function PendingQuestion({ block, sessionId }: { block: QuestionConversationBloc
   const asked = `${block.blockId}\n${shown}`;
   const head = useAskGuard(asked, headRef);
   const foot = useAskGuard(asked, footRef);
-  const { unseen, report } = useUnseen();
+  const { unseen, missing, report } = useUnseen();
 
   const submit = useCallback(
     (answers: Record<string, string>) =>
@@ -153,13 +153,16 @@ function PendingQuestion({ block, sessionId }: { block: QuestionConversationBloc
     else void submit(buildAnswers(block.questions, picks));
   };
 
+  const all = acceptRecommended(block.questions, sel);
+  // Its preview is on the card only once the option is chosen (PLIC-31 V8-3).
+  const hiddenPick = q !== undefined && q.options.some((o) => o.preview && all[shown]?.selected.includes(o.label) && !cur.selected.includes(o.label));
+
   const answer = () => {
     if (interactive && !unseen && foot.accepts()) settle(sel);
   };
 
   const acceptShown = () => {
-    if (!interactive || unseen || !head.accepts()) return;
-    const all = acceptRecommended(block.questions, sel);
+    if (!interactive || unseen || hiddenPick || !head.accepts()) return;
     const next = sel.map((s, i) => (i === shown ? (all[i] ?? s) : s));
     setSel(next);
     settle(next);
@@ -198,11 +201,12 @@ function PendingQuestion({ block, sessionId }: { block: QuestionConversationBloc
   const lastStep = nextStep(sel, shown, answered) === null;
   const canAnswer = interactive && foot.armed && !unseen && sectionComplete(cur);
   const multiStep = total > 1;
-  // FR-17: preview of the hovered-or-selected option beneath the options.
-  const preview =
-    (interactive && hovered !== null ? q.options.find((o) => o.label === hovered)?.preview : undefined) ??
-    q.options.find((o) => cur.selected.includes(o.label) && o.preview)?.preview ??
-    null;
+  // FR-17: beneath the options, the preview of each chosen one — a part of the answer, so it is read
+  // like the rest (PLIC-31 V8-3) — then that of the one under the pointer, which is only a look.
+  const previews = q.options.flatMap((o, i) => {
+    const chosen = cur.selected.includes(o.label);
+    return o.preview && (chosen || (interactive && hovered === o.label)) ? [{ i, chosen, text: revealHidden(o.preview) }] : [];
+  }).sort((a, b) => Number(b.chosen) - Number(a.chosen));
 
   return (
     <div
@@ -219,7 +223,7 @@ function PendingQuestion({ block, sessionId }: { block: QuestionConversationBloc
         <StateIcon kind="question" size={14} />
         <span className="qcard__label">{questionHeading(shown, total)}</span>
         {recCount > 0 && (
-          <button type="button" className="qcard__accept" disabled={!interactive || !head.armed || unseen} onClick={acceptShown}>
+          <button type="button" className="qcard__accept" disabled={!interactive || !head.armed || unseen || hiddenPick} title={hiddenPick ? 'Choose the recommended option first, to see its preview' : undefined} onClick={acceptShown}>
             Accept recommended
             {keys && canAnswer && isRecommendedSelection(block.questions, sel) && lastStep && <Kbd keys="⏎" />}
           </button>
@@ -228,7 +232,7 @@ function PendingQuestion({ block, sessionId }: { block: QuestionConversationBloc
 
       {/* Backticks in the question set as code (inline markdown). */}
       <ReadBlock key={`q${shown}`} text={revealHidden(q.question)} className="scz qcard__title" noteClassName="qcard__hint" onSeen={(seen) => report('question', seen)}>
-        <InlineMarkdown text={revealHidden(q.question)} />
+        <InlineMarkdown text={revealHidden(q.question)} addresses />
       </ReadBlock>
 
       {q.options.length > 0 && (
@@ -266,11 +270,13 @@ function PendingQuestion({ block, sessionId }: { block: QuestionConversationBloc
         />
       )}
 
-      {preview !== null && <ReadBlock text={revealHidden(preview)} className="scz qcard__preview" noteClassName="qcard__hint" />}
+      {previews.map((p) => (
+        <ReadBlock key={`p${shown}-${p.i}-${p.chosen}`} text={p.text} className="scz qcard__preview" noteClassName="qcard__hint" onSeen={p.chosen ? (seen) => report(`preview ${p.i}`, seen) : undefined} />
+      ))}
 
       <div ref={footRef} className="qcard__foot">
         <span className="qcard__hint">
-          {foot.armed && unseen ? 'Part of this question has not been on screen yet: scroll through it to answer' : block.blocking === false ? 'The session keeps going while this waits' : 'Session is paused until you answer'}
+          {missing ? 'Part of this question was not on screen long enough: scroll through it, resting on each part, to answer' : block.blocking === false ? 'The session keeps going while this waits' : 'Session is paused until you answer'}
         </span>
         {multiStep && shown > 0 && (
           <Button variant="ghost" className="qcard__back" disabled={!interactive} onClick={() => setStep(shown - 1)}>
@@ -330,7 +336,7 @@ function Option({
         </span>
         {o.description !== '' && (
           <span className="qcard__desc">
-            <InlineMarkdown text={revealHidden(o.description)} />
+            <InlineMarkdown text={revealHidden(o.description)} addresses />
           </span>
         )}
       </span>

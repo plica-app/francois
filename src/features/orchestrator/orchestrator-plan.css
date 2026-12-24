@@ -75,7 +75,8 @@
 .plan-card__argv {
   margin: 0;
   padding: var(--space-8) var(--space-10);
-  overflow-x: auto;
+  max-height: 122px;
+  overflow: auto;
   background: var(--bg-input);
   border-radius: var(--radius-4);
   color: var(--text-secondary);
@@ -86,7 +87,7 @@
   -webkit-user-select: text;
 }
 .plan-card__steps {
-  max-height: 320px;
+  max-height: min(320px, 35vh);
   padding: var(--space-8) var(--space-10);
   overflow: auto;
   background: var(--bg-input);

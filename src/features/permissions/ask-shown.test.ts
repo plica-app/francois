@@ -24,7 +24,7 @@ const screen = vi.hoisted(() => ({ armed: true, unseen: false }));
 vi.mock('../../lib/hooks/useAskGuard', async (original) => ({
   ...(await original<typeof import('../../lib/hooks/useAskGuard')>()),
   useAskGuard: () => ({ armed: screen.armed, accepts: () => screen.armed }),
-  useUnseen: () => ({ unseen: screen.unseen, report: () => {} }),
+  useUnseen: () => ({ unseen: screen.unseen, missing: screen.unseen, report: () => {} }),
 }));
 
 const meta = { id: 'shown', agentRuntime: 'claude-code', status: 'running' } as SessionMeta;
@@ -87,13 +87,13 @@ describe('the folder on the card', () => {
   });
 });
 
-describe('a request with a part that was never on screen', () => {
+describe('a request with a part that was not on screen long enough', () => {
   it('can be denied, not allowed, and says why', () => {
     screen.unseen = true;
     const markup = html('Bash', { command: 'ls' });
     expect(buttonOf(markup, 'Allow once')).toContain('disabled');
     expect(buttonOf(markup, 'Deny')).not.toContain('disabled');
-    expect(markup).toContain('has not been on screen yet');
+    expect(markup).toContain('on screen long enough');
   });
 });
 

@@ -83,11 +83,12 @@ function PendingPermission({ block, sessionId }: { block: PermissionConversation
   // card's first render.
   const askedAt = useRef(Date.now());
   const rootRef = useRef<HTMLDivElement>(null);
-  const actionsRef = useRef<HTMLDivElement>(null);
+  // The warnings and the buttons under them: all of it is on screen when an Allow counts (V8-1).
+  const decisionRef = useRef<HTMLDivElement>(null);
   // PLIC-31 V6-1, V6-3: an Allow waits until its card has been on screen for a moment, and until
   // every part of the request was (`unseen`).
-  const { armed, accepts } = useAskGuard(block.blockId, actionsRef);
-  const { unseen, report } = useUnseen();
+  const { armed, accepts } = useAskGuard(block.blockId, decisionRef);
+  const { unseen, missing, report } = useUnseen();
   const now = useElapsedClock(true, 30_000);
 
   const meta = useStore((s) => s.sessions.find((session) => session.id === sessionId));
@@ -148,7 +149,6 @@ function PendingPermission({ block, sessionId }: { block: PermissionConversation
 
   const why = surface.header.blast;
   const subagent = (block.ask.agentId ?? '') !== '';
-  // hook-diagnostics: why the CLI is asking at all (e.g. a project hook's `ask`).
   const reason = askReasonLine(block.ask);
   const urlRequest = block.ask.toolName === 'MCP' && (() => {
     try { return typeof JSON.parse(block.ask.inputJson).url === 'string'; } catch { return false; }
@@ -166,116 +166,126 @@ function PendingPermission({ block, sessionId }: { block: PermissionConversation
 
       <div className="pcard__title">{askTitle(surface, block.ask.toolName)}</div>
 
-      <CodeSurfaceView surface={surface} open={detail ? open : undefined} onToggle={detail ? () => setOpen((v) => !v) : undefined} onSeen={report} sessionCwd={meta && revealHidden(meta.cwd ?? '')} subagent={subagent} />
-
-      {open && <AskDetail block={block} surfaceContext={surface.header.context} />}
-
-      {subagent && (
-        <div className="pcard__why">
-          <Icon name="info" size={13} />
-          <span>A subagent asks for this, not the main agent. It may work in another folder than the session's.</span>
-        </div>
-      )}
-
+      {/* hook-diagnostics: why the CLI asks at all. It may quote the agent, so it scrolls. */}
       {reason !== null && (
         <div className="pcard__why pcard__why--reason">
           <Icon name="info" size={13} />
-          <span>{reason}</span>
-        </div>
-      )}
-
-      {refusedOnly && (
-        <div className="pcard__why pcard__why--blocked" role="alert">
-          <Icon name="info" size={13} />
-          <span>This request is not shown in full, so it cannot be allowed here. Deny it and ask the agent for a smaller step.</span>
-        </div>
-      )}
-
-      {why !== null && (
-        <div className="pcard__why pcard__why--danger">
-          <Icon name="info" size={13} />
-          <span>{why}</span>
-        </div>
-      )}
-
-      {/* The agent's words, said to be its own: they describe the call, they do not vouch for it. */}
-      {surface.header.said !== '' && (
-        <div className="pcard__why">
-          <Icon name="info" size={13} />
-          <span>The agent says: “{surface.header.said}”</span>
+          <AskText text={reason} onSeen={(seen) => report('reason', seen)} />
         </div>
       )}
 
       {offersRules && block.ask.pattern !== '' && (
         <div className="pcard__rule">
           Always allow adds this rule {rulePreviewScope(tier)}:
-          <ReadBlock text={revealHidden(block.ask.pattern)} className="scz csurf__scroll pcard__pattern" noteClassName="csurf__size" onSeen={(seen) => report('pattern', seen)} />
+          <ReadBlock text={revealHidden(block.ask.pattern)} className="scz csurf__scroll csurf__scroll--short pcard__pattern" noteClassName="csurf__size" onSeen={(seen) => report('pattern', seen)} />
         </div>
       )}
 
-      {armed && unseen && !refusedOnly && (
-        <div className="pcard__why pcard__why--unseen" role="status">
-          <Icon name="info" size={13} />
-          <span>Part of this request has not been on screen yet. Scroll through all of it to be able to allow it.</span>
-        </div>
-      )}
+      {/* PLIC-31 V8-1: what would run stands right over the buttons. Nothing the agent writes comes
+          between them, and what it says of its own call comes after. */}
+      <CodeSurfaceView surface={surface} open={detail ? open : undefined} onToggle={detail ? () => setOpen((v) => !v) : undefined} onSeen={report} sessionCwd={meta && revealHidden(meta.cwd ?? '')} subagent={subagent} />
 
-      {interactive && !alone && (
-        <div className="pcard__why">
-          <Icon name="info" size={13} />
-          <span>Several requests are waiting, so no key answers them: use the buttons of each card.</span>
-        </div>
-      )}
-
-      <div ref={actionsRef} className="pcard__actions">
-        {urlRequest && <Button disabled={!interactive || !armed || unseen} onClick={() => { if (unseen || !accepts()) return; void sessionOpenRequestUrl({ sessionId, blockId: block.blockId }).then((res) => { if (!res.ok) setError(res.error.message); }).catch(() => setError('Could not open the MCP request page')); }}>open request</Button>}
-        {actions.map((a, i) => (
-          <Button
-            key={a.decision}
-            variant={actionButtonKind(a.decision)}
-            className="pcard__choice"
-            shortcut={keys && offered(a) ? String(i + 1) : undefined}
-            title={a.label}
-            disabled={!offered(a)}
-            busy={inFlight && pendingDecision === a.decision}
-            onClick={() => decide(a.decision)}
-            onMouseEnter={interactive ? () => setHovered(a.decision) : undefined}
-            onMouseLeave={interactive ? () => setHovered(null) : undefined}
-          >
-            {actionFace(a.decision)}
-          </Button>
-        ))}
-        {actions.length === 0 && <span className="pcard__hint">No reply choices are available.</span>}
-        <span className="pcard__gap" />
-        {/* The tier only scopes the two `always` decisions; hovering a `once`
-            one dims it so it is clear the choice does not apply (§8.6). */}
-        {offersRules && (
-          <div
-            role="radiogroup"
-            aria-label="Rule scope"
-            className={'tab-group pcard__scope' + (tierControlDimmed(hovered) ? ' pcard__scope--inert' : '')}
-          >
-            {TIERS.map((t) => (
-              <button
-                type="button"
-                role="radio"
-                aria-checked={t === tier}
-                key={t}
-                className={tabClassName(t === tier, 'md', 'pcard__tier')}
-                disabled={!interactive}
-                onClick={() => {
-                  if (interactive) setTier(t);
-                }}
-              >
-                <span className="tab__label">{capitalize(tierLabel(t))}</span>
-              </button>
-            ))}
+      <div ref={decisionRef} className="pcard__decision">
+        {subagent && (
+          <div className="pcard__why">
+            <Icon name="info" size={13} />
+            <span>A subagent asks for this, not the main agent. It may work in another folder than the session's.</span>
           </div>
         )}
+
+        {refusedOnly && (
+          <div className="pcard__why pcard__why--blocked" role="alert">
+            <Icon name="info" size={13} />
+            <span>This request is not shown in full, so it cannot be allowed here. Deny it and ask the agent for a smaller step.</span>
+          </div>
+        )}
+
+        {why !== null && (
+          <div className="pcard__why pcard__why--danger">
+            <Icon name="info" size={13} />
+            <AskText text={why} onSeen={(seen) => report('danger', seen)} />
+          </div>
+        )}
+
+        {interactive && !alone && (
+          <div className="pcard__why">
+            <Icon name="info" size={13} />
+            <span>Several requests are waiting, so no key answers them: use the buttons of each card.</span>
+          </div>
+        )}
+
+        <div className="pcard__actions">
+          {urlRequest && <Button disabled={!interactive || !armed || unseen} onClick={() => { if (unseen || !accepts()) return; void sessionOpenRequestUrl({ sessionId, blockId: block.blockId }).then((res) => { if (!res.ok) setError(res.error.message); }).catch(() => setError('Could not open the MCP request page')); }}>open request</Button>}
+          {actions.map((a, i) => (
+            <Button
+              key={a.decision}
+              variant={actionButtonKind(a.decision)}
+              className="pcard__choice"
+              shortcut={keys && offered(a) ? String(i + 1) : undefined}
+              title={a.allow && missing ? 'Scroll through the whole request first, resting on each part' : a.label}
+              disabled={!offered(a)}
+              busy={inFlight && pendingDecision === a.decision}
+              onClick={() => decide(a.decision)}
+              onMouseEnter={interactive ? () => setHovered(a.decision) : undefined}
+              onMouseLeave={interactive ? () => setHovered(null) : undefined}
+            >
+              {actionFace(a.decision)}
+            </Button>
+          ))}
+          {actions.length === 0 && <span className="pcard__hint">No reply choices are available.</span>}
+          {/* In the room left on the row: the sentence moves nothing when it comes or goes (V8-1). */}
+          <span className="pcard__gap pcard__missing" role="status">
+            {missing && !refusedOnly && 'Not all on screen long enough yet: scroll through it to allow'}
+          </span>
+          {/* The tier only scopes the two `always` decisions; hovering a `once`
+              one dims it so it is clear the choice does not apply (§8.6). */}
+          {offersRules && (
+            <div
+              role="radiogroup"
+              aria-label="Rule scope"
+              className={'tab-group pcard__scope' + (tierControlDimmed(hovered) ? ' pcard__scope--inert' : '')}
+            >
+              {TIERS.map((t) => (
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={t === tier}
+                  key={t}
+                  className={tabClassName(t === tier, 'md', 'pcard__tier')}
+                  disabled={!interactive}
+                  onClick={() => {
+                    if (interactive) setTier(t);
+                  }}
+                >
+                  <span className="tab__label">{capitalize(tierLabel(t))}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* FR-21: inline, transient, never an alert. */}
       {error !== null && <div className="pcard__error">{error}</div>}
+
+      {/* The agent's words, said to be its own: they describe the call, they do not vouch for it. */}
+      {surface.header.said !== '' && (
+        <div className="pcard__why">
+          <Icon name="info" size={13} />
+          <AskText text={`The agent says: “${surface.header.said}”`} className="pcard__said" onSeen={(seen) => report('said', seen)} />
+        </div>
+      )}
+
+      {open && <AskDetail block={block} surfaceContext={surface.header.context} />}
+    </div>
+  );
+}
+
+/** A sentence whose length the card does not choose: a few lines of it, the rest scrolls and counts. */
+function AskText({ text, className = '', onSeen }: { text: string; className?: string; onSeen: (seen: boolean | null) => void }) {
+  return (
+    <div className="pcard__text">
+      <ReadBlock text={text} className={`scz csurf__scroll csurf__scroll--short ${className}`} noteClassName="csurf__size" onSeen={onSeen} />
     </div>
   );
 }

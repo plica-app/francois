@@ -8,6 +8,7 @@ import type { PermissionAsk, SessionMeta } from '../../contract/common';
 import '../../src/styles.css';
 import '../../src/features/orchestrator/fleet-card-needs-you.css';
 import '../../src/features/orchestrator/fleet-card.css';
+import '../../src/features/overview/overview.css';
 import '../../src/features/sessions/roster.css';
 import ConsentDialog from '../../src/features/extensions/ConsentDialog';
 import MissionCardHost from '../../src/features/missions/MissionCardHost';
@@ -110,13 +111,13 @@ function Pane({ height, width, children }: { height: number; width: number; chil
 
 // ---------- what the test calls ----------
 
-/** The text at its place on screen is its own: counted at every frame drawn. */
+/** The first line of the text is what is drawn at its place; counted at every frame. */
 let frames = { drawn: 0, shown: 0 };
 let watched = '';
 const painted = (el: Element | null) => {
   if (!el) return false;
   const r = el.getBoundingClientRect();
-  const hit = document.elementFromPoint(r.left + 10, r.top + r.height / 2);
+  const hit = document.elementFromPoint(r.left + 10, r.top + Math.min(9, r.height / 2));
   return hit !== null && (hit === el || el.contains(hit));
 };
 /** The smallest element whose text holds `text`. */
@@ -176,9 +177,10 @@ host.t = {
   scrollTo(top: number) {
     scroller().scrollTop = top;
   },
-  scrollInside(selector: string, by: number) {
+  /** One notch: most of what the block shows, so no line is skipped. A jump when `by` is given. */
+  scrollInside(selector: string, by?: number) {
     const el = document.querySelector(selector)!;
-    el.scrollTop += by;
+    el.scrollTop += by ?? Math.min(100, el.clientHeight * 0.7);
     return el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
   },
   middleOf(selector: string) {

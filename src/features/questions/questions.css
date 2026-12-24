@@ -73,10 +73,10 @@
   overflow-wrap: anywhere;
 }
 .qcard__title {
-  max-height: 260px;
+  max-height: min(260px, 30vh);
 }
 .qcard__choices {
-  max-height: 420px;
+  max-height: min(420px, 45vh);
 }
 
 /* ── options ── */
@@ -220,14 +220,16 @@
 
 /* FR-17: the hovered-or-selected option's preview. */
 .qcard__preview {
-  max-height: 200px;
+  max-height: min(200px, 25vh);
   overflow: auto;
   padding: var(--space-10) var(--space-12);
   border-radius: var(--radius-4);
   background: var(--bg-canvas);
   color: var(--text-muted);
   font: var(--type-mono);
-  white-space: pre;
+  /* Wrapped: what is cut on the side could not be read, so not answered either. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* ── foot ── */

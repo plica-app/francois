@@ -12,29 +12,38 @@ export const ASK_STILL_MS = 300;
 const STILL_PX = 40;
 /** How often the screen is looked at while a request waits. */
 export const ASK_TICK_MS = 100;
+/** Two looks further apart than this say nothing of what was on screen between them. */
+const ASK_GAP_MS = 400;
 
 export interface Spot {
   top: number;
   left: number;
 }
 
+type Trail<T = unknown> = readonly (Spot & { at: number } & T)[];
+
 /** Since when a thing is on screen without a break, and where it has been lately. */
 export interface AskSight {
   since: number;
-  trail: readonly (Spot & { at: number })[];
+  trail: Trail;
 }
 
-/** The samples of the last ASK_STILL_MS, and the one before: where the thing was as they began. */
-function recent(trail: AskSight['trail'], now: number): AskSight['trail'] {
+/** The samples of the last `ms`, and the one before: where the thing was as they began. */
+function recent<T>(trail: Trail<T>, now: number, ms: number): Trail<T> {
   let from = trail.length - 1;
-  while (from > 0 && now - trail[from]!.at < ASK_STILL_MS) from -= 1;
+  while (from > 0 && now - trail[from]!.at < ms) from -= 1;
   return trail.slice(Math.max(0, from));
 }
+
+const near = (trail: Trail, to: Spot): boolean =>
+  trail.every((p) => Math.abs(p.top - to.top) <= STILL_PX && Math.abs(p.left - to.left) <= STILL_PX);
 
 /** One look: `spot` is where the thing is, null when it is not on screen. */
 export function nextSight(prev: AskSight | null, spot: Spot | null, now: number): AskSight | null {
   if (spot === null) return null;
-  return { since: prev?.since ?? now, trail: [...recent(prev?.trail ?? [], now), { ...spot, at: now }] };
+  const last = prev?.trail[prev.trail.length - 1];
+  const since = prev && last && now - last.at <= ASK_GAP_MS ? prev.since : now;
+  return { since, trail: [...recent(prev?.trail ?? [], now, ASK_STILL_MS), { ...spot, at: now }] };
 }
 
 /** On screen long enough, and nothing arrived or was settled meanwhile (`changedAt`). */
@@ -46,12 +55,12 @@ export function isArmed(sight: AskSight | null, changedAt: number, now: number):
 export function isStill(sight: AskSight | null, now: number): boolean {
   const last = sight?.trail[sight.trail.length - 1];
   if (!sight || !last) return false;
-  return recent(sight.trail, now).every((p) => Math.abs(p.top - last.top) <= STILL_PX && Math.abs(p.left - last.left) <= STILL_PX);
+  return near(recent(sight.trail, now, ASK_STILL_MS), last);
 }
 
 // ---------- a block of the request, which may scroll ----------
 
-export interface RegionMeasure {
+export interface RegionMeasure extends Spot {
   scrollTop: number;
   clientHeight: number;
   scrollHeight: number;
@@ -68,7 +77,7 @@ export interface Span {
 }
 
 export interface Region {
-  /** Every line of it has been on screen, in this layout (PLIC-31 V7-2). */
+  /** Every line of it has been on screen, in this layout, while its box stood still (V7-2, V8-1). */
   seen: boolean;
   /** It is taller than its box. */
   scrolls: boolean;
@@ -76,12 +85,14 @@ export interface Region {
   below: number;
   /** It is wider than its box. */
   side: boolean;
-  /** Lines above / below what is shown right now that were never on screen. */
+  /** Lines above / below what is shown right now that do not count as shown yet. */
   missedAbove: number;
   missedBelow: number;
   /** What has been on screen so far, sorted and apart; and what was at the last look. */
   read: readonly Span[];
   shown: readonly Span[];
+  /** Where its box was at the last looks, and which part of the BOX was on screen then. */
+  trail: Trail<{ box: readonly Span[] }>;
   layout: string;
 }
 
@@ -110,24 +121,45 @@ function missing(read: readonly Span[], from: number, to: number): number {
   return left > SLACK_PX ? left : 0;
 }
 
+const moved = (spans: readonly Span[], by: number): Span[] => spans.map((s) => ({ from: s.from + by, to: s.to + by }));
+
 /**
- * One look at the block. A part counts once it was there at two looks running, so what flies past
- * while the block jumps to its end does not. The first look counts by itself: nothing moved yet.
+ * The part of the box that has been on screen for ASK_ARM_MS without a break and without moving:
+ * nothing in there was scrolled past, by a person or by the conversation following its end (V8-1).
  */
-export function nextRegion(prev: Region | null, m: RegionMeasure): Region {
+function settled(trail: Region['trail'], now: number): readonly Span[] {
+  const last = trail[trail.length - 1];
+  const window = recent(trail, now, ASK_ARM_MS);
+  if (!last || now - window[0]!.at < ASK_ARM_MS || !near(window, last)) return [];
+  return window.reduce<readonly Span[]>((held, look) => common(held, look.box), last.box);
+}
+
+/**
+ * One look at the block. Only what shows through the settled part of its box counts, and only what
+ * was there at two looks running: inside a box that stands still the person scrolls at their pace,
+ * but a jump to its end leaves the middle unread. The first look never counts, not even as the
+ * start of the wait: it is taken as the block is laid out, before anything is drawn.
+ */
+export function nextRegion(prev: Region | null, m: RegionMeasure, now: number): Region {
   const layout = `${m.clientWidth}x${m.clientHeight}/${m.scrollWidth}x${m.scrollHeight}`;
   const before = prev?.layout === layout ? prev : null;
   const hidden = m.scrollHeight - m.clientHeight - m.scrollTop;
   const side = m.scrollWidth - m.clientWidth > 1;
-  const read = joined([...(before?.read ?? []), ...(before ? common(before.shown, m.shown) : m.shown)]);
+  const known = before?.trail[before.trail.length - 1];
+  const unbroken = before && (!known || now - known.at <= ASK_GAP_MS) ? recent(before.trail, now, ASK_ARM_MS) : [];
+  const trail = before ? [...unbroken, { top: m.top, left: m.left, at: now, box: moved(m.shown, -m.scrollTop) }] : [];
+  const steady = moved(settled(trail, now), m.scrollTop);
+  const read = joined([...(before?.read ?? []), ...common(steady, common(before?.shown ?? [], m.shown))]);
   const lines = (px: number) => Math.ceil(px / Math.max(1, m.lineHeight));
   const bottom = m.scrollTop + m.clientHeight;
   return {
     read,
     shown: m.shown,
+    trail,
     side,
     layout,
-    seen: before?.seen === true || (!side && missing(read, 0, m.scrollHeight) === 0),
+    // A block with no height was not laid out, or cannot be measured: nothing says it is on screen.
+    seen: before?.seen === true || (!side && m.scrollHeight > 0 && missing(read, 0, m.scrollHeight) === 0),
     missedAbove: lines(missing(read, 0, m.scrollTop)),
     missedBelow: lines(missing(read, bottom, m.scrollHeight)),
     scrolls: m.scrollHeight - m.clientHeight > 1,
@@ -140,7 +172,7 @@ export function regionNote(r: Region | null): string | null {
   if (r === null) return null;
   if (r.side) return 'This is cut on the side — widen the window to read it all';
   if (!r.seen && r.missedAbove > 0 && r.missedBelow === 0) {
-    return `${r.missedAbove.toLocaleString('en-US')} line${r.missedAbove === 1 ? ' was' : 's were'} never on screen — scroll back up to read ${r.missedAbove === 1 ? 'it' : 'them'}`;
+    return `${r.missedAbove.toLocaleString('en-US')} line${r.missedAbove === 1 ? ' was' : 's were'} not on screen long enough — scroll back up to read ${r.missedAbove === 1 ? 'it' : 'them'}`;
   }
   if (r.below > 0) return `${r.below.toLocaleString('en-US')} more line${r.below === 1 ? '' : 's'} hidden below — scroll to read ${r.below === 1 ? 'it' : 'them all'}`;
   return r.scrolls ? 'This is the end — scroll up to read it again' : null;
@@ -182,7 +214,7 @@ export function wholeOnScreen(el: Element | null): Spot | null {
   return { top, left };
 }
 
-/** The rows of `el` that are on screen and uncovered, looked at twice per line down its left edge. */
+/** The rows of `el` that are on screen and uncovered, looked at twice per line, on its left, middle and right. */
 function shownRows(el: HTMLElement, lineHeight: number): Span[] {
   const b = document.visibilityState === 'visible' ? insetBox(el) : null;
   if (b === null) return [];
@@ -193,7 +225,7 @@ function shownRows(el: HTMLElement, lineHeight: number): Span[] {
   let run: Span | null = null;
   for (let i = 0; i <= steps; i += 1) {
     const y = b.top + ((b.bottom - b.top) * i) / steps;
-    if (!paintedAt(el, b.left, y)) {
+    if (![b.left, b.mid, b.right].every((x) => paintedAt(el, x, y))) {
       run = null;
       continue;
     }
@@ -209,7 +241,10 @@ function shownRows(el: HTMLElement, lineHeight: number): Span[] {
 /** `rows: false` once the block was read: only its size and its place are needed then. */
 export function measureRegion(el: HTMLElement, rows = true): RegionMeasure {
   const lineHeight = parseFloat(getComputedStyle(el).lineHeight) || 18;
+  const { top, left } = el.getBoundingClientRect();
   return {
+    top,
+    left,
     scrollTop: el.scrollTop,
     clientHeight: el.clientHeight,
     scrollHeight: el.scrollHeight,

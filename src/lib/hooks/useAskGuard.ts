@@ -4,7 +4,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { askKeysWork, registerAskCard, subscribeAskKeys } from '../ask-keys';
-import { isArmed, isStill, measureRegion, nextRegion, nextSight, onAskTick, regionNote, wholeOnScreen, type AskSight, type Region } from '../ask-sight';
+import { ASK_ARM_MS, isArmed, isStill, measureRegion, nextRegion, nextSight, onAskTick, regionNote, wholeOnScreen, type AskSight, type Region } from '../ask-sight';
 import { requestsChangedAt } from '../request-replies';
 
 export interface AskGuard {
@@ -46,7 +46,7 @@ export function useSeenRegion(ref: RefObject<HTMLElement>, text: string): { seen
     region.current = null;
     return onAskTick(() => {
       if (!ref.current) return;
-      const r = nextRegion(region.current, measureRegion(ref.current, region.current?.seen !== true));
+      const r = nextRegion(region.current, measureRegion(ref.current, region.current?.seen !== true), Date.now());
       region.current = r;
       const next = { text, seen: r.seen, note: regionNote(r), scrolls: r.scrolls };
       setState((s) => (s && s.text === text && s.seen === next.seen && s.note === next.note && s.scrolls === next.scrolls ? s : next));
@@ -95,8 +95,15 @@ export function useAskKeys(card: { sessionId: string; blockId: string; ref: RefO
   return { keys: enabled && alone && whole, alone };
 }
 
-/** The blocks of one card: `unseen` while any of them has a part that was never on screen. */
-export function useUnseen(): { unseen: boolean; report: (id: string, seen: boolean | null) => void } {
+/** Past the wait every request has: then something of it is really out of sight. */
+const MISSING_MS = ASK_ARM_MS * 2;
+
+/**
+ * The blocks of one card: `unseen` while any of them has a part that does not count as shown.
+ * `missing` is when the card says so. It does not depend on what is on screen at that moment, or the
+ * sentence would push the buttons away, vanish, and come back.
+ */
+export function useUnseen(): { unseen: boolean; missing: boolean; report: (id: string, seen: boolean | null) => void } {
   const [parts, setParts] = useState<Readonly<Record<string, boolean>>>({});
   const report = useCallback((id: string, seen: boolean | null) => {
     setParts((p) => {
@@ -107,5 +114,15 @@ export function useUnseen(): { unseen: boolean; report: (id: string, seen: boole
       return p[id] === seen ? p : { ...p, [id]: seen };
     });
   }, []);
-  return { unseen: Object.values(parts).some((seen) => !seen), report };
+  const unseen = Object.values(parts).some((seen) => !seen);
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!unseen) return;
+    const t = setTimeout(() => setLate(true), MISSING_MS);
+    return () => {
+      clearTimeout(t);
+      setLate(false);
+    };
+  }, [unseen]);
+  return { unseen, missing: unseen && late, report };
 }

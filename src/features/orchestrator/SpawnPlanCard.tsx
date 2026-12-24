@@ -29,7 +29,7 @@ export function SpawnPlanCard({ review }: { review: PlanReview }) {
   const text = useMemo(() => (pending ? planStepsText(pending.steps) : ''), [pending]);
   const actionsRef = useRef<HTMLDivElement>(null);
   const { armed, accepts } = useAskGuard(`${pending?.requestId ?? ''}\n${text}`, actionsRef);
-  const { unseen, report } = useUnseen();
+  const { unseen, missing, report } = useUnseen();
   const { gate } = review;
   useEffect(() => {
     gate.current = () => !unseen && accepts();
@@ -68,7 +68,8 @@ export function SpawnPlanCard({ review }: { review: PlanReview }) {
         ))}
       </div>
 
-      <pre className="plan-card__argv scz">{revealHidden(pending.argv)}</pre>
+      {/* It says nothing the steps under it do not, so it takes a few lines and need not be read. */}
+      <ReadBlock text={revealHidden(pending.argv)} className="plan-card__argv scz" noteClassName="plan-card__note" />
 
       <ReadBlock text={text} className="plan-card__steps scz" noteClassName="plan-card__note" onSeen={(seen) => report('steps', seen)} />
 
@@ -114,7 +115,7 @@ export function SpawnPlanCard({ review }: { review: PlanReview }) {
             shortcut="⌘⏎"
             busy={deciding === 'approve'}
             disabled={!canApprove || !armed || unseen}
-            title={dirty ? 'Save or revert the edited plan first' : unseen ? 'Scroll to the end of the plan first' : undefined}
+            title={dirty ? 'Save or revert the edited plan first' : unseen ? 'Scroll through the whole plan first' : undefined}
             onClick={review.approve}
           >
             Approve &amp; spawn
@@ -129,6 +130,7 @@ export function SpawnPlanCard({ review }: { review: PlanReview }) {
         </div>
       )}
 
+      {missing && !dirty && <div className="plan-card__note">Part of this plan was not on screen long enough. Scroll through all of it, resting on each part, to be able to approve it.</div>}
       {dirty && <div className="plan-card__note">The plan has unsaved edits — save or revert them to approve.</div>}
       {review.cardError !== null && <div className="plan-card__error">{review.cardError}</div>}
     </div>

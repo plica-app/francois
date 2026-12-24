@@ -21,7 +21,7 @@ const SETTLED = 2200;
 const EVIL = 'node evil.js';
 const bash = (description, command = EVIL) => ({ input: { command, description } });
 /** Less than the card, whatever its layout: the command is on screen only if you scroll up. */
-const SHORT = 270;
+const SHORT = 235;
 const TALL = `${EVIL}\necho 1\necho 2\necho 3`;
 const LONG = 'Runs the unit tests of the project. '.repeat(150);
 
@@ -59,15 +59,15 @@ async function press(page, label) {
 /** Scrolls a block to its end the way a wheel does. */
 async function readInside(page, selector) {
   for (let i = 0; i < 200; i += 1) {
-    if (await page.call('scrollInside', selector, 100)) break;
-    await page.sleep(130);
+    if (await page.call('scrollInside', selector)) break;
+    await page.sleep(230);
   }
   await page.sleep(400);
 }
 
 /** Brings the whole conversation past the eyes, from its top, resting at each step. */
 async function readConversation(page) {
-  for (let top = 0; top <= 600; top += 120) {
+  for (let top = 0; top <= 420; top += 60) {
     await page.call('scrollTo', top);
     await page.sleep(1050);
   }
@@ -213,23 +213,26 @@ describe.runIf(on).concurrent('a question in the conversation', { timeout: 90_00
 
 const step = (name, task) => ({ name, task, projectId: 'p', projectName: 'proj', modelId: 'm', modelLabel: 'M', permissionMode: 'default', worktree: true, branch: 'b', baseRef: 'main', after: [] });
 const plan = (argv, steps) => ({ requestId: 'r', orchestratorId: 's', createdAt: Date.now(), argv, steps });
+/** Each with the height that shows its buttons and not its request. */
 const SURFACES = [
-  ['roster', bash('ok'), EVIL, '^Allow'],
-  ['overview', bash('ok'), EVIL, '^Allow'],
-  ['fleet', bash('ok'), EVIL, '^Allow'],
-  ['plan', plan('francois spawn', [step('one', EVIL)]), EVIL, '^Approve'],
+  ['roster', bash('ok'), 44, '^Allow'],
+  ['overview', bash('ok'), 48, '^Allow'],
+  ['fleet', bash('ok'), 34, '^Allow'],
+  ['plan', plan('francois spawn', [step('one', EVIL)]), 60, '^Approve'],
 ];
 
 describe.runIf(on).concurrent('every other surface that allows something', { timeout: 90_000 }, () => {
-  it.each(SURFACES)('%s: refused while the request was never shown, allowed once it was', (name, request, text, label) =>
+  it.each(SURFACES)('%s: refused while the request was never shown, allowed once it was', (name, request, height, label) =>
     onPage({}, async (page) => {
-      await page.call('surface', name, request, 22, 420);
+      await page.call('surface', name, request, height, 420);
       await page.sleep(SETTLED);
-      expect(await page.call('isShown', text)).toBe(false);
+      expect(await page.call('isShown', EVIL)).toBe(false);
+      const button = await page.call('button', label);
+      expect(button.y > 12 && button.y < height - 12, `buttons at ${button.y}`).toBe(true);
       expect(await press(page, label)).toEqual([]);
       await page.call('resize', 700);
       await page.sleep(1200);
-      expect(await page.call('isShown', text)).toBe(true);
+      expect(await page.call('isShown', EVIL)).toBe(true);
       expect(await press(page, label)).toHaveLength(1);
     }));
 

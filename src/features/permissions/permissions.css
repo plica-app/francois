@@ -148,8 +148,13 @@
 /* PLIC-31 V5-1: whatever is tall scrolls here, and .csurf__size says how much there is. */
 .csurf__scroll {
   min-width: 0;
-  max-height: 260px;
+  max-height: min(260px, 30vh);
   overflow: auto;
+}
+/* V8-1: everything but the thing itself takes a few lines at most — more than one
+   notch of a mouse wheel (100px), which would otherwise skip some. */
+.csurf__scroll--short {
+  max-height: 122px;
 }
 .csurf__size {
   color: var(--text-muted);
@@ -303,6 +308,17 @@
 .pcard__why .icon {
   margin-top: 1.5px;
 }
+/* What must be on screen together when an Allow counts: the warnings and the buttons. */
+.pcard__decision {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+.pcard__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 /* hook-diagnostics: the CLI's own reason for asking reads above the blast
    radius, in the primary text colour — it is the answer to "why me?". */
 .pcard__why--reason {
@@ -312,9 +328,6 @@
 
 /* PLIC-31 V5-1: the danger warning, and the one thing that stops an Allow. */
 .pcard__why--danger {
-  color: var(--text-primary);
-}
-.pcard__why--unseen {
   color: var(--text-primary);
 }
 .pcard__why--blocked {
@@ -340,6 +353,16 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-8);
+}
+
+/* Never taller nor wider than the room the buttons leave. */
+.pcard__missing {
+  flex-basis: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  font: var(--type-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .pcard__hint {

@@ -40,23 +40,25 @@ export default function CodeSurfaceView({
       // The keyboard's way in is the caret button below; selecting text to copy is not a click.
       onClick={onToggle !== undefined ? () => { if (window.getSelection()?.isCollapsed !== false) onToggle(); } : undefined}
     >
+      {/* What would run comes last, next to the buttons: no other argument pushes it away (V8-1). */}
       <div className="csurf__main">
-        {body(surface, (seen) => onSeen?.('body', seen))}
+        <Where surface={surface} sessionCwd={sessionCwd} subagent={subagent} onSeen={(seen) => onSeen?.('where', seen)} />
         {surface.fields.length > 0 && (
           <dl className="csurf__fields">
             {surface.fields.map((f, i) => (
-              <div key={f.key} className="csurf__field">
+              // By place, not by name: two names may read the same (V8-2).
+              <div key={i} className="csurf__field">
                 <dt className="csurf__key">
                   <Scrolled text={f.key} onSeen={(seen) => onSeen?.(`name ${i}`, seen)}>{f.key}</Scrolled>
                 </dt>
                 <dd className="csurf__value">
-                  <Scrolled text={f.value} onSeen={(seen) => onSeen?.(`field ${f.key}`, seen)}>{f.value}</Scrolled>
+                  <Scrolled text={f.value} onSeen={(seen) => onSeen?.(`field ${i}`, seen)}>{f.value}</Scrolled>
                 </dd>
               </div>
             ))}
           </dl>
         )}
-        <Where surface={surface} sessionCwd={sessionCwd} subagent={subagent} onSeen={(seen) => onSeen?.('where', seen)} />
+        {body(surface, (seen) => onSeen?.('body', seen))}
       </div>
       {onToggle !== undefined && (
         <button
@@ -80,15 +82,15 @@ export default function CodeSurfaceView({
 type OnSeen = (seen: boolean | null) => void;
 
 /** A block of the request, which scrolls when tall, and then says so. */
-function Scrolled({ text, onSeen, children }: { text: string; onSeen: OnSeen; children: ReactNode }) {
+function Scrolled({ text, main = false, onSeen, children }: { text: string; main?: boolean; onSeen: OnSeen; children: ReactNode }) {
   return (
-    <ReadBlock text={text} className="scz csurf__scroll" noteClassName="csurf__size" onSeen={onSeen}>
+    <ReadBlock text={text} className={`scz csurf__scroll ${main ? 'csurf__body' : 'csurf__scroll--short'}`} noteClassName="csurf__size" onSeen={onSeen}>
       {children}
     </ReadBlock>
   );
 }
 
-/** The faint second line: where it runs, or which file an edit touches. Read whole, like the rest (PLIC-31 V7-4). */
+/** The faint first line: where it runs, or which file an edit touches. Read whole, like the rest (PLIC-31 V7-4). */
 function Where({ surface, sessionCwd, subagent, onSeen }: { surface: CodeSurface; sessionCwd?: string; subagent: boolean; onSeen: OnSeen }) {
   const { context, counts } = surface.header;
   if (context === '' && counts === null) return null;
@@ -119,7 +121,7 @@ const SIGN = { add: '+', del: '−', context: ' ', elision: ' ' } as const;
 function body(surface: CodeSurface, onSeen: OnSeen) {
   if (surface.kind === 'command') {
     return (
-      <Scrolled text={surface.tokens.map((t) => t.text).join('')} onSeen={onSeen}>
+      <Scrolled text={surface.tokens.map((t) => t.text).join('')} main onSeen={onSeen}>
         <span className="csurf__line">
           <span className="csurf__prompt">{surface.header.language === 'powershell' ? 'PS' : '$'}</span>
           <span className="csurf__code">
@@ -138,7 +140,7 @@ function body(surface: CodeSurface, onSeen: OnSeen) {
 
   if (surface.kind === 'fetch') {
     return (
-      <Scrolled text={surface.host + surface.path} onSeen={onSeen}>
+      <Scrolled text={surface.host + surface.path} main onSeen={onSeen}>
         <span className="csurf__line">
           <span className="csurf__prompt">↗</span>
           <span className="csurf__code">
@@ -157,7 +159,7 @@ function body(surface: CodeSurface, onSeen: OnSeen) {
     const { rows } = surface;
     const text = rows.map((r) => `${SIGN[r.kind]} ${r.text}`).join('\n');
     return (
-      <Scrolled text={text} onSeen={onSeen}>
+      <Scrolled text={text} main onSeen={onSeen}>
         <span className="csurf__diff">
           {rows.length > MAX_ROWS ? (
             <span className="csurf__text">{text}</span>
@@ -175,7 +177,7 @@ function body(surface: CodeSurface, onSeen: OnSeen) {
   }
 
   return (
-    <Scrolled text={surface.text} onSeen={onSeen}>
+    <Scrolled text={surface.text} main onSeen={onSeen}>
       <span className="csurf__line">
         <span className="csurf__code csurf__code--plain">{surface.text}</span>
       </span>
