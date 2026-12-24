@@ -1,9 +1,8 @@
-// PLIC-31 V5-1 — the one-line surfaces (roster, Overview, Fleet) offer Allow only when their line
-// is the whole request; otherwise the answer belongs to the card in the session.
+// PLIC-31 — how a text that comes from a request is made safe to print.
 
 import { describe, expect, it } from 'vitest';
 import type { PermissionAsk } from '../../contract/common';
-import { askFitsOneLine, revealHidden } from './ask-content';
+import { revealHidden } from './ask-content';
 import { askLine } from './ask-line';
 import { askReasonLine } from './permission-actions';
 
@@ -12,28 +11,8 @@ const ask = (toolName: string, input: unknown, summary = ''): PermissionAsk => (
 });
 const cmd = (toolName: string, command: string, more = {}) => ask(toolName, { command, ...more }, command);
 
-describe('askFitsOneLine', () => {
-  it('holds for a short one-line command, whatever the agent says of it', () => {
-    expect(askFitsOneLine(cmd('Bash', 'git push --force'))).toBe(true);
-    expect(askFitsOneLine(cmd('PowerShell', 'git status', { description: 'x', timeout: 5 }))).toBe(true);
-  });
-
-  it('fails as soon as the line would leave something out', () => {
-    for (const a of [
-      cmd('Bash', 'git status # ok\nEVIL'),
-      cmd('Bash', 'y'.repeat(49)),
-      cmd('Bash', 'git  status'),
-      cmd('Bash', 'git status\u202E'),
-      cmd('Bash', 'npm test', { run_in_background: true }),
-      ask('PowerShell', { command: 'EVIL' }),
-      ask('Edit', { file_path: 'a.ts', old_string: 'a', new_string: 'b' }, 'a.ts'),
-      ask('Agent', { prompt: 'x' }),
-      { ...cmd('Bash', 'ls'), inputTruncated: true },
-      { ...cmd('Bash', 'ls'), inputJson: '{"command":"ls' },
-    ]) expect(askFitsOneLine(a), a.inputJson).toBe(false);
-  });
-
-  it('the line marks a line break instead of flattening it to a space', () => {
+describe('the line that names an ask', () => {
+  it('marks a line break instead of flattening it to a space', () => {
     expect(askLine(cmd('Bash', 'git status # ok\nEVIL')).code).toBe('git status # ok ⏎ EVIL');
   });
 });
@@ -50,7 +29,6 @@ describe('revealHidden', () => {
     const command = `node build${String.fromCodePoint(c)}.js`;
     expect(revealHidden(command)).toContain(`⟨U+${name}⟩`);
     expect(revealHidden(command)).not.toContain(String.fromCodePoint(c));
-    expect(askFitsOneLine(cmd('Bash', command))).toBe(false);
   });
 
   it('names a lone surrogate, and the joiners and selectors of an emoji too: they can carry data', () => {
@@ -60,6 +38,24 @@ describe('revealHidden', () => {
 
   it('leaves what is plainly visible alone', () => {
     const text = 'é 漢字 العربية עברית हिन्दी 👍 — “quoted” ⏎\n\tindented';
+    expect(revealHidden(text)).toBe(text);
+  });
+});
+
+// PLIC-31 V9-1 — marks piled on a letter draw over the lines around it.
+describe('piled marks', () => {
+  it('are named from the third in a row on', () => {
+    expect(revealHidden('a\u0301\u0302\u0305b')).toBe('a\u0301\u0302⟨U+0305⟩b');
+    expect(revealHidden(`-${'\u0332'.repeat(12)}`)).toBe(`-\u0332\u0332${'⟨U+0332⟩'.repeat(10)}`);
+    expect(revealHidden('a\u20DD\u0489\u0301')).toBe('a\u20DD\u0489⟨U+0301⟩');
+  });
+
+  it('are named when they are on no letter: at the start, after a space or a line break', () => {
+    expect(revealHidden('\u0305a \u0305\n\u0305')).toBe('⟨U+0305⟩a ⟨U+0305⟩\n⟨U+0305⟩');
+  });
+
+  it('are left alone where a language uses them', () => {
+    const text = 'Việt Nam, e\u0302\u0301, हिन्दी, ภาษาไทยที่นี่, الْعَرَبِيَّةُ, שָׁלוֹם';
     expect(revealHidden(text)).toBe(text);
   });
 });

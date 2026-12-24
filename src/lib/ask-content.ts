@@ -1,7 +1,6 @@
-// PLIC-31 V5-1 — what a parked approval would really do, read off its whole input: the part a card
-// leads with, every other argument beside it, and whether anything is missing. Shared by the
-// transcript's card (features/permissions) and the one-line surfaces that answer an ask inline
-// (roster, Overview, Fleet), so no surface offers Allow on something it did not show.
+// PLIC-31 V5-1 — what a parked approval would really do, read off its whole input: the part the
+// approval zone leads with, every other argument after it, and whether anything is missing. And the
+// one way a text that comes from a request or a ticket is made safe to print (`revealHidden`).
 
 import type { PermissionAsk } from '../../contract/common';
 
@@ -41,15 +40,29 @@ const OFF_BY_DEFAULT: Record<string, readonly string[]> = {
  */
 const HIDDEN = /(?![ \n\t])(?:[\p{C}\p{Z}\p{Default_Ignorable_Code_Point}\u2800\uFFFC]|\u{1D159}|\u{16FE4})/gu;
 
+const named = (c: string): string => `⟨U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}⟩`;
+
 /**
- * `text` with each hidden character spelled out as `⟨U+202E⟩`. A lone carriage return ends a line
- * for PowerShell, so it ends one here too.
+ * PLIC-31 V9-1: marks that go over or under a letter, with the letter they are on. No language needs
+ * more than two on one letter here (Vietnamese, Arabic, Hindi, Thai: one or two); a pile of them draws
+ * over the lines around it, and a mark on no letter draws on what is not its own.
+ */
+const MARKED = /([^\s\p{M}])?(\p{M}+)/gu;
+const MARKS_KEPT = 2;
+
+/**
+ * `text` with each hidden character spelled out as `⟨U+202E⟩`, and each mark past the second on a
+ * letter as well. A lone carriage return ends a line for PowerShell, so it ends one here too.
  */
 export function revealHidden(text: string): string {
-  return text.replace(/\r\n/g, '\n').replace(HIDDEN, (c) => {
-    const mark = `⟨U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}⟩`;
-    return c === '\r' || c === '\u2028' || c === '\u2029' || c === '\u0085' ? `${mark}\n` : mark;
-  });
+  return text
+    .replace(/\r\n/g, '\n')
+    .replace(HIDDEN, (c) => (c === '\r' || c === '\u2028' || c === '\u2029' || c === '\u0085' ? `${named(c)}\n` : named(c)))
+    .replace(MARKED, (_, letter: string | undefined, marks: string) => {
+      const all = [...marks];
+      const kept = letter === undefined ? 0 : MARKS_KEPT;
+      return (letter ?? '') + all.slice(0, kept).join('') + all.slice(kept).map(named).join('');
+    });
 }
 
 /** For a name set inside a sentence or a list: a line break or a tab in it is named as well. */
@@ -105,20 +118,5 @@ export function askFields(ask: PermissionAsk, consumed: readonly string[]): AskF
     .map(([key, v]) => ({ key: revealHidden(key), value: shown(v) }));
 }
 
-/** The longest line the one-line surfaces print whole (lib/ask-line). */
+/** The longest line the one-line surfaces print (lib/ask-line). They name a request, they never allow it. */
 export const ONE_LINE_MAX = 48;
-
-/**
- * True when one printed line — the command itself, `max` characters at most — is the whole of the
- * request. Only then may a surface that shows that line offer Allow. An edit, a subagent, a web
- * request always need the card: their line names them without saying what they do.
- */
-export function askFitsOneLine(ask: PermissionAsk, max: number = ONE_LINE_MAX): boolean {
-  if (!askIsWhole(ask) || !SHELL_TOOLS.has(ask.toolName)) return false;
-  const { value } = parsed(ask.inputJson);
-  if (!isInput(value) || typeof value.command !== 'string') return false;
-  const command = value.command;
-  const oneLine = command !== '' && command.replace(/\s+/g, ' ').trim() === command;
-  if (!oneLine || command !== ask.summary || command.length > max || revealHidden(command) !== command) return false;
-  return askFields(ask, ['command', 'timeout', 'timeout_ms']).length === 0;
-}
