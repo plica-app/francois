@@ -3,7 +3,7 @@ id: mcp-manager
 feature_id: mcp-manager
 title: MCP manager — servers per project and account, sign-in, add, edit, turn off
 status: draft
-branch: feat/FRAN-121-mcp-manager-spec
+branch: feat/FRAN-118-mcp-base
 created: 2026-12-20
 depends_on: [mcp-panel, session-engine, multi-account, projects, durable-sessions, claude-project-health, wsl-filesystem, conversation-view, command-palette, webview-hardening, app-shell]
 reviewed_base:
@@ -259,8 +259,8 @@ opened them (`src/ui/focus-trap.ts`). In window 82 `⏎` in the address field is
   (`https://claude.ai/settings/connectors`, fixed in the code). Status changes are announced in one polite
   live region: *linear: connected*.
 - **FR-26 Screen 80 · notices.** Above the table, one line and at most one action: `cliTooOld` → *Claude Code
-  `<found>` is too old to manage MCP servers. Update to `<minimum>` or later.* with the update already offered
-  in Accounts; `cliUnsupported` → *This Claude Code version does not let Francois manage MCP servers.*;
+  `<found>` is too old to manage MCP servers. Update to `<minimum>` or later.* with **Update**, which runs the
+  `account_install_cli` command of Accounts (`npm i -g`; Accounts itself only offers it when the CLI is missing); `cliUnsupported` → *This Claude Code version does not let Francois manage MCP servers.*;
   `cliMissing` → *Claude Code is not installed.*; `noAnswer` → *Claude Code did not answer.* with **Try again**;
   `folderNotTrusted` → FR-6; `projectFileUnreadable` → *Francois cannot read `<file>`, so it starts no server.*
   Each adds *Showing your config files, without plugins.* Empty list: *No MCP
@@ -603,7 +603,7 @@ fill files nobody else opens.
 
 | Ticket | FRs | Files it owns |
 |---|---|---|
-| **MC-4** FRAN-122 | 1–17, 31 (core) | `src-tauri/src/mcp/mod.rs` (the whole contract mirror, `pub mod` of every child), `context.rs`, `control.rs`, `snapshot.rs`, `files.rs`, `mask.rs`, `rights.rs`, `sign_in_record.rs`, `notify.rs`, `testutil.rs` (the fake `claude`); **stubs** of MC-5's and MC-6's commands; all registrations in `main.rs`; `src/lib/mcp-api.ts` (not `api.ts`, already 926 lines); `session/mcp.rs` (`mcp_reconnect` moves out) |
+| **MC-4** FRAN-122 | 1–17, 31 (core) | `src-tauri/src/mcp/mod.rs` (the whole contract mirror, `pub mod` of every child), `context.rs`, `control.rs`, `snapshot.rs`, `files.rs`, `mask.rs`, `rights.rs`, `sign_in_record.rs`, `notify.rs`, `testutil.rs` (the fake `claude`); **stubs** of MC-5's and MC-6's commands; `pub mod mcp` in `lib.rs`, where the modules are declared; all registrations in `main.rs`; `src/lib/mcp-api.ts` (not `api.ts`, already 875 lines); `session/mcp.rs` (`mcp_reconnect` moves out) |
 | **MC-5** FRAN-123 | 19, 32 (core), 34–41 | `src-tauri/src/mcp/sign_in.rs`, `sign_in_tests.rs`, `sign_out.rs`, `browser.rs`, `clipboard.rs`; `Cargo.toml` and the plugin line in `main.rs` |
 | **MC-6** FRAN-124 | 28 (core), 45–51, 53 (core), 56 | `src-tauri/src/mcp/edit.rs`, `write.rs`, `command_line.rs`, `client_secret.rs`, `toggle.rs`, `remove.rs`, `probe.rs`; `session/mcp.rs` (`mcp_attach`, `mcp_detach`) |
 | **MC-7** FRAN-125 | 18, 23–26, 42, 43 | `src/lib/mcpManagerStore.ts`; `src/features/mcp/McpServersPage.tsx`, `mcp-settings.ts`, `mcp-settings.css`, `McpServerRow.tsx`, `SignInDialog.tsx`, `sign-in.ts`, `sign-in.css`, `useMcpManager.ts`; `src/app/settings/SettingsView.tsx`; **stubs** `McpRowMenu.tsx`, `McpServerPage.tsx`, `McpServerForm.tsx`, `ClientIdDialog.tsx`, mounted with their final props |
@@ -617,7 +617,7 @@ fill files nobody else opens.
 - **MC-8, MC-9 and MC-10** share only `McpPanel.tsx`: MC-9 touches the header and the overlay, MC-10 the popover.
 - `src/app/settings/SettingsView.tsx` is MC-7's alone.
 - **Module direction:** `mcp/` uses `session`, `account`, `project` and `permissions`; nothing uses `mcp/` except
-  `main.rs`. That is why `mcp_reconnect`, `mcp_attach` and `mcp_detach` **move** instead of calling it: no new cycle.
+  `main.rs`, the bin crate over `lib.rs`. That is why `mcp_reconnect`, `mcp_attach` and `mcp_detach` **move** instead of calling it: no new cycle.
 
 **Every ticket's criteria, and where they are answered**
 
