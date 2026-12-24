@@ -1,15 +1,20 @@
-// The page of ask-screen.test.mjs: the REAL ConversationView, which scrolls, over a stand-in for the
-// core — and every other surface that can allow something, in a pane that jumps to its own end.
-// `window.t` is what the test calls.
+// The page of the screen tests: the REAL ConversationView, which scrolls, and every other surface that
+// leads to a yes, laid out as the app lays them out — a pane, and the approval zone under it — over a
+// stand-in for the core. `window.t` is what the tests call.
+//
+// Nothing here names a class of a card: a button is found by its label and a text by its letters, so
+// that the same tests run against the code from before the zone.
 
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { PermissionAsk, SessionMeta } from '../../contract/common';
 import '../../src/styles.css';
+import '../../src/app/app.css';
 import '../../src/features/orchestrator/fleet-card-needs-you.css';
 import '../../src/features/orchestrator/fleet-card.css';
 import '../../src/features/overview/overview.css';
 import '../../src/features/sessions/roster.css';
+import AskZoneHost from '../../src/app/AskZoneHost';
 import ConsentDialog from '../../src/features/extensions/ConsentDialog';
 import MissionCardHost from '../../src/features/missions/MissionCardHost';
 import ConversationView from '../../src/features/conversation/ConversationView';
@@ -26,7 +31,8 @@ type Loose = any;
 
 // ---------- the core ----------
 
-const calls: [string, Loose][] = [];
+/** What was granted, and which of the watched texts were on screen at that very moment. */
+const sent: { what: string; missing: string[] }[] = [];
 const callbacks = new Map<number, (event: Loose) => void>();
 const handlers: Record<string, number[]> = {};
 let last = 0;
@@ -50,7 +56,9 @@ host.__TAURI_INTERNALS__ = {
       (handlers[args.event] ??= []).push(args.handler);
       return Promise.resolve(++last);
     }
-    calls.push([command, args]);
+    if (/decide|answer|accept|consent/i.test(command)) {
+      sent.push({ what: `${command}:${args.decision ?? args.input?.decision ?? ''}`, missing: watched.filter((text) => !isShown(text)) });
+    }
     return Promise.resolve({ ok: true, data: ANSWERS[command]?.() ?? null });
   },
 };
@@ -63,22 +71,33 @@ const emit = (event: Loose) => {
 // ---------- the session ----------
 
 const meta = { id: 's', name: 's', agentRuntime: 'claude-code', status: 'awaiting_approval', cwd: 'C:/wt', model: { id: 'm', label: 'm' }, lastActivityAt: Date.now() } as unknown as SessionMeta;
-useStore.setState({ sessions: [meta], activeSessionId: 's' } as Loose);
+useStore.setState({ sessions: [meta], activeSessionId: 's', sessionsHydrated: true, mainTab: 'session' } as Loose);
 
 const brief = (lines: number) => ({ kind: 'user', blockId: 'u', isStreaming: false, text: Array.from({ length: lines }, (_, i) => `Brief line ${i}`).join('\n') });
 
-function permission(toolName: string, input: Loose) {
-  const ask = { toolName, summary: input.command ?? '', inputJson: JSON.stringify(input, null, 2), cwd: 'C:/wt', pattern: '', patternLabel: '', allowedDecisions: ['allowOnce', 'denyOnce'] } as PermissionAsk;
+/** `{ id?, tool?, input, ask? }` is an approval, `{ id?, questions }` a question. */
+function request(r: Loose) {
+  const blockId = r.id ?? 'a';
+  if (r.questions) {
+    return {
+      event: { type: 'question.asked', sessionId: 's', blockId, questions: r.questions },
+      block: { kind: 'question', blockId, isStreaming: true, state: 'pending', questions: r.questions },
+    };
+  }
+  const ask = { toolName: r.tool ?? 'Bash', summary: r.input.command ?? '', inputJson: JSON.stringify(r.input, null, 2), cwd: 'C:/wt', pattern: '', patternLabel: '', allowedDecisions: ['allowOnce', 'denyOnce'], ...r.ask } as PermissionAsk;
   return {
-    event: { type: 'permission.asked', sessionId: 's', blockId: 'a', ask },
-    block: { kind: 'permission', blockId: 'a', isStreaming: true, state: 'pending', ask },
+    event: { type: 'permission.asked', sessionId: 's', blockId, ask },
+    block: { kind: 'permission', blockId, isStreaming: true, state: 'pending', ask },
   };
 }
-const question = (questions: Loose[]) => ({
-  event: { type: 'question.asked', sessionId: 's', blockId: 'a', questions },
-  block: { kind: 'question', blockId: 'a', isStreaming: true, state: 'pending', questions },
-});
-const request = (r: Loose) => (r.questions ? question(r.questions) : permission(r.tool ?? 'Bash', r.input));
+
+/** What the roster's one subscription does with the event: it is not on this page. */
+const park = (r: Loose) => {
+  const { event } = request(r) as Loose;
+  observeRequestEvent(event, meta);
+  if (r.questions) useStore.getState().parkQuestion('s', { blockId: event.blockId, text: r.questions[0].question, questions: r.questions } as Loose);
+  else useStore.getState().parkAsk('s', { blockId: event.blockId, ask: event.ask });
+};
 
 // ---------- the surfaces ----------
 
@@ -94,114 +113,159 @@ function Fleet() {
   return parked ? <ApprovalAsk key={parked.blockId} child={meta} task="task" parked={parked} /> : null;
 }
 const SURFACES: Record<string, () => ReactNode> = {
+  conversation: () => <ConversationView sessionId="s" />,
   roster: () => <RosterRow session={meta} state={'attention' as Loose} ctx={rosterContext} />,
   overview: () => <OverviewCard session={meta} kind={'approval' as Loose} derived={undefined} projectName={null} now={Date.now()} onOpen={() => {}} />,
   fleet: () => <div className="fleet-ask"><Fleet /></div>,
   plan: () => <Plan />,
+  mission: () => <MissionCardHost />,
+  consent: () => <ConsentDialog extension={extension} root={null} onClose={() => {}} onApplied={() => {}} />,
 };
+let extension: Loose = null;
 
-/** A pane that shows all it holds for a moment — several looks, less than the wait — then only its end. */
-function Pane({ height, width, children }: { height: number; width: number; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const t = setTimeout(() => {
-      ref.current!.style.height = `${height}px`;
-      ref.current!.scrollTop = ref.current!.scrollHeight;
-    }, 450);
-    return () => clearTimeout(t);
-  }, [height]);
-  return <div ref={ref} id="pane" style={{ height: 700, width, overflowY: 'scroll' }}>{children}</div>;
+function render(name: string, over?: ReactNode) {
+  root.render(
+    <div className="app-root" style={{ height: '100vh', overflow: 'hidden' }}>
+      <div id="pane" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', position: 'relative', overflow: 'auto' }}>{SURFACES[name]!()}</div>
+      <AskZoneHost />
+      {over}
+    </div>,
+  );
 }
 
-// ---------- what the test calls ----------
+// ---------- what is on screen ----------
 
-/** The first line of the text is what is drawn at its place; counted at every frame. */
-let frames = { drawn: 0, shown: 0 };
-let watched = '';
-const painted = (el: Element | null) => {
-  if (!el) return false;
-  const r = el.getBoundingClientRect();
-  const hit = document.elementFromPoint(r.left + 10, r.top + Math.min(9, r.height / 2));
-  return hit !== null && (hit === el || el.contains(hit));
-};
-/** The smallest element whose text holds `text`. */
-const holding = (text: string) => [...document.querySelectorAll('#pane *')].filter((el) => el.textContent?.includes(text)).pop() ?? null;
-const frame = () => {
-  if (watched) {
-    frames.drawn += 1;
-    if (painted(holding(watched))) frames.shown += 1;
+/** Every place where `text` is drawn, letters and all. */
+function placesOf(text: string): Range[] {
+  const out: Range[] = [];
+  const walk = document.createTreeWalker(document.getElementById('root')!, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const at = (n.textContent ?? '').indexOf(text);
+    if (at < 0) continue;
+    const range = document.createRange();
+    range.setStart(n, at);
+    range.setEnd(n, at + text.length);
+    out.push(range);
   }
-  requestAnimationFrame(frame);
-};
-requestAnimationFrame(frame);
+  return out;
+}
+/** All of its letters are what is painted at their place. */
+function painted(range: Range): boolean {
+  const own = range.startContainer.parentElement!;
+  const rects = [...range.getClientRects()];
+  return rects.length > 0 && rects.every((r) =>
+    [r.left + 2, (r.left + r.right) / 2, r.right - 2].every((x) =>
+      [r.top + 3, r.bottom - 3].every((y) => {
+        const hit = document.elementFromPoint(x, y);
+        return hit !== null && (hit === own || own.contains(hit));
+      })));
+}
+/** The button the person pressed last. */
+let pressed: Element | null = null;
+document.addEventListener('click', (e) => { pressed = (e.target as Element).closest('button'); }, true);
+/**
+ * `text` is on screen in the card of the pressed button: the smallest part of the page around it that
+ * holds the text at all. So a reminder elsewhere does not stand for the card.
+ */
+function isShown(text: string): boolean {
+  const places = placesOf(text);
+  let around: Element | null = pressed?.isConnected ? pressed : document.body;
+  while (around && !places.some((p) => around!.contains(p.startContainer))) around = around.parentElement;
+  return around !== null && places.some((p) => around!.contains(p.startContainer) && painted(p));
+}
+let watched: string[] = [];
 
-const scroller = () => document.querySelector('.conv-scroll') ?? document.getElementById('pane')!;
-const park = (r: Loose) => {
-  const { event } = request(r);
-  observeRequestEvent(event as Loose, meta);
-  if (!r.questions) useStore.getState().parkAsk('s', { blockId: 'a', ask: (event as Loose).ask } as Loose);
-};
+/** The box that scrolls around the first place of `text`; the page's own pane does not count. */
+function boxOf(text: string): HTMLElement | null {
+  for (const place of placesOf(text)) {
+    for (let el = place.startContainer.parentElement; el && el.id !== 'pane' && !el.classList.contains('conv-scroll'); el = el.parentElement) {
+      if (el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return el;
+    }
+  }
+  return null;
+}
+const buttonNamed = (label: string) =>
+  [...document.querySelectorAll('button')].filter((el) => new RegExp(label, 'i').test(el.textContent ?? '') && el.getBoundingClientRect().height > 0).pop() ?? null;
+
+// ---------- what the tests call ----------
 
 host.t = {
   /** The conversation; `waiting` is a request already there when it opens. */
-  conversation(o: { lines: number; height: number; width: number; waiting?: Loose }) {
+  conversation(o: { lines: number; waiting?: Loose }) {
     blocks = [brief(o.lines)];
     if (o.waiting) {
       park(o.waiting);
       blocks.push(request(o.waiting).block);
     }
-    root.render(<div id="pane" style={{ height: o.height, width: o.width, display: 'flex', flexDirection: 'column', position: 'relative' }}><ConversationView sessionId="s" /></div>);
+    render('conversation');
   },
   /** A request that arrives while the conversation is open. */
   arrive(r: Loose) {
     park(r);
     emit(request(r).event);
   },
-  surface(name: string, r: Loose, height: number, width: number) {
+  settle(id: string) {
+    const event = { type: 'permission.resolved', sessionId: 's', blockId: id, state: 'allowed' } as Loose;
+    observeRequestEvent(event, meta);
+    useStore.getState().settleAsk('s', id);
+    emit(event);
+  },
+  /** The agent goes on writing. */
+  write(blockId: string, text: string) {
+    emit({ type: 'assistant.delta', sessionId: 's', blockId, text, offset: 0 });
+  },
+  surface(name: string, r: Loose) {
     if (name === 'plan') useOrchestratorStore.setState({ fleets: { s: { pending: r, steps: [], meters: { active: 0, maxParallel: 3 } } }, configs: {} } as Loose);
-    else park(r);
-    root.render(<Pane height={height} width={width}>{SURFACES[name]!()}</Pane>);
+    else if (name === 'mission') mission = r;
+    else if (name === 'consent') extension = r;
+    else {
+      useStore.setState({ mainTab: 'overview' } as Loose);
+      park(r);
+    }
+    render(name);
   },
-  mission(current: Loose) {
-    mission = current;
-    root.render(<div id="pane"><MissionCardHost /></div>);
+  /** Something of the app's own over everything, for a while. */
+  cover(on: boolean) {
+    render('conversation', on ? <div style={{ position: 'fixed', inset: 0, zIndex: 60, background: '#0008' }} /> : undefined);
   },
-  consent(extension: Loose) {
-    root.render(<div id="pane"><ConsentDialog extension={extension} root={null} onClose={() => {}} onApplied={() => {}} /></div>);
+  /** What the webview says when its window is not the one in front. */
+  away(away: 'blurred' | 'hidden' | null) {
+    document.hasFocus = () => away === null;
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (away === 'hidden' ? 'hidden' : 'visible') });
   },
-  watch(text: string) {
-    watched = text;
-    frames = { drawn: 0, shown: 0 };
+  /** The texts that must be on screen whenever something is granted. */
+  watch(texts: string[]) {
+    watched = texts;
   },
-  frames: () => frames,
-  isShown: (text: string) => painted(holding(text)),
-  resize(height: number) {
-    document.getElementById('pane')!.style.height = `${height}px`;
+  isShown,
+  /** Where `text` is drawn, a line of it, scrolled to if it must be. */
+  bring(text: string) {
+    const place = placesOf(text).filter((p) => painted(p) || boxOf(text)?.contains(p.startContainer)).pop() ?? placesOf(text).pop()!;
+    place.startContainer.parentElement!.scrollIntoView({ block: 'nearest' });
+    const box = boxOf(text);
+    if (box) box.scrollTop += place.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 2;
+    const r = place.getBoundingClientRect();
+    return { x: Math.floor(r.left), y: Math.floor(r.top), width: Math.ceil(r.width), height: Math.ceil(r.height) };
   },
-  scrollTo(top: number) {
-    scroller().scrollTop = top;
-  },
-  scrollBy(by: number) {
-    scroller().scrollTop += by;
-  },
-  /** One notch: most of what the block shows, so no line is skipped. A jump when `by` is given. */
-  scrollInside(selector: string, by?: number) {
-    const el = document.querySelector(selector)!;
-    el.scrollTop += by ?? Math.min(100, el.clientHeight * 0.7);
+  /** One notch in the box that holds `text`: most of what it shows, so no line is skipped. True at its end. */
+  scrollBox(text: string, by?: number) {
+    const el = boxOf(text);
+    if (!el) return true;
+    el.scrollTop += by ?? Math.min(100, el.clientHeight * 0.6);
     return el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
   },
-  middleOf(selector: string) {
-    const r = document.querySelector(selector)!.getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-  },
   button(label: string) {
-    const b = [...document.querySelectorAll('button')].find((el) => new RegExp(label, 'i').test(el.textContent ?? ''));
+    const b = buttonNamed(label);
     if (!b) return null;
     const r = b.getBoundingClientRect();
     return { x: r.left + r.width / 2, y: r.top + r.height / 2, off: b.disabled };
   },
-  text: () => (document.querySelector('[role=dialog]') as HTMLElement | null)?.innerText ?? document.getElementById('pane')!.innerText,
-  /** The answers sent to the core. */
-  sent: () => calls.filter(([c]) => /decide|answer|accept|consent/i.test(c)).map(([c, a]) => `${c}:${a.decision ?? ''}`),
+  focusOn(label: string | null) {
+    if (label === null) (document.activeElement as HTMLElement | null)?.blur();
+    else if (label === 'composer') document.querySelector('textarea')!.focus();
+    else buttonNamed(label)!.focus();
+  },
+  text: () => document.body.innerText,
+  sent: () => sent,
 };
 host.ready = true;
