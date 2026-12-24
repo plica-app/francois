@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { PermissionAsk } from '../../../contract/common';
-import { askCodeSurface, cardLegend, fileLanguage } from './permission-code';
+import { askCodeSurface, cardLegend, fileLanguage, surfaceLead } from './permission-code';
 
 function ask(over: Partial<PermissionAsk>): PermissionAsk {
   return {
@@ -193,10 +193,51 @@ describe('askCodeSurface — anything else', () => {
     expect(s.text).toBe('router');
   });
 
+  it('leaves no argument out, one that reads like the summary included (V10-6)', () => {
+    const s = askCodeSurface(ask({ toolName: 'mcp__db__drop', summary: 'prod', inputJson: '{"target":"prod","force":"prod"}' }));
+    expect(s.fields).toEqual([{ key: 'target', value: 'prod' }, { key: 'force', value: 'prod' }]);
+  });
+
   it('never renders an empty surface — a tool with no summary states its own name', () => {
     const s = askCodeSurface(ask({ toolName: 'Grep', summary: '', inputJson: '' }));
     if (s.kind !== 'plain') throw new Error('kind');
     expect(s.text).toBe('Grep');
+  });
+});
+
+describe('the line ends of an edit (V10-7)', () => {
+  const rows = (toolName: string, input: unknown) => {
+    const s = askCodeSurface(ask({ toolName, inputJson: JSON.stringify({ file_path: 'a.txt', ...(input as object) }) }));
+    if (s.kind !== 'diff') throw new Error('kind');
+    return s.rows.map((r) => `${r.kind} ${r.text}`);
+  };
+  const SAID = 'elision Every line ends the Windows way (CRLF)';
+
+  it('are said once when they are all CRLF', () => {
+    expect(rows('Write', { content: 'a\r\nb\r\n' })).toEqual([SAID, 'add a', 'add b', 'add ']);
+    expect(rows('Edit', { old_string: 'a\r\nb', new_string: 'a\r\nc' })).toEqual([SAID, 'context a', 'del b', 'add c']);
+    expect(rows('MultiEdit', { edits: [{ old_string: 'a\r\nb', new_string: 'a\r\nc' }] })).toEqual([SAID, 'context a', 'del b', 'add c']);
+  });
+
+  it('are named one by one when they are mixed, or are what changes', () => {
+    expect(rows('Write', { content: 'a\r\nb\nc' })).toEqual(['add a⟨U+000D⟩', 'add b', 'add c']);
+    expect(rows('Edit', { old_string: 'a\nb', new_string: 'a\r\nb' })).toEqual(['del a', 'add a⟨U+000D⟩', 'context b']);
+  });
+
+  it('a carriage return anywhere else stays named, and nothing is said of plain ones', () => {
+    expect(rows('Write', { content: 'a\rb\r\nc' })).toEqual([SAID, 'add a⟨U+000D⟩\nb', 'add c']);
+    expect(rows('Write', { content: 'a\nb' })).toEqual(['add a', 'add b']);
+  });
+});
+
+describe('surfaceLead', () => {
+  it.each([
+    ['Bash', { command: 'npm ci && ls' }, 'npm ci && ls'],
+    ['WebFetch', { url: 'https://x.example/y' }, 'GET https://x.example/y'],
+    ['Write', { file_path: 'a.ts', content: 'x' }, 'a.ts'],
+    ['Agent', { prompt: 'do it' }, 'do it'],
+  ])('%s: what the box starts with', (toolName, input, lead) => {
+    expect(surfaceLead(askCodeSurface(ask({ toolName, inputJson: JSON.stringify(input) })))).toBe(lead);
   });
 });
 

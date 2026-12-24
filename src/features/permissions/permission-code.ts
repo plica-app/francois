@@ -187,7 +187,8 @@ export function askCodeSurface(ask: PermissionAsk): CodeSurface {
   if (EDIT_TOOLS.includes(ask.toolName)) {
     const pathKey = str(input, 'file_path') !== '' ? 'file_path' : 'notebook_path';
     const path = revealHidden(str(input, pathKey));
-    const hunks = editHunks(ask.toolName, input);
+    const windows = endsInCrlf(input, EDIT_KEYS[ask.toolName]!);
+    const hunks = editHunks(ask.toolName, windows ? withoutCr(input) : input);
     if (path !== '' && hunks.length > 0) {
       const added = hunks.reduce((n, h) => n + h.added.length, 0);
       const removed = hunks.reduce((n, h) => n + h.removed.length, 0);
@@ -197,7 +198,11 @@ export function askCodeSurface(ask: PermissionAsk): CodeSurface {
         kind: 'diff',
         header: { ...header, language: fileLanguage(path), context: path, counts: { added, removed } },
         ...rest(pathKey, ...(perEdit ? [] : EDIT_KEYS[ask.toolName]!)),
-        rows: diffRows(hunks, Infinity).map((r) => ({ ...r, text: revealHidden(r.text) })),
+        rows: [
+          ...(windows ? [{ kind: 'elision', text: 'Every line ends the Windows way (CRLF)' } as const] : []),
+          // A row is one line: a carriage return at its end is named, without a blank line after it.
+          ...diffRows(hunks, Infinity).map((r) => ({ ...r, text: revealHidden(r.text).replace(/\n$/, '') })),
+        ],
       };
     }
   }
@@ -207,13 +212,11 @@ export function askCodeSurface(ask: PermissionAsk): CodeSurface {
   // Never empty: a tool that exposes no one-liner still states its own name,
   // so the surface is never a blank box asking for a decision.
   const text = revealHidden(lead || ask.summary || ask.toolName || 'tool');
-  const { fields, whole } = rest(...(lead !== '' ? [leadKey] : []));
   return {
     kind: 'plain',
     header: { ...header, language: ask.toolName.toLowerCase() || 'tool', context: revealHidden(ask.cwd) },
-    // The one-liner is often one of the arguments: said once.
-    fields: fields.filter((f) => lead !== '' || f.value !== text),
-    whole,
+    // The one-liner is often one of the arguments: said twice rather than left out (V10-6).
+    ...rest(...(lead !== '' ? [leadKey] : [])),
     text,
   };
 }
@@ -225,6 +228,30 @@ const EDIT_KEYS: Record<string, string[]> = {
   Write: ['content'],
   NotebookEdit: ['new_source'],
 };
+
+const texts = (v: unknown): string[] => (typeof v === 'string' ? [v] : typeof v === 'object' && v !== null ? Object.values(v).flatMap(texts) : []);
+
+/** V10-7: every line break of the edit, old text and new, is a CRLF. Mixed or changed ones are not said once. */
+function endsInCrlf(input: Record<string, unknown>, keys: readonly string[]): boolean {
+  const all = keys.flatMap((k) => texts(input[k]));
+  return all.some((t) => t.includes('\n')) && all.every((t) => !/(^|[^\r])\n/.test(t));
+}
+const withoutCr = (input: Record<string, unknown>): Record<string, unknown> =>
+  JSON.parse(JSON.stringify(input), (_, v: unknown) => (typeof v === 'string' ? v.replace(/\r\n/g, '\n') : v)) as Record<string, unknown>;
+
+/** What is repeated beside the buttons once the box is scrolled: which command, which address, which file. */
+export function surfaceLead(surface: CodeSurface): string {
+  switch (surface.kind) {
+    case 'command':
+      return surface.tokens.map((t) => t.text).join('');
+    case 'fetch':
+      return `${surface.method} ${surface.scheme}${surface.host}${surface.path}`;
+    case 'diff':
+      return surface.header.context;
+    default:
+      return surface.text;
+  }
+}
 
 function splitUrl(url: string): { scheme: string; host: string; path: string } | null {
   const m = /^(https?:\/\/)([^/?#]+)(.*)$/.exec(url);
