@@ -5,7 +5,7 @@ use crate::ipc::{AppError, ErrorCode};
 
 use tauri::{AppHandle, Manager, State};
 
-use crate::ipc::IpcResult;
+use crate::ipc::{blocking, IpcResult};
 use crate::session::Engine;
 
 // ---------- commands (francois:diff:<verb>) ----------
@@ -58,13 +58,15 @@ fn git_error(message: impl Into<String>) -> AppError {
 // git-lock wait freezes the entire app (window moves, all panes, all IPC). With
 // changes present, a background recompute holds the session git lock while the
 // frontend refetches → the sync command blocked the main thread on that lock for
-// the full multi-spawn summary. Bodies stay synchronous; parking a runtime worker
-// on a git call is fine. Engine is resolved via `app.state()` instead of a
-// `State<'_, Engine>` parameter: an async command's future must be 'static, and a
-// borrowed State param breaks that (E0597 in the generated handler).
+// the full multi-spawn summary. The bodies are synchronous and go through
+// `ipc::blocking`: run inline they parked a runtime worker each, and a roster-wide
+// burst left none for any other command (FRAN-177). Engine is resolved via
+// `app.state()` instead of a `State<'_, Engine>` parameter: an async command's
+// future must be 'static, and a borrowed State param breaks that (E0597 in the
+// generated handler).
 #[tauri::command]
 pub async fn diff_get_summary(app: AppHandle, session_id: String) -> IpcResult<DiffSummary> {
-    get_summary(&app, &session_id).into()
+    blocking(move || get_summary(&app, &session_id).into()).await
 }
 
 fn get_summary(app: &AppHandle, session_id: &str) -> Result<DiffSummary, AppError> {
@@ -90,7 +92,7 @@ pub async fn diff_get_file_diff(
     session_id: String,
     path: String,
 ) -> IpcResult<FileDiff> {
-    get_file_diff(&app, &session_id, &path).into()
+    blocking(move || get_file_diff(&app, &session_id, &path).into()).await
 }
 
 fn get_file_diff(app: &AppHandle, session_id: &str, path: &str) -> Result<FileDiff, AppError> {
@@ -103,7 +105,7 @@ fn get_file_diff(app: &AppHandle, session_id: &str, path: &str) -> Result<FileDi
 
 #[tauri::command]
 pub async fn diff_stage_all(app: AppHandle, session_id: String) -> IpcResult<Option<()>> {
-    stage_all(&app, &session_id).into()
+    blocking(move || stage_all(&app, &session_id).into()).await
 }
 
 fn stage_all(app: &AppHandle, session_id: &str) -> Result<Option<()>, AppError> {
@@ -140,7 +142,7 @@ pub async fn diff_commit(
     message: String,
     paths: Vec<String>,
 ) -> IpcResult<CommitResult> {
-    commit(&app, &session_id, &message, &paths).into()
+    blocking(move || commit(&app, &session_id, &message, &paths).into()).await
 }
 
 fn commit(
@@ -214,6 +216,54 @@ fn commit(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::{Duration, Instant};
+
+    /// Not a check, a measurement (FRAN-177): how long a cheap command waits behind a roster burst
+    /// of real `git` processes, run inline as before and through `blocking`.
+    /// `cargo test --lib measure_command_wait -- --ignored --nocapture`
+    #[test]
+    #[ignore = "measurement, run by hand"]
+    fn measure_command_wait_behind_a_git_burst() {
+        const BURST: usize = 200;
+        fn git() -> IpcResult<()> {
+            let _ = git_routed(
+                &GitHost::of("."),
+                ".",
+                &["rev-parse", "--abbrev-ref", "HEAD"],
+            );
+            crate::ipc::ok(())
+        }
+        fn wait_behind(inline: bool) -> (Duration, Duration) {
+            let started = Instant::now();
+            let burst: Vec<_> = (0..BURST)
+                .map(|_| {
+                    if inline {
+                        tauri::async_runtime::spawn(async { git() })
+                    } else {
+                        tauri::async_runtime::spawn(blocking(git))
+                    }
+                })
+                .collect();
+            let (tx, rx) = std::sync::mpsc::channel();
+            let sent = Instant::now();
+            tauri::async_runtime::spawn(async move { tx.send(sent.elapsed()) });
+            let waited = rx.recv().unwrap();
+            for job in burst {
+                let _ = tauri::async_runtime::block_on(job);
+            }
+            (waited, started.elapsed())
+        }
+        git(); // warm the login-shell PATH lookup
+        let workers = std::thread::available_parallelism().map_or(0, |n| n.get());
+        println!("{BURST} git processes, {workers} workers");
+        for round in 1..=3 {
+            for inline in [true, false] {
+                let (waited, total) = wait_behind(inline);
+                let how = if inline { "inline  " } else { "blocking" };
+                println!("round {round} {how} cheap command waited {waited:>10.2?}, burst took {total:.2?}");
+            }
+        }
+    }
 
     #[test]
     fn commit_args_no_paths_commits_the_index() {

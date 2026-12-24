@@ -678,15 +678,18 @@ pub async fn editor_replace(
 }
 
 /// francois:editor:blame (FR-16).
-#[tauri::command(async)]
-pub fn editor_blame(
+#[tauri::command]
+pub async fn editor_blame(
     app: AppHandle,
-    engine: State<'_, Engine>,
     root: EditorRoot,
     path: String,
     line: u32,
 ) -> IpcResult<Option<blame::EditorBlameLine>> {
-    to_ipc(live_root(&app, &engine, &root).and_then(|d| blame::blame(&d.dir, &path, line)))
+    crate::ipc::blocking(move || {
+        let dir = live_root(&app, &app.state::<Engine>(), &root);
+        to_ipc(dir.and_then(|d| blame::blame(&d.dir, &path, line)))
+    })
+    .await
 }
 
 /// Registered with the session teardown seam: a session root's watches die with it.

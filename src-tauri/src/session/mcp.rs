@@ -4,9 +4,9 @@ use super::application::ResourceRequest;
 use super::*;
 use crate::ipc::ErrorCode;
 
-use crate::ipc::{err, ok, IpcResult};
+use crate::ipc::{blocking, err, ok, IpcResult};
 use serde_json::Value;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 
 // ---------- mcp-panel commands (spec §5) ----------
 //
@@ -241,14 +241,16 @@ pub fn approval_status(
     }
 }
 
-#[tauri::command(async)]
-pub fn mcp_list(
-    app: AppHandle,
-    engine: State<'_, Engine>,
-    session_id: String,
-) -> IpcResult<Vec<Value>> {
+/// Blocking pool: a runtime with its own inventory is asked over its process.
+#[tauri::command]
+pub async fn mcp_list(app: AppHandle, session_id: String) -> IpcResult<Vec<Value>> {
+    blocking(move || list_servers(&app, session_id)).await
+}
+
+fn list_servers(app: &AppHandle, session_id: String) -> IpcResult<Vec<Value>> {
+    let engine = app.state::<Engine>();
     if let Some(native) = adapter::session_adapter(&engine, &session_id)
-        .and_then(|a| a.resource(&app, &engine, &session_id, ResourceRequest::McpList))
+        .and_then(|a| a.resource(app, &engine, &session_id, ResourceRequest::McpList))
     {
         return match native {
             Ok(value) => match serde_json::from_value(value) {
@@ -272,7 +274,7 @@ pub fn mcp_list(
     }) else {
         return err(ErrorCode::SessionNotFound, "no such session");
     };
-    let config_dir = crate::account::config_dir_of(&app, &account_id);
+    let config_dir = crate::account::config_dir_of(app, &account_id);
     let approvals = approval_state(&cwd, &claude_runtime, config_dir.as_deref());
 
     let mut out: Vec<Value> = Vec::new();

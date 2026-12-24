@@ -195,6 +195,7 @@ pub fn test_session() -> Session {
         agent_blocks_dropped: HashMap::new(),
         block_buffer: Vec::new(),
         transcript_truncated: false,
+        transcript_pending: false,
         plan: None,
         attachments: Vec::new(),
         mcp: HashMap::new(),

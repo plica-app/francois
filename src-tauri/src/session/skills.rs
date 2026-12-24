@@ -4,11 +4,11 @@ use super::*;
 use crate::ipc::ErrorCode;
 
 use super::application::ResourceRequest;
-use crate::ipc::{err, ok, IpcResult};
+use crate::ipc::{blocking, err, ok, IpcResult};
 use crate::session::retired_pi;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 // ---------- skills-panel commands (spec §5) ----------
 //
@@ -295,14 +295,16 @@ pub fn scan_skills(dir: &std::path::Path) -> Vec<(String, String)> {
     out
 }
 
-#[tauri::command(async)]
-pub fn skills_list(
-    app: AppHandle,
-    engine: State<'_, Engine>,
-    session_id: String,
-) -> IpcResult<Vec<SkillInfo>> {
+/// Blocking pool: a runtime with its own inventory is asked over its process.
+#[tauri::command]
+pub async fn skills_list(app: AppHandle, session_id: String) -> IpcResult<Vec<SkillInfo>> {
+    blocking(move || list_skills(&app, session_id)).await
+}
+
+fn list_skills(app: &AppHandle, session_id: String) -> IpcResult<Vec<SkillInfo>> {
+    let engine = app.state::<Engine>();
     if let Some(native) = adapter::session_adapter(&engine, &session_id)
-        .and_then(|a| a.resource(&app, &engine, &session_id, ResourceRequest::SkillsList))
+        .and_then(|a| a.resource(app, &engine, &session_id, ResourceRequest::SkillsList))
     {
         return match native {
             Ok(value) => match serde_json::from_value(value) {

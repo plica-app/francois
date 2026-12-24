@@ -506,6 +506,8 @@ pub fn apply_clear(map: &mut HashMap<String, Session>, session_id: &str) -> Clea
         return ClearOutcome::Running;
     }
     s.block_buffer.clear();
+    // FRAN-177: a boot load still on its way must not undo this.
+    s.transcript_pending = false;
     // plan-view: a new thread starts a new task list (the CLI's ids restart too).
     s.plan = None;
     s.claude_session_id = None;

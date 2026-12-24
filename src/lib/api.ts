@@ -28,7 +28,7 @@ import type { SessionModelsInput, SessionModelsResponse, SessionRemoveData } fro
 // Typed wrappers over the Tauri session commands + the session event stream.
 // Each command resolves a Result<T> (never rejects) per the contract.
 
-import { invoke } from '@tauri-apps/api/core';
+import { invoke, type InvokeOptions } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type { AccountId, AdvisorModel, AgentInfo, AgentStep, BlockId, McpServerInfo, PermissionMode, ProjectId, ResponseMode, Result, SessionEvent, SessionId, SessionMeta, SkillInfo, SlashCommandInfo, WorkflowRun, WorkflowRunId } from '../../contract/common';
 import type {
@@ -258,9 +258,10 @@ import type { AppEvent, UsageRefreshAck, UsageSnapshot } from '../../contract/us
 // __FRANCOIS_DEMO__ is a compile-time literal (vite.config.ts), so the demo
 // branch — and all of src/demo/ — vanishes from a normal build. It must be
 // tested inline like this rather than through an imported const; see demo.ts.
-export function ipc<T>(cmd: string, args?: object): Promise<T> {
+export function ipc<T>(cmd: string, args?: object, options?: InvokeOptions): Promise<T> {
   if (__FRANCOIS_DEMO__) return demoInvoke<T>(cmd, args);
-  return invoke<T>(cmd, args as Record<string, unknown> | undefined);
+  const payload = args as Record<string, unknown> | undefined;
+  return options ? invoke<T>(cmd, payload, options) : invoke<T>(cmd, payload);
 }
 
 /**
@@ -404,8 +405,14 @@ export const vsxContributions = () => ipc<VsxContributionsResponse>('vsx_contrib
 // transcript-scale FR-5/FR-9: `before`/`limit` page backwards; omitted ⇒ the
 // live tail the core holds in memory. `limit` is clamped by the core to
 // 1..=500 (default 200) — never an INVALID_INPUT.
+// FRAN-177: the send time travels as a header, not in the payload — the core logs how long the
+// call waited before it ran (`transcript-timing.log`).
 export const getTranscript = (sessionId: SessionId, page?: { before?: BlockId; limit?: number }) =>
-  ipc<Result<TranscriptPage>>('conversation_get_transcript', { sessionId, ...page } satisfies GetTranscriptRequest);
+  ipc<Result<TranscriptPage>>(
+    'conversation_get_transcript',
+    { sessionId, ...page } satisfies GetTranscriptRequest,
+    { headers: { 'x-francois-sent-at': String(Date.now()) } },
+  );
 // command-inspect FR-11: resolves one settled step's record by (sessionId, blockId). Never rides
 // an event — pulled lazily on first open (FR-13), and memoized by the caller for the session's life.
 export const stepDetail = (sessionId: SessionId, blockId: BlockId) =>
