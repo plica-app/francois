@@ -71,30 +71,35 @@ it is (R6).
   "allow" do not skip the question (your hooks still run). Francois answers none of these questions
   by itself: the Git switch, an orchestrator's rule and *Always allow* do not apply to a mission
   session, whose cards offer *Allow once* and *Deny* only. A question you leave unanswered runs
-  nothing. **The card shows the whole request** (in every Francois session, not only a mission): the
-  full command, every line of it, the text given to a subagent with its options, the script of a
-  workflow, a skill's arguments, the whole edit, with the number of unchanged lines it leaves out. A
-  part taller than its block scrolls, and the card says how many lines are still hidden, measured on
-  the screen. What would run stands right over the buttons, with its warning; what the agent says of its
-  call comes under them, in a small block that scrolls. *Allow* stays off until every line of the
-  command, the options and their names, the file's path, the warning, the rule and the agent's words
-  was on screen, uncovered, in a block that had stood still for 0.8 s — on the session's card as in the
-  session list, the Fleet and the overview. What the conversation scrolls past by itself does not
-  count, nor does a jump to the end: the middle has to be scrolled through too. The screen is looked
-  at ten times a second, at the left, the middle and the right of each line. **This proves that the text was
-  displayed, not that you read it.** The card says when a
-  **subagent** asks, and that its folder may not be the session's; such a request is allowed on the
-  session's card only. *Allow* also waits a moment (0.8 s) after the request
-  appears or another one arrives or ends, so a click or a key meant for something else does not answer
-  it. The keys `1`, `2`… answer only when one request waits in the session (questions included) and
-  its card is whole on screen; a held key answers nothing. Several requests wait in a queue: the
-  oldest is shown, with how many follow. A character that draws nothing, looks like a space or
-  reverses the text is written out (`⟨U+202E⟩`), on a question of the agent's too. When the agent asks **several
-  questions**, each one is answered on its own: a recommended answer it picked in advance is sent only
-  once that question was on screen, whole, for the same moment, and you answered it. The preview of the
-  option you choose is part of it, and a link in a question is followed by its address. A
-  request too large to show (over 1 MB) cannot be allowed, by the card or by Francois's core. What the agent says its call does is
-  shown as the agent's words. Proven with Claude Code 2.1.357 against a stand-in for the API whose own permission
+  nothing. **You answer in one place, the approval zone** (in every
+  Francois session, not only a mission): a panel at the foot of the window, outside the conversation,
+  which nothing the agent writes can scroll, lengthen or cover. It shows one request at a time, the
+  oldest first, and says how many wait behind it. What would run stands in a box of a bounded height:
+  the full command, every line of it, the text given to a subagent with its options, the script of a
+  workflow, a skill's arguments, the whole edit, with the number of unchanged lines it leaves out.
+  Right under it come the warning, then the name of the tool and who asks (the session, or a
+  **subagent** of it, whose folder may not be the session's) in the row of the buttons. What the agent
+  says of its call comes last, in a small box of its own, as the agent's words. The card in the
+  conversation, the session list, the Fleet and the overview lead to the zone and cannot allow
+  anything; *Deny* stays there. The start of a mission and the consent of an extension keep their own
+  window, under the same rule.
+  **The rule**, the same for a click, the keys `1`, `2`…, Enter and Space, and checked again as you act:
+  the box, the warning, the name and the buttons are whole on screen together, uncovered in Francois's
+  window, and have not moved (2 px) for 0.8 s; the window has the focus; and every line of the box was
+  on screen, so a long command is scrolled through in its box, its middle too. A held key answers
+  nothing. A character that draws nothing, looks like a space or
+  reverses the text is written out (`⟨U+202E⟩`), and so is every accent piled on a letter past the second;
+  no letter draws outside its own line. When the agent asks **several questions**, each one is
+  answered on its own, the preview of the option you choose is part of it, and a link is followed by
+  its address and its title. A request too large to show (over 1 MB) cannot be allowed, by the zone or
+  by Francois's core.
+  **What the 0.8 s are worth.** They stop a click or a key meant for something else, and they prove
+  that the request was displayed. **They do not prove that you read it**: 0.8 s is not the time to
+  read a command, and Francois cannot know whether you did. A long command you scroll quickly
+  to its end counts as shown. Nor does Francois see what is outside its own window: another program
+  that stays on top of it, or a window partly off the screen, can hide the request while Francois
+  still has the focus. What it does is tested in a headless Chrome, not in the web view of the
+  installed app. Proven with Claude Code 2.1.357 against a stand-in for the API whose own permission
   check answered "allow" every time. The card says that every command will ask.
 - **Reading stays in the mission's folder, and web requests ask you.** The agent's file tools
   (`Read`, `Grep`, `Glob`) read the mission's worktree without asking and are refused everywhere

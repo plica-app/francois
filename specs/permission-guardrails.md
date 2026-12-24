@@ -8,6 +8,9 @@ depends_on: [session-engine, conversation-view, session-questions, command-palet
 
 # Permission guardrails — approve tool calls in-app, remember them as real Claude rules
 
+> **Amended by PLIC-31 (approval zone).** The decision is no longer taken on the card in the transcript, the roster, the overview or the
+> Fleet: they lead to one zone at the foot of the app, the only place with *Allow*. See `specs/mission-offer.md` §9.
+
 ## 1. Summary
 
 Francois already receives a `can_use_tool` control request for every gated tool call (the stdio

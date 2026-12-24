@@ -469,48 +469,53 @@ person's approval. The git neutralisation (§8) stays, as a second barrier.
   configuration itself or runs a program of the repository. The person's hooks run what they
   name.
 
-### What the person has seen before a yes (sixth verification)
+### The approval zone: what the person has in front of them at the moment of a yes (ninth verification)
 
-One rule for the approval of a tool call — session card, session list, conductor's card, overview,
-Fleet, keys — in every session (`src/lib/ask-sight.ts`,
-`src/lib/ask-keys.ts`, `src/lib/hooks/useAskGuard.ts`):
+**Principle.** At the moment of the decision, the name of the tool, what is granted, the warning and
+the buttons are together on screen, in a place the agent can neither move, lengthen nor cover. It
+replaces the approval inside the scrolling conversation of the earlier verifications, for every
+session, mission or not.
 
-- **Shown whole.** Each block of the request is measured on screen; what is hidden is counted and
-  said, and *Allow* is off until every line of every block counts as shown (`ui/ReadBlock.tsx`). The
-  file's path, the options' names and the rule are such blocks too (V7-4), as are the danger
-  warning, the reason of the ask and the agent's own words (V8-1).
-- **What counts as shown** (V8-1, `nextRegion`). Only the part of a block's box that was on screen and
-  uncovered at every look of the last 0.8 s, the box not having moved (40 px at most, a line or two of
-  a growing transcript). Through that part, a line counts once it was there at two looks running, so
-  the person scrolls inside a block at their pace, and a jump to its end leaves the middle unread
-  (V7-2). The first look, taken before anything is drawn, never counts; a look that comes late, a
-  block that is covered or leaves the screen, starts the 0.8 s again. So neither the conversation
-  going to its end as it opens nor its animated follow can count for a look of the person.
-- **Where it stands** (V8-1). What would run is last in its block, right over the warnings and the
-  buttons, which must be whole on screen together for an *Allow*. Every other part is a few lines
-  tall and scrolls; the agent's words come after the buttons. This is comfort: the rule above holds
-  whatever the layout. The sentence that says something is missing sits in the row of the buttons
-  and moves nothing (on a
-  narrow card it takes a line under them). Proof: `scripts/ask-screen/` (opt-in, `FRANCOIS_SCREEN_TESTS=1`, a headless
-  Chrome, not Tauri's own webview), the real `ConversationView` opened on a waiting request or
-  receiving it live, with and without animations.
-- Hidden characters are written out by Unicode property
-  (`revealHidden`). The one-line surfaces (session list, overview, Fleet) offer *Allow* only when their
-  line says the whole request, never for a subagent's.
-- **Who asks** (V7-6). `agent_id` of the CLI's request reaches the card (`PermissionAsk.agentId`), which
+- **One place.** `src/app/AskZoneHost.tsx`, docked at the foot of the app, outside the panes. It shows
+  the request of the session in front, or the one *Review* asked for; one at a time, oldest first, with
+  "N more waiting" (`src/lib/askZoneStore.ts`). A request that arrives never replaces the one shown, and
+  takes no focus. *Later* puts one off; *Review* brings it back.
+- **One card.** `src/ui/AskFrame.tsx`, from top to bottom: what is granted (one box of a bounded
+  height, which scrolls inside); the warning; the name, who asks, and the buttons in one row; one line,
+  always there, that says what is missing; a mission's ticket (read too, but it pushes nothing); the agent's
+  words, said to be its own, in their own small box, not required.
+- **One gate.** `src/lib/ask-gate.ts` (`askBar`), asked again at each action by the one `answer` of the
+  card: click, `1` / `2`…, ⏎, Space, ⌘⏎. A yes needs the whole request, the box + warning + name +
+  buttons whole and uncovered together for 0.8 s without a move (2 px, from where they stood at the
+  first look, V9-6), the window visible and focused (`document.hasFocus()`), and every line of every
+  part shown (`src/lib/ask-sight.ts`). A look that comes late, a part that is covered, a window that
+  loses the focus start the 0.8 s again. A key that refuses waits for the same 0.8 s; a click that
+  refuses does not. A held key answers nothing. `src/lib/ask-gate.test.ts` fails if another file calls
+  a function that grants, or if anything but the card asks the gate.
+- **Read inside the box.** A line counts once it was there at two looks running, the box standing still;
+  a jump to the end leaves the middle unread (V7-2). The first look never counts.
+- **Letters stay in their line** (V9-1). Each line is clipped to its own height (`src/ui/ClipText.tsx`)
+  and the third combining mark in a row, and those after it, are written out (`⟨U+0336⟩`), as are
+  hidden characters (`revealHidden`). The ticket on the mission card too.
+- **Who asks** (V7-6). `agent_id` of the CLI's request reaches the zone (`PermissionAsk.agentId`), which
   says that a subagent asks and that the folder shown is the session's, not known to be its own.
-- **Questions of the agent** (V7-1, V7-5). Same rule for *Answer*, *Accept recommended* and ⏎, from the
-  start again at each question; nothing is sent before each question was answered from the screen,
-  whatever recommendation was picked in advance (`advanceStep`). The preview of each chosen option is
-  such a block too, and a link is followed by its address (V8-3).
-- **Settled.** *Allow* is off for 800 ms after the request comes on screen, and after any request
-  arrives or ends anywhere; a click is refused if the buttons moved in the last 300 ms.
-- **One listener for the keys.** A key answers when a single request waits in the session, questions
-  included, its card is whole on screen and uncovered, and the press is not a repeat.
-- **None lost.** Requests queue per session, oldest first, with "+N more".
-- **Also under the rule:** the plan of an orchestrator (every step's task, place, model and rights),
-  the mission card's *Start* (on top of its 2 s and pointer click), the consent of an extension.
-- **Not under it**: one click, no delay, the text shown in full — folder trust, language servers
+- **A link** says its address and its title (V8-3, V9-4).
+
+| Surface | What it does now |
+|---|---|
+| Approval and question cards of the conversation | a one-line reminder and *Review*; the outcome once answered |
+| Session list, conductor's card, overview, Fleet | *Review* opens the zone; *Deny* stays; no *Allow* |
+| Questions of the agent | answered in the zone, one by one; the preview of the chosen option is read too; *Accept recommended* is gone, the recommended option is picked in advance |
+| Plan of an orchestrator | *Review* · *Edit plan* · *Deny* on its card; *Approve & spawn* in the zone only; not while a draft of it is being edited |
+| Page an MCP server asks to open | *Open request*, in the zone |
+| Mission card, consent of an extension | their own window, the same card and gate; the mission keeps its 2 s, its fingerprint and its pointer click |
+
+- **Proof**: `scripts/ask-screen/` (opt-in, `FRANCOIS_SCREEN_TESTS=1`), the real `ConversationView` and
+  zone in a headless Chrome, not Tauri's own web view. The tests not named "control" and under 900 px
+  high fail on the code from before the zone.
+- **What it is worth.** Shown is not read (`SECURITY.md`). What covers Francois's window from outside
+  while it keeps the focus is not seen.
+- **Not under it**, as before: one click, no delay, the text shown in full — folder trust, language servers
   (banner and palette), MCP *Approve all* (names shown, each command on its own row), Remote
   Control's *approve & start*, the rules editor. Cohorte's own approvals are typed in a terminal.
 - **The core's own no.** An *Allow* of a request marked `inputTruncated` is refused and stays parked.

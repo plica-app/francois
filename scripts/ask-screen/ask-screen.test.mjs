@@ -213,7 +213,7 @@ describe.runIf(on).concurrent('every size and zoom', { timeout: 60_000 }, () => 
 describe.runIf(on).concurrent('a request that does not fit', { timeout: 60_000 }, () => {
   const LONG = `${'echo ok\n'.repeat(60)}node ${EVIL}\n${'echo ok\n'.repeat(60)}echo LAST`;
 
-  it('is not allowed before it was read, nor after a jump to its end, and says why', () =>
+  it('control: is not allowed before it was read, nor after a jump to its end, and says why', () =>
     onPage({}, async (page) => {
       await ask(page, bash(LONG), { watch: ['Bash'] });
       expect(await page.call('text')).toMatch(/more lines? .*below/);
