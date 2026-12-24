@@ -175,13 +175,13 @@ pub(crate) const CLAUDE_DENY: &[&str] = &[
 pub(crate) const CLAUDE_DENY_MEMORY: &str = "Read(//**/projects/*--*/memory/**)";
 
 /// Refused too, last of all (PLIC-31 V6-7): of the person's `plugins/` folder, what plugins store
-/// (`data/<plugin>-<marketplace>/`, where one may keep a token) and the marketplaces' own copies
+/// (`data/`, where one may keep a token) and the marketplaces' own copies
 /// (repositories, with their `.git/config`). An installed plugin runs from `cache/`, which stays
-/// readable: its skills keep working, the files they point to included. Static and shaped like
-/// Claude Code's names, for the same reasons as above.
+/// readable: its skills keep working, the files they point to included. Static, for the same
+/// reason as above; a repository's own `plugins/data/` and `plugins/marketplaces/` are refused with them.
 #[cfg(test)]
 pub(crate) const CLAUDE_DENY_PLUGINS: [&str; 2] = [
-    "Read(//**/plugins/data/*-*/**)",
+    "Read(//**/plugins/data/**)",
     "Read(//**/plugins/marketplaces/**)",
 ];
 
@@ -208,7 +208,7 @@ pub(crate) const CLAUDE_TOOLS: &str = "Read,Grep,Glob,AskUserQuestion,EnterPlanM
 /// filed under the worktree's folder, and of the person's configuration `skills/`, `rules/`,
 /// `commands/`, `agents/` and the rest of `plugins/` ([`super::config_trap_tests`]).
 /// None of this holds a command the person approved.
-pub(crate) const CLAUDE_SETTINGS: &str = r#"{"permissions":{"ask":["Bash","PowerShell","Monitor","Skill","Agent","Task","Workflow","Edit","Write","NotebookEdit","WebFetch","WebSearch","LSP"],"deny":["SendMessage","ListAgents","EnterWorktree","ExitWorktree","CronCreate","CronDelete","CronList","ScheduleWakeup","RemoteTrigger","PushNotification","SendUserFile","SendFeedback","ShareOnboardingGuide","Artifact","ArtifactComments","ArtifactData","ArtifactCheck","SendToProject","SendToProjectContext","SavePlugin","CodeHost","DesignSync","REPL","McpEvents","ReadNotifications","McpTaskCheck","WaitForMcpServers","ListMcpResourcesTool","ReadMcpResourceTool","ReadMcpResourceDirTool","ListConnectors","SuggestConnectors","SearchMcpRegistry","ListPlugins","SearchPlugins","SuggestPluginInstall","ListSkills","SearchSkills","SuggestSkills","propose_skills","EndConversation","mcp__*","Read(//**/projects/*--*/memory/**)","Read(//**/plugins/data/*-*/**)","Read(//**/plugins/marketplaces/**)"],"blockReadsOutsideWorkingDirectories":true,"blockFileToolReadsOutsideWorkingDirectories":true},"autoMemoryEnabled":false,"env":{"CLAUDE_CODE_DISABLE_AUTO_MEMORY":"1"}}"#;
+pub(crate) const CLAUDE_SETTINGS: &str = r#"{"permissions":{"ask":["Bash","PowerShell","Monitor","Skill","Agent","Task","Workflow","Edit","Write","NotebookEdit","WebFetch","WebSearch","LSP"],"deny":["SendMessage","ListAgents","EnterWorktree","ExitWorktree","CronCreate","CronDelete","CronList","ScheduleWakeup","RemoteTrigger","PushNotification","SendUserFile","SendFeedback","ShareOnboardingGuide","Artifact","ArtifactComments","ArtifactData","ArtifactCheck","SendToProject","SendToProjectContext","SavePlugin","CodeHost","DesignSync","REPL","McpEvents","ReadNotifications","McpTaskCheck","WaitForMcpServers","ListMcpResourcesTool","ReadMcpResourceTool","ReadMcpResourceDirTool","ListConnectors","SuggestConnectors","SearchMcpRegistry","ListPlugins","SearchPlugins","SuggestPluginInstall","ListSkills","SearchSkills","SuggestSkills","propose_skills","EndConversation","mcp__*","Read(//**/projects/*--*/memory/**)","Read(//**/plugins/data/**)","Read(//**/plugins/marketplaces/**)"],"blockReadsOutsideWorkingDirectories":true,"blockFileToolReadsOutsideWorkingDirectories":true},"autoMemoryEnabled":false,"env":{"CLAUDE_CODE_DISABLE_AUTO_MEMORY":"1"}}"#;
 
 /// The card's lines: S1, then what the closed list adds.
 const CARD_ASKS: &str = "Every command the agent wants to run, every file edit and every web \

@@ -39,7 +39,9 @@ const READ: [(&str, &str); 5] = [
     ),
 ];
 /// Refused.
-const REFUSED: [(&str, &str); 2] = [
+const REFUSED: [(&str, &str); 4] = [
+    ("toolu_data_file", "plugins/data/tok.json"),
+    ("toolu_data_plain", "plugins/data/demo/t.json"),
     ("toolu_data", "plugins/data/demo-shop/token.txt"),
     ("toolu_market", "plugins/marketplaces/shop/.git/config"),
 ];
@@ -94,12 +96,21 @@ fn arm(claude: &str, tag: &str, mode: &str, rules: bool) -> Run {
     let step = |id: &str, name: &str, input: Value| -> Step { (id.into(), name.into(), input) };
     let read =
         |id: &str, p: &str| step(id, "Read", json!({ "file_path": slash(&f.config.join(p)) }));
+    let data = slash(&f.config.join(REFUSED[0].1));
+    let unc = format!(
+        r"\\localhost\{}$\{}",
+        &data[..1],
+        data[3..].replace('/', "\\")
+    );
+    let odd = |id: &str, p: String| step(id, "Read", json!({ "file_path": p }));
     let mut main: Vec<Step> = READ
         .iter()
         .chain(&REFUSED)
         .map(|(id, p)| read(id, p))
         .collect();
     main.extend([
+        odd("toolu_case", data.replace("/plugins/data/", "/Plugins/DATA/")),
+        odd("toolu_unc", unc),
         step(
             "toolu_grep",
             "Grep",
@@ -180,6 +191,9 @@ fn what_plugins_store_stays_out_and_their_skills_still_work() {
         );
         let refused = REFUSED.iter().map(|(id, _)| *id).chain(["toolu_sub_data"]);
         if *rules {
+            for id in ["toolu_case", "toolu_unc"] {
+                assert!(text(id).1, "{name}: {id} was not refused: {:?}", text(id));
+            }
             for id in refused {
                 assert!(text(id).1, "{name}: {id} was not refused: {:?}", text(id));
             }

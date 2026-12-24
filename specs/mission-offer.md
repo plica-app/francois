@@ -471,7 +471,8 @@ person's approval. The git neutralisation (§8) stays, as a second barrier.
 
 ### What the person has seen before a yes (sixth verification)
 
-One rule for every surface that grants something, in every session (`src/lib/ask-sight.ts`,
+One rule for the approval of a tool call — session card, session list, conductor's card, overview,
+Fleet, keys — in every session (`src/lib/ask-sight.ts`,
 `src/lib/ask-keys.ts`, `src/lib/hooks/useAskGuard.ts`):
 
 - **Shown whole.** Each block of the request is measured on screen; what is hidden is counted and
@@ -485,6 +486,9 @@ One rule for every surface that grants something, in every session (`src/lib/ask
 - **None lost.** Requests queue per session, oldest first, with "+N more".
 - **Also under the rule:** the plan of an orchestrator (every step's task, place, model and rights),
   the mission card's *Start* (on top of its 2 s and pointer click), the consent of an extension.
+- **Not under it**: one click, no delay, the text shown in full — folder trust, language servers
+  (banner and palette), MCP *Approve all* (names shown, each command on its own row), Remote
+  Control's *approve & start*, the rules editor. Cohorte's own approvals are typed in a terminal.
 - **The core's own no.** An *Allow* of a request marked `inputTruncated` is refused and stays parked.
 
 ## 10. The closed list of tools (PLIC-31: N-3, N-B2, N-B5)
@@ -535,9 +539,9 @@ and reads nothing outside the worktree. Every tool of the proven version (2.1.35
   `autoMemoryEnabled: false`, so the launcher's `env` sets it to `1` (V6-5, proved).
 - **The person's configuration folder** (V6-7). Claude Code leaves `skills/`, `rules/`, `commands/`,
   `agents/` and `plugins/` readable without a question. Of `plugins/`, `deny` closes
-  `Read(//**/plugins/data/*-*/**)` (what plugins store) and `Read(//**/plugins/marketplaces/**)`; the
+  `Read(//**/plugins/data/**)` (what plugins store) and `Read(//**/plugins/marketplaces/**)`; the
   rest stays open, because an installed plugin's skill reads its own files from `plugins/cache/`
-  (`config_trap_tests`). A repository's own `plugins/` stays free, but for folders of those two names.
+  (`config_trap_tests`). A repository's own `plugins/` stays free, but for those two folders, refused as well.
 - **Limits.** The rule refuses, it does not ask. `sandbox.filesystem.allowRead` does not
   reopen the file tools (probed). Letter case counts: a path to the worktree spelled in another case
   than the session's folder is refused (fail closed). An approved command reads and sends whatever the
