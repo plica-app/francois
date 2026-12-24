@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
+import { panelKeySuppressed } from '../../app/panel-keys';
 import type { SkillInfo } from '../../../contract/common';
 import { clampSelection, filterSkills } from './skills-filter';
 
@@ -62,7 +63,7 @@ export function useSkillsKeyboard(options: UseSkillsKeyboardOptions): SkillsKeyb
         }
         return;
       }
-      if (!focused) return;
+      if (!focused || panelKeySuppressed(e)) return;
       if (status === 'error') {
         if (e.key === 'Enter' && sessionId) {
           e.preventDefault();

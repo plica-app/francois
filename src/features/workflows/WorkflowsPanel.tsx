@@ -7,8 +7,9 @@
 // the phases the script DECLARED (see PHASES_NOTE: per-phase progress never
 // reaches the parent session's stream, so the panel does not pretend to it).
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { WorkflowRun } from '../../../contract/common';
+import { panelKeySuppressed, usePanelFocused } from '../../app/panel-keys';
 import { formatElapsed } from '../../../contract/conversation-view';
 import { useSessionMeta } from '../../lib/hooks/useSessionMeta';
 import { sessionCapability } from '../../lib/runtimeCapability';
@@ -37,7 +38,6 @@ const statusColor: Record<string, string> = {
 };
 
 export default function WorkflowsPanel({ sessionId }: { sessionId: string | null }) {
-  const focusedPane = useStore((s) => s.focusedPane);
   const setFocusedPane = useStore((s) => s.setFocusedPane);
   // workflow-details FR-11/FR-12: a run's tab rides the SHARED dynamic-tab list.
   const openAgentTab = useStore((s) => s.openAgentTab);
@@ -54,7 +54,7 @@ export default function WorkflowsPanel({ sessionId }: { sessionId: string | null
 
   const [clockNow, setClockNow] = useState(() => Date.now());
 
-  const focused = focusedPane === 'workflows';
+  const focused = usePanelFocused('workflows');
   const list = orderedRuns(runs);
   const hasRunning = list.some((run) => run.status === 'running');
 
@@ -74,8 +74,7 @@ export default function WorkflowsPanel({ sessionId }: { sessionId: string | null
   useEffect(() => {
     if (!focused) return;
     const onKey = (e: KeyboardEvent) => {
-      const activeEl = document.activeElement as HTMLElement | null;
-      if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA')) return;
+      if (panelKeySuppressed(e)) return;
       const action = resolveWorkflowKeyAction(e.key, { list, selectedId });
       if (action.kind === 'none') return;
       e.preventDefault();
@@ -91,10 +90,7 @@ export default function WorkflowsPanel({ sessionId }: { sessionId: string | null
   }, [focused, list, selectedId, setSelectedId, setExpandedId]);
 
   return (
-    <section
-      onClick={() => setFocusedPane('workflows')}
-      className={focused ? 'workflows-panel workflows-panel--focused' : 'workflows-panel'}
-    >
+    <section className={focused ? 'workflows-panel workflows-panel--focused' : 'workflows-panel'}>
       <PanelHeader title="WORKFLOWS" count={runs.size} paneKey={6} focused={focused} />
 
       <div className="scz workflows-body">
@@ -129,7 +125,7 @@ export default function WorkflowsPanel({ sessionId }: { sessionId: string | null
                   openAgentTab(sessionId, workflowTabRef(run));
                   return;
                 }
-                setFocusedPane('workflows');
+                setFocusedPane('main');
                 setExpandedId((cur) => (cur === run.id ? null : run.id));
               }}
             />
@@ -153,12 +149,17 @@ function Card({
   expanded: boolean;
   onClick: (e: React.MouseEvent) => void;
 }) {
+  const cardRef = useRef<HTMLDivElement>(null);
+  // The arrow keys can move the cursor past the fold.
+  useEffect(() => {
+    if (selected) cardRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [selected]);
   const sc = statusColor[run.status] ?? 'var(--text-muted)';
   const elapsedMs = Math.max(0, (run.endedAt ?? now) - run.startedAt);
   const phaseCount = phaseCountLabel(run);
   const cardClass = selected ? 'workflow-card workflow-card--selected' : 'workflow-card';
   return (
-    <div onClick={onClick} className={cardClass}>
+    <div ref={cardRef} onClick={onClick} className={cardClass}>
       <div className="workflow-inline-row">
         <span className="workflow-status-slot">
           {run.status === 'running' ? <Orbit size={14} label={null} /> : <StatusDot color={sc} />}

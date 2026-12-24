@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AgentInfo, AppError } from '../../../contract/common';
+import { usePanelFocused } from '../../app/panel-keys';
 import { agentsActivity, agentsDispatch, agentsKill } from '../../lib/api';
 import { agentIdToDropForTrailError, collapseTrail, receiveTrailActivity, toggleTrail } from './agent-trail';
 import { setPaletteAgents } from '../palette/paletteData';
@@ -26,8 +27,6 @@ function ordered(map: Map<string, AgentInfo>): AgentInfo[] {
 // design 7a: no longer a right-column card — this is a MAIN TAB, so it is
 // never collapsed and its header is a plain title row again.
 export default function AgentsPanel({ sessionId }: { sessionId: string | null }) {
-  const focusedPane = useStore((s) => s.focusedPane);
-  const setFocusedPane = useStore((s) => s.setFocusedPane);
   const newAgentOpen = useStore((s) => s.newAgentOpen);
   const setNewAgentOpen = useStore((s) => s.setNewAgentOpen);
   const openAgentTab = useStore((s) => s.openAgentTab);
@@ -51,7 +50,7 @@ export default function AgentsPanel({ sessionId }: { sessionId: string | null })
     setHoverId(null);
   }, [sessionId]);
 
-  const focused = focusedPane === 'agents';
+  const focused = usePanelFocused('agents');
   const list = ordered(agents);
   const hasRunning = list.some((agent) => agent.status === 'running');
 
@@ -148,10 +147,7 @@ export default function AgentsPanel({ sessionId }: { sessionId: string | null })
   });
 
   return (
-    <section
-      onClick={() => setFocusedPane('agents')}
-      className={focused ? 'agents-panel agents-panel--focused' : 'agents-panel'}
-    >
+    <section className={focused ? 'agents-panel agents-panel--focused' : 'agents-panel'}>
       <PanelHeader title="AGENTS" count={agents.size} paneKey={3} focused={focused} />
 
       <AgentsListBody
@@ -169,9 +165,8 @@ export default function AgentsPanel({ sessionId }: { sessionId: string | null })
             setSelectedId(agent.id);
             // agent-tab FR-10: a CLICK also opens (or re-activates) this
             // agent's main-pane tab and hands it focus — you clicked to read
-            // it. stopPropagation keeps the section's own handler from
-            // immediately pulling focus back to pane [3]. The keyboard path
-            // (↑/↓ + ⏎, the in-place trail) is deliberately unchanged.
+            // it. The keyboard path (↑/↓ + ⏎, the in-place trail) is
+            // deliberately unchanged.
             e.stopPropagation();
             // fix-agent-view FR-15: the tab is opened for THIS panel's session,
             // so it lands in the pane that holds it — the focused one, split or

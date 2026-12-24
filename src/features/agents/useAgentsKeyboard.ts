@@ -4,6 +4,7 @@
 // and applies the resulting action's side effects.
 
 import { useEffect, type Dispatch, type SetStateAction } from 'react';
+import { panelKeySuppressed } from '../../app/panel-keys';
 import type { AgentInfo } from '../../../contract/common';
 import { resolveAgentKeyAction, type AgentKeyAction } from './agent-keys';
 import { collapseTrail, type TrailState } from './agent-trail';
@@ -58,8 +59,7 @@ export function useAgentsKeyboard(options: UseAgentsKeyboardOptions): void {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (newAgentOpen || !focused) return;
-      const activeEl = document.activeElement as HTMLElement | null;
-      if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA')) return;
+      if (panelKeySuppressed(e)) return;
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') e.preventDefault();
       const action = resolveAgentKeyAction(e.key, { list, selectedId, agents, pendingKill });
       if (action.kind === 'toggle') e.preventDefault();
