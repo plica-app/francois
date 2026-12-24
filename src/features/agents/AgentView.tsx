@@ -277,7 +277,7 @@ export default function AgentView({ agentId, sessionId, onBack, escapeToBack = t
           </div>
         </div>
         <span className="agent-view__spacer" />
-        {/* The only real stop is session_interrupt — it ends the parent's whole
+        {/* This one is session_interrupt — it ends the parent's whole
             turn, so the label says "turn", not the mock's "subagent". */}
         {showStop && (
           <Button

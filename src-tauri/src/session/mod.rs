@@ -18,6 +18,7 @@ mod hameau_declarations;
 //    matching FR-19's lazy-error path rather than failing `create`.
 
 mod adapter;
+mod agent_stop;
 mod agent_tasks;
 mod agent_transcript;
 mod agents;
@@ -221,7 +222,7 @@ pub(crate) use control::parse_questions;
 pub(crate) use control::QuestionOption;
 pub use control::{
     allow_response, allow_tool_response, decide_control_request, decide_control_request_for,
-    deny_response, ControlDecision, SessionQuestion, PERMISSION_DENY_MSG,
+    deny_response, stop_task_request, ControlDecision, SessionQuestion, PERMISSION_DENY_MSG,
 };
 // core-architecture-wave3 FR-3: `pub`, not `pub(crate)` — `parse_stream` takes
 // `&dyn SessionEnv` and is itself `pub`, so the trait was already part of the
@@ -986,6 +987,9 @@ pub struct Session {
     /// `agent_id`) → agentId. Survives `SendMessage` resumes, whose lines keep
     /// the original dispatch's `parent_tool_use_id` (see agent_tasks.rs).
     agent_by_task: HashMap<String, String>,
+    /// FRAN-180: agents whose task the CLI reported `stopped`. Lines of theirs
+    /// still arrive after that notice; only a new `task_started` is life again.
+    agents_stopped: std::collections::HashSet<String>,
     /// FR-12: the ≤200-step trail per agent.
     agent_steps: HashMap<String, VecDeque<AgentStep>>,
     /// FR-12: next `seq` per agent (1-based).
@@ -1227,6 +1231,7 @@ impl Session {
             agent_order: Vec::new(),
             agent_by_tool: HashMap::new(),
             agent_by_task: HashMap::new(),
+            agents_stopped: Default::default(),
             agent_steps: HashMap::new(),
             agent_step_seq: HashMap::new(),
             agent_inner_tools: HashMap::new(),

@@ -119,6 +119,13 @@ pub fn error_response(request_id: &str) -> Value {
         "subtype": "error", "request_id": request_id, "error": "unsupported control request" } })
 }
 
+/// FRAN-180: the request that stops one background task or subagent (the Agent
+/// SDK's `stopTask`).
+pub fn stop_task_request(request_id: &str, task_id: &str) -> Value {
+    serde_json::json!({ "type": "control_request", "request_id": request_id,
+        "request": { "subtype": "stop_task", "task_id": task_id } })
+}
+
 /// Allow response for a non-question tool (the `allowGit` auto-approve path):
 /// echo the original input verbatim as `updatedInput` with behavior "allow".
 pub fn allow_tool_response(request_id: &str, input: &Value) -> Value {

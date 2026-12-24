@@ -336,8 +336,14 @@ function route(cmd: string, a: Args): unknown {
       return ok(liveSteps[String(a?.agentId ?? '')] ?? []);
     case 'agents_transcript':
       return ok({ blocks: agentBlocks(String(a?.agentId ?? '')), dropped: 0 });
-    case 'agents_kill':
+    case 'agents_kill': {
+      const agent = liveAgents.find((x) => x.id === a?.agentId);
+      if (agent?.status === 'running') {
+        Object.assign(agent, { status: 'error', endedAt: Date.now(), lastActivity: 'stopped' });
+        session({ type: 'agent.update', agent: { ...agent } });
+      }
       return ok(null);
+    }
 
     // ---- mcp ----
     case 'mcp_list':

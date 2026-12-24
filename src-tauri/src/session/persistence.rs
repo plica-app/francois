@@ -3017,6 +3017,7 @@ fn load_session_records(
                 agent_order: Vec::new(),
                 agent_by_tool: HashMap::new(),
                 agent_by_task: HashMap::new(),
+                agents_stopped: Default::default(),
                 agent_steps: HashMap::new(),
                 agent_step_seq: HashMap::new(),
                 agent_inner_tools: HashMap::new(),
