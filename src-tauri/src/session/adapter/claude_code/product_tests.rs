@@ -490,6 +490,14 @@ fn stopping_an_agent_reaches_the_cli_and_settles_on_its_confirmation() {
     let (env, effects) = setup(None);
     start(&env, &effects, &fake, "s1");
     let id = running_agent(&env);
+    // The usual moment: the turn's result is in, the session reads idle, and
+    // the process is held open for the agent.
+    wait(|| {
+        env.engine
+            .with_session("s1", |s| s.status == "idle")
+            .unwrap()
+            .then_some(())
+    });
     crate::session::agent_stop::stop_tracked_agent(
         env.as_ref(),
         "s1",
