@@ -17,6 +17,7 @@ import { Button } from '../../ui/Button';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../../ui/Modal';
 import { ReadBlock } from '../../ui/ReadBlock';
 import { STALE_DIALOG_NOTICE, consentRequest, formatArgv, sanitizeForDisplay } from './extensions';
+import './extensions.css';
 
 export interface ConsentDialogProps {
   extension: ExtensionInfo;
