@@ -300,7 +300,7 @@ describe('composer placeholder (FR-20)', () => {
   });
 
   it('swaps while a pending card exists and reverts after', () => {
-    expect(composerPlaceholder('running', undefined, true)).toBe('Answer above, or type a reply…');
+    expect(composerPlaceholder('running', undefined, true)).toBe('Answer below, or type a reply…');
     expect(composerPlaceholder('running', undefined, false)).toBe('Send a follow-up, or type / for commands');
     expect(composerPlaceholder('idle', undefined, false)).toBe('Send a follow-up, or type / for commands');
   });

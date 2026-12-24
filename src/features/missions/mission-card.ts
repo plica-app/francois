@@ -27,14 +27,6 @@ export function visibilityReport(
   return visibility === 'visible';
 }
 
-/**
- * Start takes a pointer click only: a keyboard activation of the button (Enter or Space — a
- * click event whose `detail` is 0) never starts a mission.
- */
-export function isPointerClick(detail: number): boolean {
-  return detail > 0;
-}
-
 /** Enter and Escape refuse — Refuse is the card's default. Any other key does nothing. */
 export function keyAction(key: string): 'refuse' | null {
   return key === 'Enter' || key === 'Escape' ? 'refuse' : null;

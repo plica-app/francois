@@ -45,10 +45,10 @@ export function writesRule(decision: PermissionDecision): boolean {
   return decision === 'allowAlways' || decision === 'denyAlways';
 }
 
-/** The once-only subset of what an ask offers — an inline card (roster, Overview, Fleet) never
- *  writes a rule: that trust decision belongs beside the full tool input in the transcript. */
-export function inlineDecisionActions(allowed?: PermissionDecision[]): PermissionAction[] {
-  return permissionActions(allowed).filter((a) => !writesRule(a.decision));
+/** What a surface that only names a request offers (roster, Overview, Fleet): a refusal, once. It
+ *  never allows (PLIC-31: the approval zone does) and never writes a rule. */
+export function inlineDenials(allowed?: PermissionDecision[]): PermissionAction[] {
+  return permissionActions(allowed).filter((a) => !a.allow && !writesRule(a.decision));
 }
 
 /**

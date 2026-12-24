@@ -1,110 +1,15 @@
-/* permission-guardrails — the approval card and its outcome line, drawn to
-   Graphite & Signal (Figma 04 "Permission / Pending" 133:1278, 05 "/ Detail"
-   133:1634, 06 "/ Allowed once" 133:2002, 07 "/ Denied" 133:2320, 08
-   "/ Always allowed" 133:2633), plus the rules editor modal below.
+/* permission-guardrails — what an approval shows in the approval zone, its outcome line in the
+   transcript (Figma 06 "/ Allowed once" 133:2002, 07 "/ Denied" 133:2320, 08 "/ Always allowed"
+   133:2633), plus the rules editor modal below. The card itself is ui/ask-frame.css.
 
-   Pending: a violet-tinted card — attention means the session is blocked on
-   you. Resolved: one quiet rail-surface line. Every colour is a theme token, so
-   the light "L" frames follow without a branch.
+   Every colour is a theme token, so the light "L" frames follow without a branch. Motion: none. */
 
-   Motion: none — no @keyframes, no animation, no transition anywhere in this
-   file (state changes are instant swaps). */
-
-/* ── pending card ─────────────────────────────────────────────────────────── */
-.pcard {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-12);
-  padding: var(--space-14) var(--space-16) var(--space-16);
-  background: var(--tint-attention);
-  border: 1px solid var(--tint-attention-line);
-  border-radius: var(--radius-6);
-  color: var(--text-primary);
-}
-
-.pcard--inflight {
-  opacity: 0.7;
-}
-
-.pcard__head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  min-height: 16px;
-}
-
-.pcard__label {
-  flex-shrink: 0;
-  color: var(--state-attention-text);
-  font: var(--type-label);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
-}
-
-.pcard__gap {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.pcard__age {
-  flex-shrink: 0;
-  color: var(--text-faint);
-  font: var(--type-mono-small);
-}
-
-.pcard__title {
-  font: var(--type-title);
-  letter-spacing: var(--tracking-title);
-  color: var(--text-primary);
-}
-
-/* ── the code surface (Figma "Command") ── */
+/* ── what would run, in the approval zone's box (ui/AskFrame): the box scrolls, nothing in here does ── */
 .csurf {
   display: flex;
-  align-items: flex-start;
-  gap: var(--space-10);
-  width: 100%;
-  padding: var(--space-10) var(--space-12);
-  border: 0;
-  border-radius: var(--radius-4);
-  background: var(--bg-canvas);
-  color: var(--text-primary);
-  text-align: left;
-}
-
-.csurf--toggle {
-  cursor: pointer;
-}
-.csurf--toggle:hover .csurf__caret {
-  color: var(--text-primary);
-}
-.csurf__toggle {
-  flex-shrink: 0;
-  display: flex;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-4);
-  background: none;
-  cursor: pointer;
-}
-.csurf__scroll:focus-visible,
-.csurf__toggle:focus-visible {
-  outline: 2px solid var(--border-focus);
-  outline-offset: 1px;
-}
-
-.csurf__main {
-  display: flex;
-  flex: 1 1 auto;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-6);
   min-width: 0;
-}
-
-.csurf__caret {
-  flex-shrink: 0;
-  margin-top: 2px;
-  color: var(--text-faint);
 }
 
 .csurf__line {
@@ -129,36 +34,6 @@
 
 .csurf__code--plain {
   font: var(--type-mono);
-}
-
-/* PLIC-31 V6-2: a request reads in the order it runs. Right-to-left letters would otherwise reorder
-   the plain ones around them, with no hidden character to name. */
-.csurf__code,
-.csurf__text,
-.csurf__key,
-.csurf__scroll,
-.csurf__context,
-.pcard__input,
-.pcard__meta,
-.pcard__pattern {
-  direction: ltr;
-  unicode-bidi: bidi-override;
-}
-
-/* PLIC-31 V5-1: whatever is tall scrolls here, and .csurf__size says how much there is. */
-.csurf__scroll {
-  min-width: 0;
-  max-height: min(260px, 30vh);
-  overflow: auto;
-}
-/* V8-1: everything but the thing itself takes a few lines at most — more than one
-   notch of a mouse wheel (100px), which would otherwise skip some. */
-.csurf__scroll--short {
-  max-height: 122px;
-}
-.csurf__size {
-  color: var(--text-muted);
-  font: var(--type-small);
 }
 
 /* Every other argument of the call, one per line. */
@@ -277,6 +152,21 @@
   font-style: italic;
 }
 
+/* PLIC-31 V6-2: a request reads in the order it runs. Right-to-left letters would otherwise reorder
+   the plain ones around them, with no hidden character to name. */
+.csurf__code,
+.csurf__text,
+.csurf__key,
+.csurf__value,
+.csurf__context,
+.csurf__tok,
+.pcard__why,
+.pcard__input,
+.pcard__meta {
+  direction: ltr;
+  unicode-bidi: bidi-override;
+}
+
 /* ── Figma 05 "Arguments": the raw tool input, recessed ── */
 .pcard__input {
   max-height: 240px;
@@ -297,92 +187,17 @@
   overflow-wrap: anywhere;
 }
 
-/* ── the why line (Figma 05 "Why") ── */
 .pcard__why {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-8);
-  color: var(--text-muted);
+  color: var(--text-secondary);
   font: var(--type-small);
-}
-.pcard__why .icon {
-  margin-top: 1.5px;
-}
-/* What must be on screen together when an Allow counts: the warnings and the buttons. */
-.pcard__decision {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-12);
-}
-.pcard__text {
-  flex: 1 1 auto;
-  min-width: 0;
   overflow-wrap: anywhere;
 }
-/* hook-diagnostics: the CLI's own reason for asking reads above the blast
-   radius, in the primary text colour — it is the answer to "why me?". */
-.pcard__why--reason {
-  color: var(--text-primary);
-  overflow-wrap: anywhere;
-}
-
-/* PLIC-31 V5-1: the danger warning, and the one thing that stops an Allow. */
-.pcard__why--danger {
-  color: var(--text-primary);
-}
-.pcard__why--blocked {
-  color: var(--state-danger-text);
-}
-
-/* ── the rule an "always" would write ── */
-.pcard__rule {
-  color: var(--text-muted);
-  font: var(--type-small);
-}
-
-.pcard__pattern,
-.pdone__pattern {
-  color: var(--text-primary);
-  font: var(--type-mono-small);
-  overflow-wrap: anywhere;
-}
-
-/* ── actions ── */
-.pcard__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8);
-}
-
-.pcard__missing {
-  flex-basis: 0;
-  color: var(--text-primary);
-  font: var(--type-small);
-}
-/* Two lines fit in the height of a button. */
-.pcard__missing--on {
-  flex-basis: 200px;
-}
-
-.pcard__hint {
-  color: var(--text-faint);
-  font: var(--type-small);
-}
-
 .pcard__scope {
   flex-shrink: 0;
 }
-
-/* §8.6: hovering a `once` decision dims the scope — it does not apply there. */
-.pcard__scope--inert {
-  opacity: 0.45;
-}
-
 .pcard__tier:disabled {
   cursor: default;
 }
-
 .pcard__error {
   color: var(--state-danger-text);
   font: var(--type-small);
@@ -439,6 +254,11 @@ button.pdone__summary:hover {
   color: var(--text-primary);
 }
 
+.pdone__pattern {
+  color: var(--text-primary);
+  font: var(--type-mono-small);
+  overflow-wrap: anywhere;
+}
 .pdone__rule {
   flex: 1 1 auto;
   min-width: 0;

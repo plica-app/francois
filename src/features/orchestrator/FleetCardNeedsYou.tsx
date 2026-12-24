@@ -1,12 +1,11 @@
 // A step whose child waits on you (Figma 435:46348, question 439:46993): the full width of the pane,
-// on the violet tint. An approval is answered here through useInlineDecision — the same path, and
-// the same once-only decisions, as the roster's NEEDS YOU row (FR-22). A question is answered in
-// its session.
+// on the violet tint. An approval can be denied here, as from the roster's NEEDS YOU row (FR-22);
+// *Review* opens the approval zone on it (PLIC-31). A question is answered in its session.
 
-import { memo, useRef, useState } from 'react';
+import { memo } from 'react';
 import type { SessionId, SessionMeta } from '../../../contract/common';
-import { useInlineDecision } from '../../lib/hooks/useInlineDecision';
-import { askFitsOneLine } from '../../lib/ask-content';
+import { useAskZone } from '../../lib/askZoneStore';
+import { useInlineDeny } from '../../lib/hooks/useInlineDeny';
 import { askReasonLine } from '../../lib/permission-actions';
 import { othersWaiting, othersWaitingText, type RosterAsk } from '../../lib/rosterStore';
 import { useStore } from '../../lib/store';
@@ -48,34 +47,19 @@ export const FleetCardNeedsYou = memo(function FleetCardNeedsYou({ card, motion 
   );
 }, sameCardProps);
 
-/** Keyed by its request: the next one starts folded, without the last one's failure. */
+/** Keyed by its request: the next one starts without the last one's failure. */
 export function ApprovalAsk({ child, task, parked }: { child: SessionMeta; task: string; parked: RosterAsk }): JSX.Element {
-  // This card can unfold its command, so any one-line command is whole here — unfolded at once when
-  // the folded line would cut it (PLIC-31 V5-1) — and Allow then waits until it was read to its end
-  // (V6-3). Anything else is answered in the session (Open).
   const { prefix, text } = askCommand(parked.ask);
-  const shown = useRef<HTMLButtonElement>(null);
-  const row = useRef<HTMLElement>(null);
-  const { actions, whole, offered, note, failed, decide } = useInlineDecision(child, parked, { shown, row, text, maxLine: Infinity });
-  const short = askFitsOneLine(parked.ask);
-  const [unfolded, setUnfolded] = useState(whole && !short);
+  const { denials, open, failed, deny } = useInlineDeny(child, parked);
   const reason = askReasonLine(parked.ask);
   return (
     <>
       <TaskLine task={task} />
-      <button
-        ref={shown}
-        type="button"
-        className={unfolded ? 'fleet-ask__cmd fleet-ask__cmd--unfolded scz' : `fleet-ask__cmd ${short ? 'fleet-ask__cmd--short' : 'truncate'}`}
-        aria-expanded={unfolded}
-        title={text}
-        onClick={() => setUnfolded((open) => !open)}
-      >
+      <div className="fleet-ask__cmd truncate" title={text}>
         {prefix} {text}
-      </button>
-      {whole && note !== null && <div className="fleet-ask__note">{unfolded ? note : 'Unfold the command to read it all before you allow it'}</div>}
+      </div>
       {reason && (
-        <div className={whole ? 'fleet-ask__task fleet-ask__reason' : 'fleet-ask__task truncate'} title={reason}>
+        <div className="fleet-ask__task truncate" title={reason}>
           {reason}
         </div>
       )}
@@ -84,23 +68,18 @@ export function ApprovalAsk({ child, task, parked }: { child: SessionMeta; task:
           {failed}
         </div>
       )}
-      <footer ref={row} className="fleet-card__foot">
+      <footer className="fleet-card__foot">
         <CardDiff child={child} />
         <span className="fleet__gap" />
         <OpenButton childId={child.id} />
-        {/* Offered allows first; the card ends on the answer that lets the session go on. */}
-        {[...actions].reverse().map((action) => (
-          <Button
-            key={action.decision}
-            size="sm"
-            variant={action.allow ? 'attention' : 'secondary'}
-            title={action.label}
-            disabled={!offered(action)}
-            onClick={() => decide(action.decision)}
-          >
+        {denials.map((action) => (
+          <Button key={action.decision} size="sm" title={action.label} disabled={!open} onClick={() => deny(action)}>
             {action.short}
           </Button>
         ))}
+        <Button size="sm" variant="attention" onClick={() => useAskZone.getState().openAsk(child.id, parked.blockId)}>
+          Review
+        </Button>
       </footer>
     </>
   );

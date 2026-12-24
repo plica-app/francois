@@ -8,9 +8,7 @@ import {
   answerSummary,
   initialSelections,
   initSelections,
-  isRecommendedSelection,
   nextStep,
-  pickOption,
   questionHeading,
   setFreeText,
 } from './question-card';
@@ -50,15 +48,6 @@ describe('initialSelections (Figma 02: the recommended row starts selected)', ()
       { selected: [], freeText: '' },
     ]);
     expect(initialSelections([multi])).toEqual([{ selected: ['test (Recommended)'], freeText: '' }]);
-  });
-});
-
-describe('isRecommendedSelection', () => {
-  it('is true only while the picks equal the recommended set', () => {
-    const qs = [branch];
-    expect(isRecommendedSelection(qs, initialSelections(qs))).toBe(true);
-    expect(isRecommendedSelection(qs, pickOption(qs, initialSelections(qs), 0, 'develop'))).toBe(false);
-    expect(isRecommendedSelection([plain], initSelections([plain]))).toBe(false);
   });
 });
 

@@ -3,7 +3,7 @@
 
 import { createElement, type FunctionComponent } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { AppError, PermissionAsk, SessionMeta } from '../../../contract/common';
 import type { FleetState } from '../../../contract/orchestrator';
 import { submitRequestReply } from '../../lib/request-replies';
@@ -15,15 +15,6 @@ import { FleetCardDone } from './FleetCardDone';
 import { FleetCardFailed } from './FleetCardFailed';
 import { ApprovalAsk, FleetCardNeedsYou, QuestionAsk } from './FleetCardNeedsYou';
 import { FleetCardQueued } from './FleetCardQueued';
-
-// PLIC-31 V6-3, V6-6: what the screen has shown needs a real one; here it is said (ask-sight.test).
-const screen = vi.hoisted(() => ({ armed: true, seen: true }));
-vi.mock('../../lib/hooks/useAskGuard', async (original) => ({
-  ...(await original<typeof import('../../lib/hooks/useAskGuard')>()),
-  useAskGuard: () => ({ armed: screen.armed, accepts: () => screen.armed }),
-  useSeenRegion: () => ({ seen: screen.seen, note: screen.seen ? null : '4 more lines hidden below', scrolls: false }),
-}));
-beforeEach(() => Object.assign(screen, { armed: true, seen: true }));
 
 const f: FleetState = fleet([
   step(1, 'run', 'active', { sessionId: 'c1' }),
@@ -138,45 +129,27 @@ describe('a card that needs you', () => {
     renderToStaticMarkup(createElement(ApprovalAsk, { child: child('c2', 'awaiting_approval', { agentRuntime: 'claude-code' }), task: 'Port the fix', parked: { blockId, ask: { ...ask, ...over } } }));
   const decisions = (html: string) => [...html.matchAll(/<button[^>]*class="btn[^>]*>([^<]*)/g)].map((m) => ({ label: m[1], off: m[0].includes('disabled=""') }));
 
-  it('an approval carries the task, the whole command, then Open, Deny, Allow', () => {
+  // PLIC-31: a yes is given in the approval zone, where the request is whole.
+  it('an approval carries the task, the command, then Open, Deny, Review: no Allow', () => {
     const html = approval('b1');
     expect(html).toContain('Port the fix');
     expect(html).toContain(ask.summary);
     expect(decisions(html)).toEqual([
       { label: 'Open', off: false },
       { label: 'Deny', off: false },
-      { label: 'Allow', off: false },
+      { label: 'Review', off: false },
     ]);
-  });
-
-  // PLIC-31 V5-1
-  it('offers no Allow on what its line does not say in full', () => {
-    const labels = (over: Partial<PermissionAsk>) => decisions(approval('b1', over)).map((d) => d.label);
-    expect(labels({ toolName: 'PowerShell', summary: '' })).toEqual(['Open', 'Deny']);
-    expect(labels({ summary: 'ls #\nrm x', inputJson: JSON.stringify({ command: 'ls #\nrm x' }) })).toEqual(['Open', 'Deny']);
-  });
-
-  it('keeps Allow off until the request has been on screen a moment, and to its end', () => {
-    for (const not of [{ armed: false }, { seen: false }]) {
-      Object.assign(screen, { armed: true, seen: true }, not);
-      expect(decisions(approval('b1')).map((d) => d.off)).toEqual([false, false, true]);
-    }
-    expect(approval('b1')).toContain('4 more lines hidden below');
-  });
-
-  it('offers no Allow on a command of another folder than the session’s: no line says so here', () => {
-    expect(decisions(approval('b1', { cwd: '/elsewhere' })).map((d) => d.label)).toEqual(['Open', 'Deny']);
   });
 
   it('says why a hook asks, as the roster does', () => {
     expect(approval('b1', { decisionReason: 'protected branch' })).toContain('protected branch');
   });
 
-  it('a decision already sent, from anywhere, disables Deny and Allow', async () => {
+  it('a decision already sent, from anywhere, disables Deny', async () => {
     const meta = child('c2', 'awaiting_approval', { agentRuntime: 'claude-code' });
     let answer!: (r: { ok: false; error: AppError }) => void;
     const sent = submitRequestReply(meta, 'b2', () => new Promise((resolve) => { answer = resolve; }));
-    expect(decisions(approval('b2')).map((d) => d.off)).toEqual([false, true, true]);
+    expect(decisions(approval('b2')).map((d) => d.off)).toEqual([false, true, false]);
     answer({ ok: false, error: { code: 'INTERNAL', message: 'no' } as AppError });
     await sent;
     expect(decisions(approval('b2')).map((d) => d.off)).toEqual([false, false, false]);

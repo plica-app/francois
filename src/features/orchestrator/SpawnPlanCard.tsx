@@ -6,37 +6,22 @@
 // decides once per request, ./usePlanAnchor). It goes away when `pending` leaves the store — a
 // `fleet.update` clearing it, or the core accepting the decision (usePlanReview → markDecided).
 //
-// ⌘⏎ / Ctrl+Enter approves while focus is inside the card (its root takes focus on click); the
-// composer is outside it, so typing there never approves.
+// PLIC-31: it approves nothing. *Review* (and ⌘⏎ / Ctrl+Enter inside the card) opens the approval zone,
+// which shows all that would start (./PlanZone); here are *Edit plan* and the deny with a reason.
 
-import { useEffect, useMemo, useRef, type KeyboardEvent } from 'react';
+import type { KeyboardEvent } from 'react';
 import { revealHidden } from '../../lib/ask-content';
-import { useAskGuard, useUnseen } from '../../lib/hooks/useAskGuard';
 import { useElapsedClock } from '../../lib/hooks/useElapsedClock';
 import { Button } from '../../ui/Button';
-import { ReadBlock } from '../../ui/ReadBlock';
 import { StateIcon } from '../../ui/StateIcon';
-import { DENY_REASON_MAX, isApproveChord, planAge, planChips, planStepsText, planSummary, spawnTitle } from './plan-draft';
+import { DENY_REASON_MAX, isApproveChord, planAge, planChips, planSummary, spawnTitle } from './plan-draft';
 import type { PlanReview } from './usePlanReview';
 import './orchestrator-plan.css';
 
 export function SpawnPlanCard({ review }: { review: PlanReview }) {
   // The deny form's state is the review's, so moving the card (a remount) never loses it.
-  const { pending, config, meters, deciding, canApprove, editing, dirty, denying, reason, setDenying, setReason } = review;
+  const { pending, config, meters, deciding, editing, dirty, denying, reason, setDenying, setReason } = review;
   const now = useElapsedClock(pending !== null, 30_000);
-  // PLIC-31: approving starts every session below, so all of it is shown, and has to be read. An
-  // edited plan is another text: it starts again.
-  const text = useMemo(() => (pending ? planStepsText(pending.steps) : ''), [pending]);
-  const actionsRef = useRef<HTMLDivElement>(null);
-  const { armed, accepts } = useAskGuard(`${pending?.requestId ?? ''}\n${text}`, actionsRef);
-  const { unseen, missing, report } = useUnseen();
-  const { gate } = review;
-  useEffect(() => {
-    gate.current = () => !unseen && accepts();
-    return () => {
-      gate.current = null;
-    };
-  }, [gate, unseen, accepts]);
   if (!pending) return null;
 
   const steps = pending.steps;
@@ -45,7 +30,7 @@ export function SpawnPlanCard({ review }: { review: PlanReview }) {
     if (!isApproveChord(e)) return;
     e.preventDefault();
     e.stopPropagation();
-    review.approve();
+    review.review();
   };
 
   return (
@@ -67,11 +52,6 @@ export function SpawnPlanCard({ review }: { review: PlanReview }) {
           </span>
         ))}
       </div>
-
-      {/* A few lines of it at most: the sessions stay by the buttons (V8-1). */}
-      <ReadBlock text={revealHidden(pending.argv)} className="plan-card__argv scz" noteClassName="plan-card__note" onSeen={(seen) => report('argv', seen)} />
-
-      <ReadBlock text={text} className="plan-card__steps scz" noteClassName="plan-card__note" onSeen={(seen) => report('steps', seen)} />
 
       {denying ? (
         <div className="plan-card__deny">
@@ -96,10 +76,10 @@ export function SpawnPlanCard({ review }: { review: PlanReview }) {
             }}
           />
           <div className="plan-card__actions">
-            <Button variant="danger" busy={deciding === 'deny'} disabled={deciding !== null} onClick={() => review.deny(reason)}>
+            <Button variant="danger" busy={deciding} onClick={() => review.deny(reason)}>
               Confirm
             </Button>
-            <Button variant="ghost" disabled={deciding !== null} onClick={() => setDenying(false)}>
+            <Button variant="ghost" disabled={deciding} onClick={() => setDenying(false)}>
               Cancel
             </Button>
             <span className="plan-card__gap" />
@@ -109,28 +89,20 @@ export function SpawnPlanCard({ review }: { review: PlanReview }) {
           </div>
         </div>
       ) : (
-        <div ref={actionsRef} className="plan-card__actions">
-          <Button
-            variant="attention"
-            shortcut="⌘⏎"
-            busy={deciding === 'approve'}
-            disabled={!canApprove || !armed || unseen}
-            title={dirty ? 'Save or revert the edited plan first' : unseen ? 'Scroll through the whole plan first' : undefined}
-            onClick={review.approve}
-          >
-            Approve &amp; spawn
+        <div className="plan-card__actions">
+          <Button variant="secondary" shortcut="⌘⏎" onClick={review.review}>
+            Review
           </Button>
-          <Button disabled={editing || deciding !== null} onClick={review.startEdit}>
+          <Button disabled={editing || deciding} onClick={review.startEdit}>
             Edit plan
           </Button>
           <span className="plan-card__gap" />
-          <Button variant="ghost" disabled={deciding !== null} onClick={() => setDenying(true)}>
+          <Button variant="ghost" disabled={deciding} onClick={() => setDenying(true)}>
             Deny
           </Button>
         </div>
       )}
 
-      {missing && !dirty && <div className="plan-card__note">Part of this plan was not on screen long enough. Scroll through all of it, resting on each part, to be able to approve it.</div>}
       {dirty && <div className="plan-card__note">The plan has unsaved edits — save or revert them to approve.</div>}
       {review.cardError !== null && <div className="plan-card__error">{review.cardError}</div>}
     </div>

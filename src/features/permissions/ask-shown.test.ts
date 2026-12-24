@@ -2,7 +2,7 @@
 //
 // The tools come from the launcher's own `ask` list (neutralize.rs), so a tool added there without
 // a case here turns this red. Each case puts a marker in EVERY leaf of the tool's input; the
-// rendered pending card, detail folded, must carry them all.
+// approval zone must carry them all.
 
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -11,7 +11,7 @@ import type { PermissionAsk, SessionMeta } from '../../../contract/common';
 import { observeRequestEvent } from '../../lib/request-replies';
 import { useStore } from '../../lib/store';
 import neutralize from '../../../src-tauri/src/session/remote_origin/neutralize.rs?raw';
-import PermissionCard from './PermissionCard';
+import PermissionZone from './PermissionZone';
 
 vi.mock('../../lib/store', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../lib/store')>();
@@ -19,17 +19,16 @@ vi.mock('../../lib/store', async (importOriginal) => {
   return { ...original, useStore: Object.assign((selector: (s: ReturnType<typeof get>) => unknown) => selector(get()), original.useStore) };
 });
 
-// PLIC-31 V6-1: how long the card has been on screen needs a real one; here it is said (ask-sight.test).
-const screen = vi.hoisted(() => ({ armed: true, unseen: false }));
-vi.mock('../../lib/hooks/useAskGuard', async (original) => ({
-  ...(await original<typeof import('../../lib/hooks/useAskGuard')>()),
-  useAskGuard: () => ({ armed: screen.armed, accepts: () => screen.armed }),
-  useUnseen: () => ({ unseen: screen.unseen, missing: screen.unseen, report: () => {} }),
+// PLIC-31: what has been on screen needs a real one; here it is said (ask-gate.test, scripts/ask-screen).
+const screen = vi.hoisted(() => ({ ready: true }));
+vi.mock('../../lib/hooks/useAskGate', () => ({
+  useAskGate: (_request: string, _parts: unknown, state: { whole: boolean }) => ({ bar: !state.whole ? 'cut' : screen.ready ? null : 'soon', allows: () => screen.ready, inSight: () => true }),
+  useSeenRegion: () => ({ seen: screen.ready, note: screen.ready ? null : '4 more lines hidden below', scrolls: false }),
 }));
 
 const meta = { id: 'shown', agentRuntime: 'claude-code', status: 'running' } as SessionMeta;
 beforeEach(() => {
-  Object.assign(screen, { armed: true, unseen: false });
+  screen.ready = true;
   useStore.setState({ sessions: [meta] });
 });
 
@@ -41,9 +40,9 @@ function html(toolName: string, input: unknown, over: Partial<PermissionAsk> = {
   const ask: PermissionAsk = { toolName, summary: '', inputJson: JSON.stringify(input, null, 2), cwd: 'C:/wt', pattern: '', patternLabel: '', allowedDecisions: ['allowOnce', 'denyOnce'], ...over };
   const blockId = `b${n++}`;
   observeRequestEvent({ type: 'permission.asked', sessionId: meta.id, blockId, ask }, meta);
-  return renderToStaticMarkup(createElement(PermissionCard, { sessionId: meta.id, b: { kind: 'permission', blockId, isStreaming: true, state: 'pending', ask } }));
+  return renderToStaticMarkup(createElement(PermissionZone, { sessionId: meta.id, parked: { blockId, ask } }));
 }
-/** What a person reads on the folded card. */
+/** What a person reads on the card. */
 const face = (toolName: string, input: unknown, over?: Partial<PermissionAsk>) => unescape(html(toolName, input, over).replace(/<\/(div|dd|dt)>/g, '\n').replace(/<[^>]*>/g, ''));
 const buttonOf = (markup: string, label: string) => (markup.match(/<button[^>]*>.*?<\/button>/gs) ?? []).find((b) => b.includes(label)) ?? '';
 
@@ -81,23 +80,22 @@ describe('the folder on the card', () => {
   it('is not said to be a subagent\'s, which may work elsewhere (V7-6)', () => {
     useStore.setState({ sessions: [{ ...meta, cwd: 'C:/wt' }] });
     const text = face('Bash', { command: 'ls' }, { agentId: 'a571' });
-    expect(text).toContain('A subagent asks for this');
+    expect(text).toContain('asked by a subagent of');
     expect(text).toContain("a subagent's call; the session's folder is C:/wt");
     expect(face('Bash', { command: 'ls' })).not.toContain('subagent');
   });
 });
 
 describe('a request with a part that was not on screen long enough', () => {
-  it('can be denied, not allowed, and says why', () => {
-    screen.unseen = true;
+  it('can be denied, not allowed', () => {
+    screen.ready = false;
     const markup = html('Bash', { command: 'ls' });
     expect(buttonOf(markup, 'Allow once')).toContain('disabled');
     expect(buttonOf(markup, 'Deny')).not.toContain('disabled');
-    expect(markup).toContain('on screen long enough');
   });
 });
 
-describe('the folded card shows the whole of what it asks', () => {
+describe('the card shows the whole of what it asks', () => {
   it.each(asked)('%s', (tool) => {
     const input = CASES[tool];
     expect(input, `no case for ${tool}`).toBeDefined();
@@ -124,13 +122,27 @@ describe('the folded card shows the whole of what it asks', () => {
   });
 });
 
+describe('the name of what is granted (V9-3)', () => {
+  it('stands in the row of the buttons, with who asks', () => {
+    const markup = html('mcp__db__drop', { sql: 'x' });
+    const row = markup.slice(markup.indexOf('askz__row'));
+    expect(row).toMatch(/mcp__db__drop.*asked by.*Allow once/s);
+  });
+
+  it("comes after the content and before the agent's own words", () => {
+    const text = face('Bash', { command: 'RUNS', description: 'SAYS' });
+    expect(text.indexOf('RUNS')).toBeLessThan(text.indexOf('Allow once'));
+    expect(text.indexOf('Allow once')).toBeLessThan(text.indexOf('SAYS'));
+  });
+});
+
 describe('the stylesheet cuts nothing either', () => {
   it('no part of the block clips its text: an edit names its file only there', async () => {
     // vitest empties a stylesheet it imports, even `?raw`; the name is a variable because src/ has no node types.
     const fsModule = 'node:fs';
     const { readFileSync } = (await import(/* @vite-ignore */ fsModule)) as { readFileSync(path: URL, encoding: string): string };
     const css = readFileSync(new URL('./permissions.css', import.meta.url), 'utf8');
-    const rules = [...css.replace(/\/\*[^]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)].filter(([, selector]) => selector!.includes('.csurf'));
+    const rules = [...css.replace(/\/\*[^]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)].filter(([, selector]) => /\.csurf|\.pcard__why/.test(selector!));
     expect(rules.length).toBeGreaterThan(10);
     const clipping = rules.filter(([, , body]) => /ellipsis|nowrap|line-clamp|overflow(-[xy])?:\s*(hidden|clip)|display:\s*none/.test(body!));
     expect(clipping.map(([, selector]) => selector!.trim())).toEqual([]);
@@ -164,7 +176,7 @@ describe('a long request stays whole', () => {
   });
 
   it('but not in the first moment of its card: a click meant for what stood there would allow it', () => {
-    screen.armed = false;
+    screen.ready = false;
     const markup = html('PowerShell', { command: 'git status' }, { allowedDecisions: undefined });
     expect(buttonOf(markup, 'Allow once')).toContain('disabled');
     expect(buttonOf(markup, 'Always allow')).toContain('disabled');

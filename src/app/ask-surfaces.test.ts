@@ -1,4 +1,4 @@
-// PLIC-31 V6-2, V6-6 — every surface that can allow a request, in one place. A hidden character
+// PLIC-31 V6-2, V6-6 — every surface that names a request, in one place, the approval zone included. A hidden character
 // anywhere in a request is spelled out wherever it is printed, attributes included, and a second
 // request waits behind the first instead of taking its place.
 
@@ -9,6 +9,7 @@ import type { PermissionAsk, SessionMeta } from '../../contract/common';
 import { ApprovalAsk } from '../features/orchestrator/FleetCardNeedsYou';
 import { OverviewCard } from '../features/overview/OverviewCard';
 import PermissionCard from '../features/permissions/PermissionCard';
+import PermissionZone from '../features/permissions/PermissionZone';
 import type { RosterRowContext } from '../features/sessions/roster-context';
 import { RosterRow } from '../features/sessions/RosterRow';
 import { observeRequestEvent } from '../lib/request-replies';
@@ -48,7 +49,8 @@ const ctx = {
 } as unknown as RosterRowContext;
 
 const SURFACES: Record<string, (ask: PermissionAsk, blockId: string) => ReactElement> = {
-  'the card in the session': (ask, blockId) => createElement(PermissionCard, { sessionId: meta.id, b: { kind: 'permission', blockId, isStreaming: true, state: 'pending', ask } }),
+  'the approval zone': (ask, blockId) => createElement(PermissionZone, { sessionId: meta.id, parked: { blockId, ask } }),
+  'the reminder in the session': (ask, blockId) => createElement(PermissionCard, { sessionId: meta.id, b: { kind: 'permission', blockId, isStreaming: true, state: 'pending', ask } }),
   'its outcome line': (ask, blockId) => createElement(PermissionCard, { sessionId: meta.id, b: { kind: 'permission', blockId, isStreaming: false, state: 'allowed', ask } }),
   'the roster': () => createElement(RosterRow, { session: meta, state: 'attention', ctx }),
   'the Overview': () => createElement(OverviewCard, { session: meta, kind: 'approval', derived: undefined, projectName: null, now: 0, onOpen: () => {} }),
@@ -67,6 +69,16 @@ describe.each(Object.entries(SURFACES))('%s', (name, surface) => {
     const html = renderToStaticMarkup(surface(ask, blockId));
     expect(html).toContain('⟨U+202E⟩');
     expect(html).not.toContain(H);
+  });
+});
+
+describe('no surface but the zone', () => {
+  it.each(Object.keys(SURFACES).filter((name) => name !== 'the approval zone'))('%s has a button that allows', (name) => {
+    const ask = ASKS[0]![1];
+    park(ask, `yes-${name}`);
+    const html = renderToStaticMarkup(SURFACES[name]!(ask, `yes-${name}`));
+    const buttons = [...html.matchAll(/<button[^>]*>(?:<[^>]*>)*([^<]*)/g)].map((m) => m[1]);
+    expect(buttons.filter((label) => /allow|always|approve/i.test(label!))).toEqual([]);
   });
 });
 

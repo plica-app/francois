@@ -242,7 +242,7 @@
   -webkit-line-clamp: 2;
 }
 
-/* The approval: the command on one line, then Allow / Deny. */
+/* The approval: the command on one line, then Review / Deny. */
 .roster-row__command {
   display: flex;
   min-width: 0;
@@ -260,14 +260,6 @@
 .roster-row__command code {
   direction: ltr;
   unicode-bidi: bidi-override;
-}
-.roster-row__reason {
-  overflow-wrap: anywhere;
-}
-/* Allow stands under this line, so a narrow roster wraps it rather than cut it. */
-.roster-row__command-whole {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 .roster-row__command-prefix {
   color: var(--text-muted);

@@ -1,6 +1,6 @@
 // What a parked approval asks for, split into a lead and the thing itself, because the thing is
 // set as CODE ("Wants to run `git push --force`") and the lead is not. Shared by every surface
-// that answers an approval inline — the roster's card (design 12b), the Overview's approval card
+// that names an approval on one line — the roster's card (design 12b), the Overview's approval card
 // and the orchestrator's Fleet card (FR-22) — so they all print the same ask.
 
 import type { PermissionAsk } from '../../contract/common';
@@ -35,7 +35,7 @@ const ASK_LEAD: Record<string, string> = {
 /** Tools whose summary is a path — shortened to the leaf, like the activity line. */
 const PATH_TOOLS = new Set(['Read', 'Edit', 'MultiEdit', 'Write', 'NotebookEdit']);
 
-/** Whether this line says it all is `askFitsOneLine`'s call; a surface that says no offers no Allow. */
+/** It names a request, it does not show it: no surface that prints it allows anything (PLIC-31). */
 const MAX_CODE = ONE_LINE_MAX;
 
 export function askLine(ask: PermissionAsk): AskLine {

@@ -9,74 +9,10 @@
    Motion: none — no @keyframes, no animation, no transition (state changes are
    instant swaps, spec §8). */
 
-/* ── pending card ─────────────────────────────────────────────────────────── */
-.qcard {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-14);
-  padding: var(--space-14) var(--space-16) var(--space-16);
-  background: var(--tint-attention);
-  border: 1px solid var(--tint-attention-line);
-  border-radius: var(--radius-6);
+/* ── in the approval zone's box (ui/AskFrame): the question, then its options ── */
+.qzone__title {
   color: var(--text-primary);
-}
-
-.qcard--inflight {
-  opacity: 0.7;
-}
-
-.qcard__head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  min-height: 16px;
-}
-
-.qcard__label {
-  flex: 1 1 auto;
-  min-width: 0;
-  color: var(--state-attention-text);
-  font: var(--type-label);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
-}
-
-.qcard__accept {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-8);
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--text-muted);
-  font: var(--type-small);
-  cursor: pointer;
-}
-.qcard__accept:hover:not(:disabled) {
-  color: var(--text-primary);
-}
-.qcard__accept:disabled {
-  cursor: default;
-}
-
-.qcard__title {
-  font: var(--type-title);
-  letter-spacing: var(--tracking-title);
-  color: var(--text-primary);
-}
-
-/* PLIC-31 V7-5: a long question scrolls in place, over a line that says how much is hidden. */
-.qcard__title,
-.qcard__choices {
-  flex-shrink: 0;
-  overflow: auto;
-  overflow-wrap: anywhere;
-}
-.qcard__title {
-  max-height: min(260px, 30vh);
-}
-.qcard__choices {
-  max-height: min(420px, 45vh);
+  font: var(--type-ui-medium);
 }
 
 /* ── options ── */
@@ -110,13 +46,9 @@
   background: var(--bg-raised);
   border-color: var(--line-strong);
 }
-.qcard__option:focus-visible,
-.qcard__accept:focus-visible {
-  outline: 2px solid var(--border-focus);
-  outline-offset: 1px;
-}
 /* Inside: the box that scrolls would cut it. */
 .qcard__option:focus-visible {
+  outline: 2px solid var(--border-focus);
   outline-offset: -2px;
 }
 
@@ -216,34 +148,6 @@
 }
 .qcard__other-input:disabled {
   cursor: default;
-}
-
-/* FR-17: the hovered-or-selected option's preview. */
-.qcard__preview {
-  max-height: min(200px, 25vh);
-  overflow: auto;
-  padding: var(--space-10) var(--space-12);
-  border-radius: var(--radius-4);
-  background: var(--bg-canvas);
-  color: var(--text-muted);
-  font: var(--type-mono);
-  /* Wrapped: what is cut on the side could not be read, so not answered either. */
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-/* ── foot ── */
-.qcard__foot {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-}
-
-.qcard__hint {
-  flex: 1 1 auto;
-  min-width: 0;
-  color: var(--text-faint);
-  font: var(--type-small);
 }
 
 /* ── answered / cancelled record (Figma 03) ───────────────────────────────── */

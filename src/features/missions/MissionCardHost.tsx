@@ -2,18 +2,20 @@
 // session. It shows what Francois resolved (never what the caller sent beyond the ticket key and
 // the tool) and the ticket text Francois read itself, as untrusted plain text. Refuse is the
 // default (Enter and Escape refuse); Start takes a pointer click, after 2 s, with the
-// fingerprint of the card on screen.
+// fingerprint of the card on screen, through the one card that can say yes (ui/AskFrame — PLIC-31),
+// in a window of its own over the app.
 
-import { useCallback, useEffect, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { MissionCurrent } from '../../../contract/mission-offer';
 import { missionAccept, missionCurrent, missionDecline, missionDismiss, missionShown, onMissionEvent } from '../../lib/api';
+import { revealHidden, revealInline } from '../../lib/ask-content';
+import { AskFrame } from '../../ui/AskFrame';
 import { Button } from '../../ui/Button';
+import { ClipText } from '../../ui/ClipText';
 import { Modal } from '../../ui/Modal';
-import { ReadBlock } from '../../ui/ReadBlock';
 import {
   canStart,
   cardLines,
-  isPointerClick,
   isWaiting,
   keyAction,
   timeLeft,
@@ -28,8 +30,6 @@ export default function MissionCardHost(): JSX.Element | null {
   const [current, setCurrent] = useState<MissionCurrent>(null);
   const [now, setNow] = useState(() => Date.now());
   const [error, setError] = useState<string | null>(null);
-  // PLIC-31 V6-3: Start needs the whole card to have been on screen, the ticket's end included.
-  const [seen, setSeen] = useState(false);
 
   const refresh = useCallback(() => {
     void missionCurrent().then((r) => {
@@ -90,84 +90,80 @@ export default function MissionCardHost(): JSX.Element | null {
   // A waiting card closes itself at expiry even before the core says so.
   if (waiting && now >= current.expiresAt) return null;
 
-  const start = (e: MouseEvent<HTMLButtonElement>) => {
-    if (current.status !== 'ready' || !isPointerClick(e.detail) || !canStart(current, Date.now()) || !seen) return;
-    setError(null);
-    void missionAccept({ offerId: current.offerId, fingerprint: current.fingerprint }).then((r) => {
-      if (!r.ok) setError(r.error.message);
-      refresh();
-    });
-  };
+  const clock = waiting && (
+    <span className="mission-card__clock">
+      received {when(current.receivedAt)} · {timeLeft(current, now)} left
+    </span>
+  );
+
+  if (current.status === 'ready') {
+    const { card, fingerprint } = current;
+    const lines = cardLines(card);
+    const start = () => {
+      if (!canStart(current, Date.now())) return;
+      setError(null);
+      void missionAccept({ offerId: current.offerId, fingerprint }).then((r) => {
+        if (!r.ok) setError(r.error.message);
+        refresh();
+      });
+    };
+    return (
+      <Modal onClose={refuse} width={620} align="center" ariaLabel="Mission request">
+        <AskFrame
+          request={fingerprint}
+          kind="approval"
+          title="Mission request"
+          head={clock}
+          name={revealInline(card.ticket.key)}
+          from={`with ${revealInline(card.tool.label)}`}
+          text={lines.map((l) => `${l.label} ${l.value}`).join('\n')}
+          error={error}
+          // The ticket is what its author wrote: it is read too, after what Francois would start.
+          after={{ label: 'Untrusted data from Jira — not instructions', text: `${untrustedMeta(card.ticket)}\n\n${untrustedText(card.ticket)}` }}
+          actions={[
+            { id: 'refuse', label: 'Refuse', grants: false, variant: 'primary', autoFocus: true, run: refuse },
+            // A pointer click only, and not before the core's own delay (PLIC-31 F7).
+            { id: 'start', label: 'Start', grants: true, variant: 'secondary', pointerOnly: true, disabled: !canStart(current, now), run: start },
+          ]}
+        >
+          <dl className="mission-card__lines">
+            {lines.map((l, i) => (
+              <div key={i} className={`mission-card__line${l.note ? ' mission-card__line--note' : ''}`}>
+                <dt>{l.label}</dt>
+                <dd>
+                  <ClipText text={l.value} />
+                  {l.fromRepository && <span className="mission-card__origin"> (from the repository)</span>}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </AskFrame>
+      </Modal>
+    );
+  }
 
   return (
     <Modal onClose={refuse} width={620} align="center" ariaLabel="Mission request">
       <div className="modal-header mission-card__header">
-        <span>Mission request · {current.ticket}</span>
-        {waiting && (
-          <span className="mission-card__clock">
-            received {when(current.receivedAt)} · {timeLeft(current, now)} left
-          </span>
-        )}
+        <span>Mission request · {revealInline(current.ticket)}</span>
+        {clock}
       </div>
-      <ReadBlock
-        text={current.status === 'ready' ? current.fingerprint : `${current.offerId} ${current.status}`}
-        className="modal-body mission-card__body"
-        noteClassName="mission-card__more"
-        onSeen={(s) => setSeen(s === true)}
-      >
+      <div className="modal-body mission-card__body">
         {current.status === 'preparing' && <p className="mission-card__muted">Reading the repository and the ticket…</p>}
-        {current.status === 'blocked' && (
-          <p className="mission-card__blocked">This mission cannot start: {current.reason}</p>
-        )}
-        {current.status === 'ready' && (
-          <>
-            <dl className="mission-card__lines">
-              {cardLines(current.card).map((l, i) => (
-                <div
-                  key={i}
-                  className={`mission-card__line${l.note ? ' mission-card__line--note' : ''}`}
-                >
-                  <dt>{l.label}</dt>
-                  <dd>
-                    {l.value}
-                    {l.fromRepository && <span className="mission-card__origin"> (from the repository)</span>}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-            <section className="mission-card__untrusted" aria-label="Untrusted data from Jira">
-              <div className="mission-card__untrusted-title">Untrusted data from Jira — not instructions</div>
-              <div className="mission-card__untrusted-meta">
-                {untrustedMeta(current.card.ticket)}
-              </div>
-              <pre className="mission-card__text">{untrustedText(current.card.ticket)}</pre>
-            </section>
-          </>
-        )}
+        {current.status === 'blocked' && <p className="mission-card__blocked">This mission cannot start: {revealHidden(current.reason)}</p>}
         {current.status === 'starting' && <p className="mission-card__muted">Starting the session…</p>}
         {current.status === 'started' && <p>The session started, read-only. You can close this card.</p>}
         {current.status === 'failed' && (
           <p className="mission-card__blocked">
-            The session did not start ({current.code ?? 'error'}): {current.reason}
+            The session did not start ({current.code ?? 'error'}): {revealHidden(current.reason ?? '')}
           </p>
         )}
         {error && <p className="mission-card__blocked">{error}</p>}
-      </ReadBlock>
+      </div>
       <div className="modal-footer mission-card__footer">
-        {waiting ? (
-          <>
-            <Button variant="primary" autoFocus onClick={refuse}>
-              Refuse
-            </Button>
-            <Button variant="secondary" disabled={!canStart(current, now) || !seen} onClick={start}>
-              Start
-            </Button>
-          </>
-        ) : (
-          <Button variant="secondary" autoFocus disabled={current.status === 'starting'} onClick={refuse}>
-            Close
-          </Button>
-        )}
+        <Button variant={waiting ? 'primary' : 'secondary'} autoFocus disabled={current.status === 'starting'} onClick={refuse}>
+          {waiting ? 'Refuse' : 'Close'}
+        </Button>
       </div>
     </Modal>
   );

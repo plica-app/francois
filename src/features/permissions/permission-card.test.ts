@@ -6,15 +6,12 @@ import type { ConversationBlock } from '../../../contract/conversation-view';
 import type { PermissionAsk, PermissionDecision, PermissionRule } from '../../../contract/permission-guardrails';
 import { composerPlaceholder } from '../questions/question-card';
 import {
-  cardClass,
   hasDetail,
   hasPendingPermissionBlock,
-  relativeAge,
   ruleSentence,
   stateNote,
   submitDecision,
   tierChip,
-  tierControlDimmed,
   tierLabel,
   writtenRuleSentence,
 } from './permission-card';
@@ -88,14 +85,6 @@ describe('actions (§8.7, FR-6)', () => {
     expect(writesRule('denyOnce')).toBe(false);
   });
 
-  it('dims the tier control while a *Once action is hovered, not otherwise', () => {
-    expect(tierControlDimmed(null)).toBe(false);
-    expect(tierControlDimmed('allowAlways')).toBe(false);
-    expect(tierControlDimmed('denyAlways')).toBe(false);
-    expect(tierControlDimmed('allowOnce')).toBe(true);
-    expect(tierControlDimmed('denyOnce')).toBe(true);
-  });
-
   it('every action maps to a decision the core accepts', () => {
     // Pins the card's action row against the contract's PermissionDecision union
     // — the one thing the untestable DOM wiring could silently get wrong.
@@ -104,24 +93,6 @@ describe('actions (§8.7, FR-6)', () => {
     expect(new Set(PERMISSION_ACTIONS.map((a) => a.decision)).size).toBe(PERMISSION_ACTIONS.length);
     // `allow` drives the row color; it must agree with the decision it sends.
     for (const a of PERMISSION_ACTIONS) expect(a.allow).toBe(a.decision.startsWith('allow'));
-  });
-});
-
-describe('age (§8.2)', () => {
-  it('steps second → minute → hour → day', () => {
-    expect(relativeAge(0)).toBe('just now');
-    expect(relativeAge(59_000)).toBe('just now');
-    expect(relativeAge(60_000)).toBe('1m ago');
-    expect(relativeAge(4 * 60_000 + 30_000)).toBe('4m ago');
-    expect(relativeAge(59 * 60_000)).toBe('59m ago');
-    expect(relativeAge(60 * 60_000)).toBe('1h ago');
-    expect(relativeAge(23 * 3_600_000)).toBe('23h ago');
-    expect(relativeAge(24 * 3_600_000)).toBe('1d ago');
-    expect(relativeAge(50 * 3_600_000)).toBe('2d ago');
-  });
-
-  it('never reads as negative when the clock ticks backwards', () => {
-    expect(relativeAge(-5_000)).toBe('just now');
   });
 });
 
@@ -158,13 +129,6 @@ describe('state chrome (FR-22, §8.1)', () => {
     expect(stateNote('allowed')).toBe('— allowed');
     expect(stateNote('denied')).toBe('— denied');
     expect(stateNote('cancelled')).toBe('— cancelled');
-  });
-
-  it('classes carry the state, and in-flight only applies while pending', () => {
-    expect(cardClass('pending', false)).toBe('pcard pcard--pending');
-    expect(cardClass('pending', true)).toBe('pcard pcard--pending pcard--inflight');
-    expect(cardClass('allowed', true)).toBe('pcard pcard--allowed');
-    expect(cardClass('cancelled', false)).toBe('pcard pcard--cancelled');
   });
 });
 
@@ -248,14 +212,14 @@ describe('composer placeholder (FR-23)', () => {
     expect(hasPendingPermissionBlock([])).toBe(false);
 
     expect(composerPlaceholder('running', undefined, false, true)).toBe(
-      'Allow above, or type a reply…',
+      'Allow below, or type a reply…',
     );
     expect(composerPlaceholder('running', undefined, false, false)).toBe('Send a follow-up, or type / for commands');
   });
 
   it('lets a pending question win so the two hints never fight', () => {
     expect(composerPlaceholder('running', undefined, true, true)).toBe(
-      'Answer above, or type a reply…',
+      'Answer below, or type a reply…',
     );
   });
 

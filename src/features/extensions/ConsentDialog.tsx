@@ -6,16 +6,15 @@
 // dialog exists to prevent. `Cancel` takes the default focus: the whole point
 // is that inattention leaves the extension off.
 
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import type { AppError } from '../../../contract/common';
 import type { ExtensionInfo } from '../../../contract/extensions';
 import { extensionsConsent, extensionsList } from '../../lib/api';
-import { revealHidden } from '../../lib/ask-content';
-import { useAskGuard, useUnseen } from '../../lib/hooks/useAskGuard';
+import { revealHidden, revealInline } from '../../lib/ask-content';
 import { useMounted } from '../../lib/hooks/useMounted';
-import { Button } from '../../ui/Button';
-import { Modal, ModalBody, ModalFooter, ModalHeader } from '../../ui/Modal';
-import { ReadBlock } from '../../ui/ReadBlock';
+import { AskFrame } from '../../ui/AskFrame';
+import { ClipText } from '../../ui/ClipText';
+import { Modal } from '../../ui/Modal';
 import { STALE_DIALOG_NOTICE, consentRequest, formatArgv, sanitizeForDisplay } from './extensions';
 import './extensions.css';
 
@@ -37,14 +36,10 @@ export default function ConsentDialog({ extension, root, onClose, onApplied }: C
   const [error, setError] = useState<AppError | null>(null);
   const alive = useMounted();
 
-  // PLIC-31: a manifest that changed under the dialog is another request — read it again.
-  const commands = current.source.declaredCommands.map(formatArgv).join('\n');
-  const actionsRef = useRef<HTMLDivElement>(null);
-  const { armed, accepts } = useAskGuard(`${current.id}\n${current.source.manifestSha256}`, actionsRef);
-  const { unseen, report } = useUnseen();
+  const commands = current.source.declaredCommands.map(formatArgv);
 
   const confirm = () => {
-    if (unseen || !accepts()) return;
+    if (busy) return;
     setBusy(true);
     setError(null);
     // FR-18: the hash comes off `current` — the version on screen — so the
@@ -81,34 +76,34 @@ export default function ConsentDialog({ extension, root, onClose, onApplied }: C
 
   const stale = staleUnderDialog || current.consent.state === 'stale';
 
+  const dir = revealHidden(current.source.dir);
   return (
     <Modal ariaLabel="Extension consent" width={440} align="center" closeOnEscape closeOnBackdropClick onClose={onClose}>
-      <ModalHeader>{`${current.id} wants to run these commands`}</ModalHeader>
-      <ModalBody>
-        {stale && <div className="ext-consent__stale">{STALE_DIALOG_NOTICE}</div>}
-        <ReadBlock text={commands} className="ext-consent__commands scz" noteClassName="ext-consent__stale" onSeen={(seen) => report('commands', seen)}>
-          {current.source.declaredCommands.map((argv, i) => (
-            <div className="ext-consent__command" key={i}>
-              {formatArgv(argv)}
-            </div>
-          ))}
-        </ReadBlock>
-        <div className="ext-consent__path">{revealHidden(current.source.dir)}</div>
-        {error && (
-          <div className="ext-consent__error">{sanitizeForDisplay(error.message)}</div>
-        )}
-      </ModalBody>
-      <ModalFooter>
-        {/* FR-16's inverted default: Cancel is the safe path and takes the focus. */}
-        <Button autoFocus onClick={onClose} disabled={busy}>
-          Cancel
-        </Button>
-        <div ref={actionsRef}>
-          <Button variant="primary" onClick={confirm} disabled={busy || !armed || unseen}>
-            Enable
-          </Button>
+      <AskFrame
+        // PLIC-31: a manifest that changed under the dialog is another request — read it again.
+        request={`${current.id}\n${current.source.manifestSha256}`}
+        kind="approval"
+        title="An extension wants to run these commands"
+        name={revealInline(current.id)}
+        from="extension"
+        text={`${commands.join('\n')}\n${dir}`}
+        warning={stale ? STALE_DIALOG_NOTICE : null}
+        error={error && sanitizeForDisplay(error.message)}
+        actions={[
+          // FR-16's inverted default: Cancel is the safe path and takes the focus.
+          { id: 'cancel', label: 'Cancel', grants: false, variant: 'secondary', autoFocus: true, disabled: busy, run: onClose },
+          { id: 'enable', label: 'Enable', grants: true, variant: 'primary', disabled: busy, run: confirm },
+        ]}
+      >
+        {commands.map((argv, i) => (
+          <div key={i}>
+            <ClipText text={argv} />
+          </div>
+        ))}
+        <div className="ext-consent__path">
+          <ClipText text={dir} />
         </div>
-      </ModalFooter>
+      </AskFrame>
     </Modal>
   );
 }

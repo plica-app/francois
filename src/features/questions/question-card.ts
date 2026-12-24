@@ -266,8 +266,8 @@ export function composerPlaceholder(
 ): string {
   if (status === 'done') return 'session ended — press n for a new one';
   if (status === 'error') return errorMessage || 'session error';
-  if (pendingQuestion) return 'Answer above, or type a reply…';
-  if (pendingPermission) return 'Allow above, or type a reply…';
+  if (pendingQuestion) return 'Answer below, or type a reply…';
+  if (pendingPermission) return 'Allow below, or type a reply…';
   return 'Send a follow-up, or type / for commands';
 }
 
@@ -280,16 +280,6 @@ export function composerPlaceholder(
  */
 export function initialSelections(questions: SessionQuestion[]): SectionSelection[] {
   return acceptRecommended(questions, initSelections(questions));
-}
-
-/** True while every section holds exactly its recommendation (and at least one exists). */
-export function isRecommendedSelection(questions: SessionQuestion[], sel: SectionSelection[]): boolean {
-  if (recommendedCount(questions) === 0) return false;
-  const rec = acceptRecommended(questions, sel);
-  return rec.every((s, i) => {
-    const cur = sel[i];
-    return cur !== undefined && cur.freeText === s.freeText && cur.selected.length === s.selected.length && cur.selected.every((l, j) => l === s.selected[j]);
-  });
 }
 
 /**

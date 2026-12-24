@@ -220,13 +220,6 @@
   color: var(--text-muted);
   font: var(--type-small);
 }
-.ov-card__ask {
-  direction: ltr;
-  unicode-bidi: bidi-override;
-  min-width: 0;
-  padding: var(--space-6) 0;
-  overflow-wrap: anywhere;
-}
 .ov-card__output {
   display: flex;
   align-items: center;

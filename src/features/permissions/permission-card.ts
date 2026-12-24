@@ -11,7 +11,6 @@ import type {
   PermissionState,
   PermissionTier,
 } from '../../../contract/permission-guardrails';
-import { writesRule } from '../../lib/permission-actions';
 
 // ---------- vocabulary (§8) ----------
 
@@ -23,30 +22,6 @@ export function tierLabel(tier: PermissionTier): string {
 /** §8.12: the compact form used in chips, where the row is already narrow. */
 export function tierChip(tier: PermissionTier): string {
   return tier === 'global' ? 'global' : 'project';
-}
-
-/**
- * §8.6: the tier control is only meaningful for the two `*Always` actions.
- * `hovered === null` (nothing hovered) keeps it at full strength.
- */
-export function tierControlDimmed(hovered: PermissionDecision | null): boolean {
-  return hovered !== null && !writesRule(hovered);
-}
-
-/**
- * §8.2: how long the ask has been sitting there, shown at the right of the
- * header row. Measured from when the card first rendered — the transcript
- * carries no timestamp, so a card restored from a persisted transcript restarts
- * its clock rather than lying about a precise wall time.
- */
-export function relativeAge(elapsedMs: number): string {
-  const seconds = Math.max(0, Math.floor(elapsedMs / 1000));
-  if (seconds < 60) return 'just now';
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  return `${Math.floor(hours / 24)}d ago`;
 }
 
 /**
@@ -87,18 +62,6 @@ export function stateNote(state: PermissionState): string | null {
     default:
       return null;
   }
-}
-
-/**
- * §8.1: the card's class list. `pending` carries the amber stop chrome; the
- * resolved states recolor the left edge (or dim the whole card for
- * `cancelled`), and `in flight` dims to 0.7 while a decision is on the wire
- * (FR-21).
- */
-export function cardClass(state: PermissionState, inFlight: boolean): string {
-  const parts = ['pcard', `pcard--${state}`];
-  if (state === 'pending' && inFlight) parts.push('pcard--inflight');
-  return parts.join(' ');
 }
 
 // ---------- decision flow (FR-21) ----------

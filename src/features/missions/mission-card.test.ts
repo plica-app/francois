@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MissionCard, MissionCurrent } from '../../../contract/mission-offer';
-import { canStart, cardLines, isPointerClick, isWaiting, keyAction, timeLeft, untrustedMeta, untrustedText, visibilityReport, when } from './mission-card';
+import { canStart, cardLines, isWaiting, keyAction, timeLeft, untrustedMeta, untrustedText, visibilityReport, when } from './mission-card';
 
 const card: MissionCard = {
   requestedThrough: 'Hameau',
@@ -67,9 +67,7 @@ describe('mission card', () => {
     ).toBe(false);
   });
 
-  it('starts on a pointer click only; Enter and Escape refuse', () => {
-    expect(isPointerClick(1)).toBe(true);
-    expect(isPointerClick(0)).toBe(false);
+  it('Enter and Escape refuse; no key starts (scripts/ask-screen)', () => {
     expect(keyAction('Enter')).toBe('refuse');
     expect(keyAction('Escape')).toBe('refuse');
     expect(keyAction(' ')).toBeNull();

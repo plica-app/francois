@@ -5,7 +5,7 @@
 // drag events on Windows) or Alt+↑/↓ on a focused card, ⌫/Delete on a focused card drops it, and
 // *+ Add a session to the plan* sits last. Save → `orchestrator_editPlan`; Revert discards.
 //
-// ⌘⏎ / Ctrl+Enter approves while focus is inside this pane — not while the draft is dirty.
+// ⌘⏎ / Ctrl+Enter inside this pane opens the approval zone on the plan.
 //
 // While a Save is in flight the draft is frozen: the fields, ×, drag, keyboard moves and *Add*
 // are all disabled (usePlanReview also ignores them), so nothing typed then is silently lost.
@@ -60,7 +60,7 @@ export function ProposedPlanPane({ review, accountId }: { review: PlanReview; ac
     if (!isApproveChord(e)) return;
     e.preventDefault();
     e.stopPropagation();
-    review.approve();
+    review.review();
   };
 
   const onCardKey = (index: number) => (e: KeyboardEvent<HTMLDivElement>) => {

@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { PermissionAsk } from '../../contract/common';
-import { askReasonLine, inlineDecisionActions } from './permission-actions';
+import { askReasonLine, inlineDenials } from './permission-actions';
 
 const base: PermissionAsk = {
   toolName: 'Bash',
@@ -46,13 +46,13 @@ describe('askReasonLine', () => {
   });
 });
 
-describe('inlineDecisionActions', () => {
-  it('offers only the once-only decisions, allows first', () => {
-    expect(inlineDecisionActions().map((a) => a.decision)).toEqual(['allowOnce', 'denyOnce']);
+describe('inlineDenials', () => {
+  it('offers a refusal, once: no rule, and no yes from a line that only names the request', () => {
+    expect(inlineDenials().map((a) => a.decision)).toEqual(['denyOnce']);
   });
 
   it('respects the offered subset', () => {
-    expect(inlineDecisionActions(['denyOnce', 'allowAlways']).map((a) => a.decision)).toEqual(['denyOnce']);
-    expect(inlineDecisionActions(['allowOnce', 'cancel']).map((a) => a.decision)).toEqual(['allowOnce', 'cancel']);
+    expect(inlineDenials(['denyOnce', 'allowAlways']).map((a) => a.decision)).toEqual(['denyOnce']);
+    expect(inlineDenials(['allowOnce', 'cancel']).map((a) => a.decision)).toEqual(['cancel']);
   });
 });

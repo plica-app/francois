@@ -1,21 +1,21 @@
 // One session in the live roster — Figma "Roster Live / Row" (415:42574). Tile on the left (which
 // project, what state), body on the right: a head line, then what that state has to say.
 //
-//   NEEDS YOU  a tinted card. An approval carries its command and Allow / Deny; a question quotes
+//   NEEDS YOU  a tinted card. An approval carries its command, Review and Deny; a question quotes
 //              itself; a failure gives its first line, on the danger tint.
 //   RUNNING    the step in flight and a caret, subagent dots beside the clock.
 //   settled    one line — plus the diffstat while work is uncommitted.
 //
 // What a row leaves out (cwd, branch, model, context) is in its hover title (rowTitle).
 
-import { useRef } from 'react';
 import { pickModeOf } from './bulk-removal';
 import type { SessionMeta } from '../../../contract/common';
 import { formatElapsed } from '../../../contract/conversation-view';
 import { formatRelativeTime } from '../../../contract/fleet-board';
 import { splitActivity } from '../../lib/activity-line';
 import { revealHidden } from '../../lib/ask-content';
-import { useInlineDecision } from '../../lib/hooks/useInlineDecision';
+import { useAskZone } from '../../lib/askZoneStore';
+import { useInlineDeny } from '../../lib/hooks/useInlineDeny';
 import { optionsOfTicket } from '../../lib/jira-resolve';
 import { useJiraStore } from '../../lib/jiraStore';
 import { refUid } from '../../lib/ticket-uid';
@@ -53,7 +53,7 @@ export function RosterRow({ session, state, ctx }: { session: SessionMeta; state
   const parked = useStore((s) => (session.status === 'awaiting_approval' ? s.pendingAsks.get(session.id)?.[0] : undefined));
   const cohorteAsk = ctx.cohorte.bySession.get(session.id)?.line ?? null;
   if (session.orchestrator) {
-    return <ConductorCard session={session} state={state} ctx={ctx} note={cohorteAsk} ask={parked ? <AskBody key={parked.blockId} session={session} parked={parked} onReview={() => ctx.onSelect(session.id)} /> : null} />;
+    return <ConductorCard session={session} state={state} ctx={ctx} note={cohorteAsk} ask={parked ? <AskBody key={parked.blockId} session={session} parked={parked} /> : null} />;
   }
   const nested = ctx.ticketNested.has(session.id);
   const tone = state !== 'attention' ? null : session.status === 'error' && !cohorteAsk ? 'danger' : 'attention';
@@ -100,7 +100,7 @@ function AttentionRow({ session, ctx, ticket, parked, cohorteAsk }: BodyProps & 
         <ViaLine text={ctx.placement.via.get(session.id)} />
         {ticketLine && (ticket.keyed || !parked) && <div className="roster-row__sub truncate">{ticketLine}</div>}
         {parked ? (
-          <AskBody key={parked.blockId} session={session} parked={parked} onReview={() => ctx.onSelect(session.id)} />
+          <AskBody key={parked.blockId} session={session} parked={parked} />
         ) : (
           <AttentionNote
             text={cohorteAsk ?? attentionNote(session, question)}
@@ -130,49 +130,34 @@ export function AttentionNote({ text, kind }: { text: string; kind: 'question' |
 }
 
 /**
- * The parked ask: what it wants to run, and Allow / Deny. Once-only decisions — "always" writes a
- * rule, a trust decision that stays in the transcript's own card, beside the full tool input.
- * Clicking anywhere else on the row opens the session, so there is no Open button. PLIC-31 V5-1:
- * when the line is not the whole request, *Review* stands where Allow would, and opens the card
- * that shows it.
+ * The parked ask: what it wants to run, *Review*, which opens the approval zone on it — the one place
+ * that allows it (PLIC-31) — and Deny. Clicking anywhere else on the row opens the session.
  */
-function AskBody({ session, parked, onReview }: { session: SessionMeta; parked: RosterAsk; onReview: () => void }) {
+function AskBody({ session, parked }: { session: SessionMeta; parked: RosterAsk }) {
   const pill = askPill(parked.ask);
-  const shown = useRef<HTMLElement>(null);
-  const row = useRef<HTMLDivElement>(null);
-  const { actions, whole, offered, failed, decide } = useInlineDecision(session, parked, { shown, row, text: pill.text });
+  const { denials, open, failed, deny } = useInlineDeny(session, parked);
   const reason = askReasonLine(parked.ask);
   return (
     <>
       <div className="roster-row__command" title={revealHidden(parked.ask.summary || parked.ask.toolName)}>
-        <code ref={shown} className={whole ? 'roster-row__command-whole' : 'truncate'}>
+        <code className="truncate">
           {pill.prefix && <span className="roster-row__command-prefix">{pill.prefix} </span>}
           {pill.text}
         </code>
       </div>
       {reason !== null && (
-        <div className={whole ? 'roster-row__sub roster-row__reason' : 'roster-row__sub truncate'} title={reason}>
+        <div className="roster-row__sub truncate" title={reason}>
           {reason}
         </div>
       )}
       {failed && <AttentionNote text={failed} kind="danger" />}
       <OthersWaiting id={session.id} />
-      <div ref={row} className="roster-row__actions" onClick={(e) => e.stopPropagation()}>
-        {!whole && (
-          <Button size="sm" variant="attention" className="roster-row__decide" title="Open the session to read the whole request" onClick={onReview}>
-            Review
-          </Button>
-        )}
-        {actions.map((action) => (
-          <Button
-            key={action.decision}
-            size="sm"
-            variant={action.allow ? 'attention' : 'ghost'}
-            className="roster-row__decide"
-            title={action.label}
-            disabled={!offered(action)}
-            onClick={() => decide(action.decision)}
-          >
+      <div className="roster-row__actions" onClick={(e) => e.stopPropagation()}>
+        <Button size="sm" variant="attention" className="roster-row__decide" onClick={() => useAskZone.getState().openAsk(session.id, parked.blockId)}>
+          Review
+        </Button>
+        {denials.map((action) => (
+          <Button key={action.decision} size="sm" variant="ghost" className="roster-row__decide" title={action.label} disabled={!open} onClick={() => deny(action)}>
             {action.short}
           </Button>
         ))}
