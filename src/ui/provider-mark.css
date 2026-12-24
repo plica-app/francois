@@ -81,8 +81,8 @@
 }
 
 /* ── FRAN-49 (TC-8) — live marks (Figma 361:36718, "Marks idle → working").
-   One loop per provider, on the GLYPH only (the letter of a monogram, the
-   masked file of an official mark) — never the root, so the live dot stays
+   One loop per provider (outside the transcript), on the GLYPH only (the
+   letter of a monogram, the masked file of an official mark) — never the root, so the live dot stays
    put. Transform/opacity only, and every loop's 0% and 100% are the mark's
    rest pose with no fill: when `prefers-reduced-motion` cuts each animation to
    one ~0ms pass (styles.css), the mark simply rests — frozen, as specified. */
@@ -97,6 +97,22 @@
 }
 .provider-mark--live.provider-mark--codex .provider-mark__letter {
   animation: mark-soft-fade 2.4s ease-in-out infinite; /* a fade, never a blink */
+}
+/* In the transcript the only moving mark is Francois' own: its three bars redraw
+   themselves, the Slabs loader's motion (`fr-slab`, loaders.css) on the Logo's
+   geometry. An official vendor mark stays still there; the live dot is enough. */
+.provider-mark--live .logo-mark > span {
+  transform-origin: left center;
+  animation: fr-slab 1.5s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+.provider-mark--live .logo-mark > span:nth-child(2) {
+  animation-delay: 0.13s;
+}
+.provider-mark--live .logo-mark > span:nth-child(3) {
+  animation-delay: 0.26s;
+}
+.provider-mark--live[data-transcript] .provider-mark__glyph {
+  animation: none;
 }
 /* Grok's slash sweeps: a light band crosses the tile, clipped to it. */
 .provider-mark--grok .provider-mark__monogram {

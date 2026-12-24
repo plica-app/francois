@@ -67,7 +67,7 @@ export default function WelcomeBlock({ sessionId, speaker }: WelcomeBlockProps) 
       <div className="welcome__intro">
         {speaker && (
           <div className="welcome__speaker">
-            <ProviderMark provider={speaker.provider} size={16} title="" />
+            <ProviderMark provider={speaker.provider} size={16} title="" inTranscript />
             <span className="welcome__who">{speaker.name}</span>
             <span className="welcome__model">{meta.model.label}</span>
           </div>

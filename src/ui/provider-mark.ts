@@ -136,6 +136,18 @@ export function providerMarkAsset(provider: ProviderKind): string {
   return URLS[`${provider}.svg`] ?? '';
 }
 
+export type MarkDrawing = 'official' | 'monogram' | 'francois';
+
+/**
+ * What stands for the provider: its official file when one ships, else its
+ * monogram — or, in the transcript, Francois' own mark (the speaker's name sits
+ * beside it there, so the vendor is still said in words).
+ */
+export function markDrawing(provider: ProviderKind, inTranscript: boolean): MarkDrawing {
+  if (providerMarkAsset(provider) !== '') return 'official';
+  return inTranscript ? 'francois' : 'monogram';
+}
+
 // ── FRAN-49 (TC-8) — the live mark ─────────────────────────────────────────
 // A mark has three motion phases. `live` loops its provider's own @keyframes
 // while the provider writes; `landing` is the single 280ms pop when the turn

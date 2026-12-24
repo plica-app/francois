@@ -9,6 +9,7 @@ import matrix from '../../src-tauri/src/session/adapter/capability-matrix.json';
 import {
   initialMarkPhase,
   MARK_LAND_MS,
+  markDrawing,
   nextMarkPhase,
   OFFICIAL_MARKS,
   PROVIDER_KINDS,
@@ -116,6 +117,14 @@ describe('provider mark assets', () => {
     for (const p of PROVIDER_KINDS.filter((k) => !OFFICIAL_MARKS.includes(k))) {
       expect(providerMarkAsset(p), p).toBe('');
       expect(providerMonogram(p), p).toMatch(/^.$/u);
+    }
+  });
+
+  it('the transcript draws the Francois mark wherever no official mark ships', () => {
+    for (const p of PROVIDER_KINDS) {
+      const official = OFFICIAL_MARKS.includes(p);
+      expect(markDrawing(p, true), p).toBe(official ? 'official' : 'francois');
+      expect(markDrawing(p, false), p).toBe(official ? 'official' : 'monogram');
     }
   });
 

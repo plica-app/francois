@@ -63,7 +63,7 @@ export function SubagentLine({ b, sessionId: ownSessionId }: { b: SubagentConver
     <div className="subagent-line" title={b.agentModel ? `${list} · ${b.agentModel}` : list}>
       {provider && (
         <span className="subagent-line__marks">
-          <ProviderMark provider={provider} size={16} title="" />
+          <ProviderMark provider={provider} size={16} title="" inTranscript />
         </span>
       )}
       <span className="subagent-line__count">{text.count}</span>
