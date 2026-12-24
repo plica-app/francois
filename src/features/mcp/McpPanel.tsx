@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AppError, McpServerInfo } from '../../../contract/common';
 import type { McpApprovalState, McpDecision, McpRegistryEntry, McpServerDetail } from '../../../contract/mcp-panel';
+import { panelKeySuppressed, usePanelFocused } from '../../app/panel-keys';
 import { mcpDetach, mcpDetail, mcpReconnect } from '../../lib/api';
 import { sessionCapability, sessionUsesNativeMcpAuth } from '../../lib/runtimeCapability';
 import { useStore } from '../../lib/store';
@@ -19,7 +20,6 @@ import './mcp.css';
 
 // design 7a: a MAIN TAB, never a collapsible right-column card.
 export default function McpPanel({ sessionId }: { sessionId: string | null }) {
-  const focusedPane = useStore((s) => s.focusedPane);
   const setFocusedPane = useStore((s) => s.setFocusedPane);
   // attach overlay lives in the store so the command palette can open it too (FR-23)
   const attachOpen = useStore((s) => s.mcpAttachOpen);
@@ -32,7 +32,7 @@ export default function McpPanel({ sessionId }: { sessionId: string | null }) {
   const capability = sessionCapability(meta, 'mcp');
   const [selected, setSelected] = useState(0);
   const [popover, setPopover] = useState<{ name: string; top: number; left: number } | null>(null);
-  const focused = focusedPane === 'mcp';
+  const focused = usePanelFocused('mcp');
   const rowsRef = useRef<HTMLDivElement>(null);
   const existingNames = useMemo(() => servers.map((server) => server.name), [servers]);
 
@@ -73,8 +73,7 @@ export default function McpPanel({ sessionId }: { sessionId: string | null }) {
         return;
       }
       if (!focused) return;
-      const activeEl = document.activeElement as HTMLElement | null;
-      if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA')) return;
+      if (panelKeySuppressed(e)) return;
       if (e.key === 'ArrowDown') {
         e.preventDefault();
         setSelected((i) => Math.min(i + 1, servers.length - 1));

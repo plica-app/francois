@@ -14,7 +14,7 @@ skills. Each has a compact view beside the transcript and a full one in the main
 conversation. All of them follow the focused session. While the window is split, use the roster footer or the
 palette: the `3`–`6` keys do nothing there.
 
-The keys inside a full view (`↑`/`↓`, `⏎`, `/`) work once you have clicked in it.
+The keys inside a full view (`↑`/`↓`, `⏎`, `/`) work as soon as you open it with its number key, or click in it.
 
 ::: info What each agent supports
 Claude Code sessions have all four. Codex sessions have subagents, MCP servers and skills, but no
