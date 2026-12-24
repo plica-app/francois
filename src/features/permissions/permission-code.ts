@@ -243,7 +243,8 @@ const withoutCr = (input: Record<string, unknown>): Record<string, unknown> =>
 export function surfaceLead(surface: CodeSurface): string {
   switch (surface.kind) {
     case 'command':
-      return surface.tokens.map((t) => t.text).join('');
+      // Comments run nothing: the first line that does is the one to repeat.
+      return surface.tokens.map((t) => t.text).join('').replace(/^(?:[ \t]*(?:#.*)?\n)+/, '');
     case 'fetch':
       return `${surface.method} ${surface.scheme}${surface.host}${surface.path}`;
     case 'diff':

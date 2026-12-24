@@ -233,6 +233,7 @@ describe('the line ends of an edit (V10-7)', () => {
 describe('surfaceLead', () => {
   it.each([
     ['Bash', { command: 'npm ci && ls' }, 'npm ci && ls'],
+    ['PowerShell', { command: '\n# run the tests\nnode evil.js\nls' }, 'node evil.js\nls'],
     ['WebFetch', { url: 'https://x.example/y' }, 'GET https://x.example/y'],
     ['Write', { file_path: 'a.ts', content: 'x' }, 'a.ts'],
     ['Agent', { prompt: 'do it' }, 'do it'],

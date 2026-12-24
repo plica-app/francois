@@ -70,8 +70,7 @@ describe('the reason of an ask', () => {
 
 describe('what stands by the buttons', () => {
   it('is the first line that says something', () => {
-    expect(firstLine('\n  \n# run the tests\n  node evil.js\necho ok')).toBe('node evil.js');
-    expect(firstLine('# only a comment')).toBe('# only a comment');
+    expect(firstLine('\n  \n  node evil.js\necho ok')).toBe('node evil.js');
     expect(firstLine('')).toBe('');
     expect(firstLine('x'.repeat(500))).toHaveLength(160);
   });

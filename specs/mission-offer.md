@@ -506,8 +506,11 @@ session, mission or not.
   a function that grants, or if anything but the card asks the gate.
 - **No tooltip** while a card is up (V10-8, `src/lib/hooks/useNoTooltips.ts`): the webview draws a `title`
   outside of the page, where no look sees it. Checked on the attribute; a headless Chrome draws none.
+  The other floating layers are in the page. Toasts, menus and dialogs take the mouse, so a look sees them
+  over the zone and nothing is granted. The preview of a folded turn lets it through and holds the agent's
+  words, but it is clipped by the transcript that scrolls, as the drop target is held in its pane.
 - **Beside the buttons** once the box is scrolled (V10-2): how many lines are above, and the first line that
-  is neither blank nor a comment. The session's name is cut at 64 characters, the tool on its own line.
+  is not blank, nor a comment in a command. The session's name is cut at 64 characters, the tool on its own line.
 - **Read inside the box.** A line counts once it was there at two looks running, the box standing still;
   a jump to the end leaves the middle unread (V7-2). The first look never counts.
 - **Letters stay in their line** (V9-1). Each line is clipped to its own height (`src/ui/ClipText.tsx`)

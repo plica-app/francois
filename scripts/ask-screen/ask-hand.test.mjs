@@ -33,6 +33,16 @@ describe.runIf(on).concurrent('a key meant for something else', { timeout: 60_00
       expect(await page.call('sent')).toHaveLength(1);
     }));
 
+  it('"Review" gives it the focus', () =>
+    onPage({}, async (page) => {
+      await page.call('surface', 'roster', bash());
+      await page.sleep(300);
+      await page.click(await page.call('button', '^Review'));
+      await page.sleep(SOON);
+      await page.key('1');
+      expect(await page.call('sent')).toHaveLength(1);
+    }));
+
   it('a number typed in the field of a question that is taken back allows nothing', () =>
     onPage({}, async (page) => {
       await opened(page, question);
@@ -188,6 +198,18 @@ describe.runIf(on).concurrent('what the page cannot see', { timeout: 60_000 }, (
       await page.hover({ x: 5, y: 5 });
       await page.hover(await page.call('titled', 'Attach files'));
       expect(await page.call('tooltip')).toBe('Attach files');
+    }));
+
+  it('no tooltip either once a second card that was over the first is closed', () =>
+    onPage({}, async (page) => {
+      await opened(page);
+      await page.call('surface', 'consent', { id: 'ext', source: { dir: 'C:/x', manifestSha256: 'h', declaredCommands: [['node', 'x']] }, consent: { state: 'needed' } });
+      await page.sleep(400);
+      await page.call('conversation', { lines: 1 });
+      await page.sleep(400);
+      expect(await page.call('button', ALLOW)).not.toBeNull();
+      await page.hover(await page.call('titled', 'Attach files'));
+      expect(await page.call('tooltip')).toBeNull();
     }));
 
   it('control: the fonts are those of the app', () =>

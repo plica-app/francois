@@ -78,10 +78,10 @@ const cut = (text: string, max: number): string => {
 /** The name of a session beside the buttons: cut, so that it pushes nothing out of sight (V10-4). */
 export const shortName = (name: string): string => cut(revealInline(name), 64);
 
-/** The first line of a revealed text that says something: neither blank nor a `#` comment. */
+/** The first line of a revealed text that is not blank. */
 export function firstLine(text: string): string {
   const lines = text.split('\n');
-  return cut((lines.find((l) => !/^\s*(#.*)?$/.test(l)) ?? lines[0]!).trim(), 160);
+  return cut((lines.find((l) => l.trim() !== '') ?? '').trim(), 160);
 }
 
 function parsed(inputJson: string): { value: unknown; ok: boolean } {
