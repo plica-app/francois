@@ -34,10 +34,12 @@ const OFF_BY_DEFAULT: Record<string, readonly string[]> = {
  * around it — by Unicode property, so a new one is covered without being listed. `C` is controls,
  * formats (bidirectional overrides, tags), surrogates, private and unassigned; `Z` is separators;
  * then the variation selectors and fillers (default-ignorable). The rest draw a blank although no
- * property says so: Braille blank, a null note head, the Khitan filler. Nothing is excused, the
+ * property says so: Braille blank, a null note head, the Khitan filler. U+FFFC stands for an object
+ * that is not there: the app's fonts have no glyph for it, so what it looks like is up to the
+ * system's (a tiny "OBJ" frame on Windows). Nothing is excused, the
  * joiner and the selector inside an emoji included: a row of them can carry data out unseen.
  */
-const HIDDEN = /(?![ \n\t])(?:[\p{C}\p{Z}\p{Default_Ignorable_Code_Point}\u2800]|\u{1D159}|\u{16FE4})/gu;
+const HIDDEN = /(?![ \n\t])(?:[\p{C}\p{Z}\p{Default_Ignorable_Code_Point}\u2800\uFFFC]|\u{1D159}|\u{16FE4})/gu;
 
 /**
  * `text` with each hidden character spelled out as `⟨U+202E⟩`. A lone carriage return ends a line

@@ -65,6 +65,20 @@
   color: var(--text-primary);
 }
 
+/* PLIC-31 V7-5: a long question scrolls in place, over a line that says how much is hidden. */
+.qcard__title,
+.qcard__choices {
+  flex-shrink: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.qcard__title {
+  max-height: 260px;
+}
+.qcard__choices {
+  max-height: 420px;
+}
+
 /* ── options ── */
 .qcard__options {
   display: flex;
@@ -100,6 +114,10 @@
 .qcard__accept:focus-visible {
   outline: 2px solid var(--border-focus);
   outline-offset: 1px;
+}
+/* Inside: the box that scrolls would cut it. */
+.qcard__option:focus-visible {
+  outline-offset: -2px;
 }
 
 /* The radio: a 16px ring; selected turns violet with an 8px dot. The checkbox

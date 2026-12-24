@@ -3,6 +3,7 @@
 
 import type { SessionQuestion, SessionStatus } from '../../../contract/common';
 import type { ConversationBlock } from '../../../contract/conversation-view';
+import { revealHidden } from '../../lib/ask-content';
 import type { RosterQuestion } from '../../lib/rosterStore';
 
 /** Blocks read back for a session restored while waiting: the pending card is at the tail. */
@@ -10,7 +11,7 @@ export const QUESTION_TAIL = 50;
 
 /** The first question's text, on one line; null when there is none to quote. */
 export function questionText(questions: readonly SessionQuestion[]): string | null {
-  const text = questions[0]?.question.replace(/\s+/g, ' ').trim() ?? '';
+  const text = revealHidden(questions[0]?.question ?? '').replace(/\s+/g, ' ').trim();
   return text === '' ? null : text;
 }
 

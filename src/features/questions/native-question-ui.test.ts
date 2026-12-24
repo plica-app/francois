@@ -23,6 +23,22 @@ it('masks native freeform secrets and redacts raw legacy saved answers defensive
   expect(resolved).toContain('[redacted]');
   expect(resolved).not.toContain('SENTINEL');
 });
+// PLIC-31 V7-5, V7-1.
+it('names hidden characters everywhere, and offers no answer before the card was on screen', () => {
+  const X = 'a\u202Eb\uFFFC\u200B';
+  const questions = [{ id: X, question: X, header: X, multiSelect: false, options: [{ label: `${X} (Recommended)`, description: X, preview: X }] }];
+  observeRequestEvent({ type: 'question.asked', sessionId: meta.id, blockId: 'hidden', questions }, meta);
+  const block = { kind: 'question' as const, blockId: 'hidden', isStreaming: true, state: 'pending' as const, questions };
+  const html = renderToStaticMarkup(createElement(QuestionCard, { sessionId: meta.id, b: block }));
+  const done = renderToStaticMarkup(createElement(QuestionCard, { sessionId: meta.id, b: { ...block, state: 'answered', answers: { [X]: X } } }));
+  for (const h of [html, done]) {
+    expect(h).toContain('⟨U+202E⟩');
+    expect(h).not.toMatch(/[\u202E\u200B\uFFFC]/);
+  }
+  const button = (label: string) => (html.match(/<button[^>]*>.*?<\/button>/gs) ?? []).find((b) => b.includes(label)) ?? '';
+  expect(button('Accept recommended')).toContain('disabled');
+  expect(button('Answer')).toContain('disabled');
+});
 it('does not invent Other for native enumerated questions', () => {
   const questions = [{ id: 'pick', header: 'Pick', question: 'Pick', multiSelect: false, options: [{ label: 'Yes', description: '' }], isOther: false }];
   observeRequestEvent({ type: 'question.asked', sessionId: meta.id, blockId: 'options', questions }, meta);

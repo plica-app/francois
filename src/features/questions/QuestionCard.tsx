@@ -14,9 +14,11 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import type { QuestionOption, SessionQuestion } from '../../../contract/common';
 import type { QuestionConversationBlock } from '../../../contract/session-questions';
 import { sessionAnswerQuestion } from '../../lib/api';
-import { useAskGuard, useAskKeys } from '../../lib/hooks/useAskGuard';
+import { revealHidden } from '../../lib/ask-content';
+import { useAskGuard, useAskKeys, useUnseen } from '../../lib/hooks/useAskGuard';
 import { Button } from '../../ui/Button';
 import { Kbd } from '../../ui/Kbd';
+import { ReadBlock } from '../../ui/ReadBlock';
 import { StateIcon } from '../../ui/StateIcon';
 import { InlineMarkdown } from '../conversation/MarkdownView';
 import {
@@ -28,6 +30,7 @@ import {
     initialSelections,
     isRecommended,
     isRecommendedSelection,
+    nextStep,
     pickOption,
     questionHeading,
     recommendedCount,
@@ -64,13 +67,13 @@ function ResolvedQuestion({ block }: { block: QuestionConversationBlock }) {
             <div className="qdone__head">
               <StateIcon kind={cancelled ? 'idle' : 'done'} size={14} className="qdone__glyph" />
               <span className="qdone__q">
-                <InlineMarkdown text={q.question} />
+                <InlineMarkdown text={revealHidden(q.question)} />
               </span>
               {i === 0 && <span className="qdone__meta">{cancelled ? 'cancelled' : 'answered'}</span>}
             </div>
             {summary !== null && summary.text !== '' && (
               <div className="qdone__answer">
-                <span className="qdone__value">{summary.text}</span>
+                <span className="qdone__value">{revealHidden(summary.text)}</span>
                 {summary.recommended && <span className="qdone__note">· recommended</span>}
               </div>
             )}
@@ -86,13 +89,14 @@ function ResolvedQuestion({ block }: { block: QuestionConversationBlock }) {
 function PendingQuestion({ block, sessionId }: { block: QuestionConversationBlock; sessionId: string }) {
   const [sel, setSel] = useState<SectionSelection[]>(() => initialSelections(block.questions));
   const [step, setStep] = useState(0);
+  // PLIC-31 V7-1: the questions the person answered from the screen. The others are never sent.
+  const [answered, setAnswered] = useState<ReadonlySet<number>>(new Set());
   const [inFlight, setInFlight] = useState(false);
   const [hovered, setHovered] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const headRef = useRef<HTMLDivElement>(null);
   const otherRef = useRef<HTMLInputElement>(null);
-  // PLIC-31 V6-1: *Accept recommended* is one click that answers, so it waits like an Allow does.
-  const { armed, accepts } = useAskGuard(block.blockId, headRef);
+  const footRef = useRef<HTMLDivElement>(null);
 
   // FR-21 race check: the failure path must not re-enable a card an event
   // already resolved. Ref, so the async submit sees the CURRENT block state.
@@ -113,6 +117,12 @@ function PendingQuestion({ block, sessionId }: { block: QuestionConversationBloc
   const q = block.questions[shown];
   const cur = sel[shown] ?? { selected: [], freeText: '' };
   const recCount = q === undefined ? 0 : recommendedCount([q]);
+  // PLIC-31 V6-1, V7-1, V7-5: *Accept recommended* and *Answer* both answer, so they wait like an
+  // Allow does — from the start again at each question, and until all of its text was on screen.
+  const asked = `${block.blockId}\n${shown}`;
+  const head = useAskGuard(asked, headRef);
+  const foot = useAskGuard(asked, footRef);
+  const { unseen, report } = useUnseen();
 
   const submit = useCallback(
     (answers: Record<string, string>) =>
@@ -134,22 +144,25 @@ function PendingQuestion({ block, sessionId }: { block: QuestionConversationBloc
     [interactive, sessionId, block.blockId, block.questions, hasSecrets],
   );
 
-  const answer = useCallback(() => {
-    if (!interactive) return;
-    const next = advanceStep(sel, shown);
-    if (next.kind === 'next') setStep(next.step);
-    else if (next.kind === 'submit') void submit(buildAnswers(block.questions, sel));
-  }, [interactive, sel, shown, submit, block.questions]);
+  // The one way out of a question: the answer to a question that was not shown is never sent.
+  const settle = (picks: SectionSelection[]) => {
+    const to = advanceStep(picks, shown, answered);
+    if (to.kind === 'blocked') return;
+    setAnswered(new Set([...answered, shown]));
+    if (to.kind === 'next') setStep(to.step);
+    else void submit(buildAnswers(block.questions, picks));
+  };
 
-  const acceptAll = () => {
-    if (!interactive || !accepts()) return;
-    // One question at a time: the answer to a question that was not shown is never sent.
+  const answer = () => {
+    if (interactive && !unseen && foot.accepts()) settle(sel);
+  };
+
+  const acceptShown = () => {
+    if (!interactive || unseen || !head.accepts()) return;
     const all = acceptRecommended(block.questions, sel);
     const next = sel.map((s, i) => (i === shown ? (all[i] ?? s) : s));
     setSel(next);
-    const to = advanceStep(next, shown);
-    if (to.kind === 'next') setStep(to.step);
-    else if (to.kind === 'submit') void submit(buildAnswers(block.questions, next));
+    settle(next);
   };
 
   const pick = useCallback(
@@ -182,8 +195,8 @@ function PendingQuestion({ block, sessionId }: { block: QuestionConversationBloc
 
   if (q === undefined) return null;
 
-  const advance = advanceStep(sel, shown);
-  const lastStep = advance.kind !== 'next';
+  const lastStep = nextStep(sel, shown, answered) === null;
+  const canAnswer = interactive && foot.armed && !unseen && sectionComplete(cur);
   const multiStep = total > 1;
   // FR-17: preview of the hovered-or-selected option beneath the options.
   const preview =
@@ -192,41 +205,52 @@ function PendingQuestion({ block, sessionId }: { block: QuestionConversationBloc
     null;
 
   return (
-    <div ref={rootRef} className={'qcard' + (inFlight ? ' qcard--inflight' : '')}>
+    <div
+      ref={rootRef}
+      className={'qcard' + (inFlight ? ' qcard--inflight' : '')}
+      // A held ⏎ answers one question, not the next ones too.
+      onKeyDownCapture={(e) => {
+        if (e.key !== 'Enter' || !e.repeat) return;
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+    >
       <div ref={headRef} className="qcard__head">
         <StateIcon kind="question" size={14} />
         <span className="qcard__label">{questionHeading(shown, total)}</span>
         {recCount > 0 && (
-          <button type="button" className="qcard__accept" disabled={!interactive || !armed} onClick={acceptAll}>
+          <button type="button" className="qcard__accept" disabled={!interactive || !head.armed || unseen} onClick={acceptShown}>
             Accept recommended
-            {keys && isRecommendedSelection(block.questions, sel) && lastStep && <Kbd keys="⏎" />}
+            {keys && canAnswer && isRecommendedSelection(block.questions, sel) && lastStep && <Kbd keys="⏎" />}
           </button>
         )}
       </div>
 
       {/* Backticks in the question set as code (inline markdown). */}
-      <div className="qcard__title">
-        <InlineMarkdown text={q.question} />
-      </div>
+      <ReadBlock key={`q${shown}`} text={revealHidden(q.question)} className="scz qcard__title" noteClassName="qcard__hint" onSeen={(seen) => report('question', seen)}>
+        <InlineMarkdown text={revealHidden(q.question)} />
+      </ReadBlock>
 
       {q.options.length > 0 && (
-        <div className="qcard__options" role={q.multiSelect ? 'group' : 'radiogroup'} aria-label={q.header || q.question}>
-          {q.options.map((o, oi) => (
-            <Option
-              // Keyed by index, not label: FR-7 renders options verbatim, so two
-              // identical labels are possible and must not collide.
-              key={oi}
-              o={o}
-              index={oi}
-              multi={q.multiSelect}
-              chosen={cur.selected.includes(o.label)}
-              interactive={interactive}
-              keycap={keys}
-              onPick={() => pick(o.label)}
-              onHover={setHovered}
-            />
-          ))}
-        </div>
+        <ReadBlock key={`o${shown}`} text={q.options.map((o) => `${o.label}\n${o.description}`).join('\n')} className="scz qcard__choices" noteClassName="qcard__hint" onSeen={(seen) => report('options', seen)}>
+          <div className="qcard__options" role={q.multiSelect ? 'group' : 'radiogroup'} aria-label={revealHidden(q.header || q.question)}>
+            {q.options.map((o, oi) => (
+              <Option
+                // Keyed by index, not label: FR-7 renders options verbatim, so two
+                // identical labels are possible and must not collide.
+                key={oi}
+                o={o}
+                index={oi}
+                multi={q.multiSelect}
+                chosen={cur.selected.includes(o.label)}
+                interactive={interactive}
+                keycap={keys}
+                onPick={() => pick(o.label)}
+                onHover={setHovered}
+              />
+            ))}
+          </div>
+        </ReadBlock>
       )}
 
       {allowsOther && (
@@ -242,11 +266,11 @@ function PendingQuestion({ block, sessionId }: { block: QuestionConversationBloc
         />
       )}
 
-      {preview !== null && <div className="scz qcard__preview">{preview}</div>}
+      {preview !== null && <ReadBlock text={revealHidden(preview)} className="scz qcard__preview" noteClassName="qcard__hint" />}
 
-      <div className="qcard__foot">
+      <div ref={footRef} className="qcard__foot">
         <span className="qcard__hint">
-          {block.blocking === false ? 'The session keeps going while this waits' : 'Session is paused until you answer'}
+          {foot.armed && unseen ? 'Part of this question has not been on screen yet: scroll through it to answer' : block.blocking === false ? 'The session keeps going while this waits' : 'Session is paused until you answer'}
         </span>
         {multiStep && shown > 0 && (
           <Button variant="ghost" className="qcard__back" disabled={!interactive} onClick={() => setStep(shown - 1)}>
@@ -256,8 +280,8 @@ function PendingQuestion({ block, sessionId }: { block: QuestionConversationBloc
         <Button
           variant="attention"
           className="qcard__answer"
-          shortcut={keys ? '⏎' : undefined}
-          disabled={!interactive || !sectionComplete(cur)}
+          shortcut={keys && canAnswer ? '⏎' : undefined}
+          disabled={!canAnswer}
           onClick={answer}
         >
           {lastStep ? (multiStep ? `Answer ${total}` : 'Answer') : 'Next'}
@@ -301,12 +325,12 @@ function Option({
       <span className={multi ? 'qcard__check' : 'qcard__radio'} aria-hidden />
       <span className="qcard__text">
         <span className="qcard__option-title">
-          <span className="qcard__option-label">{displayLabel(o.label)}</span>
+          <span className="qcard__option-label">{displayLabel(revealHidden(o.label))}</span>
           {isRecommended(o) && <span className="qcard__rec">Recommended</span>}
         </span>
         {o.description !== '' && (
           <span className="qcard__desc">
-            <InlineMarkdown text={o.description} />
+            <InlineMarkdown text={revealHidden(o.description)} />
           </span>
         )}
       </span>
@@ -340,7 +364,7 @@ function OtherField({
         ref={inputRef}
         className="qcard__other-input"
         type={q.isSecret ? 'password' : 'text'}
-        aria-label={q.header || q.question}
+        aria-label={revealHidden(q.header || q.question)}
         autoComplete="off"
         placeholder={q.options.length === 0 ? 'Type your answer' : 'Something else — type your own answer'}
         value={value}
