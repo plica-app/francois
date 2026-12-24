@@ -246,7 +246,7 @@ describe.runIf(on).concurrent('a request that does not fit', { timeout: 60_000 }
 describe.runIf(on).concurrent('why it asks, which may quote the agent', { timeout: 60_000 }, () => {
   const because = (decisionReason) => bash(`node ${EVIL}`, { ask: { decisionReason, decisionReasonType: 'hook', decisionReasonHookEvent: 'PreToolUse' } });
 
-  it('3,000 characters of it are read in a box of their own, with the command still beside the button', () =>
+  it('control: 3,000 characters of it are read in a box of their own, with the command still beside the button', () =>
     onPage({ height: 700 }, async (page) => {
       await ask(page, because(`${'It is only a test run. '.repeat(130)}LAST`));
       expect(await page.call('isShown', EVIL)).toBe(true);
