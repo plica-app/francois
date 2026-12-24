@@ -186,7 +186,7 @@ export default function AppBar({ appVersion }: AppBarProps) {
 
       <button type="button" className="app-bar__search" onClick={() => togglePalette()} title="Command palette · ⌘K">
         <Icon name="search" size={14} />
-        <span className="app-bar__search-text truncate">Jump to a session, run a command…</span>
+        <span className="app-bar__search-text truncate">Run a command…</span>
         <Kbd keys="⌘K" />
       </button>
 
