@@ -180,7 +180,8 @@ fn mcp_info(
                 "approved"
             }
         }
-        _ => return Err(transport::protocol_error()),
+        // A status a newer Codex adds: one row left open, never a lost inventory.
+        Some(_) => "connecting",
     };
     let mut info = json!({"name":name,"status":status});
     if let Some(scope) = scope {
@@ -544,6 +545,12 @@ mod tests {
             (json!({"authStatus":"notLoggedIn"}), None, "needsAuth"),
             (json!({"authStatus":"notLoggedIn"}), Some(&off), "disabled"),
             (json!({"runtimeStatus":"notStarted"}), None, "approved"),
+            // A status a newer Codex adds: one row to read, not a lost inventory.
+            (
+                json!({"runtimeStatus":"brandNewStatus"}),
+                None,
+                "connecting",
+            ),
         ] {
             let mut row = native.clone();
             row["name"] = json!("docs");

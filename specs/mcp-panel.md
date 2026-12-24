@@ -131,9 +131,10 @@ states, not approval verdicts: they win over FR-A3's states, and no Approve / Re
 | `error` | `failed`, `error` | `failed` |
 | `needsAuth` | `needs-auth` | `authenticationRequired`, or not started with `authStatus: notLoggedIn` |
 | `disabled` | `disabled` | `disabled`, or not started with `enabled = false` in `config.toml` |
-| `connecting` | `pending`, and any status not listed here | `starting` |
+| `connecting` | `pending`, and any status not listed here | `starting`, and any status not listed here |
 
-A Claude status the core does not know reads `connecting` and never fails the turn.
+A status the core does not know reads `connecting`: it never fails the turn, nor the rest of the list. On
+Codex, `cancelled` reads `rejected`, and a server not started yet with nothing owed reads `approved`.
 
 **FR-A11 — how they read.** `needsAuth` is "Needs sign-in" in the violet attention family
 (`--state-attention`, text `--state-attention-text`, approval glyph); `disabled` is "Off", faint, idle
