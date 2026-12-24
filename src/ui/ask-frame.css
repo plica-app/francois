@@ -221,6 +221,9 @@
   .askz__from {
     display: inline;
   }
+  .askz__name {
+    margin-right: var(--space-8);
+  }
   .askz__said {
     min-height: 0;
   }

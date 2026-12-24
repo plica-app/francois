@@ -176,7 +176,7 @@ export function AskFrame(p: AskFrameProps): JSX.Element {
           <ReadBox id="name" text={`${p.name}\n${p.from}`} className="askz__who" report={report}>
             <span className="askz__name">
               <ClipText text={p.name} />
-            </span>{' '}
+            </span>
             <span className="askz__from">
               <ClipText text={p.from} />
             </span>
