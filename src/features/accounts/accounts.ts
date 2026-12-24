@@ -494,14 +494,12 @@ export function removeConfirmView(account: Account, sessions: SessionMeta[]): Re
 }
 
 /**
- * §7 / design brief: the three login failures get their own plain sentence —
+ * §7 / design brief: the known login failures get their own plain sentence —
  * the core's own message is a diagnostic, not a thing to put in front of a user
  * mid-login. Anything else falls through to the core's message verbatim.
  */
 export function loginErrorMessage(error: AppError): string {
   switch (error.code) {
-    case 'ACCOUNT_LOGIN_FAILED':
-      return 'Login timed out';
     case 'ACCOUNT_DUPLICATE':
       return (
         'This Anthropic account is already registered — the credential store may be shared on ' +

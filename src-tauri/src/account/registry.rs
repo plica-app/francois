@@ -357,19 +357,6 @@ pub fn read_identity(config_dir: &str) -> (Option<String>, Option<String>) {
     read_identity_file(&Path::new(config_dir).join(".claude.json"))
 }
 
-/// Round-5 CRITICAL: the mtime of an account's `.claude.json`, if it exists —
-/// login.rs snapshots this before starting a Re-login (FR-17) so the identity
-/// poller can tell a freshly-written identity apart from a stale one already
-/// sitting in the config dir (FR-22/FR-23: credentials expiring mid-turn never
-/// delete the file, only flag `authFailedAt`). `None` means no file at all, so
-/// ANY identity appearing later is new by definition.
-pub fn identity_mtime(config_dir: &str) -> Option<std::time::SystemTime> {
-    std::fs::metadata(Path::new(config_dir).join(".claude.json"))
-        .ok()?
-        .modified()
-        .ok()
-}
-
 /// FR-3: the BUILT-IN account's identity, from `~/.claude.json`. Best-effort —
 /// unreadable means both absent and the row simply reads `Default`.
 pub fn read_default_identity() -> (Option<String>, Option<String>) {
@@ -802,32 +789,6 @@ mod tests {
             (Some("dev@acme.io".to_string()), None)
         );
         assert!(crate::account::identity_file_exists(&dir.to_string_lossy()));
-        std::fs::remove_dir_all(&dir).ok();
-    }
-
-    #[test]
-    fn identity_mtime_is_none_without_a_file_and_advances_when_the_file_is_rewritten() {
-        // Round-5 CRITICAL: a Re-login must be able to tell a freshly-written
-        // identity apart from the stale one already in the dir.
-        let dir = tmp_account_dir("identity-mtime");
-        assert_eq!(identity_mtime(&dir.to_string_lossy()), None);
-
-        std::fs::write(
-            dir.join(".claude.json"),
-            json!({ "oauthAccount": { "emailAddress": "stale@acme.io" } }).to_string(),
-        )
-        .unwrap();
-        let baseline = identity_mtime(&dir.to_string_lossy());
-        assert!(baseline.is_some());
-
-        // Rewriting bumps mtime forward on every real filesystem clock; force it
-        // ahead explicitly so the assertion holds even where the clock's
-        // resolution is coarser than this test's runtime.
-        let advanced = baseline.unwrap() + std::time::Duration::from_secs(1);
-        let file = std::fs::File::create(dir.join(".claude.json")).unwrap();
-        file.set_modified(advanced).unwrap();
-        let refreshed = identity_mtime(&dir.to_string_lossy());
-        assert!(refreshed.unwrap() > baseline.unwrap());
         std::fs::remove_dir_all(&dir).ok();
     }
 
