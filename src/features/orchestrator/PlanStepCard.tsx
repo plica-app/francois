@@ -8,6 +8,7 @@ import type { PlanStep } from '../../../contract/orchestrator';
 import type { PermissionMode, ProjectId } from '../../../contract/common';
 import { plannedStepProvider } from '../../lib/account-provider';
 import { useStore } from '../../lib/store';
+import { revealHidden, revealInline } from '../../lib/ask-content';
 import { Icon } from '../../ui/Icon';
 import { ProviderMark } from '../../ui/ProviderMark';
 import { IconButton } from '../../ui/IconButton';
@@ -79,7 +80,7 @@ export const PlanStepCard = forwardRef<HTMLDivElement, PlanStepCardProps>(functi
       >
         <div className="plan-step__head">
           <StateIcon kind="pending" size={13} />
-          <span className="plan-step__name">{step.name}</span>
+          <span className="plan-step__name">{revealInline(step.name)}</span>
           {after !== null && <span className="plan-step__after">{after}</span>}
           <span className="plan-step__gap" />
           {editing && (
@@ -196,7 +197,7 @@ export const PlanStepCard = forwardRef<HTMLDivElement, PlanStepCardProps>(functi
           </div>
         ) : (
           <>
-            <p className="plan-step__task">{step.task === '' ? <span className="plan-step__empty">No task yet</span> : step.task}</p>
+            <p className="plan-step__task">{step.task === '' ? <span className="plan-step__empty">No task yet</span> : revealHidden(step.task)}</p>
             <div className="plan-chips">
               <span className="plan-chip">
                 <span className="plan-chip__label">Project</span>
@@ -206,7 +207,7 @@ export const PlanStepCard = forwardRef<HTMLDivElement, PlanStepCardProps>(functi
                 {step.worktree ? (
                   <>
                     <Icon name="branch" size={11} className="plan-chip__icon" />
-                    <span className="plan-chip__value plan-chip__value--mono">{step.branch ?? 'default branch'}</span>
+                    <span className="plan-chip__value plan-chip__value--mono">{step.branch ? revealInline(step.branch) : 'default branch'}</span>
                   </>
                 ) : (
                   <span className="plan-chip__value">project checkout</span>

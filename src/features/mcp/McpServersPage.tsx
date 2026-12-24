@@ -126,7 +126,7 @@ export default function McpServersPage({ projectName, sessionId, sessionName, fe
   };
 
   const approve = (server: McpServerInfo) =>
-    void decide({ approve: [server.name], reject: [], trust: approvals?.trustRequired ?? false });
+    void decide({ approve: [server.name], reject: [], trust: false });
 
   const lede = (
     <>

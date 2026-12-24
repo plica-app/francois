@@ -15,7 +15,8 @@ export default function PermissionAsk({ ask, command }: { ask: PendingApproval; 
       <p className="cohorte-card__title">The lead needs your permission to run {revealHidden(ask.tool)}</p>
       {ask.command && <ReadBlock text={revealHidden(ask.command)} className="cohorte-card__command scz" noteClassName="cohorte-card__terminal-text" />}
       <p className="cohorte-card__terminal-text">
-        It ran in the background, where Cohorte cannot take a permission, so it stopped.
+        It ran in the background, where Cohorte cannot take a permission, so it stopped. Cohorte
+        may keep only the start of a long command: read it whole in the terminal before you answer.
         {command ? ' To allow it, run this in a terminal and type y when it asks:' : ' Use Correct to tell it to do without.'}
       </p>
       {command && <TerminalCommand command={command} />}
