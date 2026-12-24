@@ -867,6 +867,7 @@ export interface PermissionAsk {
   inputJson: string; // whole tool input, pretty JSON, while pending; cut to 4000 chars once resolved
   inputTruncated?: boolean; // PLIC-31 V5-1: `inputJson` is not the whole input — a pending ask cannot be allowed
   cwd: string; // the session's working directory
+  agentId?: string; // PLIC-31 V7-6: the subagent that asks, which may work in another folder than `cwd`; absent for the main agent
   pattern: string; // the Claude rule an "always" decision would write, e.g. 'Bash(npm test:*)'
   patternLabel: string; // human reading of that pattern, e.g. 'npm test (any arguments)'
   /**

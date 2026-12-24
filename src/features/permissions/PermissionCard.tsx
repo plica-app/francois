@@ -147,6 +147,7 @@ function PendingPermission({ block, sessionId }: { block: PermissionConversation
   });
 
   const why = surface.header.blast;
+  const subagent = (block.ask.agentId ?? '') !== '';
   // hook-diagnostics: why the CLI is asking at all (e.g. a project hook's `ask`).
   const reason = askReasonLine(block.ask);
   const urlRequest = block.ask.toolName === 'MCP' && (() => {
@@ -165,9 +166,16 @@ function PendingPermission({ block, sessionId }: { block: PermissionConversation
 
       <div className="pcard__title">{askTitle(surface, block.ask.toolName)}</div>
 
-      <CodeSurfaceView surface={surface} open={detail ? open : undefined} onToggle={detail ? () => setOpen((v) => !v) : undefined} onSeen={report} sessionCwd={meta && revealHidden(meta.cwd ?? '')} />
+      <CodeSurfaceView surface={surface} open={detail ? open : undefined} onToggle={detail ? () => setOpen((v) => !v) : undefined} onSeen={report} sessionCwd={meta && revealHidden(meta.cwd ?? '')} subagent={subagent} />
 
       {open && <AskDetail block={block} surfaceContext={surface.header.context} />}
+
+      {subagent && (
+        <div className="pcard__why">
+          <Icon name="info" size={13} />
+          <span>A subagent asks for this, not the main agent. It may work in another folder than the session's.</span>
+        </div>
+      )}
 
       {reason !== null && (
         <div className="pcard__why pcard__why--reason">
@@ -200,14 +208,15 @@ function PendingPermission({ block, sessionId }: { block: PermissionConversation
 
       {offersRules && block.ask.pattern !== '' && (
         <div className="pcard__rule">
-          Always allow adds the rule <code className="pcard__pattern">{revealHidden(block.ask.pattern)}</code> {rulePreviewScope(tier)}.
+          Always allow adds this rule {rulePreviewScope(tier)}:
+          <ReadBlock text={revealHidden(block.ask.pattern)} className="scz csurf__scroll pcard__pattern" noteClassName="csurf__size" onSeen={(seen) => report('pattern', seen)} />
         </div>
       )}
 
       {armed && unseen && !refusedOnly && (
         <div className="pcard__why pcard__why--unseen" role="status">
           <Icon name="info" size={13} />
-          <span>Part of this request has not been on screen yet. Scroll to its end to be able to allow it.</span>
+          <span>Part of this request has not been on screen yet. Scroll through all of it to be able to allow it.</span>
         </div>
       )}
 
@@ -278,7 +287,7 @@ function AskDetail({ block, surfaceContext }: { block: PermissionConversationBlo
   return (
     <>
       {input !== '' && <ReadBlock text={input} className="scz pcard__input" noteClassName="csurf__size" />}
-      {cwd !== '' && cwd !== surfaceContext && <div className="pcard__meta">cwd {cwd}</div>}
+      {cwd !== '' && cwd !== surfaceContext && <div className="pcard__meta">{block.ask.agentId ? "session's cwd" : 'cwd'} {cwd}</div>}
     </>
   );
 }

@@ -1,7 +1,7 @@
 // PLIC-31 V6-1, V6-3, V6-6 — what a person has really had in front of them before an answer counts.
 
 import { describe, expect, it } from 'vitest';
-import { ASK_ARM_MS, ASK_STILL_MS, isArmed, isStill, nextRegion, nextSight, regionNote, type RegionMeasure } from './ask-sight';
+import { ASK_ARM_MS, ASK_STILL_MS, isArmed, isStill, nextRegion, nextSight, regionNote, type Region, type RegionMeasure } from './ask-sight';
 
 const at = (top: number, left = 0) => ({ top, left });
 
@@ -37,11 +37,16 @@ describe('an Allow is armed a short while after its request arrived on screen', 
   });
 });
 
-const box = (over: Partial<RegionMeasure> = {}): RegionMeasure => ({
-  scrollTop: 0, clientHeight: 100, scrollHeight: 100, clientWidth: 300, scrollWidth: 300, lineHeight: 20, topVisible: true, endVisible: true, ...over,
-});
+/** Its whole box on screen, unless `shown` says less. */
+const box = (over: Partial<RegionMeasure> = {}): RegionMeasure => {
+  const m = { scrollTop: 0, clientHeight: 100, scrollHeight: 100, clientWidth: 300, scrollWidth: 300, lineHeight: 20, ...over };
+  return { shown: [{ from: m.scrollTop, to: m.scrollTop + m.clientHeight }], ...m };
+};
+/** One look per position. */
+const scrolled = (scrollHeight: number, tops: number[]) =>
+  tops.reduce<Region | null>((r, scrollTop) => nextRegion(r, box({ scrollHeight, scrollTop })), null)!;
 
-describe('a block of a request is read once its first and its last line were on screen', () => {
+describe('a block of a request is read once every line of it was on screen', () => {
   it('at once when it fits', () => {
     expect(nextRegion(null, box())).toMatchObject({ seen: true, below: 0 });
   });
@@ -52,18 +57,33 @@ describe('a block of a request is read once its first and its last line were on 
     expect(regionNote(r)).toBe('8 more lines hidden below — scroll to read them all');
   });
 
-  it('once it was scrolled to its end, and it stays read when scrolled back', () => {
-    let r = nextRegion(null, box({ scrollHeight: 200 }));
-    r = nextRegion(r, box({ scrollHeight: 200, scrollTop: 100 }));
+  it('once it was scrolled through, and it stays read when scrolled back', () => {
+    const r = scrolled(200, [0, 50, 100, 100]);
     expect(r.seen).toBe(true);
-    r = nextRegion(r, box({ scrollHeight: 200 }));
-    expect(r.seen).toBe(true);
-    expect(regionNote(r)).toContain('5 more lines');
+    const back = nextRegion(r, box({ scrollHeight: 200, shown: [] }));
+    expect(back.seen).toBe(true);
+    expect(regionNote(back)).toContain('5 more lines');
   });
 
-  it('not when its top was never on screen, nor when it is cut on the side', () => {
-    expect(nextRegion(null, box({ topVisible: false })).seen).toBe(false);
-    expect(nextRegion(null, box({ endVisible: false })).seen).toBe(false);
+  // PLIC-31 V7-2: the End key, on a command whose middle line is the one that matters.
+  it('not when it jumped to its end: the middle was never shown, and the block says so', () => {
+    const r = scrolled(6000, [0, 5900, 5900, 5900]);
+    expect(r.seen).toBe(false);
+    expect(regionNote(r)).toBe('290 lines were never on screen — scroll back up to read them');
+    // Nor when the jump is drawn: what flies past was not there at two looks running.
+    expect(scrolled(6000, [0, 1500, 3000, 4500, 5900, 5900]).seen).toBe(false);
+  });
+
+  it('once the missing part was read too, in any order', () => {
+    const up = Array.from({ length: 119 }, (_, i) => 5900 - i * 50);
+    expect(scrolled(6000, [0, 5900, ...up]).seen).toBe(true);
+  });
+
+  it('not when a part of it was off screen or covered, nor when it is cut on the side', () => {
+    expect(nextRegion(null, box({ shown: [{ from: 30, to: 100 }] })).seen).toBe(false);
+    expect(nextRegion(null, box({ shown: [{ from: 0, to: 70 }] })).seen).toBe(false);
+    expect(nextRegion(null, box({ shown: [{ from: 0, to: 40 }, { from: 60, to: 100 }] })).seen).toBe(false);
+    expect(nextRegion(null, box({ shown: [] })).seen).toBe(false);
     const side = nextRegion(null, box({ scrollWidth: 900 }));
     expect(side.seen).toBe(false);
     expect(regionNote(side)).toContain('cut on the side');

@@ -77,6 +77,14 @@ describe('the folder on the card', () => {
     expect(face('Bash', { command: 'ls' })).toContain('session folder C:/wt');
     expect(face('Bash', { command: 'ls' }, { cwd: 'C:/other' })).toContain('in C:/other');
   });
+
+  it('is not said to be a subagent\'s, which may work elsewhere (V7-6)', () => {
+    useStore.setState({ sessions: [{ ...meta, cwd: 'C:/wt' }] });
+    const text = face('Bash', { command: 'ls' }, { agentId: 'a571' });
+    expect(text).toContain('A subagent asks for this');
+    expect(text).toContain("a subagent's call; the session's folder is C:/wt");
+    expect(face('Bash', { command: 'ls' })).not.toContain('subagent');
+  });
 });
 
 describe('a request with a part that was never on screen', () => {

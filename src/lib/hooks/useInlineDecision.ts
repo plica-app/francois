@@ -6,7 +6,7 @@
 // decision that belongs beside the full tool input in the transcript's own card.
 //
 // PLIC-31: an Allow here needs the surface's line to be the whole request (V5-1), that line to have
-// been on screen to its end (V6-3), and its buttons to have stood there for a moment (V6-6).
+// been on screen, all of it (V6-3), and its buttons to have stood there for a moment (V6-6).
 //
 // The card clears itself on `permission.resolved`; a failure has to say so in place, since the
 // card is the only thing on screen that asked — hence `failed`.
@@ -64,6 +64,8 @@ export function saysItAll(ask: PermissionAsk, sessionCwd: string, surface: Pick<
   if (reason !== '' && (surface.showsReason === false || reason.length > REASON_MAX || reason.includes('\n'))) return false;
   // These surfaces show the session, not a folder: one that is not the session's has to be read.
   if (ask.cwd !== '' && !samePath(ask.cwd, sessionCwd)) return false;
+  // Nor do they say that a subagent asks, whose folder is not known (V7-6).
+  if (ask.agentId) return false;
   return askFitsOneLine(ask, surface.maxLine ?? ONE_LINE_MAX);
 }
 

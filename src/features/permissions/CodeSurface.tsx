@@ -20,6 +20,7 @@ export default function CodeSurfaceView({
   onToggle,
   onSeen,
   sessionCwd,
+  subagent = false,
 }: {
   surface: CodeSurface;
   /** undefined ⇒ there is nothing to disclose, so the block is inert. */
@@ -29,6 +30,8 @@ export default function CodeSurfaceView({
   onSeen?: (block: string, seen: boolean | null) => void;
   /** The session's folder: Claude Code names no other, though a subagent or a `cd` may be elsewhere. */
   sessionCwd?: string;
+  /** A subagent asks: the folder is the session's, not known to be its own (PLIC-31 V7-6). */
+  subagent?: boolean;
 }) {
   const label = open === true ? 'Hide the tool input' : 'Show the tool input';
   return (
@@ -41,9 +44,11 @@ export default function CodeSurfaceView({
         {body(surface, (seen) => onSeen?.('body', seen))}
         {surface.fields.length > 0 && (
           <dl className="csurf__fields">
-            {surface.fields.map((f) => (
+            {surface.fields.map((f, i) => (
               <div key={f.key} className="csurf__field">
-                <dt className="csurf__key">{f.key}</dt>
+                <dt className="csurf__key">
+                  <Scrolled text={f.key} onSeen={(seen) => onSeen?.(`name ${i}`, seen)}>{f.key}</Scrolled>
+                </dt>
                 <dd className="csurf__value">
                   <Scrolled text={f.value} onSeen={(seen) => onSeen?.(`field ${f.key}`, seen)}>{f.value}</Scrolled>
                 </dd>
@@ -51,7 +56,7 @@ export default function CodeSurfaceView({
             ))}
           </dl>
         )}
-        <Where surface={surface} sessionCwd={sessionCwd} />
+        <Where surface={surface} sessionCwd={sessionCwd} subagent={subagent} onSeen={(seen) => onSeen?.('where', seen)} />
       </div>
       {onToggle !== undefined && (
         <button
@@ -83,16 +88,18 @@ function Scrolled({ text, onSeen, children }: { text: string; onSeen: OnSeen; ch
   );
 }
 
-/** The faint second line: where it runs, or which file an edit touches. */
-function Where({ surface, sessionCwd }: { surface: CodeSurface; sessionCwd?: string }) {
+/** The faint second line: where it runs, or which file an edit touches. Read whole, like the rest (PLIC-31 V7-4). */
+function Where({ surface, sessionCwd, subagent, onSeen }: { surface: CodeSurface; sessionCwd?: string; subagent: boolean; onSeen: OnSeen }) {
   const { context, counts } = surface.header;
   if (context === '' && counts === null) return null;
+  const lead = subagent ? "a subagent's call; the session's folder is" : context === sessionCwd ? 'session folder' : 'in';
+  const text = surface.kind === 'diff' ? context : `${lead} ${context}`;
   return (
-    <span className="csurf__where">
+    <div className="csurf__where">
       {context !== '' && (
-        <span className="csurf__context" title={context}>
-          {surface.kind === 'diff' ? context : `${context === sessionCwd ? 'session folder' : 'in'} ${context}`}
-        </span>
+        <div className="csurf__context" title={context}>
+          <Scrolled text={text} onSeen={onSeen}>{text}</Scrolled>
+        </div>
       )}
       {counts !== null && (
         <>
@@ -100,7 +107,7 @@ function Where({ surface, sessionCwd }: { surface: CodeSurface; sessionCwd?: str
           <span className="csurf__count csurf__count--del">−{counts.removed}</span>
         </>
       )}
-    </span>
+    </div>
   );
 }
 

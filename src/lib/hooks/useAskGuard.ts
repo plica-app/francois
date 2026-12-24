@@ -38,7 +38,7 @@ export function useAskGuard(blockId: string, ref: RefObject<HTMLElement>): AskGu
   return { armed, accepts: useCallback(() => armed && look(), [armed, look]) };
 }
 
-/** Follows one block of the request: whether it was read to its end, and what it says if not. */
+/** Follows one block of the request: whether all of it has been on screen, and what it says if not. */
 export function useSeenRegion(ref: RefObject<HTMLElement>, text: string): { seen: boolean; note: string | null; scrolls: boolean } {
   const region = useRef<Region | null>(null);
   const [state, setState] = useState<{ text: string; seen: boolean; note: string | null; scrolls: boolean } | null>(null);
@@ -46,7 +46,7 @@ export function useSeenRegion(ref: RefObject<HTMLElement>, text: string): { seen
     region.current = null;
     return onAskTick(() => {
       if (!ref.current) return;
-      const r = nextRegion(region.current, measureRegion(ref.current));
+      const r = nextRegion(region.current, measureRegion(ref.current, region.current?.seen !== true));
       region.current = r;
       const next = { text, seen: r.seen, note: regionNote(r), scrolls: r.scrolls };
       setState((s) => (s && s.text === text && s.seen === next.seen && s.note === next.note && s.scrolls === next.scrolls ? s : next));

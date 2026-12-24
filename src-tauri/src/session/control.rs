@@ -169,11 +169,13 @@ pub enum ControlDecision {
 /// `decision_reason_hook_event` (e.g. `PreToolUse`). A PreToolUse hook that
 /// answers `ask` arrives here even in bypassPermissions mode. Each field is
 /// `None` when absent or blank (every pre-2.1.3xx CLI, and a plain gate).
+/// PLIC-31 V7-6: with it, `agent_id` — which subagent is asking, absent for the main agent.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AskReason {
     pub reason: Option<String>,
     pub kind: Option<String>,
     pub hook_event: Option<String>,
+    pub agent_id: Option<String>,
 }
 
 impl AskReason {
@@ -189,6 +191,7 @@ impl AskReason {
             reason: field("decision_reason"),
             kind: field("decision_reason_type"),
             hook_event: field("decision_reason_hook_event"),
+            agent_id: field("agent_id"),
         }
     }
 
@@ -197,6 +200,7 @@ impl AskReason {
         ask.decision_reason = self.reason;
         ask.decision_reason_type = self.kind;
         ask.decision_reason_hook_event = self.hook_event;
+        ask.agent_id = self.agent_id;
     }
 }
 
@@ -444,9 +448,31 @@ mod tests {
                     reason: Some("stub-gate: ASKME needs confirmation".into()),
                     kind: Some("hook".into()),
                     hook_event: Some("PreToolUse".into()),
+                    agent_id: None,
                 }
             );
         }
+    }
+
+    #[test]
+    fn a_subagents_ask_says_so() {
+        // PLIC-31 V7-6: the shape Claude Code 2.1.357 sends for a subagent's call.
+        let mut v = json!({ "type": "control_request", "request_id": "r", "request": {
+            "subtype": "can_use_tool", "tool_name": "Bash", "input": { "command": "npm test" },
+            "tool_use_id": "toolu_1", "agent_id": "a571cc247d0f15a11" } });
+        let ask = |v: &Value| {
+            let ControlDecision::Permission { input, reason, .. } =
+                decide_control_request(v, false)
+            else {
+                panic!("expected Permission");
+            };
+            let mut ask = crate::permissions::build_ask("Bash", &input, "/r");
+            reason.apply_to(&mut ask);
+            serde_json::to_value(&ask).unwrap()
+        };
+        assert_eq!(ask(&v)["agentId"], "a571cc247d0f15a11");
+        v["request"].as_object_mut().unwrap().remove("agent_id");
+        assert!(ask(&v).get("agentId").is_none());
     }
 
     #[test]
@@ -458,6 +484,7 @@ mod tests {
                 reason: None,
                 kind: Some("rule".into()),
                 hook_event: None,
+                agent_id: None,
             }
         );
     }

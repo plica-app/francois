@@ -125,6 +125,7 @@ impl Ledger {
             input_json,
             input_truncated,
             cwd: cwd.into(),
+            agent_id: None,
             pattern: String::new(),
             pattern_label: String::new(),
             decision_reason: None,

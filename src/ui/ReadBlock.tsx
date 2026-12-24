@@ -1,6 +1,7 @@
 // A block of text someone is asked to approve (PLIC-31 V6-3). It scrolls when it is taller than its
 // box, and says so from its real size — how many lines are still under the fold — never from a guess
-// on the length of the text. `onSeen` tells its card when the whole of it has been on screen.
+// on the length of the text. `onSeen` tells its card when the whole of it has been on screen: a jump
+// to its end leaves the middle unread (V7-2).
 
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useSeenRegion } from '../lib/hooks/useAskGuard';

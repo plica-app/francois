@@ -58,13 +58,17 @@ export interface RegionMeasure {
   clientWidth: number;
   scrollWidth: number;
   lineHeight: number;
-  /** The top / the bottom of its box is on screen, with nothing over it. */
-  topVisible: boolean;
-  endVisible: boolean;
+  /** The parts of the text on screen now, with nothing over them, in px from its first line. */
+  shown: readonly Span[];
+}
+
+export interface Span {
+  from: number;
+  to: number;
 }
 
 export interface Region {
-  /** Its first line and its last line have both been on screen, in this layout. */
+  /** Every line of it has been on screen, in this layout (PLIC-31 V7-2). */
   seen: boolean;
   /** It is taller than its box. */
   scrolls: boolean;
@@ -72,26 +76,62 @@ export interface Region {
   below: number;
   /** It is wider than its box. */
   side: boolean;
-  top: boolean;
-  end: boolean;
+  /** Lines above / below what is shown right now that were never on screen. */
+  missedAbove: number;
+  missedBelow: number;
+  /** What has been on screen so far, sorted and apart; and what was at the last look. */
+  read: readonly Span[];
+  shown: readonly Span[];
   layout: string;
 }
 
+/** Rounding of a scroll position: less than any line. */
+const SLACK_PX = 2;
+
+/** `spans` sorted, those that touch joined. */
+function joined(spans: readonly Span[]): Span[] {
+  const out: Span[] = [];
+  for (const s of [...spans].sort((a, b) => a.from - b.from)) {
+    const last = out[out.length - 1];
+    if (last && s.from <= last.to + SLACK_PX) last.to = Math.max(last.to, s.to);
+    else out.push({ ...s });
+  }
+  return out;
+}
+
+function common(a: readonly Span[], b: readonly Span[]): Span[] {
+  return a.flatMap((x) => b.map((y) => ({ from: Math.max(x.from, y.from), to: Math.min(x.to, y.to) }))).filter((s) => s.to > s.from);
+}
+
+/** How many px of `from`–`to` no span of `read` covers. */
+function missing(read: readonly Span[], from: number, to: number): number {
+  const covered = common(read, [{ from, to }]).reduce((n, s) => n + s.to - s.from, 0);
+  const left = Math.max(0, to - from) - covered;
+  return left > SLACK_PX ? left : 0;
+}
+
+/**
+ * One look at the block. A part counts once it was there at two looks running, so what flies past
+ * while the block jumps to its end does not. The first look counts by itself: nothing moved yet.
+ */
 export function nextRegion(prev: Region | null, m: RegionMeasure): Region {
   const layout = `${m.clientWidth}x${m.clientHeight}/${m.scrollWidth}x${m.scrollHeight}`;
   const before = prev?.layout === layout ? prev : null;
   const hidden = m.scrollHeight - m.clientHeight - m.scrollTop;
   const side = m.scrollWidth - m.clientWidth > 1;
-  const top = before?.top === true || (m.topVisible && m.scrollTop <= 1);
-  const end = before?.end === true || (m.endVisible && hidden <= 1);
+  const read = joined([...(before?.read ?? []), ...(before ? common(before.shown, m.shown) : m.shown)]);
+  const lines = (px: number) => Math.ceil(px / Math.max(1, m.lineHeight));
+  const bottom = m.scrollTop + m.clientHeight;
   return {
-    top,
-    end,
+    read,
+    shown: m.shown,
     side,
     layout,
-    seen: top && end && !side,
+    seen: before?.seen === true || (!side && missing(read, 0, m.scrollHeight) === 0),
+    missedAbove: lines(missing(read, 0, m.scrollTop)),
+    missedBelow: lines(missing(read, bottom, m.scrollHeight)),
     scrolls: m.scrollHeight - m.clientHeight > 1,
-    below: hidden > 1 ? Math.ceil(hidden / Math.max(1, m.lineHeight)) : 0,
+    below: hidden > 1 ? lines(hidden) : 0,
   };
 }
 
@@ -99,6 +139,9 @@ export function nextRegion(prev: Region | null, m: RegionMeasure): Region {
 export function regionNote(r: Region | null): string | null {
   if (r === null) return null;
   if (r.side) return 'This is cut on the side — widen the window to read it all';
+  if (!r.seen && r.missedAbove > 0 && r.missedBelow === 0) {
+    return `${r.missedAbove.toLocaleString('en-US')} line${r.missedAbove === 1 ? ' was' : 's were'} never on screen — scroll back up to read ${r.missedAbove === 1 ? 'it' : 'them'}`;
+  }
   if (r.below > 0) return `${r.below.toLocaleString('en-US')} more line${r.below === 1 ? '' : 's'} hidden below — scroll to read ${r.below === 1 ? 'it' : 'them all'}`;
   return r.scrolls ? 'This is the end — scroll up to read it again' : null;
 }
@@ -139,17 +182,41 @@ export function wholeOnScreen(el: Element | null): Spot | null {
   return { top, left };
 }
 
-export function measureRegion(el: HTMLElement): RegionMeasure {
+/** The rows of `el` that are on screen and uncovered, looked at twice per line down its left edge. */
+function shownRows(el: HTMLElement, lineHeight: number): Span[] {
   const b = document.visibilityState === 'visible' ? insetBox(el) : null;
+  if (b === null) return [];
+  const box = el.getBoundingClientRect();
+  const scale = el.offsetHeight / box.height;
+  const steps = Math.max(1, Math.ceil((b.bottom - b.top) / Math.max(4, lineHeight / scale / 2)));
+  const out: Span[] = [];
+  let run: Span | null = null;
+  for (let i = 0; i <= steps; i += 1) {
+    const y = b.top + ((b.bottom - b.top) * i) / steps;
+    if (!paintedAt(el, b.left, y)) {
+      run = null;
+      continue;
+    }
+    // The first and the last row stand for the edges of the box, which are a corner's rounding away.
+    const from = i === 0 ? 0 : (y - box.top) * scale;
+    const to = i === steps ? el.offsetHeight : (y - box.top) * scale;
+    if (run) run.to = el.scrollTop + to;
+    else out.push((run = { from: el.scrollTop + from, to: el.scrollTop + to }));
+  }
+  return out;
+}
+
+/** `rows: false` once the block was read: only its size and its place are needed then. */
+export function measureRegion(el: HTMLElement, rows = true): RegionMeasure {
+  const lineHeight = parseFloat(getComputedStyle(el).lineHeight) || 18;
   return {
     scrollTop: el.scrollTop,
     clientHeight: el.clientHeight,
     scrollHeight: el.scrollHeight,
     clientWidth: el.clientWidth,
     scrollWidth: el.scrollWidth,
-    lineHeight: parseFloat(getComputedStyle(el).lineHeight) || 18,
-    topVisible: b !== null && paintedAt(el, b.left, b.top),
-    endVisible: b !== null && paintedAt(el, b.left, b.bottom),
+    lineHeight,
+    shown: rows ? shownRows(el, lineHeight) : [],
   };
 }
 

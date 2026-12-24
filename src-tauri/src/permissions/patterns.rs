@@ -281,6 +281,7 @@ pub fn build_ask(tool: &str, input: &Value, cwd: &str) -> PermissionAsk {
         input_json,
         input_truncated,
         cwd: cwd.to_string(),
+        agent_id: None,
         pattern_label: label_for_pattern(&pattern),
         pattern,
         decision_reason: None,
