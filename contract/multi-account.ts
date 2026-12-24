@@ -94,7 +94,7 @@ export type AccountListResponse = Result<Account[]>; // errors: 'INTERNAL'
 // francois:account:add — starts (or re-runs, FR-17) an interactive login
 export interface AccountAddPayload {
   label?: string; // omit → email at login, else 'Account <n>'
-  accountId?: AccountId; // present ⇒ Re-login into an existing row (FR-17)
+  accountId?: AccountId; // present ⇒ Re-login into an existing Claude row, 'default' included (FR-17, A2)
 }
 export interface AccountLoginStarted { loginId: string; cols: number; rows: number }
 export type AccountAddResponse = Result<AccountLoginStarted>;

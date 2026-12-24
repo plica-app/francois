@@ -26,6 +26,25 @@ session-profiles sweep, including its boot-time reconcile and the empty-registry
 `known_ids` always contains the built-in `default` id, so its presence alone proves nothing about
 whether accounts.json was read.
 
+### A2 — 2026-12-24 · every Claude row signs in from Francois, the built-in one included
+
+`account:add` accepts `accountId: 'default'`. A re-login (FR-17), on `default` or on an added row, now
+runs `claude auth login` in the login PTY instead of the onboarding TUI, with no `CLAUDE_CONFIG_DIR`
+for `default`. This replaces FR-13/FR-15/FR-16 **for re-logins only**; a fresh account is unchanged.
+
+- **Success** is exit code 0 followed by `claude auth status` reporting `loggedIn: true`. The identity
+  file is not used: `claude auth login` rewrites it on start, before anyone has signed in, so an
+  mtime check reported success on the old identity.
+- **Nothing is deleted** when a re-login is cancelled, times out or fails: the directory holds the
+  account's history and settings. `~/.claude` is never created, seeded or deleted by a login.
+- **Duplicate identity (FR-14)**: the credentials are already written, so the row shows its new
+  identity and the clash is reported. Renewing the identity a row already had raises nothing.
+- `default` is still never persisted (FR-2); its email and organization are refreshed in memory.
+- FR-23 also recognises `Not logged in · Please run /login`, and the turn's error points to
+  Settings › Accounts.
+- A session left in `error` by such a failure goes back to `idle` when its account signs in again, so
+  the thread continues. Sessions in `error` for any other reason stay there.
+
 ## 1. Summary
 
 Francois can register several Anthropic accounts and run each session under the one the user picks.

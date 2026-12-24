@@ -377,6 +377,15 @@ fn is_endpoint_failure(error: Option<&AppError>) -> bool {
     })
 }
 
+/// The CLI answers a signed-out turn with "run /login", which no session here
+/// can do: say where to sign in instead.
+fn with_sign_in_hint(message: String) -> String {
+    if crate::account::is_credential_failure(&message) && !message.contains("Accounts") {
+        return format!("{message} — sign in again from Settings › Accounts");
+    }
+    message
+}
+
 pub(crate) fn finish_turn_effect(
     app: &AppHandle,
     session_id: &str,
@@ -405,6 +414,13 @@ fn finish_turn_with_error(
     error_msg: Option<String>,
     original_error: Option<AppError>,
 ) -> Option<(String, String)> {
+    let endpoint = is_endpoint_failure(original_error.as_ref());
+    let hinted = |m: String| if endpoint { m } else { with_sign_in_hint(m) };
+    let error_msg = error_msg.map(hinted);
+    let original_error = original_error.map(|e| AppError {
+        message: hinted(e.message),
+        ..e
+    });
     let engine = app.state::<Engine>();
     // A usage/rate-limit failure is TRANSIENT (status::is_transient_failure): the
     // plan window rolls over on its own and NOTHING is emitted at that moment, so
@@ -603,6 +619,14 @@ mod tests {
 
     use crate::session::testenv::TestEnv;
     use crate::session::testutil::{test_engine_with, test_session, FakeTurnControl};
+
+    #[test]
+    fn a_signed_out_turn_says_where_to_sign_in_once() {
+        let hinted = with_sign_in_hint("Not logged in · Please run /login".into());
+        assert!(hinted.ends_with("Settings › Accounts"));
+        assert_eq!(with_sign_in_hint(hinted.clone()), hinted);
+        assert_eq!(with_sign_in_hint("boom".into()), "boom");
+    }
 
     #[test]
     fn a_live_reply_needs_the_child_to_run_as_the_session_is_configured_now() {
