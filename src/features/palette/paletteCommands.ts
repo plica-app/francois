@@ -320,6 +320,20 @@ export function registerBuiltinCommands(): void {
     },
   });
 
+  // see-my-cohorte-tickets — no single-key shortcut, like Code.
+  registerPaletteCommand({
+    id: 'open-cohorte',
+    glyph: '◇',
+    name: 'Cohorte: Tickets',
+    hint: () => 'what waits on you',
+    run: () => {
+      const st = useStore.getState();
+      st.setFocusedPane('main');
+      st.setMainTab(st.mainTab === 'cohorte' ? 'session' : 'cohorte');
+      requestBodyFocusOnClose(); // FR-16 exception: don't restore into a now-hidden pane
+    },
+  });
+
   // 5d — Code (code-editor FR-1): the fourth app-bar destination. No single-key
   // shortcut — Code has none (FR-1), so the palette and the app bar are the doors.
   registerPaletteCommand({

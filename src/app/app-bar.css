@@ -245,6 +245,10 @@
   .app-bar {
     grid-template-columns: 1fr max-content 1fr;
   }
+  /* Five nav entries have to fit at 720px: icons only, the badge stays. */
+  .app-bar__nav-label {
+    display: none;
+  }
   .app-bar__search-text {
     display: none;
   }

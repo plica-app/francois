@@ -794,7 +794,7 @@ describe('empty-input edges', () => {
 
 describe('EMPTY_SECTION_ERRORS', () => {
   it('starts every section clear', () => {
-    expect(EMPTY_SECTION_ERRORS).toEqual({ list: null, identity: null, defaults: null, standards: null });
+    expect(EMPTY_SECTION_ERRORS).toEqual({ list: null, identity: null, defaults: null, standards: null, cohorte: null });
   });
 });
 

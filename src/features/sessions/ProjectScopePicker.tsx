@@ -130,9 +130,9 @@ export function ProjectScopePicker({ onClose, position }: { onClose: () => void;
     onClose();
     if (row.id !== activeProjectId) setActiveProjectId(row.id);
     setActiveSessionId(sessionId);
-    // Same rule as Sidebar.selectSession: picking a session leaves either
-    // app-scoped destination (Overview or GitHub — app-bar.ts).
-    if (mainTab === 'overview' || mainTab === 'github') setMainTab('session');
+    // Same rule as Sidebar.selectSession: picking a session leaves an
+    // app-scoped destination (Overview, GitHub or Cohorte — app-bar.ts).
+    if (mainTab === 'overview' || mainTab === 'github' || mainTab === 'cohorte') setMainTab('session');
   };
 
   const onKeyDown = (e: KeyboardEvent) => {

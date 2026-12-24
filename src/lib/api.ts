@@ -124,6 +124,7 @@ import type {
     WorkflowScript,
 } from '../../contract/workflow-details';
 import { demoInvoke, demoListen } from '../demo/demo';
+import type { CohorteEvent, CohorteTicketsResponse } from '../../contract/cohorte-tickets';
 // pi-turn-controls §5: session_submit / session_clear_queue payload types.
 import type { AgentEvent, AgentTranscript } from '../../contract/agent-tab';
 import type { DndState } from '../../contract/audio-cues';
@@ -844,6 +845,16 @@ export const jiraHandBack = (input: JiraHandBackInput) => ipc<Result<JiraHandBac
 /** Subscribe to francois://jira/event. */
 export function onJiraEvent(cb: (e: JiraEvent) => void): Promise<UnlistenFn> {
   return stream<JiraEvent>('francois://jira/event', cb);
+}
+
+// ---------- cohorte-tickets (francois:cohorte:*) ----------
+
+/** The last known state; the core spawns nothing for it. */
+export const cohorteTickets = () => ipc<CohorteTicketsResponse>('cohorte_tickets');
+
+/** Subscribe to francois://cohorte/event. */
+export function onCohorteEvent(cb: (e: CohorteEvent) => void): Promise<UnlistenFn> {
+  return stream<CohorteEvent>('francois://cohorte/event', cb);
 }
 
 // ---------- github-page (francois:github:*) ----------

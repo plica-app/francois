@@ -61,6 +61,7 @@ import {
   githubRerunDemo,
   githubStepLogFor,
 } from './github-fixtures';
+import { cohorteSnapshot } from './cohorte-fixtures';
 
 // Every guard here and at the call sites tests the `__FRANCOIS_DEMO__` literal
 // DIRECTLY, never an exported `DEMO` const. Vite's `define` substitutes the
@@ -267,6 +268,8 @@ function route(cmd: string, a: Args): unknown {
       // demo fixture has no groups of its own, so the roster's second tier
       // simply never appears here.
       return ok({ projects: PROJECTS, groups: [] });
+    case 'cohorte_tickets':
+      return ok(cohorteSnapshot());
     // The SESSION welcome header's repo facts — a plausible repo, so the capture
     // shows the header populated rather than half-empty.
     case 'project_repo_brief':

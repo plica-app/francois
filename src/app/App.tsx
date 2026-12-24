@@ -5,6 +5,7 @@ import { agentIdFromTab, tabsForSession } from '../lib/agent-tab';
 import AdoptCloudSessionModal from '../features/cloud-sessions/AdoptCloudSessionModal';
 import CodeBackground from '../features/code/CodeBackground';
 import CodeView from '../features/code/CodeView';
+import { initCohorteFeed } from '../lib/cohorteStore';
 import { initJiraFeed } from '../lib/jiraStore';
 import HandBackHost from '../features/jira/HandBackDialog';
 import ExtensionsModal from '../features/extensions/ExtensionsModal';
@@ -36,7 +37,7 @@ import { useStore } from '../lib/store';
 import { useSessionPanelOpen } from '../lib/hooks/useSessionPanelOpen';
 import './app.css';
 import AppBar from './AppBar';
-import { dividerGridArea, isAppScopedTab, isPanelTab, PANEL_TABS, paneGridArea, shellColumns, showsPanes } from './appShell';
+import { dividerGridArea, isAppScopedTab, isPanelTab, PANEL_TABS, paneGridArea, shellColumns, showsPanes, tabAfterScopeWidened } from './appShell';
 import MainPaneBody from './MainPaneBody';
 import RosterDivider from './RosterDivider';
 import SessionRail from './SessionRail';
@@ -198,6 +199,9 @@ function AppShell() {
     // only to actually hear the first tone (FR-10).
     initAudioCues();
     initJiraFeed();
+    // see-my-cohorte-tickets: one app-wide subscription, so the app bar's count is right
+    // before the screen is ever opened.
+    initCohorteFeed();
     // orchestrator FR-21: ONE app-wide subscription to francois://orchestrator/event — feeds the
     // orchestratorStore and the trigger source above (after the sinks, so none misses a plan).
     initOrchestratorFeed();
@@ -300,7 +304,7 @@ function AppShell() {
       // unbound-panes FR-1 (supersedes split-by-4 FR-21, deleted): widening to
       // All projects no longer leaves split — the panes, their focus and their
       // tabs are untouched; only the roster and OVERVIEW re-filter.
-      setMainTab('overview'); // wins over clearAgentTabs' own fallback
+      setMainTab(tabAfterScopeWidened(useStore.getState().mainTab)); // wins over clearAgentTabs' own fallback
     }
   }, [activeProjectId, setMainTab, clearAgentTabs]);
 

@@ -81,7 +81,7 @@ Code retrieval: Serena (`mcp__serena`). Feature branches: `feat/<id>`, fixes `fi
   - request `francois:<domain>:<verb>` → Tauri command `<domain>_<verb>` (snake_case), called via `invoke('<domain>_<verb>', payload)` → `Promise<Result<T>>` (`Result` from `contract/common.ts`). Commands never reject for domain failures — every fallible call resolves to `Result`.
   - event stream `francois:<domain>:event` → Tauri event `francois://<domain>/event`, subscribed via `listen(...)`; payload is a tagged union with a `type` discriminator (e.g. `SessionEvent` in `contract/common.ts`).
   - Any spec text mentioning Electron/`ipcRenderer.invoke`/"main process" predates this binding and reads as: the Tauri mapping above / "Rust core".
-- **Domains**: `app` · `session` · `conversation` · `diff` · `shell` · `agents` · `workflows` · `mcp` · `skills` · `palette` · `cli` · `project` · `standards` · `profiles` · `permissions` · `remote` · `account` · `cloud` · `extensions` · `github` · `editor` · `orchestrator` · `jira`
+- **Domains**: `app` · `session` · `conversation` · `diff` · `shell` · `agents` · `workflows` · `mcp` · `skills` · `palette` · `cli` · `project` · `standards` · `profiles` · `permissions` · `remote` · `account` · `cloud` · `extensions` · `github` · `editor` · `orchestrator` · `jira` · `cohorte`
 - **IDs**: uuid-v4 strings. **Timestamps**: epoch milliseconds (`number`).
 - **Feature ids**: kebab-case. Specs live in `specs/<id>.md` (template `specs/_template.md`, statuses: `draft` → `frozen` → `in-review`).
 - **Naming**: types PascalCase, IPC verbs camelCase, files kebab-case.
@@ -94,7 +94,7 @@ that owns the feature — never in a new top-level file.
 
 - **frontend** (`src/`): `src/features/<feature>/` holds that feature's components, its
   pure helpers, its tests, **and its stylesheet** together (`accounts`, `agents`,
-  `cloud-sessions`, `code`, `commands`, `context`, `conversation`, `diff`,
+  `cloud-sessions`, `code`, `cohorte`, `commands`, `context`, `conversation`, `diff`,
   `extensions`, `github`, `jira`, `mcp`,
   `notifications`, `orchestrator`, `overview`, `palette`, `permissions`, `profiles`, `projects`,
   `questions`, `remote`, `sessions`, `shell`, `skills`, `update`, `usage`,
@@ -129,7 +129,7 @@ that owns the feature — never in a new top-level file.
     files anywhere — import the module directly.
 - **core** (`src-tauri/src/`): each large domain is a module directory (`session/`,
   `diff/`, `permissions/`, `project/`, `profiles/`, `extensions/`, `account/`,
-  `shell/`, `editor/`, `update/`, `github/`, `lsp/`, `vsx/`, `jira/`). Its `mod.rs` owns the **shared data model** — the types whose
+  `shell/`, `editor/`, `update/`, `github/`, `lsp/`, `vsx/`, `jira/`, `cohorte/`). Its `mod.rs` owns the **shared data model** — the types whose
   fields the whole domain touches — and declares the child modules; each child owns one
   concern plus its own `#[cfg(test)] mod tests`. Keeping the model in `mod.rs` is
   deliberate: Rust lets a child read an ancestor's private fields, so children need no
@@ -292,3 +292,4 @@ that owns the feature — never in a new top-level file.
 | `jira-tickets` *(frozen)* | a Jira ticket as the unit of work: REST v3 + API-token `JiraClient` (`RestClient`), Settings › Jira (project ↔ repo mapping, one JQL ≤ 50, templates, four writes), New task *From a ticket*, `SessionMeta.ticket`, roster key + nesting, Ticket tab (hand-checked criteria, session proposals), Hand back — exactly four Jira writes, statuses never guessed (`francois:jira:*`) | session-engine, sessions-sidebar, session-settings-sheet, session-worktree, github-page, projects, durable-sessions, orchestrator |
 | `remove-cohorte-integration` *(frozen)* | the pipeline integration is gone from the app: no pipeline CLI is ever started, no view, setting or shortcut for it, no Jira epic run, no automatic Jira status change; Jira tickets, several Jira accounts and the plain orchestrator are unchanged; a saved epic orchestrator loads as an ordinary session with no role and no fleet (`orchestrator::persist::conducted_an_epic`), the old `jira.json` key is dropped at the next save, and the guard-hook half of `claude-project-health` is removed | jira-tickets, jira-multi-account, orchestrator, cli-companion, claude-project-health, durable-sessions |
 | `jira-multi-account` *(frozen)* | several Jira accounts at once: a registry of connections (a token, client, probe and cache each), ticket identity = site + Jira id, project mappings per connection with an optional JQL each, criteria / statuses per connection, the ticket list in groups with isolated errors, one resolver with no fallback between accounts; amends `jira-tickets` (`francois:jira:removeConnection`, `renameConnection`). Built: the registry and a runtime per connection (MJ-2), ticket identity = site + id everywhere — `ticketUid` / `jira::ticket_uid` (MJ-3); mappings and options per connection, with an optional JQL each, `jira.json` migrated, `jira::resolve` / `src/lib/jira-resolve.ts` (MJ-4), `jira_list` in groups — one query per mapping, its client, its error, its cache (`jira/list.rs`, MJ-5); Settings › Jira per account — *Add a Jira account* included (MJ-6), New task in sections (`ticket-picker-sections.ts`, MJ-7); a ticket is read and written with its own account, resolved again before each write (`jira::route`), and the Ticket tab / Hand back name it (`ticket-account.ts`) (MJ-8) | jira-tickets, projects, durable-sessions, sessions-sidebar |
+| `see-my-cohorte-tickets-and-how-many-wait-for-me` *(frozen)* | read-only Cohorte screen and app-bar count: one `cohorte watch --all --json` stream per (Cohorte folder, WSL distro), lanes decided in the core, an optional `cohorteDir` per project; no other `cohorte` verb, no file of Cohorte's opened (`francois:cohorte:tickets`, `francois:cohorte:event`) | projects, multi-account, wsl-filesystem, app-shell, command-palette |
