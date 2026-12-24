@@ -39,7 +39,7 @@ Conversation-view owns the content of the main pane's **SESSION** tab (`Claude T
 6. **Read history while streaming.** User scrolls up mid-stream; the view unpins and stays put while new blocks keep arriving below the fold. A "↓ jump to latest" pill appears; clicking it scrolls to bottom and re-pins.
 7. **Switch sessions and back.** User presses `2`-then-sidebar-select or clicks another session; SESSION tab shows a hydration state, then that session's transcript, pinned to bottom. Switching back to the first session re-hydrates it (no stale content flash from the second session).
 8. **Session finishes.** `status` becomes `'done'`. Input bar becomes disabled with hint "session ended — press n for a new one"; transcript is left as-is (final state), still scrollable.
-9. **Session errors.** `status` becomes `'error'`. Input bar disables with `SessionMeta.errorMessage` (or a generic fallback) as the hint.
+9. **Session errors.** `status` becomes `'error'`. A banner above the input bar states `SessionMeta.errorMessage` (or a generic fallback) with *Continue* / *Retry*; the input bar stays live (FR-25).
 10. **Run a slash command.** User types `/compact` and presses `Enter`. Text is sent byte-for-byte via `francois:session:send`, no client-side interpretation.
 11. **Multiline compose.** User presses `Shift+Enter` to add a line break, keeps typing, then `Enter` to send the whole multi-line message as one block.
 12. **No active session.** User has no session selected (e.g., first launch, all sessions removed). Main pane shows a centered empty-state hint instead of a transcript.
@@ -81,7 +81,7 @@ Conversation-view owns the content of the main pane's **SESSION** tab (`Claude T
 - **FR-22**: `Shift+Enter` inserts a literal newline and does not send.
 - **FR-23**: Text beginning with `/` is sent through FR-21 unmodified — no client-side slash-command parsing, autocomplete, or interception.
 - **FR-24**: Sending is permitted regardless of `status` being `'running'` or `'idle'` (engine-side FIFO queueing per session-engine).
-- **FR-25**: The input bar is disabled (not focusable/editable, send blocked) when the active session's `status` is `'done'` or `'error'`. When `'done'`, the input area shows the hint "session ended — press n for a new one" in place of the placeholder. When `'error'`, it shows `SessionMeta.errorMessage` if present, else the literal string "session error". Both hints replace the normal placeholder text and use the same faint styling; the `›` prompt glyph dims to `#3a3d45`.
+- **FR-25**: The input bar is disabled (not focusable/editable, send blocked) when the active session's `status` is `'done'`. When `'done'`, the input area shows the hint "session ended — press n for a new one" in place of the placeholder. When `'error'`, the input bar stays live and a banner above it shows `SessionMeta.errorMessage` (else "The turn failed.") with *Retry* (resends the last prompt) and, when the failed turn had already produced something, *Continue* (asks the agent to pick up where it stopped). The `'done'` hint replaces the normal placeholder text and uses the same faint styling; the `›` prompt glyph dims to `#3a3d45`.
 - **FR-26**: If `francois:session:send` resolves `ok: false`, the optimistic block from FR-21 is removed from the transcript, the original text is restored into the input box (not lost), and the error's `message` is shown as a transient inline notice below the input bar for 4 seconds.
 
 **Empty states**

@@ -90,7 +90,7 @@ fn update_codex_settings_with(
             )
         })
         .ok_or_else(|| AppError::new(ErrorCode::SessionNotFound, "no such session"))?;
-    if status::is_terminal(&snapshot.8) {
+    if !status::accepts_turns(&snapshot.8) {
         return Err(AppError::new(
             ErrorCode::SessionNotRunning,
             "session has ended",
@@ -127,7 +127,7 @@ fn update_codex_settings_with(
     }
     let meta = engine
         .with_session_mut(session_id, |s| {
-            if status::is_terminal(&s.status) {
+            if !status::accepts_turns(&s.status) {
                 return Err(AppError::new(
                     ErrorCode::SessionNotRunning,
                     "session has ended",
@@ -941,7 +941,7 @@ pub fn session_switch_model(
     let Some(model_id) = model_id.filter(|m| !m.trim().is_empty()) else {
         return err(ErrorCode::InvalidInput, "model is empty");
     };
-    match engine.with_session(&session_id, |s| !status::is_terminal(&s.status)) {
+    match engine.with_session(&session_id, |s| status::accepts_turns(&s.status)) {
         None => return err(ErrorCode::SessionNotFound, "no such session"),
         Some(false) => return err(ErrorCode::SessionNotRunning, "session has ended"),
         Some(true) => {}
@@ -1000,7 +1000,7 @@ fn switch_model_in_engine(
             if let Err((code, message)) = s.check_capability("modelSwitching") {
                 return Err(AppError::new(code, message));
             }
-            if status::is_terminal(&s.status) {
+            if !status::accepts_turns(&s.status) {
                 return Err(AppError::new(
                     ErrorCode::SessionNotRunning,
                     "session has ended",
@@ -1067,7 +1067,7 @@ pub fn switch_permission_mode_in_engine(
             "runtime sandbox selection is unavailable",
         ));
     }
-    match engine.with_session(session_id, |s| !status::is_terminal(&s.status)) {
+    match engine.with_session(session_id, |s| status::accepts_turns(&s.status)) {
         None => return Err(AppError::new(ErrorCode::SessionNotFound, "no such session")),
         Some(false) => {
             return Err(AppError::new(
@@ -1109,7 +1109,7 @@ pub fn switch_effort_in_engine(
     session_id: &str,
     effort: Option<&str>,
 ) -> Result<SessionMeta, AppError> {
-    match engine.with_session(session_id, |s| !status::is_terminal(&s.status)) {
+    match engine.with_session(session_id, |s| status::accepts_turns(&s.status)) {
         None => return Err(AppError::new(ErrorCode::SessionNotFound, "no such session")),
         Some(false) => {
             return Err(AppError::new(
@@ -1124,7 +1124,7 @@ pub fn switch_effort_in_engine(
             if let Err((code, message)) = s.check_capability("modelSwitching") {
                 return Err(AppError::new(code, message));
             }
-            if status::is_terminal(&s.status) {
+            if !status::accepts_turns(&s.status) {
                 return Err(AppError::new(
                     ErrorCode::SessionNotRunning,
                     "session has ended",
@@ -1204,7 +1204,7 @@ pub fn switch_advisor_in_engine(
 ) -> Result<SessionMeta, AppError> {
     engine
         .with_session_mut(session_id, |s| {
-            if status::is_terminal(&s.status) {
+            if !status::accepts_turns(&s.status) {
                 return Err(AppError::new(
                     ErrorCode::SessionNotRunning,
                     "session has ended",
@@ -1305,7 +1305,7 @@ pub(crate) fn switch_response_mode_in_engine(
     if engine.with_session(session_id, |s| s.is_orchestrator()) == Some(true) {
         return Err(super::orchestrator::fixed_setting("responseMode"));
     }
-    match engine.with_session(session_id, |s| !status::is_terminal(&s.status)) {
+    match engine.with_session(session_id, |s| status::accepts_turns(&s.status)) {
         None => return Err(AppError::new(ErrorCode::SessionNotFound, "no such session")),
         Some(false) => {
             return Err(AppError::new(
@@ -1568,10 +1568,10 @@ pub(crate) fn update_settings_in_engine(
             .ok_or(AppError::new(ErrorCode::SessionNotFound, "no such session"))?;
         return Ok((meta, false));
     }
-    let terminal = engine
-        .with_session(session_id, |s| status::is_terminal(&s.status))
+    let ended = engine
+        .with_session(session_id, |s| !status::accepts_turns(&s.status))
         .ok_or(AppError::new(ErrorCode::SessionNotFound, "no such session"))?;
-    if terminal && patch.touches_run_key() {
+    if ended && patch.touches_run_key() {
         return Err(AppError::new(
             ErrorCode::SessionNotRunning,
             "session has ended",
@@ -1886,25 +1886,43 @@ mod tests {
     fn switch_response_mode_in_engine_rejects_a_terminal_session() {
         // FR-3: a session that can take no further turn has nothing for a
         // next-turn setting to act on.
-        for status in ["done", "error"] {
-            let mut session = test_session();
-            session.status = status.into();
-            let engine = test_engine_with(session);
-            let Err(err) = switch_response_mode_in_engine(
-                &engine,
-                &fake_accounts(),
-                "s1",
-                ResponseMode::Concise,
-            ) else {
-                panic!("expected an error");
-            };
-            assert_eq!(err.code, ErrorCode::SessionNotRunning);
-            // The session is untouched.
-            assert_eq!(
-                engine.with_session("s1", |s| s.response_mode),
-                Some(ResponseMode::Default)
-            );
-        }
+        let mut session = test_session();
+        session.status = status::DONE.into();
+        let engine = test_engine_with(session);
+        let Err(err) =
+            switch_response_mode_in_engine(&engine, &fake_accounts(), "s1", ResponseMode::Concise)
+        else {
+            panic!("expected an error");
+        };
+        assert_eq!(err.code, ErrorCode::SessionNotRunning);
+        // The session is untouched.
+        assert_eq!(
+            engine.with_session("s1", |s| s.response_mode),
+            Some(ResponseMode::Default)
+        );
+    }
+
+    #[test]
+    fn a_failed_session_takes_new_settings_before_its_retry() {
+        // The setting may be the cause: a refused model has to be switched first.
+        let mut session = test_session();
+        session.status = status::ERROR.into();
+        let engine = test_engine_with(session);
+        let accounts = fake_accounts();
+        assert!(switch_permission_mode_in_engine(&engine, &accounts, "s1", "plan").is_ok());
+        assert!(switch_effort_in_engine(&engine, &accounts, "s1", None).is_ok());
+        assert!(
+            switch_response_mode_in_engine(&engine, &accounts, "s1", ResponseMode::Concise).is_ok()
+        );
+        let patch = SessionSettingsPatch {
+            model_id: Some("sonnet".into()),
+            ..Default::default()
+        };
+        let catalog = model_catalog(&["sonnet"]);
+        let (meta, _) =
+            update_settings_in_engine(&engine, &accounts, "s1", &patch, &catalog).unwrap();
+        assert_eq!(meta.model.id, "sonnet");
+        assert_eq!(meta.status, status::ERROR, "settings alone never retry");
     }
 
     fn codex_catalog() -> crate::session::models::ModelCatalog {

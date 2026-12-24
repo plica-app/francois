@@ -300,15 +300,15 @@ describe('composer placeholder (FR-20)', () => {
   });
 
   it('swaps while a pending card exists and reverts after', () => {
-    expect(composerPlaceholder('running', undefined, true)).toBe('Answer above, or type a reply…');
-    expect(composerPlaceholder('running', undefined, false)).toBe('Send a follow-up, or type / for commands');
-    expect(composerPlaceholder('idle', undefined, false)).toBe('Send a follow-up, or type / for commands');
+    expect(composerPlaceholder('running', true)).toBe('Answer above, or type a reply…');
+    expect(composerPlaceholder('running', false)).toBe('Send a follow-up, or type / for commands');
+    expect(composerPlaceholder('idle', false)).toBe('Send a follow-up, or type / for commands');
   });
 
-  it('done/error placeholders win over the question hint', () => {
-    expect(composerPlaceholder('done', undefined, true)).toBe('session ended — press n for a new one');
-    expect(composerPlaceholder('error', 'spawn failed', true)).toBe('spawn failed');
-    expect(composerPlaceholder('error', undefined, false)).toBe('session error');
+  it('done and error win over the question hint', () => {
+    expect(composerPlaceholder('done', true)).toBe('session ended — press n for a new one');
+    expect(composerPlaceholder('error', true)).toBe('Send a follow-up, or type / for commands');
+    expect(composerPlaceholder('error', false)).toBe('Send a follow-up, or type / for commands');
   });
 });
 

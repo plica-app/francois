@@ -73,6 +73,37 @@
   cursor: pointer;
 }
 
+/* a failed turn, pinned above the composer that can answer it */
+.turn-failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  background: var(--tint-danger);
+  border-left: 2px solid var(--state-danger);
+  padding: var(--space-8) var(--space-11);
+  margin: var(--space-6) var(--space-8);
+  flex-shrink: 0;
+  animation: fadeIn 120ms ease-out;
+}
+.turn-failed__text {
+  flex: 1 1 240px;
+  min-width: 0;
+  max-height: 6em;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: text;
+  -webkit-user-select: text;
+  font: var(--type-small);
+  color: var(--state-danger-text);
+}
+.turn-retry {
+  display: flex;
+  gap: var(--space-6);
+  flex-shrink: 0;
+}
+
 /* session-worktree FR-14 bare-checkout notice — same banner geometry as
    .resume-banner, tinted rather than raised so the two never read as the
    same message when both are up. */

@@ -6,6 +6,7 @@ import {
   countRunning,
   formatRelativeTime,
   isBusyStatus,
+  acceptsTurns,
   isTerminalStatus,
   statusNeedsAttention,
   statusPulses,
@@ -90,6 +91,9 @@ describe('status predicates', () => {
   it('treats only done/error as terminal', () => {
     const terminal: SessionStatus[] = ['done', 'error'];
     for (const s of ALL) expect(isTerminalStatus(s)).toBe(terminal.includes(s));
+  });
+  it('lets every session but a closed-out one take a turn, a failed one included', () => {
+    for (const s of ALL) expect(acceptsTurns(s)).toBe(s !== 'done');
   });
   it('partitions every status into busy | terminal | idle, with no overlap', () => {
     for (const s of ALL) {
