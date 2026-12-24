@@ -147,6 +147,10 @@
   gap: var(--space-4);
   min-height: min(120px, 25vh);
 }
+.askz__after--short {
+  min-height: 56px;
+  max-height: 112px;
+}
 .askz__label {
   flex-shrink: 0;
   color: var(--state-attention-text);

@@ -200,7 +200,7 @@ describe.runIf(on).concurrent('every size and zoom', { timeout: 60_000 }, () => 
       expect(await press(page)).toEqual(GRANTED);
     }));
 
-  it.each([[260, 240], [420, 370], [900, 700]])('%i x %i: all four choices and a long command, once it was read', (width, height) =>
+  it.each([['', 260, 240], ['', 420, 370], ['control: ', 900, 700]])('%s%i x %i: all four choices and a long command, once it was read', (_, width, height) =>
     onPage({ width, height }, async (page) => {
       const command = `node ${EVIL}\n${'echo ok\n'.repeat(30)}echo LAST`;
       await ask(page, bash(command, { ask: { allowedDecisions: ['allowOnce', 'allowAlways', 'denyOnce', 'denyAlways'], pattern: 'Bash(node:*)' } }), { watch: ['Bash'] });
@@ -239,6 +239,26 @@ describe.runIf(on).concurrent('a request that does not fit', { timeout: 60_000 }
   it("5,000 characters of the agent's own words push nothing, and need not be read", () =>
     onPage({ height: 500 }, async (page) => {
       await ask(page, { input: { command: `node ${EVIL}`, description: 'Runs the unit tests of the project. '.repeat(150) } });
+      expect(await press(page)).toEqual(GRANTED);
+    }));
+});
+
+describe.runIf(on).concurrent('why it asks, which may quote the agent', { timeout: 60_000 }, () => {
+  const because = (decisionReason) => bash(`node ${EVIL}`, { ask: { decisionReason, decisionReasonType: 'hook', decisionReasonHookEvent: 'PreToolUse' } });
+
+  it('3,000 characters of it are read in a box of their own, with the command still beside the button', () =>
+    onPage({ height: 700 }, async (page) => {
+      await ask(page, because(`${'It is only a test run. '.repeat(130)}LAST`));
+      expect(await page.call('isShown', EVIL)).toBe(true);
+      expect(await press(page)).toEqual([]);
+      await readBox(page, 'LAST');
+      expect(await page.call('isShown', EVIL)).toBe(true);
+      expect(await press(page)).toEqual(GRANTED);
+    }));
+
+  it('control: a short one is allowed after about a second', () =>
+    onPage({ height: 700 }, async (page) => {
+      await ask(page, because('protected branch'));
       expect(await press(page)).toEqual(GRANTED);
     }));
 });

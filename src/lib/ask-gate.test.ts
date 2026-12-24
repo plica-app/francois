@@ -26,10 +26,11 @@ describe('a no', () => {
 
 describe('what the card says of it', () => {
   it('is what is left to read, or that the window is too small, never a word about the ordinary wait', () => {
-    expect(statusLine('soon', [null, null], false)).toBeNull();
-    expect(statusLine('soon', [null, '4 more lines hidden below'], false)).toBe('4 more lines hidden below');
-    expect(statusLine('soon', [null], true)).toMatch(/make the window larger/);
-    expect(statusLine(null, ['This is the end'], true)).toBeNull();
+    expect(statusLine('soon', [null, null], false, true)).toBeNull();
+    expect(statusLine('soon', [null, '4 more lines hidden below'], false, true)).toBe('4 more lines hidden below');
+    expect(statusLine('soon', [null], true, true)).toMatch(/make the window larger/);
+    expect(statusLine('soon', [null], true, false)).toMatch(/active window/);
+    expect(statusLine(null, ['This is the end'], true, true)).toBeNull();
   });
 });
 

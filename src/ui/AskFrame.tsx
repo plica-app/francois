@@ -7,7 +7,7 @@
 //   the warning         ┐ on screen together with that box,
 //   name · who · buttons┘ still, for a moment, or nothing is granted
 //   what is missing     a line of its own, so that it moves nothing as it comes and goes
-//   the other text      a ticket: read as well, but it pushes nothing
+//   the other text      a ticket, the reason of the ask: read as well, but it pushes nothing
 //   the agent's words   its own, said to be; they vouch for nothing and are not required
 //
 // Every hand goes through `answer`, which asks the gate (lib/ask-gate) at that moment.
@@ -15,6 +15,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import type { AskBar } from '../lib/ask-gate';
 import { registerAskZone } from '../lib/ask-keys';
+import { inFront } from '../lib/ask-sight';
 import { useAskGate, useSeenRegion } from '../lib/hooks/useAskGate';
 import { Button, type ButtonKind } from './Button';
 import { ClipText } from './ClipText';
@@ -64,7 +65,8 @@ export interface AskFrameProps {
   /** What the line under the buttons says when nothing is missing. */
   hint?: string;
   error?: string | null;
-  after?: { label: string; text: string } | null;
+  /** `short`: a line or two, most of the time. */
+  after?: { label: string; text: string; short?: boolean } | null;
   said?: string | null;
   /** The zone hears its keys from anywhere in the window; a window over it does not. */
   keys?: boolean;
@@ -178,11 +180,11 @@ export function AskFrame(p: AskFrameProps): JSX.Element {
       </div>
 
       <div className={p.error ? 'askz__status askz__status--error' : 'askz__status'} role="status">
-        {p.error ?? statusLine(gate.bar, unread.map((id) => reads[id]?.note ?? null), late) ?? p.hint}
+        {p.error ?? statusLine(gate.bar, unread.map((id) => reads[id]?.note ?? null), late, !late || inFront()) ?? p.hint}
       </div>
 
       {p.after && (
-        <div className="askz__after">
+        <div className={p.after.short ? 'askz__after askz__after--short' : 'askz__after'}>
           <div className="askz__label">{p.after.label}</div>
           <ReadBox id="after" text={p.after.text} className="askz__other" report={report}>
             <ClipText text={p.after.text} />
@@ -207,9 +209,9 @@ function noHeldKey(e: KeyboardEvent<HTMLDivElement>): void {
 }
 
 /** Why the button is off, when it is worth saying. */
-export function statusLine(bar: AskBar | null, notes: readonly (string | null)[], late: boolean): string | null {
+export function statusLine(bar: AskBar | null, notes: readonly (string | null)[], late: boolean, front: boolean): string | null {
   if (bar === null || bar === 'cut') return null;
-  return notes.find((n) => n !== null) ?? (late ? 'Not all of this is in sight yet: make the window larger, or uncover it' : null);
+  return notes.find((n) => n !== null) ?? (late ? (front ? 'Not all of this is in sight yet: make the window larger, or uncover it' : 'Francois has to be the active window: click in it') : null);
 }
 
 type Read = { seen: boolean; note: string | null };

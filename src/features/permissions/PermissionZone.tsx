@@ -88,6 +88,8 @@ export default function PermissionZone({ sessionId, parked, head }: { sessionId:
       actions={actions}
       hint={actions.length === 0 ? 'No reply choices are available.' : undefined}
       error={error}
+      // hook-diagnostics: why the CLI asks at all. It may quote the agent, so it stays out of the box.
+      after={reason === null ? null : { label: 'Why it asks', text: reason, short: true }}
       said={surface.header.said || null}
       keys
       choices={
@@ -103,12 +105,6 @@ export default function PermissionZone({ sessionId, parked, head }: { sessionId:
       }
     >
       <CodeSurfaceView surface={surface} sessionCwd={meta && revealHidden(meta.cwd ?? '')} subagent={subagent} />
-      {/* hook-diagnostics: why the CLI asks at all. It may quote the agent. */}
-      {reason !== null && (
-        <div className="pcard__why">
-          Why it asks: <ClipText text={reason} />
-        </div>
-      )}
       {rule !== null && (
         <div className="pcard__why">
           Always allow adds this rule {rulePreviewScope(tier)}: <ClipText text={rule} />

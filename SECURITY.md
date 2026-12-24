@@ -78,7 +78,8 @@ it is (R6).
   the full command, every line of it, the text given to a subagent with its options, the script of a
   workflow, a skill's arguments, the whole edit, with the number of unchanged lines it leaves out.
   Right under it come the warning, then the name of the tool and who asks (the session, or a
-  **subagent** of it, whose folder may not be the session's) in the row of the buttons. What the agent
+  **subagent** of it, whose folder may not be the session's) in the row of the buttons. The reason of the ask, if any, comes under them in its own box, to be
+  read too. What the agent
   says of its call comes last, in a small box of its own, as the agent's words. The card in the
   conversation, the session list, the Fleet and the overview lead to the zone and cannot allow
   anything; *Deny* stays there. The start of a mission and the consent of an extension keep their own

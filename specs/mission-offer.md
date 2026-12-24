@@ -482,7 +482,7 @@ session, mission or not.
   takes no focus. *Later* puts one off; *Review* brings it back.
 - **One card.** `src/ui/AskFrame.tsx`, from top to bottom: what is granted (one box of a bounded
   height, which scrolls inside); the warning; the name, who asks, and the buttons in one row; one line,
-  always there, that says what is missing; a mission's ticket (read too, but it pushes nothing); the agent's
+  always there, that says what is missing; a mission's ticket or the reason of the ask (read too, in a box of its own, but it pushes nothing); the agent's
   words, said to be its own, in their own small box, not required.
 - **One gate.** `src/lib/ask-gate.ts` (`askBar`), asked again at each action by the one `answer` of the
   card: click, `1` / `2`…, ⏎, Space, ⌘⏎. A yes needs the whole request, the box + warning + name +
@@ -511,8 +511,8 @@ session, mission or not.
 | Mission card, consent of an extension | their own window, the same card and gate; the mission keeps its 2 s, its fingerprint and its pointer click |
 
 - **Proof**: `scripts/ask-screen/` (opt-in, `FRANCOIS_SCREEN_TESTS=1`), the real `ConversationView` and
-  zone in a headless Chrome, not Tauri's own web view. The tests not named "control" and under 900 px
-  high fail on the code from before the zone.
+  zone in a headless Chrome, not Tauri's own web view. The tests not named "control" fail, but for the
+  windows of 900 px high, where the old card had the room, on the code from before the zone.
 - **What it is worth.** Shown is not read (`SECURITY.md`). What covers Francois's window from outside
   while it keeps the focus is not seen.
 - **Not under it**, as before: one click, no delay, the text shown in full — folder trust, language servers
