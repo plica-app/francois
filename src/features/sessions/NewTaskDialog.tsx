@@ -53,7 +53,7 @@ import { DirectoryField } from './DirectoryField';
 import { ModelCatalogStatus } from '../../ui/ModelCatalogStatus';
 import ModelPicker from './ModelPicker';
 import { advancedRecap, firstPrompt, isStartChord, whereCard } from './new-task';
-import { modelSelectionMismatch, profileRuntimeMismatch } from './new-session-form';
+import { modelSelectionMismatch, profileRuntimeMismatch, wslRuntimeHint } from './new-session-form';
 import { ProfileField } from './ProfileField';
 import { RUNTIME_CHIP_OPTIONS, submitSettingsOnEnter, type SessionSettingsCarryOver } from './session-settings';
 import { GitRow, PermissionsRow, ResponseRow } from './SharedSettingsRows';
@@ -632,9 +632,7 @@ export function NewTaskDialog({
                     </div>
                     {runtime === 'wsl' ? (
                       <div className="new-session-modal__hint new-session-modal__hint--below-chips">
-                        {cwdIsWsl
-                          ? 'WSL directory — claude will run inside your default distro'
-                          : 'runs `claude` inside your default WSL distro (wsl.exe translates the directory)'}
+                        {wslRuntimeHint(cwd.trim())}
                       </div>
                     ) : (
                       cwdIsWsl && (
