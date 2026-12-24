@@ -83,12 +83,22 @@ it is (R6).
   says of its call comes last, in a small box of its own, as the agent's words. The card in the
   conversation, the session list, the Fleet and the overview lead to the zone and cannot allow
   anything; *Deny* stays there. The start of a mission and the consent of an extension keep their own
-  window, under the same rule.
+  window, under the same rule. **The exceptions**, each one click with no wait, and
+  neither in a mission session: the **MCP servers** a repository declares (Settings › MCP and the
+  session's MCP tab: *Approve*, *Approve all*), and **Remote Control**'s *approve & start*, which names
+  the servers without their commands. Read the commands on the MCP page first: an approved server runs
+  with your rights.
   **The rule**, the same for a click, the keys `1`, `2`…, Enter and Space, and checked again as you act:
   the box, the warning, the name and the buttons are whole on screen together, uncovered in Francois's
   window, and have not moved (2 px) for 0.8 s; the window has the focus; and every line of the box was
-  on screen, so a long command is scrolled through in its box, its middle too. A held key answers
-  nothing. A character that draws nothing, looks like a space or
+  on screen, so a long command is scrolled through in its box, its middle too. While that box is
+  scrolled, a line under the buttons says how many lines are above and repeats the first one. A held key
+  answers nothing. **Keys answer only when the zone has the focus**: click in it, or press *Review*.
+  Elsewhere its digits do nothing while a request waits, not even as shortcuts, and any key typed
+  elsewhere, or that came to nothing, starts the wait again. **An agent can take a request back and ask
+  something else in its place**, by stopping a subagent you approved, in some 30 ms: the zone then says
+  "This is no longer the same request" and waits 2 s instead of 0.8 s. While a request waits, Francois
+  shows no tooltip, whose text could be the agent's. A character that draws nothing, looks like a space or
   reverses the text is written out (`⟨U+202E⟩`), and so is every accent piled on a letter past the second;
   no letter draws outside its own line. When the agent asks **several questions**, each one is
   answered on its own, the preview of the option you choose is part of it, and a link is followed by
@@ -97,7 +107,7 @@ it is (R6).
   **What the 0.8 s are worth.** They stop a click or a key meant for something else, and they prove
   that the request was displayed. **They do not prove that you read it**: 0.8 s is not the time to
   read a command, and Francois cannot know whether you did. A long command you scroll quickly
-  to its end counts as shown. Nor does Francois see what is outside its own window: another program
+  to its end counts as shown, and a line in its middle is no longer in sight when you allow it. Nor does Francois see what is outside its own window: another program
   that stays on top of it, or a window partly off the screen, can hide the request while Francois
   still has the focus. What it does is tested in a headless Chrome, not in the web view of the
   installed app. Proven with Claude Code 2.1.357 against a stand-in for the API whose own permission

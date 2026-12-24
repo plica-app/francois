@@ -490,8 +490,24 @@ session, mission or not.
   first look, V9-6), the window visible and focused (`document.hasFocus()`), and every line of every
   part shown (`src/lib/ask-sight.ts`). A look that comes late, a part that is covered, a window that
   loses the focus start the 0.8 s again. A key that refuses waits for the same 0.8 s; a click that
-  refuses does not. A held key answers nothing. `src/lib/ask-gate.test.ts` fails if another file calls
+  refuses does not. A held key answers nothing.
+- **Whose hand** (V10-1, `src/lib/ask-keys.ts`). The keys answer only when the focus is in the zone (a
+  click in it, *Review*, Tab). Elsewhere, while a request waits, its digits are swallowed: they are not
+  shortcuts of the app then. A key pressed elsewhere (Tab and the modifiers aside), a letter typed at the
+  zone, a held key, a key or a click that came too soon start the wait again.
+- **A request that takes the place of another** (`nextShown`, `src/lib/askZoneStore.ts`). When the one shown
+  went away without the person's reply, the next one within 10 s, through an empty zone too, says "This
+  is no longer the same request" and waits 2 s (`ASK_REPLACED_MS`). After a reply, *Later*, *Review* or a
+  change of session it is 0.8 s. Measured with Claude Code 2.1.357, in `plan` and `default`: the main
+  loop's `TaskStop` on a background subagent whose `Bash` waits sends `control_cancel_request` 6 to 9 ms
+  later, and the next ask comes 9 to 22 ms after it, or is there already when a second subagent waits.
+  Each swap costs one approved `Agent` call. A subagent has no `AskUserQuestion`.
+- **One caller.** `src/lib/ask-gate.test.ts` fails if another file calls
   a function that grants, or if anything but the card asks the gate.
+- **No tooltip** while a card is up (V10-8, `src/lib/hooks/useNoTooltips.ts`): the webview draws a `title`
+  outside of the page, where no look sees it. Checked on the attribute; a headless Chrome draws none.
+- **Beside the buttons** once the box is scrolled (V10-2): how many lines are above, and the first line that
+  is neither blank nor a comment. The session's name is cut at 64 characters, the tool on its own line.
 - **Read inside the box.** A line counts once it was there at two looks running, the box standing still;
   a jump to the end leaves the middle unread (V7-2). The first look never counts.
 - **Letters stay in their line** (V9-1). Each line is clipped to its own height (`src/ui/ClipText.tsx`)
