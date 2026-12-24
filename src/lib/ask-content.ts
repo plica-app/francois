@@ -29,26 +29,25 @@ const OFF_BY_DEFAULT: Record<string, readonly string[]> = {
   Edit: ['replace_all'],
 };
 
-const pictographic = /\p{Extended_Pictographic}/u;
+/**
+ * PLIC-31 V6-2: every character that draws nothing, looks like a plain space, or moves what is
+ * around it — by Unicode property, so a new one is covered without being listed. `C` is controls,
+ * formats (bidirectional overrides, tags), surrogates, private and unassigned; `Z` is separators;
+ * then the variation selectors and fillers (default-ignorable). The rest draw a blank although no
+ * property says so: Braille blank, a null note head, the Khitan filler. Nothing is excused, the
+ * joiner and the selector inside an emoji included: a row of them can carry data out unseen.
+ */
+const HIDDEN = /(?![ \n\t])(?:[\p{C}\p{Z}\p{Default_Ignorable_Code_Point}\u2800]|\u{1D159}|\u{16FE4})/gu;
 
 /**
- * `text` with every character that would hide or reorder what is around it spelled out as
- * `⟨U+202E⟩`: controls, zero-width characters, bidirectional overrides, tag characters. A lone
- * carriage return ends a line for PowerShell, so it ends one here too.
+ * `text` with each hidden character spelled out as `⟨U+202E⟩`. A lone carriage return ends a line
+ * for PowerShell, so it ends one here too.
  */
 export function revealHidden(text: string): string {
-  return text
-    .replace(/\r\n/g, '\n')
-    .replace(
-      // eslint-disable-next-line no-control-regex, no-misleading-character-class -- naming them is the point
-      /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u00AD\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180E\u200B-\u200F\u2028-\u202E\u2060-\u206F\u3164\uFEFF\uFFA0\uFFF9-\uFFFB\u{E0000}-\u{E007F}]/gu,
-      (c, at: number, all: string) => {
-        // The joiner inside an emoji is part of the emoji.
-        if (c === '\u200D' && pictographic.test(String.fromCodePoint(all.codePointAt(at + 1) ?? 0))) return c;
-        const mark = `⟨U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}⟩`;
-        return c === '\r' || c === '\u2028' || c === '\u2029' || c === '\u0085' ? `${mark}\n` : mark;
-      },
-    );
+  return text.replace(/\r\n/g, '\n').replace(HIDDEN, (c) => {
+    const mark = `⟨U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}⟩`;
+    return c === '\r' || c === '\u2028' || c === '\u2029' || c === '\u0085' ? `${mark}\n` : mark;
+  });
 }
 
 function parsed(inputJson: string): { value: unknown; ok: boolean } {

@@ -4,6 +4,7 @@
 // imported across feature folders.
 
 import type { PermissionAsk, PermissionDecision } from '../../contract/permission-guardrails';
+import { revealHidden } from './ask-content';
 
 export interface PermissionAction {
   decision: PermissionDecision;
@@ -59,9 +60,9 @@ export function inlineDecisionActions(allowed?: PermissionDecision[]): Permissio
  * and the roster's inline Allow / Deny.
  */
 export function askReasonLine(ask: Pick<PermissionAsk, 'decisionReason' | 'decisionReasonType' | 'decisionReasonHookEvent'>): string | null {
-  const reason = ask.decisionReason?.trim() ?? '';
+  const reason = revealHidden(ask.decisionReason?.trim() ?? '');
   if (reason === '') return null;
   if (ask.decisionReasonType !== 'hook') return reason;
-  const event = ask.decisionReasonHookEvent?.trim() ?? '';
+  const event = revealHidden(ask.decisionReasonHookEvent?.trim() ?? '');
   return event === '' ? `Project hook: ${reason}` : `Project hook (${event}): ${reason}`;
 }

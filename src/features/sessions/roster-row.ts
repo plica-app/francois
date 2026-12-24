@@ -11,6 +11,7 @@
 import type { PermissionAsk, SessionMeta } from '../../../contract/common';
 import { formatContextTokens } from '../../../contract/conversation-view';
 import { displayWslCwd } from '../../../contract/wsl-filesystem';
+import { revealHidden } from '../../lib/ask-content';
 import { askLine } from '../../lib/ask-line';
 import { abbreviate } from '../../lib/path';
 import { UNKNOWN_METRIC } from './runtime-metrics';
@@ -120,7 +121,7 @@ function firstLine(text: string | undefined): string | null {
  * as `mcp  server · tool`.
  */
 export function askPill(ask: PermissionAsk): { prefix: string | null; text: string } {
-  const tool = ask.toolName.trim();
+  const tool = revealHidden(ask.toolName.trim());
   const { code } = askLine(ask);
   if (tool === 'Bash' && code !== '') return { prefix: '$', text: code };
   const mcp = /^mcp__(.+?)__(.+)$/.exec(tool);

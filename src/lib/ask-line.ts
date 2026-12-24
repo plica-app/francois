@@ -40,7 +40,7 @@ const MAX_CODE = ONE_LINE_MAX;
 
 export function askLine(ask: PermissionAsk): AskLine {
   const tool = ask.toolName.trim();
-  const lead = ASK_LEAD[tool] ?? `Wants to use ${tool || 'a tool'}`;
+  const lead = ASK_LEAD[tool] ?? `Wants to use ${revealHidden(tool) || 'a tool'}`;
   // A line break is marked, not flattened: a second command must not read as the end of a comment.
   const flat = revealHidden(ask.summary.trim()).replace(/\s*\n\s*/g, ' ⏎ ').replace(/\s+/g, ' ');
   if (flat === '') return { lead, code: '' };

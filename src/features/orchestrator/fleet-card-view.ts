@@ -149,14 +149,14 @@ export function askTitle(ask: PermissionAsk): string {
   const verb = lead.charAt(0).toLowerCase() + lead.slice(1);
   if (ask.toolName.trim() !== 'Bash') return code === '' ? verb : `${verb} ${code}`;
   const program = /^Bash\((.+):\*\)$/s.exec(ask.pattern)?.[1];
-  return `${verb} ${program ?? 'a command'}`;
+  return `${verb} ${program === undefined ? 'a command' : revealHidden(program)}`;
 }
 
 /** The whole of what is asked for, uncut: the command, the path, or the tool's input when it has neither. */
 export function askCommand(ask: PermissionAsk): { prefix: string; text: string } {
   const tool = ask.toolName.trim();
   const input = ask.inputJson.trim();
-  return { prefix: tool === 'Bash' ? '$' : tool, text: revealHidden(ask.summary.trim() || (input === '{}' ? '' : input)) };
+  return { prefix: tool === 'Bash' ? '$' : revealHidden(tool), text: revealHidden(ask.summary.trim() || (input === '{}' ? '' : input)) };
 }
 
 export function failedLine(card: FleetCard): string {
