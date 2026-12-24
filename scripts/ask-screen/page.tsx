@@ -100,13 +100,17 @@ const SURFACES: Record<string, () => ReactNode> = {
   plan: () => <Plan />,
 };
 
-/** A pane that shows the end of what it holds as soon as it holds it. */
+/** A pane that shows all it holds for a moment — several looks, less than the wait — then only its end. */
 function Pane({ height, width, children }: { height: number; width: number; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    ref.current!.scrollTop = ref.current!.scrollHeight;
-  }, []);
-  return <div ref={ref} id="pane" style={{ height, width, overflow: 'auto' }}>{children}</div>;
+    const t = setTimeout(() => {
+      ref.current!.style.height = `${height}px`;
+      ref.current!.scrollTop = ref.current!.scrollHeight;
+    }, 450);
+    return () => clearTimeout(t);
+  }, [height]);
+  return <div ref={ref} id="pane" style={{ height: 700, width, overflowY: 'scroll' }}>{children}</div>;
 }
 
 // ---------- what the test calls ----------
@@ -176,6 +180,9 @@ host.t = {
   },
   scrollTo(top: number) {
     scroller().scrollTop = top;
+  },
+  scrollBy(by: number) {
+    scroller().scrollTop += by;
   },
   /** One notch: most of what the block shows, so no line is skipped. A jump when `by` is given. */
   scrollInside(selector: string, by?: number) {

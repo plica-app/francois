@@ -355,14 +355,14 @@
   gap: var(--space-8);
 }
 
-/* Never taller nor wider than the room the buttons leave. */
 .pcard__missing {
   flex-basis: 0;
-  overflow: hidden;
   color: var(--text-primary);
   font: var(--type-small);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+/* Two lines fit in the height of a button. */
+.pcard__missing--on {
+  flex-basis: 200px;
 }
 
 .pcard__hint {

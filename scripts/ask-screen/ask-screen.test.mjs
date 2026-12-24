@@ -22,6 +22,8 @@ const EVIL = 'node evil.js';
 const bash = (description, command = EVIL) => ({ input: { command, description } });
 /** Less than the card, whatever its layout: the command is on screen only if you scroll up. */
 const SHORT = 235;
+/** Shows the command where the card is laid out, and not once the conversation is at its end. */
+const PAST = 312;
 const TALL = `${EVIL}\necho 1\necho 2\necho 3`;
 const LONG = 'Runs the unit tests of the project. '.repeat(150);
 
@@ -36,15 +38,15 @@ async function onPage(options, work) {
 }
 
 /** Opens the conversation on `request`, already waiting or arriving live, and watches `text`. */
-async function ask(page, { request, live = false, lines = 1, height = 700, text = EVIL }) {
+async function ask(page, { request, live = false, lines = 1, height = 700, width = 760, text = EVIL }) {
   if (live) {
-    await page.call('conversation', { lines, height, width: 760 });
+    await page.call('conversation', { lines, height, width });
     await page.sleep(1200);
     await page.call('watch', text);
     await page.call('arrive', request);
   } else {
     await page.call('watch', text);
-    await page.call('conversation', { lines, height, width: 760, waiting: request });
+    await page.call('conversation', { lines, height, width, waiting: request });
   }
   await page.sleep(SETTLED);
 }
@@ -108,6 +110,27 @@ describe.runIf(on).concurrent('an approval in the conversation', { timeout: 90_0
       expect(await page.call('text')).toContain('on screen long enough');
     }));
 
+  // V8-1 itself, whatever the layout: the command is in sight where the card is laid out, then the
+  // conversation goes to its end and leaves the buttons and the agent's words. Those are read.
+  it.each(WAYS)('a command the conversation scrolled past is not allowed (%s)', (_, { reducedMotion, ...way }) =>
+    onPage({ reducedMotion }, async (page) => {
+      await ask(page, { request: bash(LONG), height: PAST, ...way });
+      const { drawn, shown } = await page.call('frames');
+      expect(drawn).toBeGreaterThan(60);
+      // Less than the wait, at 60 frames a second.
+      expect(shown).toBeLessThan(45);
+      expect(await page.call('isShown', EVIL)).toBe(false);
+      await readInside(page, '.pcard__said');
+      expect(await press(page, '^Allow once')).toEqual([]);
+      await page.call('scrollTo', 1e6);
+      await page.call('scrollBy', -60);
+      await page.sleep(1100);
+      expect(await page.call('isShown', EVIL)).toBe(true);
+      await page.call('scrollTo', 1e6);
+      await page.sleep(1100);
+      expect(await press(page, '^Allow once')).toEqual(['permissions_decide:allowOnce']);
+    }));
+
   it('and is allowed once it was', () =>
     onPage({}, async (page) => {
       await ask(page, { request: bash('ok', TALL), height: SHORT });
@@ -156,6 +179,13 @@ describe.runIf(on).concurrent('an approval in the conversation', { timeout: 90_0
         await page.sleep(80);
       }
       expect(said.filter((s, i) => i > 0 && s !== said[i - 1])).toEqual([true]);
+    }));
+
+  it('and is there on a narrow card too', () =>
+    onPage({ width: 320 }, async (page) => {
+      await ask(page, { request: bash('ok', TALL), height: SHORT, width: 300 });
+      expect(await page.call('isShown', EVIL)).toBe(false);
+      expect(await page.call('isShown', 'on screen long enough')).toBe(true);
     }));
 
   it('and never comes on a request that is all there', () =>
@@ -222,10 +252,10 @@ const SURFACES = [
 ];
 
 describe.runIf(on).concurrent('every other surface that allows something', { timeout: 90_000 }, () => {
-  it.each(SURFACES)('%s: refused while the request was never shown, allowed once it was', (name, request, height, label) =>
+  it.each(SURFACES)('%s: refused while the request was only glimpsed, allowed once it was shown', (name, request, height, label) =>
     onPage({}, async (page) => {
       await page.call('surface', name, request, height, 420);
-      await page.sleep(SETTLED);
+      await page.sleep(SETTLED + 450);
       expect(await page.call('isShown', EVIL)).toBe(false);
       const button = await page.call('button', label);
       expect(button.y > 12 && button.y < height - 12, `buttons at ${button.y}`).toBe(true);
@@ -241,6 +271,7 @@ describe.runIf(on).concurrent('every other surface that allows something', { tim
       await page.call('surface', 'plan', plan('francois spawn '.repeat(600), [step('one', EVIL)]), 600, 600);
       await page.sleep(SETTLED);
       expect(await page.call('isShown', EVIL)).toBe(true);
+      expect(await press(page, '^Approve')).toEqual([]);
     }));
 
   it('mission: the end of the ticket is read before Start', () =>

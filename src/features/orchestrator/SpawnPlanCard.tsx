@@ -68,8 +68,8 @@ export function SpawnPlanCard({ review }: { review: PlanReview }) {
         ))}
       </div>
 
-      {/* It says nothing the steps under it do not, so it takes a few lines and need not be read. */}
-      <ReadBlock text={revealHidden(pending.argv)} className="plan-card__argv scz" noteClassName="plan-card__note" />
+      {/* A few lines of it at most: the sessions stay by the buttons (V8-1). */}
+      <ReadBlock text={revealHidden(pending.argv)} className="plan-card__argv scz" noteClassName="plan-card__note" onSeen={(seen) => report('argv', seen)} />
 
       <ReadBlock text={text} className="plan-card__steps scz" noteClassName="plan-card__note" onSeen={(seen) => report('steps', seen)} />
 

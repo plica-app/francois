@@ -490,7 +490,8 @@ Fleet, keys — in every session (`src/lib/ask-sight.ts`,
   buttons, which must be whole on screen together for an *Allow*. Every other part is a few lines
   tall and scrolls; the agent's words come after the buttons. This is comfort: the rule above holds
   whatever the layout. The sentence that says something is missing sits in the row of the buttons
-  and moves nothing. Proof: `scripts/ask-screen/` (opt-in, `FRANCOIS_SCREEN_TESTS=1`, a headless
+  and moves nothing (on a
+  narrow card it takes a line under them). Proof: `scripts/ask-screen/` (opt-in, `FRANCOIS_SCREEN_TESTS=1`, a headless
   Chrome, not Tauri's own webview), the real `ConversationView` opened on a waiting request or
   receiving it live, with and without animations.
 - Hidden characters are written out by Unicode property

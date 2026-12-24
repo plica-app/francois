@@ -233,8 +233,9 @@ function PendingPermission({ block, sessionId }: { block: PermissionConversation
             </Button>
           ))}
           {actions.length === 0 && <span className="pcard__hint">No reply choices are available.</span>}
-          {/* In the room left on the row: the sentence moves nothing when it comes or goes (V8-1). */}
-          <span className="pcard__gap pcard__missing" role="status">
+          {/* In the room left on the row, so it moves nothing when it comes or goes (V8-1); on a line of
+              its own when there is none. */}
+          <span className={'pcard__gap pcard__missing' + (missing && !refusedOnly ? ' pcard__missing--on' : '')} role="status">
             {missing && !refusedOnly && 'Not all on screen long enough yet: scroll through it to allow'}
           </span>
           {/* The tier only scopes the two `always` decisions; hovering a `once`
