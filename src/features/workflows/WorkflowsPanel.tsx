@@ -95,7 +95,7 @@ export default function WorkflowsPanel({ sessionId }: { sessionId: string | null
       onClick={() => setFocusedPane('workflows')}
       className={focused ? 'workflows-panel workflows-panel--focused' : 'workflows-panel'}
     >
-      <PanelHeader title="WORKFLOWS" count={runs.size} paneKey={6} focused={focused} />
+      <PanelHeader title="WORKFLOWS" count={runs.size} focused={focused} />
 
       <div className="scz workflows-body">
         {!capability.available ? (

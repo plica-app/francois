@@ -70,7 +70,7 @@ export default function SkillsPanel({ sessionId }: { sessionId: string | null })
 
   return (
     <section onClick={() => setFocusedPane('skills')} className={focused ? 'skills-panel skills-panel--focused' : 'skills-panel'}>
-      <PanelHeader title="SKILLS" count={skills.length} paneKey={5} focused={focused} />
+      <PanelHeader title="SKILLS" count={skills.length} focused={focused} />
 
       <SkillsListBody
           capability={capability}
