@@ -22,6 +22,8 @@ const MAX_CHANGE_ROWS = 12;
 
 export interface Hunk {
   context: { before: string[]; after: string[] };
+  /** Unchanged lines of the fragment left out before and after the context (PLIC-31 V6-9). */
+  omitted: { before: number; after: number };
   removed: string[];
   added: string[];
 }
@@ -50,9 +52,14 @@ export function hunkOf(oldText: string, newText: string): Hunk {
       before: olds.slice(Math.max(0, lead - CONTEXT_LINES), lead),
       after: olds.slice(olds.length - trail, olds.length - trail + CONTEXT_LINES),
     },
+    omitted: { before: Math.max(0, lead - CONTEXT_LINES), after: Math.max(0, trail - CONTEXT_LINES) },
     removed: olds.slice(lead, olds.length - trail),
     added: news.slice(lead, news.length - trail),
   };
+}
+
+function omittedRow(n: number): DiffRow[] {
+  return n > 0 ? [{ kind: 'elision', text: `${n} unchanged line${n === 1 ? '' : 's'} not shown` }] : [];
 }
 
 /**
@@ -69,7 +76,8 @@ export function diffRows(hunks: Hunk[], maxChangeRows: number = MAX_CHANGE_ROWS)
   let dropped = 0;
   for (const h of hunks) {
     const changed = h.removed.length + h.added.length;
-    const budget = Math.max(0, maxChangeRows - rows.filter((r) => r.kind !== 'context').length);
+    const budget = Math.max(0, maxChangeRows - rows.filter((r) => r.kind === 'add' || r.kind === 'del').length);
+    rows.push(...omittedRow(h.omitted.before));
     for (const text of h.context.before) rows.push({ kind: 'context', text });
     let shown = 0;
     for (const text of h.removed) {
@@ -86,6 +94,7 @@ export function diffRows(hunks: Hunk[], maxChangeRows: number = MAX_CHANGE_ROWS)
     }
     if (dropped === 0 || changed <= budget) {
       for (const text of h.context.after) rows.push({ kind: 'context', text });
+      rows.push(...omittedRow(h.omitted.after));
     }
   }
   if (dropped > 0) rows.push({ kind: 'elision', text: `${dropped} more line${dropped === 1 ? '' : 's'}` });

@@ -135,10 +135,10 @@ describe('askCodeSurface — Edit', () => {
     ]);
   });
 
-  it('shows at most two lines of context on each side', () => {
+  it('shows at most two lines of context on each side, and says how many it leaves out (PLIC-31 V6-9)', () => {
     const s = edit('1\n2\n3\n4\nx\n5\n6\n7\n8', '1\n2\n3\n4\ny\n5\n6\n7\n8');
     if (s.kind !== 'diff') throw new Error('kind');
-    expect(s.rows.map((r) => r.text)).toEqual(['3', '4', 'x', 'y', '5', '6']);
+    expect(s.rows.map((r) => r.text)).toEqual(['2 unchanged lines not shown', '3', '4', 'x', 'y', '5', '6', '2 unchanged lines not shown']);
   });
 
   // PLIC-31 V5-1: it used to stop at 12 rows; the block scrolls instead.
