@@ -724,8 +724,8 @@ mod tests {
 
 /// francois:account:cliTools — is each vendor CLI installed on this machine?
 ///
-/// `async` because it spawns up to three bounded `--version` probes; on the
-/// blocking pool they would hold a Tauri worker for as long as the slowest CLI
+/// On the blocking pool because it spawns a bounded `--version` probe per CLI:
+/// run inline they would hold a runtime worker for as long as the slowest CLI
 /// takes to answer.
 ///
 /// Never cached: a user who installs `codex` in a terminal while the modal is
@@ -733,9 +733,9 @@ mod tests {
 /// otherwise. `Result` rather than a bare list for parity with every other
 /// command — a probe has no failure mode of its own, so this only ever resolves
 /// `ok`.
-#[tauri::command(async)]
-pub fn account_cli_tools() -> IpcResult<Vec<CliToolStatus>> {
-    ok(probe_all())
+#[tauri::command]
+pub async fn account_cli_tools() -> IpcResult<Vec<CliToolStatus>> {
+    crate::ipc::blocking(|| ok(probe_all())).await
 }
 
 /// francois:account:installCli — `npm i -g <package>` for one catalog CLI.

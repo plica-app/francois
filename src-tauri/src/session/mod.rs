@@ -99,6 +99,7 @@ mod tools;
 /// ~1000-line ceiling. A CHILD of this module on purpose, same rationale as
 /// `cloud` above: it reads `BufBlock`'s private `streaming` field directly.
 mod transcript_cap;
+mod transcript_hydration;
 mod turn;
 mod usage_probe;
 mod workflow_details;
@@ -281,8 +282,8 @@ pub use tool_images::grant_scope as grant_tool_images_scope;
 pub use persistence::parse_transcript;
 pub use persistence::{
     append_transcript, clear_transcript, compact_all_transcripts, load_persisted, persist,
-    read_transcript, reassign_account_sessions, spawn_transcript_hydration, transcript_path,
-    unlink_project_sessions, valid_session_id,
+    read_transcript, reassign_account_sessions, transcript_path, unlink_project_sessions,
+    valid_session_id,
 };
 pub use remote::{
     __cmd__remote_get, __cmd__remote_start, __cmd__remote_stop, __tauri_command_name_remote_get,
@@ -319,6 +320,7 @@ pub(crate) use step_detail::{
     append_step_detail, build_step_detail, remove_step_detail_sidecar,
     sweep_orphaned_step_detail_sidecars,
 };
+pub use transcript_hydration::spawn_transcript_hydration;
 // FR-10 counterpart for the sidecar — called from main.rs alongside
 // `compact_all_transcripts` on a clean shutdown.
 pub use step_detail::compact_all_step_details;
@@ -1018,6 +1020,9 @@ pub struct Session {
     /// in the persisted transcript" (`getTranscript`'s `hasMore` with no
     /// `before`), computed without re-reading the file.
     transcript_truncated: bool,
+    /// FRAN-177: restored from disk and `block_buffer` not loaded yet — an empty buffer means
+    /// "unknown", not "empty". Cleared by `transcript_hydration`, or by `/clear`.
+    transcript_pending: bool,
     /// plan-view: the running task list `TaskCreate`/`TaskUpdate` calls fold
     /// into. `None` until first touched, then seeded from the newest block
     /// that carries a plan — so a reopened session keeps counting from where
@@ -1246,6 +1251,7 @@ impl Session {
             // `Session::new` callers (session_create, cloud adoption) pass an
             // empty or freshly-hydrated buffer that has never been trimmed.
             transcript_truncated: false,
+            transcript_pending: false,
             plan: None,
             attachments: Vec::new(),
             mcp: HashMap::new(),

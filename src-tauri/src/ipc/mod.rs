@@ -8,9 +8,11 @@
 //  * model — `ModelInfo`, the contract's model shape, built by the session
 //    catalog and by endpoint accounts alike (FR-9).
 
+mod blocking;
 mod error_code;
 mod model;
 
+pub use blocking::blocking;
 pub use error_code::ErrorCode;
 pub use model::{model, ModelInfo};
 

@@ -25,12 +25,12 @@
 
 use super::mcp_approval::{apply_decision, claude_json_path, git_root, node_trusted};
 use super::{norm_path, AgentRuntime, Engine};
-use crate::ipc::{err, ok, AppError, ErrorCode, IpcResult};
+use crate::ipc::{blocking, err, ok, AppError, ErrorCode, IpcResult};
 use crate::permissions::{local_settings_path, read_json_object, write_json_atomic};
 use serde::Serialize;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 
 // ---------- contract shapes (contract/claude-project-health.ts) ----------
 
@@ -238,17 +238,21 @@ fn claude_target_of(
 // ---------- commands ----------
 
 /// francois:session:projectHealth — folder trust diagnostics.
-#[tauri::command(async)]
-pub fn session_project_health(
+#[tauri::command]
+pub async fn session_project_health(
     app: AppHandle,
-    engine: State<'_, Engine>,
     session_id: String,
 ) -> IpcResult<ClaudeProjectHealth> {
-    match claude_target_of(&app, &engine, &session_id) {
-        Ok((cwd, runtime, config_dir)) => ok(project_health(&cwd, &runtime, config_dir.as_deref())),
-        Err(Some(())) => ok(ClaudeProjectHealth::neutral()),
-        Err(None) => err(ErrorCode::SessionNotFound, "no such session"),
-    }
+    blocking(
+        move || match claude_target_of(&app, &app.state::<Engine>(), &session_id) {
+            Ok((cwd, runtime, config_dir)) => {
+                ok(project_health(&cwd, &runtime, config_dir.as_deref()))
+            }
+            Err(Some(())) => ok(ClaudeProjectHealth::neutral()),
+            Err(None) => err(ErrorCode::SessionNotFound, "no such session"),
+        },
+    )
+    .await
 }
 
 /// francois:session:trustFolder — record the folder-trust answer for this

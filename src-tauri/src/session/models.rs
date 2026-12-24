@@ -672,11 +672,14 @@ fn session_models_request(
     }
 }
 
-#[tauri::command(async)]
-pub fn session_models(app: AppHandle, request: CatalogRequest) -> IpcResult<ModelCatalog> {
-    session_models_request(&request.0, |account_id, refresh| {
-        catalog_for_account(&app, account_id, refresh)
+#[tauri::command]
+pub async fn session_models(app: AppHandle, request: CatalogRequest) -> IpcResult<ModelCatalog> {
+    crate::ipc::blocking(move || {
+        session_models_request(&request.0, |account_id, refresh| {
+            catalog_for_account(&app, account_id, refresh)
+        })
     })
+    .await
 }
 
 #[cfg(test)]

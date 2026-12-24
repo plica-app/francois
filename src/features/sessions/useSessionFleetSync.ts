@@ -12,6 +12,7 @@ import { clearPending, resolvePrompt } from '../../lib/pending-queue';
 import { prunePaletteSession } from '../palette/paletteData';
 import { useShellStore } from '../../lib/shellStore';
 import { activityLabel } from './activity';
+import { rosterProbe } from './roster-probes';
 import { pendingQuestionIn, QUESTION_TAIL, questionText, retiresQuestion } from './roster-question';
 import { handleSessionEvent, type SessionEventContext } from './sessionEventHandler';
 
@@ -167,7 +168,7 @@ export function useSessionFleetSync(): SessionFleetSync {
   // The full summary — file count AND the line totals design 12b's settled row
   // shows. Failure leaves all three null, which renders as "unknown", not zero.
   const readDiff = (id: string) => {
-    void diffGetSummary(id).then((res) => {
+    void rosterProbe(() => diffGetSummary(id)).then((res) => {
       if (res.ok) {
         updateDerived(id, {
           fileCount: res.data.files.length,

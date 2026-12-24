@@ -882,52 +882,6 @@ pub fn load_persisted(app: &AppHandle) {
     }
 }
 
-/// core-architecture-fixes FR-9: hydrate every session's transcript on a
-/// background thread, one session at a time, emitting `session.meta` as each
-/// buffer lands. `Engine.sessions` is taken PER SESSION — never held across
-/// the loop — so a live session is never blocked waiting on this thread.
-///
-/// Edge case #6: a session interacted with before its transcript lands must
-/// not lose the buffer a live turn is building. If the session has left
-/// `idle` (a turn started) by the time this reaches it, hydration for that
-/// session is ABANDONED rather than merged — overwriting `block_buffer` here
-/// would clobber blocks the live turn already appended.
-pub fn spawn_transcript_hydration(app: AppHandle) {
-    std::thread::spawn(move || {
-        let engine = app.state::<Engine>();
-        let ids: Vec<String> = engine
-            .sessions
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .keys()
-            .cloned()
-            .collect();
-        for id in ids {
-            // The read itself needs no lock — it is a filesystem read keyed by
-            // session id, same as the old inline call.
-            let mut block_buffer = read_transcript(&app, &id); // FR-5/FR-8
-            let transcript_truncated = trim_transcript(&mut block_buffer, TRANSCRIPT_BUFFER_CAP);
-
-            let meta = {
-                let mut map = engine.sessions.lock().unwrap_or_else(|p| p.into_inner());
-                let Some(s) = map.get_mut(&id) else {
-                    continue; // removed before hydration reached it
-                };
-                if status::is_busy(&s.status) {
-                    // Edge case #6: abandon — a turn already started on this
-                    // session since boot (every persisted session loads as
-                    // `idle`, so leaving it means a real turn began).
-                    continue;
-                }
-                s.block_buffer = block_buffer;
-                s.transcript_truncated = transcript_truncated;
-                s.meta(&app)
-            };
-            emit(&app, SessionEvent::Meta { meta });
-        }
-    });
-}
-
 /// core-architecture-fixes FR-10: the on-disk transcript retention bound —
 /// matches `TRANSCRIPT_BUFFER_CAP` so a compacted file always satisfies the
 /// FR-8 tail read from a cold boot (it IS the tail already). `append_transcript`
@@ -2859,7 +2813,7 @@ fn persisted_session_records(engine: &Engine) -> Vec<Value> {
     list
 }
 
-fn load_session_records(
+pub(super) fn load_session_records(
     engine: &Engine,
     list: Vec<Value>,
     known: &HashSet<String>,
@@ -3027,6 +2981,7 @@ fn load_session_records(
                 agent_blocks_dropped: HashMap::new(),
                 block_buffer,
                 transcript_truncated,
+                transcript_pending: true,
                 plan: None,
                 // session-attachments FR-17: the file of every attachment still
                 // 'staged' is deleted right here, and the record dropped —
