@@ -872,8 +872,7 @@ export interface PermissionAsk {
   patternLabel: string; // human reading of that pattern, e.g. 'npm test (any arguments)'
   /**
    * hook-diagnostics: WHY the CLI is asking — the `can_use_tool` request's
-   * `decision_reason`, trimmed. Absent on every ask raised before this field
-   * existed, and whenever the CLI states none or a blank one.
+   * `decision_reason`, trimmed. Absent when the CLI states none, and on older asks.
    */
   decisionReason?: string;
   /** `decision_reason_type` — 'hook' when a PreToolUse hook answered `ask`; other values pass through verbatim. */
