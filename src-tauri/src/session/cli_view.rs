@@ -238,6 +238,7 @@ mod tests {
         let mut b = test_session();
         b.id = "b".into();
         b.started_at = 10;
+        b.parent_id = Some("a".into());
         let engine = test_engine_with(a);
         engine.sessions_guard().insert("b".into(), b);
         let rows = engine.cli_rows(&fake_accounts());
@@ -245,6 +246,9 @@ mod tests {
         assert_eq!(ids, ["b", "a"]);
         assert_eq!(rows[0].meta["id"], "b");
         assert_eq!(rows[0].meta["startedAt"], 10);
+        // What `sessions.list` filters on (FR-16).
+        assert_eq!(rows[0].meta["parentId"], "a");
+        assert!(rows[1].meta.get("parentId").is_none());
     }
 
     #[test]

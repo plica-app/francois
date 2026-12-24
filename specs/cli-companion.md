@@ -175,8 +175,10 @@ enforced **in the core**, at the socket, not in the CLI.
 - **FR-15 `version`.** No params. `VersionResult { app, protocol }`. Always succeeds.
 - **FR-16 `sessions.list`.** Params `SessionsListParams { parentId? }` (optional). Returns
   `SessionsListResult { sessions: SessionMeta[] }` in session-engine's own creation order, read
-  live (archiving is a roster-only grouping; the core lists every session it tracks). `parentId` filters to that orchestrator's children; until
-  `orchestrator` adds `SessionMeta.parentId`, passing it returns an empty list.
+  live (archiving is a roster-only grouping; the core lists every session it tracks). `parentId` (an exact id)
+  filters to the sessions whose `SessionMeta.parentId` is that session: none → an empty list, an
+  unknown id → `SESSION_NOT_FOUND`. *(Amended 2026-12-24, FRAN-178: it returned an empty list until
+  `orchestrator` added the field.)*
 - **FR-17 `agents.status`.** Params `AgentsStatusParams { sessionId?, cwd? }`, resolved in this
   order: `sessionId` (exact; miss → `SESSION_NOT_FOUND`) → the authenticated caller's own session
   → `cwd` per FR-18 → otherwise `INVALID_INPUT 'agents.status requires sessionId or cwd'`.
@@ -348,7 +350,7 @@ export interface VersionResult {
 
 // ---- sessions.list ----
 export interface SessionsListParams {
-  parentId?: SessionId; // empty result until orchestrator adds SessionMeta.parentId
+  parentId?: SessionId; // only the sessions with this parentId; unknown id → SESSION_NOT_FOUND
 }
 export interface SessionsListResult {
   sessions: SessionMeta[];
