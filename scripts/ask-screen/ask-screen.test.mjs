@@ -90,13 +90,13 @@ async function goOnWriting(page, lines) {
 }
 
 describe.runIf(on).concurrent('V9-2: what comes after the request', { timeout: 60_000 }, () => {
-  const LONG_ENOUGH = `node ${EVIL}\n${'echo ok\n'.repeat(13)}echo end`;
+  const LONG_ENOUGH = `node ${EVIL}\n${'echo ok\n'.repeat(13)}echo LAST`;
 
   // The pane of the review: at each of these heights the old card kept its buttons and lost its command.
   it.each([560, 680, 740, 800, 860, 900])('text and a second request never push it away (window of %i px)', (height) =>
     onPage({ width: 760, height }, async (page) => {
       await ask(page, bash(LONG_ENOUGH), { live: false });
-      await readBox(page, 'echo end');
+      await readBox(page, 'LAST');
       await page.call('scrollBox', EVIL, -1e6);
       await page.sleep(SOON);
       await goOnWriting(page, 10);
@@ -202,28 +202,28 @@ describe.runIf(on).concurrent('every size and zoom', { timeout: 60_000 }, () => 
 
   it.each([[260, 240], [420, 370], [900, 700]])('%i x %i: all four choices and a long command, once it was read', (width, height) =>
     onPage({ width, height }, async (page) => {
-      const command = `node ${EVIL}\n${'echo ok\n'.repeat(30)}echo end`;
-      await ask(page, bash(command, { ask: { allowedDecisions: undefined, pattern: 'Bash(node:*)' } }), { watch: ['Bash'] });
+      const command = `node ${EVIL}\n${'echo ok\n'.repeat(30)}echo LAST`;
+      await ask(page, bash(command, { ask: { allowedDecisions: ['allowOnce', 'allowAlways', 'denyOnce', 'denyAlways'], pattern: 'Bash(node:*)' } }), { watch: ['Bash'] });
       expect(await press(page)).toEqual([]);
-      await readBox(page, 'echo end');
+      await readBox(page, 'LAST');
       expect(await press(page)).toEqual(GRANTED);
     }));
 });
 
 describe.runIf(on).concurrent('a request that does not fit', { timeout: 60_000 }, () => {
-  const LONG = `${'echo ok\n'.repeat(60)}node ${EVIL}\n${'echo ok\n'.repeat(60)}echo end`;
+  const LONG = `${'echo ok\n'.repeat(60)}node ${EVIL}\n${'echo ok\n'.repeat(60)}echo LAST`;
 
   it('is not allowed before it was read, nor after a jump to its end, and says why', () =>
     onPage({}, async (page) => {
       await ask(page, bash(LONG), { watch: ['Bash'] });
       expect(await page.call('text')).toMatch(/more lines? .*below/);
       expect(await press(page)).toEqual([]);
-      await page.call('scrollBox', 'echo end', 1e6);
+      await page.call('scrollBox', 'LAST', 1e6);
       await page.sleep(SOON);
       expect(await press(page)).toEqual([]);
-      await page.call('scrollBox', 'echo end', -1e6);
+      await page.call('scrollBox', 'LAST', -1e6);
       await page.sleep(300);
-      await readBox(page, 'echo end');
+      await readBox(page, 'LAST');
       expect(await press(page)).toEqual(GRANTED);
     }));
 

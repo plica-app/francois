@@ -111,6 +111,18 @@ describe.runIf(on).concurrent('a mission', { timeout: 60_000 }, () => {
       expect(await press(page, '^Start')).toEqual([{ what: 'mission_accept:', missing: [] }]);
     }));
 
+  it.each(['Enter', ' '])('control: never starts by a key: "%s" on Start', (key) =>
+    onPage({ height: 700 }, async (page) => {
+      await page.call('surface', 'mission', missionOf(EVIL));
+      await page.sleep(SOON);
+      await readBox(page, 'mission/D-1');
+      await page.sleep(SOON);
+      expect((await page.call('button', '^Start')).off).toBe(false);
+      await page.call('focusOn', '^Start');
+      await page.key(key);
+      expect((await page.call('sent')).filter((s) => s.what.includes('accept'))).toEqual([]);
+    }));
+
   it('a ticket cannot hide one of its lines under the ink of the next ones (V9-1)', async () => {
     const line = (mark) => `#${mark}${`-${mark}`.repeat(44)}`;
     const picture = async (word) => {

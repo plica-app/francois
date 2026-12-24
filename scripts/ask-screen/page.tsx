@@ -249,6 +249,8 @@ host.t = {
   },
   /** One notch in the box that holds `text`: most of what it shows, so no line is skipped. True at its end. */
   scrollBox(text: string, by?: number) {
+    // A text no one place holds would read as "nothing to scroll".
+    if (placesOf(text).length === 0) throw new Error(`"${text}" is nowhere on the page`);
     const el = boxOf(text);
     if (!el) return true;
     el.scrollTop += by ?? Math.min(100, el.clientHeight * 0.6);
