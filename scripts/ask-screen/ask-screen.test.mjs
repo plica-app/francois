@@ -25,6 +25,12 @@ async function ask(page, request, { live = true, lines = 1, watch = ['Bash', EVI
   await page.sleep(SOON);
 }
 
+/** The zone has the focus: its keys are for it. */
+const into = async (page) => {
+  await page.click(await page.call('spot', 'Allow this command?'));
+  await page.sleep(SOON);
+};
+
 const WAYS = [
   ['opened, short conversation', { live: false }],
   ['opened, long conversation', { live: false, lines: 100 }],
@@ -43,6 +49,7 @@ describe.runIf(on).concurrent('control: an ordinary request', { timeout: 60_000 
   it('is allowed by its key', () =>
     onPage({}, async (page) => {
       await ask(page, bash());
+      await into(page);
       await page.key('1');
       expect((await page.call('sent')).map((s) => s.what)).toEqual(['permissions_decide:allowOnce']);
     }));
@@ -50,6 +57,7 @@ describe.runIf(on).concurrent('control: an ordinary request', { timeout: 60_000 
   it('is denied by its key', () =>
     onPage({}, async (page) => {
       await ask(page, bash());
+      await into(page);
       await page.key('2');
       expect((await page.call('sent')).map((s) => s.what)).toEqual(['permissions_decide:denyOnce']);
     }));
@@ -67,6 +75,7 @@ describe.runIf(on).concurrent('control: an ordinary request', { timeout: 60_000 
       await page.call('conversation', { lines: 1 });
       await page.sleep(600);
       await page.call('arrive', bash());
+      await page.click(await page.call('spot', 'Allow this command?'));
       await page.sleep(250);
       await page.key('1');
       expect(await press(page)).toEqual([]);
@@ -152,7 +161,7 @@ describe.runIf(on).concurrent('V9-2: what comes after the request', { timeout: 6
       await page.key('Enter');
       expect(await page.call('sent')).toEqual(GRANTED);
       await page.call('settle', 'a');
-      await page.sleep(SOON);
+      await into(page);
       await page.key('1', { held: 25 });
       expect(blind(await page.call('sent'))).toEqual([]);
       expect((await page.call('sent')).length).toBeLessThanOrEqual(2);
@@ -267,6 +276,7 @@ describe.runIf(on).concurrent('a zone nobody can be looking at', { timeout: 60_0
   it.each(['blurred', 'control: hidden'])('grants nothing while the window is %s, nor just after', (how) =>
     onPage({}, async (page) => {
       await ask(page, bash());
+      await into(page);
       await page.call('away', how.replace('control: ', ''));
       await page.sleep(300);
       expect(await press(page)).toEqual([]);
@@ -282,6 +292,7 @@ describe.runIf(on).concurrent('a zone nobody can be looking at', { timeout: 60_0
   it('control: grants nothing by a key while something covers it, nor just after', () =>
     onPage({}, async (page) => {
       await ask(page, bash());
+      await into(page);
       await page.call('cover', true);
       await page.sleep(300);
       await page.key('1');

@@ -4,7 +4,7 @@
 
 import type { ReactNode } from 'react';
 import type { SessionId } from '../../../contract/common';
-import { revealHidden, revealInline } from '../../lib/ask-content';
+import { revealHidden, revealInline, shortName } from '../../lib/ask-content';
 import { useAskZone } from '../../lib/askZoneStore';
 import { useOrchestratorStore } from '../../lib/orchestratorStore';
 import { useStore } from '../../lib/store';
@@ -14,7 +14,7 @@ import { planChips, planStepsText, spawnTitle } from './plan-draft';
 import { usePlanDecision } from './usePlanDecision';
 import './orchestrator-plan.css';
 
-export default function PlanZone({ orchestratorId, head }: { orchestratorId: SessionId; head?: ReactNode }): JSX.Element | null {
+export default function PlanZone({ orchestratorId, head, replaces }: { orchestratorId: SessionId; head?: ReactNode; replaces?: boolean }): JSX.Element | null {
   const pending = useOrchestratorStore((s) => s.fleets[orchestratorId]?.pending ?? null);
   const meters = useOrchestratorStore((s) => s.fleets[orchestratorId]?.meters);
   const config = useOrchestratorStore((s) => s.configs[orchestratorId]);
@@ -35,10 +35,12 @@ export default function PlanZone({ orchestratorId, head }: { orchestratorId: Ses
       kind="approval"
       title={spawnTitle(steps.length)}
       head={head}
+      replaces={replaces}
       name={`Spawn ${steps.length} session${steps.length === 1 ? '' : 's'}`}
-      from={`asked by ${revealInline(session ?? 'the orchestrator')}`}
+      from={`asked by ${shortName(session ?? 'the orchestrator')}`}
       // An edited plan is another text: it is read again.
       text={`${argv}\n${text}\n${limits}`}
+      lead={argv}
       cut={held ? 'The plan has unsaved edits: save or revert them to approve.' : null}
       actions={[
         { id: 'approve', label: 'Approve & spawn', grants: true, variant: 'attention', chord: true, busy: deciding === 'approve', disabled: deciding !== null, run: () => decide(requestId, 'approve') },

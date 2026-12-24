@@ -22,8 +22,8 @@ vi.mock('../../lib/store', async (importOriginal) => {
 // PLIC-31: what has been on screen needs a real one; here it is said (ask-gate.test, scripts/ask-screen).
 const screen = vi.hoisted(() => ({ ready: true }));
 vi.mock('../../lib/hooks/useAskGate', () => ({
-  useAskGate: (_request: string, _parts: unknown, state: { whole: boolean }) => ({ bar: !state.whole ? 'cut' : screen.ready ? null : 'soon', allows: () => screen.ready, inSight: () => true }),
-  useSeenRegion: () => ({ seen: screen.ready, note: screen.ready ? null : '4 more lines hidden below', scrolls: false }),
+  useAskGate: (_request: string, _parts: unknown, state: { whole: boolean }) => ({ bar: !state.whole ? 'cut' : screen.ready ? null : 'soon', allows: () => screen.ready, inSight: () => true, placed: true, restart: () => {} }),
+  useSeenRegion: () => ({ seen: screen.ready, note: screen.ready ? null : '4 more lines hidden below', scrolls: false, above: 0 }),
 }));
 
 const meta = { id: 'shown', agentRuntime: 'claude-code', status: 'running' } as SessionMeta;

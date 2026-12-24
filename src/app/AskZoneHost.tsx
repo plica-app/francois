@@ -9,10 +9,10 @@ import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import PermissionZone from '../features/permissions/PermissionZone';
 import PlanZone from '../features/orchestrator/PlanZone';
 import QuestionZone from '../features/questions/QuestionZone';
-import { pickItem, useAskZone, zoneItems } from '../lib/askZoneStore';
+import { nextShown, pickItem, useAskZone, zoneItems, type ZoneItem, type ZoneShown } from '../lib/askZoneStore';
 import { focusedSessionId, focusedTab } from '../lib/layoutStore';
 import { useOrchestratorStore } from '../lib/orchestratorStore';
-import { requestRepliesVersion, subscribeRequestReplies } from '../lib/request-replies';
+import { requestRepliesVersion, subscribeRequestReplies, wasReplied } from '../lib/request-replies';
 import { useStore } from '../lib/store';
 import { Button } from '../ui/Button';
 import { ErrorBoundary } from '../ui/ErrorBoundary';
@@ -41,15 +41,18 @@ export default function AskZoneHost(): JSX.Element | null {
   const asked = target ? zoneItems(parked, target.sessionId, planOf) : [];
   const items = asked.some((i) => !later.has(i.id)) ? asked : zoneItems(parked, front, planInFront);
 
-  const shownId = useRef<string | null>(null);
+  const shown = useRef<{ now: ZoneShown; item: ZoneItem | null }>({ now: { id: null, replaces: false, lostAt: null }, item: null });
   const answeredAt = useRef(0);
   const askedNow = target !== null && target.at !== answeredAt.current;
-  const item = pickItem(items, { target, later }, shownId.current, askedNow);
+  const item = pickItem(items, { target, later }, shown.current.now.id, askedNow);
+  const last = shown.current.item;
+  const waits = (id: string) => last !== null && zoneItems(parked, last.sessionId, useOrchestratorStore.getState().fleets[last.sessionId]?.pending?.requestId).some((i) => i.id === id);
+  const next = nextShown(shown.current.now, item?.id ?? null, Date.now(), (id) => !wasReplied(id) && !waits(id));
   const zone = useRef<HTMLElement>(null);
   const at = target?.at ?? 0;
   useEffect(() => {
-    shownId.current = item?.id ?? null;
-  }, [item?.id]);
+    shown.current = { now: next, item };
+  });
   // The person asked for it: the keys are for it now. A request that comes by itself takes no focus.
   useEffect(() => {
     if (at === 0 || at === answeredAt.current) return;
@@ -70,9 +73,9 @@ export default function AskZoneHost(): JSX.Element | null {
   return (
     <section ref={zone} className="ask-zone" aria-label="Waiting for your answer" tabIndex={-1}>
       <ErrorBoundary label="Approval" resetKey={item.id}>
-        {item.kind === 'permission' && <PermissionZone key={item.id} sessionId={item.sessionId} parked={item.parked} head={head} />}
-        {item.kind === 'question' && <QuestionZone key={item.id} sessionId={item.sessionId} blockId={item.id} questions={item.question.questions!} head={head} />}
-        {item.kind === 'plan' && <PlanZone key={item.id} orchestratorId={item.sessionId} head={head} />}
+        {item.kind === 'permission' && <PermissionZone key={item.id} replaces={next.replaces} sessionId={item.sessionId} parked={item.parked} head={head} />}
+        {item.kind === 'question' && <QuestionZone key={item.id} replaces={next.replaces} sessionId={item.sessionId} blockId={item.id} questions={item.question.questions!} head={head} />}
+        {item.kind === 'plan' && <PlanZone key={item.id} replaces={next.replaces} orchestratorId={item.sessionId} head={head} />}
       </ErrorBoundary>
     </section>
   );

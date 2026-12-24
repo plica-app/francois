@@ -2,7 +2,7 @@
 
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { PermissionAsk, SessionMeta } from '../../contract/common';
-import { pickItem, useAskZone, zoneItems } from './askZoneStore';
+import { LOST_MS, nextShown, pickItem, useAskZone, zoneItems, type ZoneShown } from './askZoneStore';
 import { observeRequestEvent } from './request-replies';
 
 const meta = (id: string) => ({ id, agentRuntime: 'claude-code', status: 'awaiting_approval' }) as SessionMeta;
@@ -79,5 +79,28 @@ describe('the one shown', () => {
     expect(pickItem(items(), state(), 'b', false)).toBeNull();
     state().openAsk(p.id, 'a');
     expect(pickItem(items(), state(), null, true)?.id).toBe('a');
+  });
+});
+
+describe('a request that takes the place of another (V10-1)', () => {
+  const start: ZoneShown = { id: null, replaces: false, lostAt: null };
+  /** `[id, at]` in turn; those of `gone` left without the person's answer. */
+  const play = (steps: [string | null, number][], gone: string[]) => steps.reduce((s, [id, at]) => nextShown(s, id, at, (x) => gone.includes(x)), start);
+
+  it('is known at once, and through an empty zone', () => {
+    expect(play([['a', 0], ['b', 100]], ['a']).replaces).toBe(true);
+    expect(play([['a', 0], [null, 100], ['b', 115]], ['a']).replaces).toBe(true);
+    expect(play([['a', 0], ['b', 100], ['b', 5000]], ['a']).replaces).toBe(true);
+  });
+
+  it('is not one that comes first, after an answer, or much later', () => {
+    expect(play([['a', 0]], []).replaces).toBe(false);
+    expect(play([['a', 0], ['b', 100]], []).replaces).toBe(false);
+    expect(play([['a', 0], [null, 100], ['b', 115]], []).replaces).toBe(false);
+    expect(play([['a', 0], [null, 100], ['b', 100 + LOST_MS]], ['a']).replaces).toBe(false);
+  });
+
+  it('ends with the next answer', () => {
+    expect(play([['a', 0], ['b', 100], ['c', 200]], ['a']).replaces).toBe(false);
   });
 });

@@ -87,6 +87,7 @@ export default function ConsentDialog({ extension, root, onClose, onApplied }: C
         name={revealInline(current.id)}
         from="extension"
         text={`${commands.join('\n')}\n${dir}`}
+        lead={commands[0] ?? dir}
         warning={stale ? STALE_DIALOG_NOTICE : null}
         error={error && sanitizeForDisplay(error.message)}
         actions={[

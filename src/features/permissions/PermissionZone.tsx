@@ -5,7 +5,7 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { PermissionDecision, PermissionTier } from '../../../contract/permission-guardrails';
 import { permissionsDecide, sessionOpenRequestUrl } from '../../lib/api';
-import { revealHidden, revealInline } from '../../lib/ask-content';
+import { revealHidden, revealInline, shortName } from '../../lib/ask-content';
 import { useTimedError } from '../../lib/hooks/useTimedError';
 import { askReasonLine, permissionActions, writesRule } from '../../lib/permission-actions';
 import { requestReplyAvailable, requestReplyPending, submitRequestReply } from '../../lib/request-replies';
@@ -16,12 +16,12 @@ import { ClipText } from '../../ui/ClipText';
 import { tabClassName } from '../../ui/Tab';
 import CodeSurfaceView from './CodeSurface';
 import { actionButtonKind, actionFace, rulePreviewScope, submitDecision, tierLabel } from './permission-card';
-import { askCodeSurface, askTitle } from './permission-code';
+import { askCodeSurface, askTitle, surfaceLead } from './permission-code';
 import './permissions.css';
 
 const TIERS: PermissionTier[] = ['local', 'global'];
 
-export default function PermissionZone({ sessionId, parked, head }: { sessionId: string; parked: RosterAsk; head?: ReactNode }): JSX.Element {
+export default function PermissionZone({ sessionId, parked, head, replaces }: { sessionId: string; parked: RosterAsk; head?: ReactNode; replaces?: boolean }): JSX.Element {
   const { ask, blockId } = parked;
   // FR-6: local by default — a trust decision made in one repo must not leak.
   const [tier, setTier] = useState<PermissionTier>('local');
@@ -80,9 +80,11 @@ export default function PermissionZone({ sessionId, parked, head }: { sessionId:
       kind="approval"
       title={askTitle(surface, ask.toolName)}
       head={head}
+      replaces={replaces}
       name={revealInline(ask.toolName.trim() || 'Tool call')}
-      from={`${subagent ? 'asked by a subagent of' : 'asked by'} ${revealInline(meta?.name ?? 'a session')}`}
+      from={`${subagent ? 'asked by a subagent of' : 'asked by'} ${shortName(meta?.name ?? 'a session')}`}
       text={ask.inputJson}
+      lead={surfaceLead(surface)}
       warning={surface.header.blast}
       cut={surface.whole ? null : 'This request is not shown in full, so it cannot be allowed. Deny it and ask the agent for a smaller step.'}
       actions={actions}

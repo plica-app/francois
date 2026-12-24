@@ -141,3 +141,16 @@ describe('what the conversation scrolled past does not count', () => {
     expect(looks(Array.from({ length: 12 }, (_, i) => ({ top: 300 - i * 3 }))).region!.seen).toBe(false);
   });
 });
+
+describe('what the block says of itself once it is scrolled', () => {
+  it('counts the lines over its top edge, read or not (V10-2)', () => {
+    expect(looks(rest(300, { scrollHeight: 400 })).region!.above).toBe(0);
+    expect(looks(rest(300, { scrollHeight: 400, scrollTop: 90 })).region!.above).toBe(5);
+  });
+
+  it('is never read while a letter is cut inside it (V10-9)', () => {
+    const r = looks(rest(3000, { cut: true })).region;
+    expect(r!.seen).toBe(false);
+    expect(regionNote(r)).toMatch(/cut on the side/);
+  });
+});

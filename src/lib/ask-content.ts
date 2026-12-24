@@ -70,6 +70,20 @@ export function revealInline(text: string): string {
   return revealHidden(text).replace(/[\n\t]/g, (c) => (c === '\n' ? '⟨U+000A⟩' : '⟨U+0009⟩'));
 }
 
+const cut = (text: string, max: number): string => {
+  const letters = [...text];
+  return letters.length > max ? `${letters.slice(0, max - 1).join('')}…` : text;
+};
+
+/** The name of a session beside the buttons: cut, so that it pushes nothing out of sight (V10-4). */
+export const shortName = (name: string): string => cut(revealInline(name), 64);
+
+/** The first line of a revealed text that says something: neither blank nor a `#` comment. */
+export function firstLine(text: string): string {
+  const lines = text.split('\n');
+  return cut((lines.find((l) => !/^\s*(#.*)?$/.test(l)) ?? lines[0]!).trim(), 160);
+}
+
 function parsed(inputJson: string): { value: unknown; ok: boolean } {
   if (inputJson.trim() === '') return { value: {}, ok: true };
   try {

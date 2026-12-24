@@ -15,6 +15,13 @@ describe('a yes', () => {
     expect(askBar('grant', look({ sight: { ...seen, since: 300 } }), 1000)).toBe('soon');
     expect(askBar('grant', look({ unread: true }), 1000)).toBe('unread');
   });
+
+  it('waits 2 s when the request took the place of one that was taken back (V10-1)', () => {
+    const at = (now: number) => look({ replaces: true, sight: { ...seen, at: now } });
+    expect(askBar('grant', at(1900), 1900)).toBe('soon');
+    expect(askBar('refuse', at(1900), 1900)).toBe('soon');
+    expect(askBar('grant', at(2000), 2000)).toBeNull();
+  });
 });
 
 describe('a no', () => {

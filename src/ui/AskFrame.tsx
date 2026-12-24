@@ -12,11 +12,13 @@
 //
 // Every hand goes through `answer`, which asks the gate (lib/ask-gate) at that moment.
 
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import type { AskBar } from '../lib/ask-gate';
-import { registerAskZone } from '../lib/ask-keys';
-import { inFront } from '../lib/ask-sight';
+import { firstLine } from '../lib/ask-content';
+import { registerAskZone, zoneHasFocus } from '../lib/ask-keys';
+import { inFront, onAskTick } from '../lib/ask-sight';
 import { useAskGate, useSeenRegion } from '../lib/hooks/useAskGate';
+import { useNoTooltips } from '../lib/hooks/useNoTooltips';
 import { Button, type ButtonKind } from './Button';
 import { ClipText } from './ClipText';
 import { Icon } from './Icon';
@@ -54,6 +56,10 @@ export interface AskFrameProps {
   /** The content as text, to know a new one, and as it is drawn. */
   text: string;
   children: ReactNode;
+  /** What it starts with, safe to print: repeated by the buttons once the box is scrolled (V10-2). */
+  lead: string;
+  /** It took the place of a request that was taken back: said, and waited for longer (V10-1). */
+  replaces?: boolean;
   /** A field to fill, over the buttons. */
   field?: ReactNode;
   warning?: string | null;
@@ -74,6 +80,8 @@ export interface AskFrameProps {
   onHotkey?: (key: string) => (() => void) | null;
 }
 
+const KEYS_HINT = 'Click in this panel to answer with the keys';
+
 /** Past the wait every request has: then something of it is really out of sight. */
 const LATE_MS = 1600;
 
@@ -82,28 +90,31 @@ export function AskFrame(p: AskFrameProps): JSX.Element {
   const row = useRef<HTMLDivElement>(null);
   const { reads, report } = useReads();
   const unread = ['content', ...(p.warning ? ['warning'] : []), 'name', ...(p.after ? ['after'] : [])].filter((id) => reads[id]?.seen !== true);
-  const gate = useAskGate(p.request, [box, row], { whole: !p.cut, unread: unread.length > 0 });
-  const late = useLate(`${p.request}\n${gate.bar}`);
+  const gate = useAskGate(p.request, [box, row], { whole: !p.cut, unread: unread.length > 0, replaces: p.replaces === true });
+  const late = useLate(`${p.request}\n${gate.bar}\n${gate.placed}`);
+  const listens = useZoneFocus();
+  useNoTooltips();
 
   /** The one way out of the card, for every hand. */
   const answer = (a: AskAction, by: 'click' | 'key') => {
     if (a.disabled || a.busy) return;
-    if (a.grants ? !gate.allows('grant') : by === 'key' && !gate.allows('refuse')) return;
+    if (a.grants ? !gate.allows('grant') : by === 'key' && !gate.allows('refuse')) return gate.restart();
     a.run();
   };
 
-  const live = useRef({ answer, inSight: gate.inSight, allows: gate.allows, p });
-  live.current = { answer, inSight: gate.inSight, allows: gate.allows, p };
+  const live = useRef({ answer, gate, p });
+  live.current = { answer, gate, p };
   const { keys = false } = p;
   useEffect(() => {
     if (!keys) return;
     return registerAskZone({
-      inSight: () => live.current.inSight(),
+      inSight: () => live.current.gate.inSight(),
+      restart: () => live.current.gate.restart(),
       act: (key) => {
         const action = live.current.p.actions.find((a) => a.hotkey === key);
         if (action) return () => live.current.answer(action, 'key');
         const other = live.current.p.onHotkey?.(key) ?? null;
-        return other && (() => { if (live.current.allows('refuse')) other(); });
+        return other && (() => { if (live.current.gate.allows('refuse')) other(); else live.current.gate.restart(); });
       },
     });
   }, [keys]);
@@ -118,6 +129,14 @@ export function AskFrame(p: AskFrameProps): JSX.Element {
     e.stopPropagation();
     answer(action, 'key');
   };
+
+  // A click on a button that is still off (the mouse goes through it): it was meant for something else.
+  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (!(e.target as Element).closest('button:enabled')) gate.restart();
+  };
+
+  const above = reads.content?.above ?? 0;
+  const says = p.error ?? statusLine(gate.bar, unread.map((id) => reads[id]?.note ?? null), late && !gate.placed, !late || inFront()) ?? p.hint;
 
   return (
     <div className="askz" role="group" aria-label={p.title} onKeyDownCapture={noHeldKey} onKeyDown={onKeyDown}>
@@ -135,6 +154,11 @@ export function AskFrame(p: AskFrameProps): JSX.Element {
       {p.field}
 
       <div ref={row} className="askz__decision">
+        {p.replaces && (
+          <div className="askz__replaces" role="alert">
+            This is no longer the same request: the one that was here was taken back.
+          </div>
+        )}
         {p.warning && (
           <div className="askz__warning">
             <Icon name="info" size={13} />
@@ -157,7 +181,7 @@ export function AskFrame(p: AskFrameProps): JSX.Element {
               <ClipText text={p.from} />
             </span>
           </ReadBox>
-          <div className="askz__actions">
+          <div className="askz__actions" onPointerDownCapture={onPointerDown}>
             {p.actions.map((a) => (
               <Button
                 key={a.id}
@@ -179,8 +203,18 @@ export function AskFrame(p: AskFrameProps): JSX.Element {
         </div>
       </div>
 
-      <div className={p.error ? 'askz__status askz__status--error' : 'askz__status'} role="status">
-        {p.error ?? statusLine(gate.bar, unread.map((id) => reads[id]?.note ?? null), late, !late || inFront()) ?? p.hint}
+      <div className="askz__status">
+        {above > 0 && (
+          <span className="askz__above">
+            {above.toLocaleString('en-US')} line{above === 1 ? '' : 's'} above · starts with{' '}
+            <span className="askz__lead">
+              <ClipText text={firstLine(p.lead)} />
+            </span>
+          </span>
+        )}
+        <span className={p.error ? 'askz__says askz__says--error' : 'askz__says'} role="status">
+          {says ?? (keys && !listens && above === 0 ? KEYS_HINT : null)}
+        </span>
       </div>
 
       {p.after && (
@@ -214,7 +248,7 @@ export function statusLine(bar: AskBar | null, notes: readonly (string | null)[]
   return notes.find((n) => n !== null) ?? (late ? (front ? 'Not all of this is in sight yet: make the window larger, or uncover it' : 'Francois has to be the active window: click in it') : null);
 }
 
-type Read = { seen: boolean; note: string | null };
+type Read = { seen: boolean; note: string | null; above: number };
 type Report = (id: string, read: Read | null) => void;
 
 function useReads(): { reads: Readonly<Record<string, Read>>; report: Report } {
@@ -239,12 +273,19 @@ function useLate(what: string): boolean {
   return late === what;
 }
 
+/** The keys are heard: said when they are not. */
+function useZoneFocus(): boolean {
+  const [on, setOn] = useState(false);
+  useEffect(() => onAskTick(() => setOn(zoneHasFocus())), []);
+  return on;
+}
+
 /** A part that has to be read: it scrolls when it is taller than its box, and says so to the card. */
 function ReadBox({ id, boxRef, text, className, report, children }: { id: string; boxRef?: RefObject<HTMLDivElement>; text: string; className: string; report: Report; children: ReactNode }) {
   const own = useRef<HTMLDivElement>(null);
   const ref = boxRef ?? own;
-  const { seen, note, scrolls } = useSeenRegion(ref, text);
-  useEffect(() => report(id, { seen, note }), [id, report, seen, note]);
+  const { seen, note, scrolls, above } = useSeenRegion(ref, text);
+  useEffect(() => report(id, { seen, note, above }), [id, report, seen, note, above]);
   useEffect(() => () => report(id, null), [id, report]);
   return (
     <div ref={ref} className={`${className} scz`} tabIndex={scrolls ? 0 : undefined} role={scrolls ? 'group' : undefined} aria-label={scrolls ? 'Full text' : undefined}>

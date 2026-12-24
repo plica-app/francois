@@ -7,6 +7,7 @@ import type { AppError, SessionId } from '../../../contract/common';
 import { orchestratorDecide } from '../../lib/api';
 import { useMounted } from '../../lib/hooks/useMounted';
 import { useOrchestratorStore } from '../../lib/orchestratorStore';
+import { noteReply } from '../../lib/request-replies';
 import { decideInput } from './plan-draft';
 
 type Decision = 'approve' | 'deny';
@@ -27,6 +28,7 @@ export function usePlanDecision(orchestratorId: SessionId): PlanDecision {
   const decide = (requestId: string, decision: Decision, reason?: string) => {
     if (inFlight.current) return;
     inFlight.current = true;
+    noteReply(requestId, true);
     setDeciding(decision);
     setError(null);
     const input = decideInput(requestId, decision, reason);
@@ -34,6 +36,7 @@ export function usePlanDecision(orchestratorId: SessionId): PlanDecision {
     // any mounted check — the store outlives this view.
     const decided = () => useOrchestratorStore.getState().markDecided(orchestratorId, input.requestId);
     const fail = (failure: AppError | null) => {
+      noteReply(requestId, false);
       inFlight.current = false;
       const gone = failure?.code === 'ORCH_REQUEST_NOT_PENDING';
       if (gone) decided();

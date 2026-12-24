@@ -181,13 +181,12 @@ describe.runIf(on).concurrent('what the page cannot see', { timeout: 60_000 }, (
       expect(await page.call('tooltip')).toBeNull();
       await page.hover(await page.call('button', ALLOW));
       expect(await page.call('tooltip')).toBeNull();
-      const attach = await page.call('titled', 'Attach files');
-      await page.hover(attach);
+      await page.hover(await page.call('titled', 'Attach files'));
       expect(await page.call('tooltip')).toBeNull();
       await page.call('withdraw', 'a');
       await page.sleep(300);
       await page.hover({ x: 5, y: 5 });
-      await page.hover(attach);
+      await page.hover(await page.call('titled', 'Attach files'));
       expect(await page.call('tooltip')).toBe('Attach files');
     }));
 

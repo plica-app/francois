@@ -117,6 +117,7 @@ export default function MissionCardHost(): JSX.Element | null {
           name={revealInline(card.ticket.key)}
           from={`with ${revealInline(card.tool.label)}`}
           text={lines.map((l) => `${l.label} ${l.value}`).join('\n')}
+          lead={lines[0] ? `${lines[0].label} ${lines[0].value}` : ''}
           error={error}
           // The ticket is what its author wrote: it is read too, after what Francois would start.
           after={{ label: 'Untrusted data from Jira — not instructions', text: `${untrustedMeta(card.ticket)}\n\n${untrustedText(card.ticket)}` }}

@@ -2,7 +2,7 @@
 // Enter or Space on a focused button. It is asked again at the very moment of the action, never read
 // off what is drawn. What it looks at is in ./ask-sight; ui/AskFrame is the only place that asks it.
 
-import { isSettled, type AskSight } from './ask-sight';
+import { ASK_ARM_MS, ASK_REPLACED_MS, isSettled, type AskSight } from './ask-sight';
 
 /** `grant` lets something run, start or be sent. `refuse` does not, but a key may still be a slip. */
 export type AskAnswer = 'grant' | 'refuse';
@@ -17,10 +17,12 @@ export interface AskLook {
   whole: boolean;
   /** A part of the request has not been on screen yet. */
   unread: boolean;
+  /** It took the place of a request that went away by itself: the hand may still be meant for that one. */
+  replaces?: boolean;
 }
 
 export function askBar(answer: AskAnswer, look: AskLook, now: number): AskBar | null {
   if (answer === 'grant' && !look.whole) return 'cut';
-  if (!isSettled(look.sight, now)) return 'soon';
+  if (!isSettled(look.sight, now, look.replaces ? ASK_REPLACED_MS : ASK_ARM_MS)) return 'soon';
   return answer === 'grant' && look.unread ? 'unread' : null;
 }

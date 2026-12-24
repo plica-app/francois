@@ -15,6 +15,15 @@ export function subscribeRequestReplies(listener: () => void): () => void {
 
 let version = 0;
 
+/** Requests the person replied to, from any surface: one that goes away otherwise was taken back. */
+const replied = new Set<string>();
+export const wasReplied = (id: string): boolean => replied.has(id);
+/** `on: false` when the reply did not go through. */
+export function noteReply(id: string, on: boolean): void {
+  if (on) replied.add(id);
+  else replied.delete(id);
+}
+
 /** Grows with each change of a request, in any session: what a reader of the ones below subscribes to. */
 export function requestRepliesVersion(): number {
   return version;
@@ -82,11 +91,14 @@ export async function submitRequestReply(meta: SessionMeta | null | undefined, b
   if (!meta || !requestReplyAvailable(meta, blockId)) return { ok: false, error: { code: 'RUNTIME_UNSUPPORTED', message: 'This request is no longer available.' } };
   const state = forSession(meta);
   setReply(state, blockId, 'submitting');
+  noteReply(blockId, true);
   try {
     const result = await send();
+    if (!result.ok) noteReply(blockId, false);
     if (!result.ok && state.requests.get(blockId) === 'submitting') setReply(state, blockId, 'pending');
     return result;
   } catch (error) {
+    noteReply(blockId, false);
     if (state.requests.get(blockId) === 'submitting') setReply(state, blockId, 'pending');
     throw error;
   }

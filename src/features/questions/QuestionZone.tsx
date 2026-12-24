@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { QuestionOption, SessionQuestion } from '../../../contract/common';
 import { sessionAnswerQuestion } from '../../lib/api';
-import { revealHidden, revealInline } from '../../lib/ask-content';
+import { revealHidden, shortName } from '../../lib/ask-content';
 import { requestReplyAvailable, requestReplyPending, submitRequestReply } from '../../lib/request-replies';
 import { useStore } from '../../lib/store';
 import { AskFrame, type AskAction } from '../../ui/AskFrame';
@@ -16,7 +16,7 @@ import { InlineMarkdown } from '../conversation/MarkdownView';
 import { advanceStep, buildAnswers, displayLabel, initialSelections, isRecommended, nextStep, pickOption, sectionComplete, setFreeText, submitAnswers, type SectionSelection } from './question-card';
 import './questions.css';
 
-export default function QuestionZone({ sessionId, blockId, questions, head }: { sessionId: string; blockId: string; questions: SessionQuestion[]; head?: ReactNode }): JSX.Element | null {
+export default function QuestionZone({ sessionId, blockId, questions, head, replaces }: { sessionId: string; blockId: string; questions: SessionQuestion[]; head?: ReactNode; replaces?: boolean }): JSX.Element | null {
   const [sel, setSel] = useState<SectionSelection[]>(() => initialSelections(questions));
   const [step, setStep] = useState(0);
   // PLIC-31 V7-1: the questions the person answered from the screen. The others are never sent.
@@ -96,9 +96,11 @@ export default function QuestionZone({ sessionId, blockId, questions, head }: { 
       kind="question"
       title="The agent asks you"
       head={head}
+      replaces={replaces}
       name={total > 1 ? `Question ${shown + 1} of ${total}` : 'Question'}
-      from={`asked by ${revealInline(meta?.name ?? 'a session')}`}
+      from={`asked by ${shortName(meta?.name ?? 'a session')}`}
       text={JSON.stringify(q)}
+      lead={revealHidden(q.question)}
       actions={actions}
       error={error}
       after={previews.length > 0 ? { label: 'Preview of your choice', text: previews.join('\n\n') } : null}

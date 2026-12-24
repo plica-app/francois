@@ -70,3 +70,22 @@ export function pickItem(items: readonly ZoneItem[], s: Pick<AskZoneState, 'targ
   const byId = (id: string | null | undefined) => open.find((i) => i.id === id);
   return (askedNow ? byId(s.target?.id) : undefined) ?? byId(shownId) ?? byId(s.target?.id) ?? open[0] ?? null;
 }
+
+/** What the zone showed last, to know what the next one takes the place of. */
+export interface ZoneShown {
+  id: string | null;
+  /** It took the place of a request that went away without the person's answer. */
+  replaces: boolean;
+  /** When such a request left the zone empty. */
+  lostAt: number | null;
+}
+
+/** Past this an empty zone is a new start: no hand is still on its way to what was there. */
+export const LOST_MS = 10_000;
+
+/** `takenBack`: the request is over and the person did not answer it — an agent can do that at will (V10-1). */
+export function nextShown(prev: ZoneShown, id: string | null, now: number, takenBack: (id: string) => boolean): ZoneShown {
+  if (id === prev.id) return prev;
+  const lostAt = prev.id === null ? prev.lostAt : takenBack(prev.id) ? now : null;
+  return { id, lostAt: id === null ? lostAt : null, replaces: id !== null && lostAt !== null && now - lostAt < LOST_MS };
+}

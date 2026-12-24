@@ -6,6 +6,8 @@
 
 /** How long a request must have been on screen, whole and still, before anything allows it. */
 export const ASK_ARM_MS = 800;
+/** The same, when it took the place of a request that went away without the person's answer (V10-1). */
+export const ASK_REPLACED_MS = 2000;
 /** More than this is a move (V9-6). Nothing moves the zone by itself, so only a rounding is excused. */
 const MOVE_PX = 2;
 /** How often the screen is looked at while a request waits. */
@@ -47,8 +49,8 @@ export function nextSight(prev: AskSight | null, spots: readonly Spot[] | null, 
 }
 
 /** All of it on screen, together and still, for long enough. */
-export function isSettled(sight: AskSight | null, now: number): boolean {
-  return sight !== null && now - sight.at <= ASK_GAP_MS && now - sight.since >= ASK_ARM_MS;
+export function isSettled(sight: AskSight | null, now: number, wait = ASK_ARM_MS): boolean {
+  return sight !== null && now - sight.at <= ASK_GAP_MS && now - sight.since >= wait;
 }
 
 // ---------- a block of the request, which may scroll ----------
@@ -60,6 +62,8 @@ export interface RegionMeasure extends Spot {
   clientWidth: number;
   scrollWidth: number;
   lineHeight: number;
+  /** A letter wider than the box is cut inside it, which no scroll width says (V10-9). */
+  cut?: boolean;
   /** The parts of the text on screen now, with nothing over them, in px from its first line. */
   shown: readonly Span[];
 }
@@ -74,7 +78,8 @@ export interface Region {
   seen: boolean;
   /** It is taller than its box. */
   scrolls: boolean;
-  /** Lines under the fold right now. */
+  /** Lines over the top edge, and under the fold, right now. */
+  above: number;
   below: number;
   /** It is wider than its box. */
   side: boolean;
@@ -137,7 +142,7 @@ export function nextRegion(prev: Region | null, m: RegionMeasure, now: number): 
   const layout = `${m.clientWidth}x${m.clientHeight}/${m.scrollWidth}x${m.scrollHeight}`;
   const before = prev?.layout === layout ? prev : null;
   const hidden = m.scrollHeight - m.clientHeight - m.scrollTop;
-  const side = m.scrollWidth - m.clientWidth > 1;
+  const side = m.scrollWidth - m.clientWidth > 1 || m.cut === true;
   const known = before?.trail[before.trail.length - 1];
   const unbroken = before && (!known || now - known.at <= ASK_GAP_MS) ? recent(before.trail, now, ASK_ARM_MS) : [];
   const trail = before ? [...unbroken, { top: m.top, left: m.left, at: now, box: moved(m.shown, -m.scrollTop) }] : [];
@@ -156,6 +161,7 @@ export function nextRegion(prev: Region | null, m: RegionMeasure, now: number): 
     missedAbove: lines(missing(read, 0, m.scrollTop)),
     missedBelow: lines(missing(read, bottom, m.scrollHeight)),
     scrolls: m.scrollHeight - m.clientHeight > 1,
+    above: m.scrollTop > 1 ? lines(m.scrollTop) : 0,
     below: hidden > 1 ? lines(hidden) : 0,
   };
 }
@@ -249,6 +255,7 @@ export function measureRegion(el: HTMLElement, rows = true): RegionMeasure {
     clientWidth: el.clientWidth,
     scrollWidth: el.scrollWidth,
     lineHeight,
+    cut: rows && [...el.querySelectorAll('.clip-text')].some((c) => c.scrollWidth - c.clientWidth > 1),
     shown: rows ? shownRows(el, lineHeight) : [],
   };
 }

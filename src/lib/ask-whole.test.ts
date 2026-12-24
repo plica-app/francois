@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { PermissionAsk } from '../../contract/common';
-import { revealHidden } from './ask-content';
+import { firstLine, revealHidden, shortName } from './ask-content';
 import { askLine } from './ask-line';
 import { askReasonLine } from './permission-actions';
 
@@ -65,5 +65,19 @@ describe('the reason of an ask', () => {
     expect(askReasonLine({ decisionReason: 'ok \u202E no', decisionReasonType: 'hook', decisionReasonHookEvent: 'Pre\u200BToolUse' })).toBe(
       'Project hook (Pre⟨U+200B⟩ToolUse): ok ⟨U+202E⟩ no',
     );
+  });
+});
+
+describe('what stands by the buttons', () => {
+  it('is the first line that says something', () => {
+    expect(firstLine('\n  \n# run the tests\n  node evil.js\necho ok')).toBe('node evil.js');
+    expect(firstLine('# only a comment')).toBe('# only a comment');
+    expect(firstLine('')).toBe('');
+    expect(firstLine('x'.repeat(500))).toHaveLength(160);
+  });
+
+  it('is a session name that cannot push the rest away (V10-4)', () => {
+    expect(shortName('mission\u202E PLIC-31')).toBe('mission⟨U+202E⟩ PLIC-31');
+    expect([...shortName('👍'.repeat(500))]).toHaveLength(64);
   });
 });
