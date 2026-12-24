@@ -112,8 +112,12 @@ export function useSessionFleetSync(): SessionFleetSync {
   const setSessionActivity = useStore((s) => s.setSessionActivity);
   const updateSessionSteps = useStore((s) => s.updateSessionSteps);
   const markRunningSince = useStore((s) => s.markRunningSince);
-  const setPendingAsk = useStore((s) => s.setPendingAsk);
-  const setPendingQuestion = useStore((s) => s.setPendingQuestion);
+  const parkAsk = useStore((s) => s.parkAsk);
+  const settleAsk = useStore((s) => s.settleAsk);
+  const dropAsks = useStore((s) => s.dropAsks);
+  const parkQuestion = useStore((s) => s.parkQuestion);
+  const settleQuestion = useStore((s) => s.settleQuestion);
+  const dropQuestions = useStore((s) => s.dropQuestions);
   const clearRosterSignals = useStore((s) => s.clearRosterSignals);
 
   const [hydrationError, setHydrationError] = useState<AppError | null>(null);
@@ -192,8 +196,9 @@ export function useSessionFleetSync(): SessionFleetSync {
     void getTranscript(id, { limit: QUESTION_TAIL }).then((res) => {
       if (!res.ok) return;
       const st = useStore.getState();
-      if (st.pendingQuestion.has(id) || st.sessions.find((s) => s.id === id)?.status !== 'awaiting_input') return;
-      setPendingQuestion(id, pendingQuestionIn(res.data.blocks));
+      if (st.pendingQuestions.has(id) || st.sessions.find((s) => s.id === id)?.status !== 'awaiting_input') return;
+      const question = pendingQuestionIn(res.data.blocks);
+      if (question) parkQuestion(id, question);
     });
   };
 
@@ -272,7 +277,10 @@ export function useSessionFleetSync(): SessionFleetSync {
         const prev = useStore.getState().sessions.find((session) => session.id === sessionId);
         patchStatus(sessionId, status);
         trackWaiting(sessionId, prev?.status, status, Date.now());
-        if (retiresQuestion(prev?.status, status)) setPendingQuestion(sessionId, null);
+        if (retiresQuestion(prev?.status, status)) dropQuestions(sessionId);
+        // The turn is over, so is every ask it parked (request-replies closes them on the same event):
+        // one left behind would stand in front of the next turn's.
+        if (!isBusyStatus(status)) dropAsks(sessionId);
         // design 12b: the RUNNING row's elapsed runs from the moment the turn
         // went busy and keeps running ACROSS a parked approval — the process is
         // still alive and the clock is what says how long it has been waiting.
@@ -316,7 +324,10 @@ export function useSessionFleetSync(): SessionFleetSync {
         if (event.event.kind !== 'run.state') return;
         const status = useStore.getState().sessions.find((session) => session.id === event.sessionId)?.status;
         if (status) trackWaiting(event.sessionId, status, status, Date.now());
-        if (status && !isBusyStatus(status)) updateSessionSteps(event.sessionId, stopSteps);
+        if (status && !isBusyStatus(status)) {
+          updateSessionSteps(event.sessionId, stopSteps);
+          dropAsks(event.sessionId);
+        }
       },
       onAgentUpdate: (agent) => {
         const owner = useStore.getState().sessions.find((session) => session.id === agent.sessionId);
@@ -369,19 +380,18 @@ export function useSessionFleetSync(): SessionFleetSync {
       },
       onPermissionAsked: (sessionId, blockId, ask) => {
         updateSessionSteps(sessionId, parkSteps);
-        setPendingAsk(sessionId, { blockId, ask });
+        parkAsk(sessionId, { blockId, ask });
       },
       onPermissionResolved: (sessionId, blockId) => {
-        // Only the ask actually on screen: a late resolution for an older block
-        // must not clear the row's CURRENT one.
-        if (useStore.getState().pendingAsk.get(sessionId)?.blockId === blockId) setPendingAsk(sessionId, null);
+        // By block, wherever it stands in the queue: the row's CURRENT one may be another.
+        settleAsk(sessionId, blockId);
       },
       onQuestionAsked: (sessionId, blockId, questions) => {
         const text = questionText(questions);
-        setPendingQuestion(sessionId, text === null ? null : { blockId, text });
+        parkQuestion(sessionId, { blockId, text: text ?? 'Asked you a question.' });
       },
       onQuestionResolved: (sessionId, blockId) => {
-        if (useStore.getState().pendingQuestion.get(sessionId)?.blockId === blockId) setPendingQuestion(sessionId, null);
+        settleQuestion(sessionId, blockId);
       },
       onCleared: (sessionId) => {
         clearRosterSignals(sessionId);

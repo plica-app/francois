@@ -256,6 +256,14 @@
   min-width: 0;
   font: inherit;
 }
+/* Read in the order it runs, right-to-left letters or not (PLIC-31 V6-2). */
+.roster-row__command code {
+  direction: ltr;
+  unicode-bidi: bidi-override;
+}
+.roster-row__reason {
+  overflow-wrap: anywhere;
+}
 /* Allow stands under this line, so a narrow roster wraps it rather than cut it. */
 .roster-row__command-whole {
   white-space: pre-wrap;

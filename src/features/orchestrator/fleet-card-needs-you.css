@@ -46,6 +46,18 @@
 .fleet-ask__cmd:focus-visible {
   outline: 1px solid var(--border-focus);
 }
+/* Read in the order it runs, right-to-left letters or not (PLIC-31 V6-2). */
+.fleet-ask__cmd {
+  direction: ltr;
+  unicode-bidi: bidi-override;
+}
+.fleet-ask__note {
+  color: var(--text-primary);
+  font: var(--type-small);
+}
+.fleet-ask__reason {
+  overflow-wrap: anywhere;
+}
 /* Allow stands under it, so a narrow card wraps it rather than cut it. */
 .fleet-ask__cmd--short {
   overflow-wrap: anywhere;

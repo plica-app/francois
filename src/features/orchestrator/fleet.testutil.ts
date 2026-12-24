@@ -25,7 +25,7 @@ export function step(index: number, name: string, state: FleetStepState, over: P
 }
 
 export function child(id: string, status: SessionStatus, over: Partial<SessionMeta> = {}): SessionMeta {
-  return { id, name: id, status, parentId: 'orch', startedAt: 0, lastActivityAt: 0, contextUsedTokens: 0, contextLimitTokens: 0, ...over } as SessionMeta;
+  return { id, name: id, status, cwd: '/r', parentId: 'orch', startedAt: 0, lastActivityAt: 0, contextUsedTokens: 0, contextLimitTokens: 0, ...over } as SessionMeta;
 }
 
 export function fleet(steps: FleetStep[], over: Partial<FleetState> = {}, meters: Partial<FleetState['meters']> = {}): FleetState {

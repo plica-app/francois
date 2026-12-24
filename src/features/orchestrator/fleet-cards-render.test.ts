@@ -3,7 +3,7 @@
 
 import { createElement, type FunctionComponent } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppError, PermissionAsk, SessionMeta } from '../../../contract/common';
 import type { FleetState } from '../../../contract/orchestrator';
 import { submitRequestReply } from '../../lib/request-replies';
@@ -15,6 +15,15 @@ import { FleetCardDone } from './FleetCardDone';
 import { FleetCardFailed } from './FleetCardFailed';
 import { ApprovalAsk, FleetCardNeedsYou, QuestionAsk } from './FleetCardNeedsYou';
 import { FleetCardQueued } from './FleetCardQueued';
+
+// PLIC-31 V6-3, V6-6: what the screen has shown needs a real one; here it is said (ask-sight.test).
+const screen = vi.hoisted(() => ({ armed: true, seen: true }));
+vi.mock('../../lib/hooks/useAskGuard', async (original) => ({
+  ...(await original<typeof import('../../lib/hooks/useAskGuard')>()),
+  useAskGuard: () => ({ armed: screen.armed, accepts: () => screen.armed }),
+  useSeenRegion: () => ({ seen: screen.seen, note: screen.seen ? null : '4 more lines hidden below', scrolls: false }),
+}));
+beforeEach(() => Object.assign(screen, { armed: true, seen: true }));
 
 const f: FleetState = fleet([
   step(1, 'run', 'active', { sessionId: 'c1' }),
@@ -145,6 +154,18 @@ describe('a card that needs you', () => {
     const labels = (over: Partial<PermissionAsk>) => decisions(approval('b1', over)).map((d) => d.label);
     expect(labels({ toolName: 'PowerShell', summary: '' })).toEqual(['Open', 'Deny']);
     expect(labels({ summary: 'ls #\nrm x', inputJson: JSON.stringify({ command: 'ls #\nrm x' }) })).toEqual(['Open', 'Deny']);
+  });
+
+  it('keeps Allow off until the request has been on screen a moment, and to its end', () => {
+    for (const not of [{ armed: false }, { seen: false }]) {
+      Object.assign(screen, { armed: true, seen: true }, not);
+      expect(decisions(approval('b1')).map((d) => d.off)).toEqual([false, false, true]);
+    }
+    expect(approval('b1')).toContain('4 more lines hidden below');
+  });
+
+  it('offers no Allow on a command of another folder than the session’s: no line says so here', () => {
+    expect(decisions(approval('b1', { cwd: '/elsewhere' })).map((d) => d.label)).toEqual(['Open', 'Deny']);
   });
 
   it('says why a hook asks, as the roster does', () => {

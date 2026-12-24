@@ -136,7 +136,7 @@ export function ConductorCard({ session, state, ctx, ask, note }: ConductorCardP
 
 /** The conductor's own question, failure or Cohorte ask — the words any NEEDS YOU row uses. */
 function OwnNote({ session, note }: { session: SessionMeta; note: string | null }) {
-  const question = useStore((s) => s.pendingQuestion.get(session.id)?.text ?? null);
+  const question = useStore((s) => s.pendingQuestions.get(session.id)?.[0]?.text ?? null);
   if (note !== null) return <AttentionNote text={note} kind="note" />;
   if (session.status === 'error') return <AttentionNote text={attentionNote(session)} kind="danger" />;
   if (session.status === 'awaiting_input') return <AttentionNote text={attentionNote(session, question)} kind="question" />;

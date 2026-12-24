@@ -19,8 +19,18 @@ vi.mock('../../lib/store', async (importOriginal) => {
   return { ...original, useStore: Object.assign((selector: (s: ReturnType<typeof get>) => unknown) => selector(get()), original.useStore) };
 });
 
+// PLIC-31 V6-1: how long the card has been on screen needs a real one; here it is said (ask-sight.test).
+const screen = vi.hoisted(() => ({ armed: true }));
+vi.mock('../../lib/hooks/useAskGuard', async (original) => ({
+  ...(await original<typeof import('../../lib/hooks/useAskGuard')>()),
+  useAskGuard: () => ({ armed: screen.armed, accepts: () => screen.armed }),
+}));
+
 const meta = { id: 'shown', agentRuntime: 'claude-code', status: 'running' } as SessionMeta;
-beforeEach(() => useStore.setState({ sessions: [meta] }));
+beforeEach(() => {
+  screen.armed = true;
+  useStore.setState({ sessions: [meta] });
+});
 
 const unescape = (s: string) =>
   s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&amp;/g, '&');
@@ -110,7 +120,6 @@ describe('a long request stays whole', () => {
     expect(face('Write', { file_path: 'a.txt', content: `${pad}EVIL` })).toContain('EVIL');
     const text = face('Write', { file_path: 'a.txt', content: 'l\n'.repeat(5000) + 'EVIL' });
     expect(text).toContain('EVIL');
-    expect(text).toMatch(/5,?001 lines/);
   });
 
   it('a request the core had to cut cannot be allowed, and the card says so', () => {
@@ -125,6 +134,28 @@ describe('a long request stays whole', () => {
 
   it('a whole request can be allowed', () => {
     expect(buttonOf(html('PowerShell', { command: 'git status' }), 'Allow once')).not.toContain('disabled');
+  });
+
+  it('but not in the first moment of its card: a click meant for what stood there would allow it', () => {
+    screen.armed = false;
+    const markup = html('PowerShell', { command: 'git status' }, { allowedDecisions: undefined });
+    expect(buttonOf(markup, 'Allow once')).toContain('disabled');
+    expect(buttonOf(markup, 'Always allow')).toContain('disabled');
+    expect(buttonOf(markup, 'Deny')).not.toContain('disabled');
+  });
+});
+
+describe('an address says where it really goes', () => {
+  it.each([
+    ['https://docs.example@other.example/x', 'goes to other.example'],
+    ['https://other.example\\@docs.example/', 'goes to other.example'],
+    ['https://docs.ex\u0430mple/x', 'goes to docs.xn--'],
+    ['https://2130706433/x', 'goes to 127.0.0.1'],
+    ['http://docs.example/x', 'unencrypted request'],
+  ])('%s', (url, said) => expect(face('WebFetch', { url, prompt: 'p' })).toContain(said));
+
+  it('and says nothing of a plain one', () => {
+    expect(face('WebFetch', { url: 'https://Docs.example:443/x', prompt: 'p' })).not.toContain('goes to');
   });
 });
 

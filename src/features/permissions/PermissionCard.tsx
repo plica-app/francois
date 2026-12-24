@@ -7,20 +7,22 @@ import { requestReplyAvailable, requestReplyPending, submitRequestReply } from '
 // ./permission-code (unit-tested); this file is DOM assembly + card-local UI
 // state (chosen tier, disclosure, in-flight flag, inline error).
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import type {
     PermissionConversationBlock,
     PermissionDecision,
     PermissionTier,
 } from '../../../contract/permission-guardrails';
 import { permissionsDecide, permissionsRemove, sessionOpenRequestUrl } from '../../lib/api';
+import { revealHidden } from '../../lib/ask-content';
+import { useAskGuard, useAskKeys, useUnseen } from '../../lib/hooks/useAskGuard';
 import { useElapsedClock } from '../../lib/hooks/useElapsedClock';
 import { useTimedError } from '../../lib/hooks/useTimedError';
-import { focusedSessionId } from '../../lib/layoutStore';
 import { askReasonLine, permissionActions, writesRule } from '../../lib/permission-actions';
 import { useStore } from '../../lib/store';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
+import { ReadBlock } from '../../ui/ReadBlock';
 import { LoaderCaret } from '../../ui/Loaders';
 import { StateIcon } from '../../ui/StateIcon';
 import { Tag } from '../../ui/Tag';
@@ -81,6 +83,11 @@ function PendingPermission({ block, sessionId }: { block: PermissionConversation
   // card's first render.
   const askedAt = useRef(Date.now());
   const rootRef = useRef<HTMLDivElement>(null);
+  const actionsRef = useRef<HTMLDivElement>(null);
+  // PLIC-31 V6-1, V6-3: an Allow waits until its card has been on screen for a moment; `unseen` is
+  // the part of the request that never was.
+  const { armed, accepts } = useAskGuard(block.blockId, actionsRef);
+  const { unseen, report } = useUnseen();
   const now = useElapsedClock(true, 30_000);
 
   const meta = useStore((s) => s.sessions.find((session) => session.id === sessionId));
@@ -102,6 +109,7 @@ function PendingPermission({ block, sessionId }: { block: PermissionConversation
         !requestReplyAvailable(useStore.getState().sessions.find((s) => s.id === sessionId), block.blockId)
       )
         return;
+      if (actions.some((a) => a.decision === decision && a.allow) && !accepts()) return;
       setPendingDecision(decision);
       void submitDecision({
         decision,
@@ -119,32 +127,25 @@ function PendingPermission({ block, sessionId }: { block: PermissionConversation
         schedule,
       });
     },
-    [interactive, actions, refusedOnly, sessionId, block.blockId, tier, setError, schedule],
+    [interactive, actions, refusedOnly, accepts, sessionId, block.blockId, tier, setError, schedule],
   );
 
-  // The keycaps on each button answer from the keyboard. Capture phase +
-  // stopPropagation so `1`–`4` never also reach app-shell's pane shortcuts, and
-  // only while THIS card's session is focused and the card is on screen (the
-  // transcript stays mounted behind DIFF/SHELL). A digit typed into a text
-  // field or the terminal is a digit, not an answer.
-  useEffect(() => {
-    if (!interactive) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      const idx = actions.findIndex((_, i) => String(i + 1) === e.key);
-      if (idx === -1) return;
-      const el = document.activeElement as HTMLElement | null;
-      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')) return;
-      if (el && el.closest('.xterm') !== null) return;
-      if (focusedSessionId(useStore.getState()) !== sessionId) return;
-      if (!rootRef.current || rootRef.current.offsetParent === null) return;
-      e.preventDefault();
-      e.stopPropagation();
-      decide(actions[idx]!.decision);
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [interactive, sessionId, actions, decide]);
+  const offered = (a: (typeof actions)[number]) => interactive && !(a.allow && (refusedOnly || !armed));
+
+  // The keycaps on each button answer from the keyboard, through the one listener of lib/ask-keys:
+  // it alone decides whether this card is the one the press is for. An Allow by key also needs the
+  // whole request to have been on screen; a refusal does not.
+  const { keys, alone } = useAskKeys({
+    sessionId,
+    blockId: block.blockId,
+    ref: rootRef,
+    enabled: interactive,
+    act: (key) => {
+      const action = actions.find((_, i) => String(i + 1) === key);
+      if (!action) return null;
+      return action.allow && unseen ? () => {} : () => decide(action.decision);
+    },
+  });
 
   const why = surface.header.blast;
   // hook-diagnostics: why the CLI is asking at all (e.g. a project hook's `ask`).
@@ -158,14 +159,14 @@ function PendingPermission({ block, sessionId }: { block: PermissionConversation
       <div className="pcard__head">
         <StateIcon kind="approval" size={14} />
         <span className="pcard__label">Permission</span>
-        {block.ask.toolName !== '' && <Tag>{block.ask.toolName}</Tag>}
+        {block.ask.toolName !== '' && <Tag>{revealHidden(block.ask.toolName)}</Tag>}
         <span className="pcard__gap" />
         <span className="pcard__age">{relativeAge(now - askedAt.current)}</span>
       </div>
 
       <div className="pcard__title">{askTitle(surface, block.ask.toolName)}</div>
 
-      <CodeSurfaceView surface={surface} open={detail ? open : undefined} onToggle={detail ? () => setOpen((v) => !v) : undefined} />
+      <CodeSurfaceView surface={surface} open={detail ? open : undefined} onToggle={detail ? () => setOpen((v) => !v) : undefined} onSeen={report} />
 
       {open && <AskDetail block={block} surfaceContext={surface.header.context} />}
 
@@ -200,20 +201,34 @@ function PendingPermission({ block, sessionId }: { block: PermissionConversation
 
       {offersRules && block.ask.pattern !== '' && (
         <div className="pcard__rule">
-          Always allow adds the rule <code className="pcard__pattern">{block.ask.pattern}</code> {rulePreviewScope(tier)}.
+          Always allow adds the rule <code className="pcard__pattern">{revealHidden(block.ask.pattern)}</code> {rulePreviewScope(tier)}.
         </div>
       )}
 
-      <div className="pcard__actions">
-        {urlRequest && <Button disabled={!interactive} onClick={() => { void sessionOpenRequestUrl({ sessionId, blockId: block.blockId }).then((res) => { if (!res.ok) setError(res.error.message); }).catch(() => setError('Could not open the MCP request page')); }}>open request</Button>}
+      {armed && unseen && !refusedOnly && (
+        <div className="pcard__why pcard__why--unseen" role="status">
+          <Icon name="info" size={13} />
+          <span>Part of this request has not been on screen yet. Scroll through it before you allow it.</span>
+        </div>
+      )}
+
+      {interactive && !alone && (
+        <div className="pcard__why">
+          <Icon name="info" size={13} />
+          <span>Several requests are waiting, so no key answers them: use the buttons of each card.</span>
+        </div>
+      )}
+
+      <div ref={actionsRef} className="pcard__actions">
+        {urlRequest && <Button disabled={!interactive || !armed} onClick={() => { if (!accepts()) return; void sessionOpenRequestUrl({ sessionId, blockId: block.blockId }).then((res) => { if (!res.ok) setError(res.error.message); }).catch(() => setError('Could not open the MCP request page')); }}>open request</Button>}
         {actions.map((a, i) => (
           <Button
             key={a.decision}
             variant={actionButtonKind(a.decision)}
             className="pcard__choice"
-            shortcut={String(i + 1)}
+            shortcut={keys && offered(a) && !(a.allow && unseen) ? String(i + 1) : undefined}
             title={a.label}
-            disabled={!interactive || (refusedOnly && a.allow)}
+            disabled={!offered(a)}
             busy={inFlight && pendingDecision === a.decision}
             onClick={() => decide(a.decision)}
             onMouseEnter={interactive ? () => setHovered(a.decision) : undefined}
@@ -259,10 +274,12 @@ function PendingPermission({ block, sessionId }: { block: PermissionConversation
 
 /** Figma 05 "Arguments": the raw tool input (FR-20), plus the cwd when the surface does not already state it. */
 function AskDetail({ block, surfaceContext }: { block: PermissionConversationBlock; surfaceContext: string }) {
+  const input = revealHidden(block.ask.inputJson);
+  const cwd = revealHidden(block.ask.cwd);
   return (
     <>
-      {block.ask.inputJson !== '' && <div className="scz pcard__input">{block.ask.inputJson}</div>}
-      {block.ask.cwd !== '' && block.ask.cwd !== surfaceContext && <div className="pcard__meta">cwd {block.ask.cwd}</div>}
+      {input !== '' && <ReadBlock text={input} className="scz pcard__input" noteClassName="csurf__size" />}
+      {cwd !== '' && cwd !== surfaceContext && <div className="pcard__meta">cwd {cwd}</div>}
     </>
   );
 }
@@ -276,7 +293,7 @@ function PermissionOutcome({ block, sessionId }: { block: PermissionConversation
   const setPermissionsOpen = useStore((s) => s.setPermissionsOpen);
   const detail = hasDetail(block.ask, false);
   const rule = block.rule;
-  const summary = block.ask.summary || block.ask.toolName || 'tool call';
+  const summary = revealHidden(block.ask.summary || block.ask.toolName || 'tool call');
 
   // Figma 08 "Undo": remove the rule the `always` decision wrote. The decision
   // itself already happened — undo only stops it applying to the NEXT ask.
@@ -305,7 +322,7 @@ function PermissionOutcome({ block, sessionId }: { block: PermissionConversation
         {rule !== undefined ? (
           <span className="pdone__rule">
             {undo === 'done' ? 'Rule removed from ' : 'Rule added to '}
-            {tierLabel(rule.tier)}: <code className="pdone__pattern">{rule.pattern}</code>
+            {tierLabel(rule.tier)}: <code className="pdone__pattern">{revealHidden(rule.pattern)}</code>
           </span>
         ) : detail ? (
           <button type="button" className="pdone__summary" onClick={() => setOpen((v) => !v)} aria-expanded={open} title={summary}>

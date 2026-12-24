@@ -3,12 +3,14 @@
 // or a real diff — over one faint line saying where it runs. Every string it
 // renders is derived purely in ./permission-code; this file is DOM assembly.
 //
-// PLIC-31 V5-1: folded, the block already shows EVERY argument of the call. Whatever is tall scrolls
-// inside it, under a line that says how much there is — nothing is ever cut in silence. The caret
+// PLIC-31 V5-1, V6-3: folded, the block already shows EVERY argument of the call. Whatever is tall
+// scrolls inside it, over a line that says how much is still hidden (ui/ReadBlock) — nothing is ever
+// cut in silence — and `onSeen` tells the card when all of it has been on screen. The caret
 // only discloses the raw JSON (Figma 05); a click anywhere on the block does the same.
 
 import type { ReactNode } from 'react';
 import { Icon } from '../../ui/Icon';
+import { ReadBlock } from '../../ui/ReadBlock';
 import type { CodeSurface } from './permission-code';
 import './permissions.css';
 
@@ -16,11 +18,14 @@ export default function CodeSurfaceView({
   surface,
   open,
   onToggle,
+  onSeen,
 }: {
   surface: CodeSurface;
   /** undefined ⇒ there is nothing to disclose, so the block is inert. */
   open?: boolean;
   onToggle?: () => void;
+  /** One of its blocks was seen whole, or not yet; null once it is gone. */
+  onSeen?: (block: string, seen: boolean | null) => void;
 }) {
   const label = open === true ? 'Hide the tool input' : 'Show the tool input';
   return (
@@ -30,14 +35,14 @@ export default function CodeSurfaceView({
       onClick={onToggle !== undefined ? () => { if (window.getSelection()?.isCollapsed !== false) onToggle(); } : undefined}
     >
       <div className="csurf__main">
-        {body(surface)}
+        {body(surface, (seen) => onSeen?.('body', seen))}
         {surface.fields.length > 0 && (
           <dl className="csurf__fields">
             {surface.fields.map((f) => (
               <div key={f.key} className="csurf__field">
                 <dt className="csurf__key">{f.key}</dt>
                 <dd className="csurf__value">
-                  <Scrolled text={f.value}>{f.value}</Scrolled>
+                  <Scrolled text={f.value} onSeen={(seen) => onSeen?.(`field ${f.key}`, seen)}>{f.value}</Scrolled>
                 </dd>
               </div>
             ))}
@@ -64,25 +69,14 @@ export default function CodeSurfaceView({
   );
 }
 
-/** What fits the block without scrolling, roughly; past either, the block says how much there is. */
-const TALL_LINES = 12;
-const TALL_CHARS = 900;
+type OnSeen = (seen: boolean | null) => void;
 
-/** A block of text that scrolls when tall, and then says so. */
-function Scrolled({ text, lines: given, children }: { text: string; lines?: number; children: ReactNode }) {
-  const lines = given ?? text.split('\n').length;
-  const tall = lines > TALL_LINES || text.length > TALL_CHARS;
+/** A block of the request, which scrolls when tall, and then says so. */
+function Scrolled({ text, onSeen, children }: { text: string; onSeen: OnSeen; children: ReactNode }) {
   return (
-    <>
-      <div className="scz csurf__scroll" tabIndex={tall ? 0 : undefined} role={tall ? 'group' : undefined} aria-label={tall ? 'Full text' : undefined}>
-        {children}
-      </div>
-      {tall && (
-        <div className="csurf__size">
-          {lines > 1 ? `${lines.toLocaleString('en-US')} lines` : `${text.length.toLocaleString('en-US')} characters`} — scroll to read it all
-        </div>
-      )}
-    </>
+    <ReadBlock text={text} className="scz csurf__scroll" noteClassName="csurf__size" onSeen={onSeen}>
+      {children}
+    </ReadBlock>
   );
 }
 
@@ -112,10 +106,10 @@ const MAX_ROWS = 1500;
 
 const SIGN = { add: '+', del: '−', context: ' ', elision: ' ' } as const;
 
-function body(surface: CodeSurface) {
+function body(surface: CodeSurface, onSeen: OnSeen) {
   if (surface.kind === 'command') {
     return (
-      <Scrolled text={surface.tokens.map((t) => t.text).join('')}>
+      <Scrolled text={surface.tokens.map((t) => t.text).join('')} onSeen={onSeen}>
         <span className="csurf__line">
           <span className="csurf__prompt">{surface.header.language === 'powershell' ? 'PS' : '$'}</span>
           <span className="csurf__code">
@@ -134,7 +128,7 @@ function body(surface: CodeSurface) {
 
   if (surface.kind === 'fetch') {
     return (
-      <Scrolled text={surface.host + surface.path}>
+      <Scrolled text={surface.host + surface.path} onSeen={onSeen}>
         <span className="csurf__line">
           <span className="csurf__prompt">↗</span>
           <span className="csurf__code">
@@ -153,7 +147,7 @@ function body(surface: CodeSurface) {
     const { rows } = surface;
     const text = rows.map((r) => `${SIGN[r.kind]} ${r.text}`).join('\n');
     return (
-      <Scrolled text={text} lines={rows.length}>
+      <Scrolled text={text} onSeen={onSeen}>
         <span className="csurf__diff">
           {rows.length > MAX_ROWS ? (
             <span className="csurf__text">{text}</span>
@@ -171,7 +165,7 @@ function body(surface: CodeSurface) {
   }
 
   return (
-    <Scrolled text={surface.text}>
+    <Scrolled text={surface.text} onSeen={onSeen}>
       <span className="csurf__line">
         <span className="csurf__code csurf__code--plain">{surface.text}</span>
       </span>

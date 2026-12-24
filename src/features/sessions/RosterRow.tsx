@@ -8,17 +8,19 @@
 //
 // What a row leaves out (cwd, branch, model, context) is in its hover title (rowTitle).
 
+import { useRef } from 'react';
 import { pickModeOf } from './bulk-removal';
 import type { SessionMeta } from '../../../contract/common';
 import { formatElapsed } from '../../../contract/conversation-view';
 import { formatRelativeTime } from '../../../contract/fleet-board';
 import { splitActivity } from '../../lib/activity-line';
+import { revealHidden } from '../../lib/ask-content';
 import { useInlineDecision } from '../../lib/hooks/useInlineDecision';
 import { optionsOfTicket } from '../../lib/jira-resolve';
 import { useJiraStore } from '../../lib/jiraStore';
 import { refUid } from '../../lib/ticket-uid';
 import { askReasonLine } from '../../lib/permission-actions';
-import type { RosterAsk } from '../../lib/rosterStore';
+import { othersWaiting, othersWaitingText, type RosterAsk } from '../../lib/rosterStore';
 import { useStore } from '../../lib/store';
 import { Button } from '../../ui/Button';
 import { workLine } from '../../ui/diff-stat';
@@ -48,10 +50,10 @@ interface BodyProps {
 }
 
 export function RosterRow({ session, state, ctx }: { session: SessionMeta; state: SessionState; ctx: RosterRowContext }): JSX.Element {
-  const parked = useStore((s) => (session.status === 'awaiting_approval' ? s.pendingAsk.get(session.id) : undefined));
+  const parked = useStore((s) => (session.status === 'awaiting_approval' ? s.pendingAsks.get(session.id)?.[0] : undefined));
   const cohorteAsk = ctx.cohorte.bySession.get(session.id)?.line ?? null;
   if (session.orchestrator) {
-    return <ConductorCard session={session} state={state} ctx={ctx} note={cohorteAsk} ask={parked ? <AskBody session={session} parked={parked} onReview={() => ctx.onSelect(session.id)} /> : null} />;
+    return <ConductorCard session={session} state={state} ctx={ctx} note={cohorteAsk} ask={parked ? <AskBody key={parked.blockId} session={session} parked={parked} onReview={() => ctx.onSelect(session.id)} /> : null} />;
   }
   const nested = ctx.ticketNested.has(session.id);
   const tone = state !== 'attention' ? null : session.status === 'error' && !cohorteAsk ? 'danger' : 'attention';
@@ -84,7 +86,7 @@ export function RosterRow({ session, state, ctx }: { session: SessionMeta; state
 }
 
 function AttentionRow({ session, ctx, ticket, parked, cohorteAsk }: BodyProps & { parked: RosterAsk | undefined; cohorteAsk: string | null }) {
-  const question = useStore((s) => s.pendingQuestion.get(session.id)?.text ?? null);
+  const question = useStore((s) => s.pendingQuestions.get(session.id)?.[0]?.text ?? null);
   const ticketLine = useTicketLine(session, ticket, false, null);
   return (
     <>
@@ -98,13 +100,14 @@ function AttentionRow({ session, ctx, ticket, parked, cohorteAsk }: BodyProps & 
         <ViaLine text={ctx.placement.via.get(session.id)} />
         {ticketLine && (ticket.keyed || !parked) && <div className="roster-row__sub truncate">{ticketLine}</div>}
         {parked ? (
-          <AskBody session={session} parked={parked} onReview={() => ctx.onSelect(session.id)} />
+          <AskBody key={parked.blockId} session={session} parked={parked} onReview={() => ctx.onSelect(session.id)} />
         ) : (
           <AttentionNote
             text={cohorteAsk ?? attentionNote(session, question)}
             kind={cohorteAsk ? 'note' : session.status === 'error' ? 'danger' : session.status === 'awaiting_input' ? 'question' : 'note'}
           />
         )}
+        {!parked && <OthersWaiting id={session.id} />}
       </div>
     </>
   );
@@ -134,24 +137,27 @@ export function AttentionNote({ text, kind }: { text: string; kind: 'question' |
  * that shows it.
  */
 function AskBody({ session, parked, onReview }: { session: SessionMeta; parked: RosterAsk; onReview: () => void }) {
-  const { actions, whole, writable, inFlight, failed, decide } = useInlineDecision(session, parked);
   const pill = askPill(parked.ask);
+  const shown = useRef<HTMLElement>(null);
+  const row = useRef<HTMLDivElement>(null);
+  const { actions, whole, offered, failed, decide } = useInlineDecision(session, parked, { shown, row, text: pill.text });
   const reason = askReasonLine(parked.ask);
   return (
     <>
-      <div className="roster-row__command" title={parked.ask.summary || parked.ask.toolName}>
-        <code className={whole ? 'roster-row__command-whole' : 'truncate'}>
+      <div className="roster-row__command" title={revealHidden(parked.ask.summary || parked.ask.toolName)}>
+        <code ref={shown} className={whole ? 'roster-row__command-whole' : 'truncate'}>
           {pill.prefix && <span className="roster-row__command-prefix">{pill.prefix} </span>}
           {pill.text}
         </code>
       </div>
       {reason !== null && (
-        <div className="roster-row__sub truncate" title={reason}>
+        <div className={whole ? 'roster-row__sub roster-row__reason' : 'roster-row__sub truncate'} title={reason}>
           {reason}
         </div>
       )}
       {failed && <AttentionNote text={failed} kind="danger" />}
-      <div className="roster-row__actions" onClick={(e) => e.stopPropagation()}>
+      <OthersWaiting id={session.id} />
+      <div ref={row} className="roster-row__actions" onClick={(e) => e.stopPropagation()}>
         {!whole && (
           <Button size="sm" variant="attention" className="roster-row__decide" title="Open the session to read the whole request" onClick={onReview}>
             Review
@@ -164,7 +170,7 @@ function AskBody({ session, parked, onReview }: { session: SessionMeta; parked: 
             variant={action.allow ? 'attention' : 'ghost'}
             className="roster-row__decide"
             title={action.label}
-            disabled={inFlight || !writable}
+            disabled={!offered(action)}
             onClick={() => decide(action.decision)}
           >
             {action.short}
@@ -173,6 +179,12 @@ function AskBody({ session, parked, onReview }: { session: SessionMeta; parked: 
       </div>
     </>
   );
+}
+
+/** PLIC-31 V6-6: the row shows one request; the others are not hidden behind it. */
+function OthersWaiting({ id }: { id: string }) {
+  const text = useStore((s) => othersWaitingText(othersWaiting(s, id)));
+  return text === null ? null : <div className="roster-row__sub">{text}</div>;
 }
 
 /** RUNNING: the only rows whose numbers move. */

@@ -14,7 +14,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import type { QuestionOption, SessionQuestion } from '../../../contract/common';
 import type { QuestionConversationBlock } from '../../../contract/session-questions';
 import { sessionAnswerQuestion } from '../../lib/api';
-import { focusedSessionId } from '../../lib/layoutStore';
+import { useAskGuard, useAskKeys } from '../../lib/hooks/useAskGuard';
 import { Button } from '../../ui/Button';
 import { Kbd } from '../../ui/Kbd';
 import { StateIcon } from '../../ui/StateIcon';
@@ -91,7 +91,10 @@ function PendingQuestion({ block, sessionId }: { block: QuestionConversationBloc
   const [inFlight, setInFlight] = useState(false);
   const [hovered, setHovered] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const headRef = useRef<HTMLDivElement>(null);
   const otherRef = useRef<HTMLInputElement>(null);
+  // PLIC-31 V6-1: *Accept recommended* is one click that answers, so it waits like an Allow does.
+  const { armed, accepts } = useAskGuard(block.blockId, headRef);
 
   // FR-21 race check: the failure path must not re-enable a card an event
   // already resolved. Ref, so the async submit sees the CURRENT block state.
@@ -141,7 +144,7 @@ function PendingQuestion({ block, sessionId }: { block: QuestionConversationBloc
   }, [interactive, sel, shown, submit, block.questions]);
 
   const acceptAll = () => {
-    if (!interactive) return;
+    if (!interactive || !accepts()) return;
     const next = acceptRecommended(block.questions, sel);
     setSel(next);
     if (allComplete(next)) void submit(buildAnswers(block.questions, next));
@@ -158,38 +161,23 @@ function PendingQuestion({ block, sessionId }: { block: QuestionConversationBloc
 
   const allowsOther = q !== undefined && (q.options.length === 0 || q.isOther !== false);
 
-  // Figma 02 keycaps: `1`–`N` pick an option, `N+1` jumps into "Something
-  // else", ⏎ answers. Same standing-down rules as the approval card: only for
-  // the focused session, only while this card is actually displayed, and never
-  // while a text field or the terminal holds focus.
-  useEffect(() => {
-    if (!interactive || q === undefined) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      const el = document.activeElement as HTMLElement | null;
-      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')) return;
-      // A focused button already answers ⏎ with its own click.
-      if (el && el.tagName === 'BUTTON' && e.key === 'Enter') return;
+  // Figma 02 keycaps: `1`–`N` pick an option, `N+1` jumps into "Something else", ⏎ answers. They go
+  // through the one listener of lib/ask-keys, which also keeps them off while another request waits.
+  const { keys } = useAskKeys({
+    sessionId,
+    blockId: block.blockId,
+    ref: rootRef,
+    enabled: interactive && q !== undefined,
+    act: (key) => {
+      if (q === undefined) return null;
       // ⏎ on the roster opens the highlighted row — leave it to pane [1].
-      if (e.key === 'Enter' && useStore.getState().focusedPane !== 'main') return;
-      if (el && el.closest('.xterm') !== null) return;
-      if (focusedSessionId(useStore.getState()) !== sessionId) return;
-      if (!rootRef.current || rootRef.current.offsetParent === null) return;
-      let handled = true;
-      if (e.key === 'Enter') answer();
-      else if (/^[1-9]$/.test(e.key)) {
-        const n = Number(e.key) - 1;
-        if (n < q.options.length) pick(q.options[n]!.label);
-        else if (n === q.options.length && allowsOther) otherRef.current?.focus();
-        else handled = false;
-      } else handled = false;
-      if (!handled) return;
-      e.preventDefault();
-      e.stopPropagation();
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [interactive, q, sessionId, answer, pick, allowsOther]);
+      if (key === 'Enter') return useStore.getState().focusedPane === 'main' ? answer : null;
+      if (!/^[1-9]$/.test(key)) return null;
+      const n = Number(key) - 1;
+      if (n < q.options.length) return () => pick(q.options[n]!.label);
+      return n === q.options.length && allowsOther ? () => otherRef.current?.focus() : null;
+    },
+  });
 
   if (q === undefined) return null;
 
@@ -204,13 +192,13 @@ function PendingQuestion({ block, sessionId }: { block: QuestionConversationBloc
 
   return (
     <div ref={rootRef} className={'qcard' + (inFlight ? ' qcard--inflight' : '')}>
-      <div className="qcard__head">
+      <div ref={headRef} className="qcard__head">
         <StateIcon kind="question" size={14} />
         <span className="qcard__label">{questionHeading(shown, total)}</span>
         {recCount > 0 && (
-          <button type="button" className="qcard__accept" disabled={!interactive} onClick={acceptAll}>
+          <button type="button" className="qcard__accept" disabled={!interactive || !armed} onClick={acceptAll}>
             Accept recommended
-            {isRecommendedSelection(block.questions, sel) && lastStep && <Kbd keys="⏎" />}
+            {keys && isRecommendedSelection(block.questions, sel) && lastStep && <Kbd keys="⏎" />}
           </button>
         )}
       </div>
@@ -232,6 +220,7 @@ function PendingQuestion({ block, sessionId }: { block: QuestionConversationBloc
               multi={q.multiSelect}
               chosen={cur.selected.includes(o.label)}
               interactive={interactive}
+              keycap={keys}
               onPick={() => pick(o.label)}
               onHover={setHovered}
             />
@@ -246,6 +235,7 @@ function PendingQuestion({ block, sessionId }: { block: QuestionConversationBloc
           value={cur.freeText}
           ordinal={q.options.length + 1}
           interactive={interactive}
+          keycap={keys}
           onChange={(text) => setSel((s) => setFreeText(block.questions, s, shown, text))}
           onSubmit={answer}
         />
@@ -265,7 +255,7 @@ function PendingQuestion({ block, sessionId }: { block: QuestionConversationBloc
         <Button
           variant="attention"
           className="qcard__answer"
-          shortcut="⏎"
+          shortcut={keys ? '⏎' : undefined}
           disabled={!interactive || !sectionComplete(cur)}
           onClick={answer}
         >
@@ -282,6 +272,7 @@ function Option({
   multi,
   chosen,
   interactive,
+  keycap,
   onPick,
   onHover,
 }: {
@@ -290,6 +281,8 @@ function Option({
   multi: boolean;
   chosen: boolean;
   interactive: boolean;
+  /** Its digit works now. */
+  keycap: boolean;
   onPick: () => void;
   onHover: (label: string | null) => void;
 }) {
@@ -316,7 +309,7 @@ function Option({
           </span>
         )}
       </span>
-      {index < 9 && <Kbd keys={String(index + 1)} />}
+      {keycap && index < 9 && <Kbd keys={String(index + 1)} />}
     </button>
   );
 }
@@ -327,6 +320,7 @@ function OtherField({
   value,
   ordinal,
   interactive,
+  keycap,
   onChange,
   onSubmit,
 }: {
@@ -335,6 +329,7 @@ function OtherField({
   value: string;
   ordinal: number;
   interactive: boolean;
+  keycap: boolean;
   onChange: (text: string) => void;
   onSubmit: () => void;
 }) {
@@ -362,7 +357,7 @@ function OtherField({
           }
         }}
       />
-      {q.options.length > 0 && ordinal <= 9 && <Kbd keys={String(ordinal)} />}
+      {keycap && q.options.length > 0 && ordinal <= 9 && <Kbd keys={String(ordinal)} />}
     </label>
   );
 }

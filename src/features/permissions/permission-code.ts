@@ -159,7 +159,7 @@ export function askCodeSurface(ask: PermissionAsk): CodeSurface {
         header: {
           ...header,
           language: ask.toolName === 'PowerShell' ? 'powershell' : 'bash',
-          context: ask.cwd,
+          context: revealHidden(ask.cwd),
           blast: blastRadius(command),
         },
         ...rest(...(str(input, 'command') !== '' ? ['command'] : [])),
@@ -176,7 +176,7 @@ export function askCodeSurface(ask: PermissionAsk): CodeSurface {
     if (parts !== null) {
       return {
         kind: 'fetch',
-        header: { ...header, language: 'network', blast: parts.scheme === 'http://' ? 'unencrypted request' : null },
+        header: { ...header, language: 'network', blast: fetchWarning(url, parts) },
         ...rest('url', ...(str(input, 'method') !== '' ? ['method'] : [])),
         method: str(input, 'method').toUpperCase() || 'GET',
         ...parts,
@@ -210,7 +210,7 @@ export function askCodeSurface(ask: PermissionAsk): CodeSurface {
   const { fields, whole } = rest(...(lead !== '' ? [leadKey] : []));
   return {
     kind: 'plain',
-    header: { ...header, language: ask.toolName.toLowerCase() || 'tool', context: ask.cwd },
+    header: { ...header, language: ask.toolName.toLowerCase() || 'tool', context: revealHidden(ask.cwd) },
     // The one-liner is often one of the arguments: said once.
     fields: fields.filter((f) => lead !== '' || f.value !== text),
     whole,
@@ -230,6 +230,24 @@ function splitUrl(url: string): { scheme: string; host: string; path: string } |
   const m = /^(https?:\/\/)([^/?#]+)(.*)$/.exec(url);
   if (m === null) return null;
   return { scheme: m[1]!, host: m[2]!, path: m[3]! };
+}
+
+/**
+ * What the address does not say by itself. The site it reaches is read the way the request reads it:
+ * `https://docs.example@other.example/`, a backslash, look-alike letters or a number for an address
+ * all lead elsewhere than the text suggests.
+ */
+function fetchWarning(url: string, shown: { scheme: string; host: string }): string | null {
+  const notes: string[] = [];
+  try {
+    const { host } = new URL(url);
+    const plain = shown.host.toLowerCase().replace(shown.scheme === 'http://' ? /:80$/ : /:443$/, '');
+    if (host !== plain) notes.push(`goes to ${host}`);
+  } catch {
+    notes.push('not a valid address');
+  }
+  if (shown.scheme === 'http://') notes.push('unencrypted request');
+  return notes.length > 0 ? notes.join(' · ') : null;
 }
 
 /**
@@ -260,6 +278,6 @@ export function askTitle(surface: CodeSurface, toolName: string): string {
     case 'fetch':
       return 'Allow this request?';
     default:
-      return toolName !== '' ? `Allow ${toolName}?` : 'Allow this tool call?';
+      return toolName !== '' ? `Allow ${revealHidden(toolName)}?` : 'Allow this tool call?';
   }
 }

@@ -131,6 +131,20 @@
   font: var(--type-mono);
 }
 
+/* PLIC-31 V6-2: a request reads in the order it runs. Right-to-left letters would otherwise reorder
+   the plain ones around them, with no hidden character to name. */
+.csurf__code,
+.csurf__text,
+.csurf__key,
+.csurf__scroll,
+.csurf__context,
+.pcard__input,
+.pcard__meta,
+.pcard__pattern {
+  direction: ltr;
+  unicode-bidi: bidi-override;
+}
+
 /* PLIC-31 V5-1: whatever is tall scrolls here, and .csurf__size says how much there is. */
 .csurf__scroll {
   min-width: 0;
@@ -268,7 +282,8 @@
   background: var(--bg-canvas);
   color: var(--text-muted);
   font: var(--type-mono);
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .pcard__meta {
@@ -297,6 +312,9 @@
 
 /* PLIC-31 V5-1: the danger warning, and the one thing that stops an Allow. */
 .pcard__why--danger {
+  color: var(--text-primary);
+}
+.pcard__why--unseen {
   color: var(--text-primary);
 }
 .pcard__why--blocked {

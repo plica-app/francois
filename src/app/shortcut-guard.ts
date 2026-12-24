@@ -3,22 +3,11 @@
 // Regression this prevents: typing `o` in the editor jumped to Overview.
 
 import type { MainTab } from '../lib/store';
+import { isTypingTarget, type KeyTargetLike } from '../lib/typing-target';
 
-export interface KeyTargetLike {
-  tagName: string;
-  isContentEditable?: boolean;
-  closest(selector: string): unknown;
-}
+export { isTypingTarget, type KeyTargetLike };
 
 export type KeyLike = Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey'>;
-
-/** Where a keystroke is text, not a command: form fields, contenteditable, the terminal. */
-export function isTypingTarget(el: KeyTargetLike | null): boolean {
-  if (!el) return false;
-  if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return true;
-  if (el.isContentEditable) return true;
-  return el.closest('.xterm') !== null;
-}
 
 /** A single printable key (letters, digits, `[`/`]`, `?`, …) with no modifier chord held. Shift is allowed. */
 export function isSingleKey(e: KeyLike): boolean {

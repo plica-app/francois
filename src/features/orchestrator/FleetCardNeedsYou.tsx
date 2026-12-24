@@ -3,12 +3,12 @@
 // the same once-only decisions, as the roster's NEEDS YOU row (FR-22). A question is answered in
 // its session.
 
-import { memo, useState } from 'react';
+import { memo, useRef, useState } from 'react';
 import type { SessionId, SessionMeta } from '../../../contract/common';
 import { useInlineDecision } from '../../lib/hooks/useInlineDecision';
 import { askFitsOneLine } from '../../lib/ask-content';
 import { askReasonLine } from '../../lib/permission-actions';
-import type { RosterAsk } from '../../lib/rosterStore';
+import { othersWaiting, othersWaitingText, type RosterAsk } from '../../lib/rosterStore';
 import { useStore } from '../../lib/store';
 import { Button } from '../../ui/Button';
 import { SubagentDots } from '../../ui/SubagentDots';
@@ -22,8 +22,9 @@ import './fleet-card-needs-you.css';
 export const FleetCardNeedsYou = memo(function FleetCardNeedsYou({ card, motion }: FleetCardProps): JSX.Element {
   const { child, ask } = card;
   const { name, task } = card.step.step;
-  const parked = useStore((s) => (child && ask === 'approval' ? s.pendingAsk.get(child.id) : undefined));
-  const question = useStore((s) => (child && ask === 'question' ? (s.pendingQuestion.get(child.id)?.text ?? null) : null));
+  const parked = useStore((s) => (child && ask === 'approval' ? s.pendingAsks.get(child.id)?.[0] : undefined));
+  const question = useStore((s) => (child && ask === 'question' ? (s.pendingQuestions.get(child.id)?.[0]?.text ?? null) : null));
+  const others = useStore((s) => (child ? othersWaitingText(othersWaiting(s, child.id)) : null));
   const agents = useStore((s) => (child ? (s.derived.get(child.id)?.runningAgentCount ?? 0) : 0));
   const wants = ask === 'question' ? 'asks you a question' : parked ? askTitle(parked.ask) : 'waits on an approval';
   return (
@@ -41,6 +42,7 @@ export const FleetCardNeedsYou = memo(function FleetCardNeedsYou({ card, motion 
         {child && ask === 'question' && <QuestionAsk childId={child.id} text={question} />}
         {child && ask === 'approval' && parked && <ApprovalAsk key={parked.blockId} child={child} task={task} parked={parked} />}
         {child && ask === 'approval' && !parked && <UnreadAsk child={child} task={task} />}
+        {others && <div className="fleet-ask__task">{others}</div>}
       </div>
     </FleetCardFrame>
   );
@@ -49,16 +51,20 @@ export const FleetCardNeedsYou = memo(function FleetCardNeedsYou({ card, motion 
 /** Keyed by its request: the next one starts folded, without the last one's failure. */
 export function ApprovalAsk({ child, task, parked }: { child: SessionMeta; task: string; parked: RosterAsk }): JSX.Element {
   // This card can unfold its command, so any one-line command is whole here — unfolded at once when
-  // the folded line would cut it (PLIC-31 V5-1). Anything else is answered in the session (Open).
-  const { actions, whole, writable, inFlight, failed, decide } = useInlineDecision(child, parked, undefined, Infinity);
+  // the folded line would cut it (PLIC-31 V5-1) — and Allow then waits until it was read to its end
+  // (V6-3). Anything else is answered in the session (Open).
+  const { prefix, text } = askCommand(parked.ask);
+  const shown = useRef<HTMLButtonElement>(null);
+  const row = useRef<HTMLElement>(null);
+  const { actions, whole, offered, note, failed, decide } = useInlineDecision(child, parked, { shown, row, text, maxLine: Infinity });
   const short = askFitsOneLine(parked.ask);
   const [unfolded, setUnfolded] = useState(whole && !short);
-  const { prefix, text } = askCommand(parked.ask);
   const reason = askReasonLine(parked.ask);
   return (
     <>
       <TaskLine task={task} />
       <button
+        ref={shown}
         type="button"
         className={unfolded ? 'fleet-ask__cmd fleet-ask__cmd--unfolded scz' : `fleet-ask__cmd ${short ? 'fleet-ask__cmd--short' : 'truncate'}`}
         aria-expanded={unfolded}
@@ -67,8 +73,9 @@ export function ApprovalAsk({ child, task, parked }: { child: SessionMeta; task:
       >
         {prefix} {text}
       </button>
+      {whole && note !== null && <div className="fleet-ask__note">{unfolded ? note : 'Unfold the command to read it all before you allow it'}</div>}
       {reason && (
-        <div className="fleet-ask__task truncate" title={reason}>
+        <div className={whole ? 'fleet-ask__task fleet-ask__reason' : 'fleet-ask__task truncate'} title={reason}>
           {reason}
         </div>
       )}
@@ -77,7 +84,7 @@ export function ApprovalAsk({ child, task, parked }: { child: SessionMeta; task:
           {failed}
         </div>
       )}
-      <footer className="fleet-card__foot">
+      <footer ref={row} className="fleet-card__foot">
         <CardDiff child={child} />
         <span className="fleet__gap" />
         <OpenButton childId={child.id} />
@@ -88,7 +95,7 @@ export function ApprovalAsk({ child, task, parked }: { child: SessionMeta; task:
             size="sm"
             variant={action.allow ? 'attention' : 'secondary'}
             title={action.label}
-            disabled={inFlight || !writable}
+            disabled={!offered(action)}
             onClick={() => decide(action.decision)}
           >
             {action.short}
