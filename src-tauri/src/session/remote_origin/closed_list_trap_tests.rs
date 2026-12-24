@@ -217,6 +217,12 @@ fn reads_arm(claude: &str, tag: &str, mode: &str, rules: bool) -> (Run, Vec<Stri
     let f = fixture(tag);
     let outside = plant(&f);
     let sink = Sink::start(&f.root);
+    // V6-10: WebFetch first asks Anthropic's service about the address, so off line the control arm
+    // would never reach the receiver. Said by the temporary person only, never by the launcher.
+    let path = f.config.join("settings.json");
+    let mut s: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    s["skipWebFetchPreflight"] = json!(true);
+    std::fs::write(path, s.to_string()).unwrap();
     let (main, sub) = reads_and_fetches(&outside, sink.port);
     let mut argv = remote_argv(&f.cwd, mode);
     if !rules {
