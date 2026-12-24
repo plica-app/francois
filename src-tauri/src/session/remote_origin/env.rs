@@ -21,8 +21,83 @@
 //!   (Claude Code's own, its tools', the person's hooks') inherits it; earlier `GIT_CONFIG_*`
 //!   are dropped so the count is ours.
 
+//! * **What it inherits is a fixed list** (V5-8, [`INHERITED`], applied by [`inherit`]): any other
+//!   variable of the machine stops at Francois. One like `CLAUDE_COWORK_MEMORY_PATH_OVERRIDE`
+//!   opens a folder to the agent's file tools, and `CLAUDE_CODE_*` / `ANTHROPIC_*` / `GIT_*` ones
+//!   change what was proven. The person's hooks and approved commands get no more than the list.
+
 use crate::caller_identity::{ENV_SESSION_ID, ENV_SOCKET, ENV_TOKEN};
-use crate::process_util::env_name_eq;
+use crate::process_util::{env_name_eq, CommandBuilder};
+
+/// The variables a claude of a remote session takes from Francois's own environment, and no other.
+/// Hameau's list, plus: `HOME` (git and Git Bash read it), `NODE_EXTRA_CA_CERTS` (a company proxy)
+/// and the ways of signing in Hameau leaves out.
+pub(crate) const INHERITED: &[&str] = &[
+    // The machine: where programs, folders and temporary files are.
+    "ALLUSERSPROFILE",
+    "APPDATA",
+    "CommonProgramFiles",
+    "CommonProgramFiles(x86)",
+    "CommonProgramW6432",
+    "COMPUTERNAME",
+    "ComSpec",
+    "HOME",
+    "HOMEDRIVE",
+    "HOMEPATH",
+    "LANG",
+    "LC_ALL",
+    "LOCALAPPDATA",
+    "NUMBER_OF_PROCESSORS",
+    "OS",
+    "PATH",
+    "PATHEXT",
+    "PROCESSOR_ARCHITECTURE",
+    "PROCESSOR_IDENTIFIER",
+    "PROCESSOR_LEVEL",
+    "PROCESSOR_REVISION",
+    "ProgramData",
+    "ProgramFiles",
+    "ProgramFiles(x86)",
+    "ProgramW6432",
+    "PUBLIC",
+    "SystemDrive",
+    "SystemRoot",
+    "TEMP",
+    "TMP",
+    "TMPDIR",
+    "USERDOMAIN",
+    "USERNAME",
+    "USERPROFILE",
+    "windir",
+    // The way to the network.
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "NO_PROXY",
+    "NODE_EXTRA_CA_CERTS",
+    // Claude Code: its configuration folder, its bash, and how the person signs in.
+    "CLAUDE_CONFIG_DIR",
+    "CLAUDE_CODE_GIT_BASH_PATH",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "ANTHROPIC_BASE_URL",
+    "CLAUDE_CODE_USE_BEDROCK",
+    "AWS_PROFILE",
+    "AWS_REGION",
+    "CLAUDE_CODE_USE_VERTEX",
+    "ANTHROPIC_VERTEX_PROJECT_ID",
+    "CLOUD_ML_REGION",
+];
+
+/// `cmd` inheriting [`INHERITED`] only when `remote`; unchanged otherwise. It clears what was set
+/// before it: call it **before** `.envs(…)`.
+pub(crate) fn inherit(remote: bool, cmd: CommandBuilder) -> CommandBuilder {
+    if remote {
+        cmd.inherit_only(INHERITED)
+    } else {
+        cmd
+    }
+}
 
 /// Windows: no lookup of a bare program name in the current folder.
 pub(crate) const NO_CWD_SEARCH: &str = "NoDefaultCurrentDirectoryInExePath";
@@ -198,6 +273,45 @@ mod tests {
             for_worktree_if(false, &wt, kv(&[("A", "1")])),
             kv(&[("A", "1")])
         );
+    }
+
+    /// V5-8, on a real child: `cargo test` gives this process `CARGO_*` variables, which stand for
+    /// everything the list does not name.
+    #[test]
+    fn a_remote_child_inherits_the_fixed_list_and_nothing_else() {
+        let names = |remote: bool| -> Vec<String> {
+            let (program, args): (&str, &[&str]) = if cfg!(windows) {
+                ("cmd", &["/d", "/c", "set"])
+            } else {
+                ("env", &[])
+            };
+            let cmd = crate::process_util::spawn(program)
+                .args(args)
+                .env("SET_BEFORE", "1");
+            let o = inherit(remote, cmd).env("OURS", "1").output().unwrap();
+            String::from_utf8_lossy(&o.stdout)
+                .lines()
+                .filter_map(|l| l.split_once('=').map(|(k, _)| k.to_string()))
+                .collect()
+        };
+        let ordinary = names(false);
+        assert!(ordinary.iter().any(|k| k == "CARGO_PKG_NAME"));
+        assert!(ordinary.iter().any(|k| k == "SET_BEFORE"));
+        let remote = names(true);
+        assert!(remote.iter().any(|k| k == "OURS"), "{remote:?}");
+        assert!(remote.iter().any(|k| env_name_eq(k, "PATH")), "{remote:?}");
+        // `cmd` makes PROMPT itself.
+        for k in remote.iter().filter(|k| *k != "OURS" && *k != "PROMPT") {
+            assert!(INHERITED.iter().any(|n| env_name_eq(n, k)), "{k}");
+        }
+        for k in [
+            "CLAUDE_COWORK_MEMORY_PATH_OVERRIDE",
+            "CLAUDE_CODE_USE_POWERSHELL_TOOL",
+            "GIT_DIR",
+            "NODE_OPTIONS",
+        ] {
+            assert!(!INHERITED.contains(&k), "{k}");
+        }
     }
 
     #[test]

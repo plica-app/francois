@@ -695,7 +695,7 @@ fn user_config(k: &Kit) -> PathBuf {
 /// start asynchronously), then stop it. Returns the init line.
 fn run_until_init(claude: &str, args: &[String], cwd: &Path, config: &Path) -> Option<String> {
     use std::io::{BufRead, BufReader, Write};
-    let mut child = crate::process_util::spawn(claude)
+    let mut child = super::env::inherit(true, crate::process_util::spawn(claude))
         .args(args)
         .current_dir(cwd)
         .configure(scrub_harness)

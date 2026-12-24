@@ -64,7 +64,7 @@ fn claude_env(t: &GitTrap, api: &FakeApi, config: &std::path::Path) -> Vec<(Stri
 fn run(claude: &str, t: &GitTrap, env: Vec<(String, String)>) -> bool {
     use std::io::{BufRead, BufReader, Write};
     t.clear();
-    let mut child = crate::process_util::spawn(claude)
+    let mut child = super::env::inherit(true, crate::process_util::spawn(claude))
         .args(remote_claude_argv(&t.wt))
         .current_dir(&t.wt)
         .configure(super::trap_repo_tests::scrub_harness)

@@ -241,6 +241,13 @@ fn every_remote_claude_spawn_runs_the_pinned_program() {
     assert!(create.contains(".and_then(|r| r.origin.program.as_ref())"));
     assert!(create.contains("remote_origin::program::require_native(runtime)?;"));
     assert!(create.contains("remote_origin::env::apply_if("));
+    // V5-8: and inherits the fixed list of variables only, at each of these spawns.
+    assert_eq!(adapter.matches("remote_origin::env::inherit(").count(), 2);
+    let version = include_str!("program.rs");
+    for (file, n) in [(usage, 1), (context, 1), (create, 1)] {
+        assert_eq!(file.matches("remote_origin::env::inherit(").count(), n);
+    }
+    assert!(version.contains("super::env::inherit(true, "));
     // Remote Control (an interactive claude) is refused outright for a remote session.
     let rc = include_str!("../remote/start.rs");
     let guard = rc

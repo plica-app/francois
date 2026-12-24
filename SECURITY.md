@@ -57,23 +57,38 @@ it is (R6).
   run starts before you approve it — in the read-only mode and after you widen it: every tool that
   runs a command asks — the shell (`Bash`, `PowerShell`), background commands and monitors, skills
   (whose `` !`…` `` lines run commands), subagents and workflows (their own commands ask too), and
-  language servers (named by Francois's rule; no trap saw one offered). File edits (`Edit`, `Write`, `NotebookEdit`) ask
+  the language-server tool (named by Francois's rule; no trap saw it offered). The language server
+  of a plugin of yours is another matter: Claude Code can start it, with no question of its own, after
+  an edit you approve. File edits (`Edit`, `Write`, `NotebookEdit`) ask
   too: in the read-only mode Claude Code would otherwise let its classifier approve a write to the
-  worktree's own `.git` pointer, which would send the next git elsewhere. Switching to another
-  worktree is refused, with no question: a mission stays in the worktree the card showed (an
-  agent that asks for another worktree gets an error). Your own "allow" rules, a
+  worktree's own `.git` pointer, which would send the next git elsewhere. The session itself
+  cannot switch to another worktree: that is refused, with no question. A **subagent** can work in
+  another one: if you approve an `Agent` call whose card shows `isolation: worktree`, Claude Code
+  makes a new worktree of your repository (`.claude/worktrees/` in your main checkout), which none
+  of the checks of the launch has seen. What the subagent wants to run or edit there still asks
+  you, call by call. Your own "allow" rules, a
   skill's `allowed-tools`, an agent of yours in `bypassPermissions` and a hook of yours answering
   "allow" do not skip the question (your hooks still run). Francois answers none of these questions
   by itself: the Git switch, an orchestrator's rule and *Always allow* do not apply to a mission
   session, whose cards offer *Allow once* and *Deny* only. A question you leave unanswered runs
-  nothing. Proven with Claude Code 2.1.357 against a stand-in for the API whose own permission
+  nothing. **The card shows the whole request** (in every Francois session, not only a mission): the
+  full command, every line of it, the text given to a subagent with its options, the script of a
+  workflow, a skill's arguments, the whole edit. What is long scrolls and says how long it is; a
+  request too large to show (over 1 MB) cannot be allowed. What the agent says its call does is
+  shown as the agent's words. Proven with Claude Code 2.1.357 against a stand-in for the API whose own permission
   check answered "allow" every time. The card says that every command will ask.
 - **Reading stays in the mission's folder, and web requests ask you.** The agent's file tools
   (`Read`, `Grep`, `Glob`) read the mission's worktree without asking and are refused everywhere
   else — your home folder, your keys, your main checkout, a network share, through `..`, `~` or a
   junction, subagents and `@path` mentions in the ticket's text included. `WebFetch` and
   `WebSearch` ask you every time, with the address or the query on the card: an address alone can
-  carry a secret out. This holds the agent's file tools, not a command you approve (below).
+  carry a secret out. The folders of your own `permissions.additionalDirectories` are closed to a
+  mission too, and Claude Code's **memory of your project** (the notes it keeps from your other
+  sessions on that repository) is neither put in the conversation nor readable. Proven with Claude
+  Code 2.1.357, main loop and subagent. **Still readable without a question**: your own Claude Code
+  skills, and Claude Code's own files for the mission's folder — its plan, its saved long
+  outputs and the transcripts filed under that folder's path, those of an earlier session in the
+  same place included. This holds the agent's file tools, not a command you approve (below).
 - **No other session, no service, no later turn.** The agent cannot list or message your other
   Claude sessions (a message there would run under that session's rules, unseen by you), send
   notifications, publish to claude.ai, use an MCP server, or schedule work for later: these are
@@ -121,14 +136,20 @@ it is (R6).
   through `cmd.exe` cannot run a `node.exe` or `git.com` committed at the repository's root.
   Claude Code's self-update is off for the session (`DISABLE_AUTOUPDATER=1`), so the version you
   confirmed stays the one running. Proven with Claude Code 2.1.345, again with 2.1.357.
+- **Its environment is a fixed list.** Claude Code gets from Francois's own environment only the
+  variables Francois names: the system's folders, `PATH`, your user folders, the proxy, and how you
+  sign in to Claude Code (its keys and tokens included). Any other variable you set stops there, so
+  none can open a folder or change a setting; a hook of yours or a command you approve that needs
+  one (`JAVA_HOME`, `GH_TOKEN`, AWS keys given as variables) does not find it in a mission.
 - Nothing is written to Jira unless the person allowed it in the local settings.
 
 ## Residual risks
 
 These remain, by design or until a later version. Read them before turning missions on.
 
-- **R1: the agent can be steered.** The ticket text and the repository's instruction files
-  (`CLAUDE.md`, `AGENTS.md`) reach the model. A ticket or a commit written to mislead it can make it
+- **R1: the agent can be steered.** The ticket text reaches the model. The repository's
+  instruction files (`CLAUDE.md`, `AGENTS.md`) are not loaded by themselves in a mission, but the
+  agent can open them like any file there. A ticket or a commit written to mislead it can make it
   propose or do the wrong thing within its mode. Read-only by default and the "untrusted data"
   framing reduce this risk. They do not remove it.
 - **R2: a compromised server can propose a plausible launch, and you might accept it.** The card,
@@ -138,9 +159,11 @@ These remain, by design or until a later version. Read them before turning missi
   worktree, within that tool's own permission rules.
 - **R4: your own settings still apply, except your "allow" rules.** The hooks and settings in your
   own user-level `~/.claude` stay active in a mission session. Its "allow" rules skip no question
-  for a command, an edit or a web request, and open no folder. Its
-  `permissions.additionalDirectories` do: a folder you list there stays readable by every mission. Review them if they allow more than you want for a session
-  started on someone else's request. Your hooks run whatever they name, on every tool call. Your
+  for a command, an edit or a web request, and open no folder; its
+  `permissions.additionalDirectories` open none either. Your hooks run whatever they name, on every
+  tool call. Your skills, your own `CLAUDE.md` and your plugins, their language servers included, are
+  there too. Review them if they allow more than you want for a session started on someone else's
+  request. Your
   own git configuration also applies to the git the agent runs, minus what the second barrier
   overrides.
 

@@ -129,7 +129,8 @@ Contract: `contract/mission-offer.ts`.
   the one running), and no caller identity (`FRANCOIS_SOCKET`, `FRANCOIS_SESSION_ID`,
   `FRANCOIS_SESSION_TOKEN`: a remote session has no use for Francois's pipe — hygiene, not a
   boundary, since the pipe's name derives from the app id and the user name). Proven version:
-  **Claude Code 2.1.345**, Git for Windows 2.51.2, Windows 11 (§7). No worktree is refused for
+  **Claude Code 2.1.345**, Git for Windows 2.51.2, Windows 11 (§7). What it inherits is a fixed list
+  (`env::inherit`, V5-8, §10). No worktree is refused for
   the programs at its root: no trap arm saw one run (should one ever, the rule is to refuse
   `unsupported` a worktree whose root holds `*.exe`/`*.com`/`*.bat`/`*.cmd`/`*.ps1`/`*.dll`).
 - **FR-9** (PLIC-31) A cancel of a card the person **saw at least once** counts as a refusal
@@ -369,9 +370,9 @@ fingerprint), and for each mission worktree when it is registered — at launch,
 every turn — so every claude spawn of the session and Francois's own git there get them
 (`env::for_worktree`, `worktrees::git_env_for`). Trap: `git archive` (tar and zip) runs none.
 
-Not neutralised, because they come from outside the repository: the person's environment
-(`GIT_EXTERNAL_DIFF`, `GIT_SSH_COMMAND`, `GIT_ASKPASS`, `GIT_PROXY_COMMAND` beat the
-configuration and are the person's own), the system configuration, and remote helpers found on
+Not neutralised, because they come from outside the repository: for Francois's own git, the person's
+environment (`GIT_EXTERNAL_DIFF`, `GIT_SSH_COMMAND`, `GIT_ASKPASS`, `GIT_PROXY_COMMAND` beat the
+configuration and are the person's own; the session's claude no longer inherits them, §10), the system configuration, and remote helpers found on
 `PATH` (no transport reaches them).
 
 Traps:
@@ -437,7 +438,7 @@ person's approval. The git neutralisation (§8) stays, as a second barrier.
   `/compact`, the context and usage probes — carries the launcher's own `--tools`
   (`neutralize::CLAUDE_TOOLS`) and `--settings` (`neutralize::CLAUDE_SETTINGS`, once: the CLI keeps
   only the last `--settings`). The repository never supplies them (`--setting-sources user`). They
-  are in the plan's argv, hence the fingerprint, and the profile is `claude-code-v3`. The list is
+  are in the plan's argv, hence the fingerprint, and the profile is `claude-code-v4`. The list is
   **closed** (§10): what is named is what is free, and a tool on no list is not offered.
 - **What asks.** Every tool that starts a command, edits a file or goes out to the web, whole
   tools, never a pattern (`Bash(git *)` is bypassed by `cmd /c git`, `env git`, a variable, an
@@ -503,14 +504,34 @@ and reads nothing outside the worktree. Every tool of the proven version (2.1.35
   subagent too. **`@path` mentions** in the message are not expanded either: before this, a ticket
   whose text said `@~/.ssh/id_ed25519` put the key in the first request, with no tool call. Inside the
   worktree everything stays free, and the person's `CLAUDE.md`, skills and hooks still load.
-- **Limits.** The rule refuses, it does not ask. A folder in the person's own
-  `permissions.additionalDirectories` stays readable (probed); `sandbox.filesystem.allowRead` does not
+- **Added folders** (V5-7). `permissions.blockFileToolReadsOutsideWorkingDirectories: true` closes the
+  person's own `permissions.additionalDirectories`, which the setting above leaves readable.
+- **Project memory** (V5-2). Claude Code puts `<config>/projects/<project>/memory/MEMORY.md` in the
+  first request and lets the file tools read that folder; a linked worktree uses its main checkout's.
+  `autoMemoryEnabled: false` stops the first (against the person's `true`), `deny` on
+  `Read(//**/projects/*--*/memory/**)` the second; neither does both. The pattern is static, so the argv
+  does not depend on the account's folder; `*--*` matches a project folder's name (`C--…`) and leaves a
+  repository's own `projects/x/memory/` free (probed by hand, with case, `..`, `\\?\`, UNC, `::$DATA` and a
+  junctioned `projects`).
+- **Limits.** The rule refuses, it does not ask. `sandbox.filesystem.allowRead` does not
   reopen the file tools (probed). Letter case counts: a path to the worktree spelled in another case
   than the session's folder is refused (fail closed). An approved command reads and sends whatever the
   person can. Secrets inside the worktree are readable. The tools tied to a claude.ai account or a
   feature flag, and `LSP`, were named from the documentation and the program, never seen offered in
   a trap. Claude Code's own files of the session stay readable: its plan file and the long outputs
-  it saved (probed: writing the plan file asks, like any edit).
+  it saved (probed: writing the plan file asks, like any edit), and the transcripts filed under the
+  worktree's own path, an earlier session's in the same place included: refusing them would also cut
+  the session from its own transcript after a compaction. The person's skills folder is readable too.
+- **Not in the list's hands** (V5-9, V5-10). An approved `Agent` with `isolation: "worktree"` makes a
+  worktree in the main checkout's `.claude/worktrees/`, which no check of the launch has seen; its
+  commands and edits still ask, and the card shows `isolation`. A language server of the person's
+  plugins starts after an approved edit. The repository's `CLAUDE.md` is not loaded by itself
+  (V5-11), `--setting-sources user` leaves it out; the agent can open it.
+- **Environment** (V5-8). Every claude of the session — turns, `/compact`, probes, `--version` —
+  inherits `remote_origin::env::INHERITED` only (Hameau's list, plus `HOME`, `NODE_EXTRA_CA_CERTS` and
+  the other ways of signing in). Before, all of Francois's environment went through, and
+  `CLAUDE_COWORK_MEMORY_PATH_OVERRIDE` opened a folder to the file tools. The person's hooks and approved
+  commands see the same list. AWS keys given as variables are not on it: `AWS_PROFILE` is.
 - **Proof** (`closed_list_trap_tests`, real CLI, `FRANCOIS_TRAPS_CLI=1`): a dummy secret outside the
   worktree and in the fixture's home, a local HTTPS receiver, a second real `claude` under the same
   temporary configuration with a fresh uuid as its name. Control (no launcher rules): the secret
@@ -519,6 +540,11 @@ and reads nothing outside the worktree. Every tool of the proven version (2.1.35
   reaches the receiver, `WebFetch` and `WebSearch` ask twice each (main loop, subagent), the peer hears
   nothing. The inventory is read off the control arms' `init` line: a tool on none of the three lists
   fails the trap.
+- **Proof for memory, added folders, `CLAUDE.md`** (`memory_trap_tests`, same bench): the person's
+  settings turn memory on, add a folder, and in one pair of arms name a memory folder of their own.
+  Control: the index is in the first request and the notes and the added folder are read. Real,
+  `plan` and `default`: no request carries the planted mark, by `Read`, `Grep`, `Glob`, a subagent or
+  an `@path` mention.
 - **Links on disk** (N-B3). `disk_shape::check` refuses a worktree that holds a symbolic link or a
   junction. `-c core.symlinks=false` on the `worktree add` was not kept: it has a side effect for the
   only people it would matter to, whose own git (with `core.symlinks=true`) would show every

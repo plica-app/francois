@@ -601,6 +601,36 @@ fn a_remote_turn_carries_the_no_cwd_search_and_no_update_switches_and_no_caller(
     assert_eq!(get("HAMEAU_MISSION").as_deref(), Some("m"));
 }
 
+/// PLIC-31 V5-8, on a real child: a remote turn inherits the fixed list only (`cargo test` puts
+/// `CARGO_*` in this process's environment), an ordinary one everything.
+#[test]
+fn a_remote_turn_does_not_inherit_the_whole_environment() {
+    for remote in [true, false] {
+        let mut ctx = resolved(
+            &SessionEnvVars::new(),
+            false,
+            AccountKind::ClaudeCodeOauth,
+            "native",
+            None,
+        );
+        ctx.cwd = std::env::temp_dir().to_string_lossy().into();
+        ctx.execution.remote_env = remote;
+        crate::session::runtime_bridge::finish_environment(&mut ctx);
+        let (program, args): (&str, &[&str]) = if cfg!(windows) {
+            ("cmd", &["/d", "/c", "set"])
+        } else {
+            ("env", &[])
+        };
+        let args = args.iter().map(|a| a.to_string()).collect();
+        let o = super::turn_command(&ctx, program.into(), args)
+            .output()
+            .unwrap();
+        let seen = String::from_utf8_lossy(&o.stdout).into_owned();
+        assert!(seen.contains("CLAUDE_CONFIG_DIR=/homes/work"), "{seen}");
+        assert_eq!(seen.contains("CARGO_PKG_NAME="), !remote, "{seen}");
+    }
+}
+
 #[test]
 fn an_ordinary_turn_gets_neither_switch() {
     use crate::session::remote_origin::env::{NO_AUTOUPDATE, NO_CWD_SEARCH};

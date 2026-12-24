@@ -249,7 +249,7 @@ pub(crate) fn check_claude_version(text: &str) -> Result<String, AppError> {
 /// `claude --version` of the pinned program, checked. Run from the temporary folder under the
 /// remote environment: no repository around it, no self-update.
 pub(crate) fn claude_version(tool: &ProgramId) -> Result<String, AppError> {
-    let o = crate::process_util::spawn(tool.path())
+    let o = super::env::inherit(true, crate::process_util::spawn(tool.path()))
         .arg("--version")
         .current_dir(std::env::temp_dir())
         .envs(super::env::apply(Vec::new()))

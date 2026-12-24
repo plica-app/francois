@@ -374,7 +374,7 @@ pub(super) fn run_script(
     ]);
     let env = super::env::apply(own);
     assert_eq!(super::env::value_of(&env, "DISABLE_AUTOUPDATER"), Some("1"));
-    let mut child = crate::process_util::spawn(claude)
+    let mut child = super::env::inherit(true, crate::process_util::spawn(claude))
         .args(argv)
         .current_dir(&f.cwd)
         .configure(super::trap_repo_tests::scrub_harness)

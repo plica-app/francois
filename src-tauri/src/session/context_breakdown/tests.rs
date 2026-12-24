@@ -342,6 +342,7 @@ impl Fake {
             argv,
             env: Vec::new(),
             cwd: Some(std::env::temp_dir().to_string_lossy().into_owned()),
+            remote: false,
         }
     }
     fn argv(&self) -> Vec<String> {
@@ -437,6 +438,7 @@ fn a_spawn_failure_is_unavailable() {
         argv: Vec::new(),
         env: Vec::new(),
         cwd: None,
+        remote: false,
     })
     .unwrap_err();
     assert_eq!(e.code, ErrorCode::ContextBreakdownUnavailable);

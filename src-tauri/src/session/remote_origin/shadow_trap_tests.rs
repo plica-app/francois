@@ -69,7 +69,7 @@ pub(super) fn fired(marks: &Path) -> Vec<String> {
 /// then), with `NoDefaultCurrentDirectoryInExePath` removed and `env` added.
 fn run(claude: &str, cwd: &Path, home: &Path, config: &Path, env: &[(String, String)]) -> bool {
     use std::io::{BufRead, BufReader, Write};
-    let mut child = crate::process_util::spawn(claude)
+    let mut child = super::env::inherit(true, crate::process_util::spawn(claude))
         .args(remote_claude_argv(cwd))
         .current_dir(cwd)
         // First: the arm's own variables only, never the launching shell's.

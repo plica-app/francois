@@ -167,6 +167,11 @@ pub fn run_probe(
         }
     };
     // multi-account FR-21/FR-24.
+    let remote = !is_app_server
+        && app
+            .state::<crate::session::Engine>()
+            .with_session(&session_id, |s| s.remote_origin.is_some())
+            .unwrap_or(false);
     let env = if is_app_server {
         account_env_for_kind(
             account_config_dir.as_deref(),
@@ -176,10 +181,6 @@ pub fn run_probe(
         )
     } else {
         // PLIC-31 (MI-11 N1): a remote session's probe gets the same finished environment.
-        let remote = app
-            .state::<crate::session::Engine>()
-            .with_session(&session_id, |s| s.remote_origin.is_some())
-            .unwrap_or(false);
         crate::session::remote_origin::env::for_worktree_if(
             remote,
             &cwd,
@@ -189,8 +190,9 @@ pub fn run_probe(
             ),
         )
     };
-    let mut cmd = crate::process_util::spawn(program)
-        .args(argv)
+    // PLIC-31 V5-8: and inherits a fixed list of variables only.
+    let cmd = crate::process_util::spawn(program).args(argv);
+    let mut cmd = crate::session::remote_origin::env::inherit(remote, cmd)
         .envs(env)
         .stdin(if is_app_server {
             Stdio::piped()

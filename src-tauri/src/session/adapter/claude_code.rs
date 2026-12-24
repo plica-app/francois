@@ -181,11 +181,16 @@ pub fn run_compact(
     let (program, argv) = claude_invocation(runtime, cwd, args, worktree_distro);
     // PLIC-31 (M3): a remote-origin `/compact` runs the pinned absolute program.
     let program = program_override.map(String::from).unwrap_or(program);
-    let mut cmd = crate::process_util::spawn(program)
-        .args(argv)
+    let remote = program_override.is_some();
+    // PLIC-31 V5-8: a remote session's claude inherits a fixed list of variables only.
+    let cmd = crate::session::remote_origin::env::inherit(
+        remote,
+        crate::process_util::spawn(program).args(argv),
+    );
+    let mut cmd = cmd
         // MI-11 M-d: and the filters of the remote session's worktree.
         .envs(crate::session::remote_origin::env::for_worktree_if(
-            program_override.is_some(),
+            remote,
             cwd,
             compact_env(
                 account_config_dir,
@@ -438,8 +443,12 @@ pub(super) fn turn_command(
     program: String,
     argv: Vec<String>,
 ) -> crate::process_util::CommandBuilder {
-    let command = crate::process_util::spawn(program)
-        .args(argv)
+    // PLIC-31 V5-8: a remote session's claude inherits a fixed list of variables only.
+    let command = crate::session::remote_origin::env::inherit(
+        ctx.execution.remote_env,
+        crate::process_util::spawn(program).args(argv),
+    );
+    let command = command
         .envs(advisor_env(
             ctx.execution.environment.clone(),
             ctx.advisor_model.as_deref(),

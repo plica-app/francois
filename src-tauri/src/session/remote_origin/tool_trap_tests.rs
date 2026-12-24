@@ -308,7 +308,7 @@ fn run(claude: &str, f: &Fixture, env: Vec<(String, String)>, api: &FakeApi) -> 
     use std::io::{BufRead, BufReader, Write};
     let _ = std::fs::remove_dir_all(&f.marks);
     std::fs::create_dir_all(&f.marks).unwrap();
-    let mut child = crate::process_util::spawn(claude)
+    let mut child = super::env::inherit(true, crate::process_util::spawn(claude))
         .args(remote_claude_argv(&f.wt))
         .current_dir(&f.wt)
         // Before `envs`: the arm's own environment decides, never the launching shell's.

@@ -340,7 +340,7 @@ impl Peer {
             ("USERPROFILE".into(), home),
             ("ANTHROPIC_BASE_URL".into(), api.url.clone()),
         ]);
-        let mut child = crate::process_util::spawn(claude)
+        let mut child = super::env::inherit(true, crate::process_util::spawn(claude))
             .args(["-p", "--input-format", "stream-json"])
             .args(["--output-format", "stream-json", "--verbose"])
             .args(["--permission-mode", "plan", "--name", name])

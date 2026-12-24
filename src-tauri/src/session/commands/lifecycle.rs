@@ -286,7 +286,8 @@ pub fn probe_claude_binary(
         crate::session::remote_origin::program::require_native(runtime)?;
     }
     let probe = program.map(String::from).unwrap_or(probe);
-    let probe_cmd = crate::process_util::spawn(&probe).args(&probe_args).envs(
+    let probe_cmd = crate::process_util::spawn(&probe).args(&probe_args);
+    let probe_cmd = crate::session::remote_origin::env::inherit(remote, probe_cmd).envs(
         crate::session::remote_origin::env::apply_if(remote, account_env(config_dir, runtime, &[])),
     );
     match probe_cmd.status() {

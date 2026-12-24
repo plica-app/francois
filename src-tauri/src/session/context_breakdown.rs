@@ -432,6 +432,8 @@ pub(crate) struct ProbeSpawn {
     argv: Vec<String>,
     env: Vec<(String, String)>,
     cwd: Option<String>,
+    /// PLIC-31 V5-8: a remote session's claude inherits a fixed list of variables only.
+    remote: bool,
 }
 
 /// FR-5: the production spawn — the same path `usage_probe.rs` takes (session
@@ -455,6 +457,7 @@ fn claude_spawn(t: &ProbeTarget, config_dir: Option<&str>) -> ProbeSpawn {
             ),
         ),
         cwd: (t.runtime != "wsl").then(|| t.cwd.clone()),
+        remote: t.remote,
     }
 }
 
@@ -481,8 +484,8 @@ fn run_probe(
     timeout: Duration,
     still_wanted: impl FnOnce() -> bool,
 ) -> Result<ContextBreakdown, AppError> {
-    let mut cmd = crate::process_util::spawn(&spawn.program)
-        .args(&spawn.argv)
+    let cmd = crate::process_util::spawn(&spawn.program).args(&spawn.argv);
+    let mut cmd = super::remote_origin::env::inherit(spawn.remote, cmd)
         .envs(spawn.env)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped());
