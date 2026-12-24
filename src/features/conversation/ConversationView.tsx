@@ -21,7 +21,9 @@ import { groupTurns, promptStampFor, turnIsStreaming, type TranscriptItem } from
 import { latestPlanBlockId } from './plan-view';
 import TranscriptSkeleton from './TranscriptSkeleton';
 import Turn from './Turn';
+import TurnFailedBanner, { TurnRetryActions } from './TurnFailedBanner';
 import UsageLimitBanner from './UsageLimitBanner';
+import { useTurnRetry } from './useTurnRetry';
 import { useConversationTranscript } from './useConversationTranscript';
 import WelcomeBlock from './WelcomeBlock';
 import WorktreeNotice from './WorktreeNotice';
@@ -394,6 +396,10 @@ export default function ConversationView({
   // and only blocking for four of its six states — see isBlockingRecovery.
   const retired = sessionIsRetired(meta);
 
+  // The way out of a failed turn: shown by the failure banner and the limit notice.
+  const retry = useTurnRetry({ sessionId, blocks: state.blocks, dispatch, setPinned });
+  const retryActions = <TurnRetryActions {...retry} disabled={inert} />;
+
   return (
     <TranscriptSession.Provider value={sessionId}>
       <ArrivalLedgerContext.Provider value={arrivals}>
@@ -427,7 +433,7 @@ export default function ConversationView({
         {retired && <div className="resume-fail-banner" role="status">Pi is unavailable in this version. Saved history is read-only.</div>}
 
         {/* plan usage-limit notice — the session stays live behind it */}
-        {limitNotice !== null && <UsageLimitBanner message={limitNotice} onDismiss={dismissLimitNotice} />}
+        {limitNotice !== null && <UsageLimitBanner message={limitNotice} actions={retryActions} onDismiss={dismissLimitNotice} />}
 
         {/* session-switch-loader FR-7: the ONLY motion in the pane besides the
             composer caret — mounts/unmounts with the skeleton below (same gate,
@@ -589,6 +595,7 @@ export default function ConversationView({
             composer-owned state (input, popup, history walk, attachments, the
             pending-queue strip) now lives inside ComposerPane, so a keystroke
             never reaches this component's own render. */}
+        {status === 'error' && !retired && !showSkeleton && <TurnFailedBanner message={errorMessage} actions={retryActions} />}
         {aboveComposer}
 
         {!retired && <ComposerPane
@@ -598,7 +605,6 @@ export default function ConversationView({
           onFocusRequest={onFocusRequest}
           inertFooter={inertFooter}
           status={status}
-          errorMessage={errorMessage}
           hasPendingQuestion={hasPendingQuestion}
           hasPendingPermission={hasPendingPermission}
           commands={commands}

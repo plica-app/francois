@@ -132,9 +132,20 @@ export function isBusyStatus(status: SessionStatus): boolean {
   );
 }
 
-/** True for the statuses that end a session for good — it accepts no more turns. */
+/**
+ * True once a session has settled on an ending: closed out, or its last turn failed.
+ * NOT the test for "may it run again?" — that is `acceptsTurns`.
+ */
 export function isTerminalStatus(status: SessionStatus): boolean {
   return status === 'done' || status === 'error';
+}
+
+/**
+ * True while the session may be given another turn, or settings for one. A failed
+ * session may: the user retries it, continues it, or first switches its model.
+ */
+export function acceptsTurns(status: SessionStatus): boolean {
+  return status !== 'done';
 }
 
 // ---------- relative time (pure; FR-13) ----------

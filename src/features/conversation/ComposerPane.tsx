@@ -16,7 +16,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { SessionMeta, SessionStatus, SlashCommandInfo } from '../../../contract/common';
-import { isBusyStatus, isTerminalStatus } from '../../../contract/fleet-board';
+import { acceptsTurns, isBusyStatus } from '../../../contract/fleet-board';
 import { sessionClear, sessionInterrupt, sessionSend, sessionUnqueue } from '../../lib/api';
 import { sessionCapability, sessionIsRetired } from '../../lib/runtimeCapability';
 import {
@@ -66,7 +66,6 @@ export interface ComposerPaneProps {
   onFocusRequest?: () => void;
   inertFooter?: ReactNode;
   status: SessionStatus;
-  errorMessage: string | undefined;
   hasPendingQuestion: boolean;
   hasPendingPermission: boolean;
   commands: SlashCommandInfo[];
@@ -93,7 +92,6 @@ export default function ComposerPane({
   onFocusRequest,
   inertFooter,
   status,
-  errorMessage,
   hasPendingQuestion,
   hasPendingPermission,
   commands,
@@ -103,7 +101,7 @@ export default function ComposerPane({
   showSkeleton,
   idlePlaceholder,
 }: ComposerPaneProps) {
-  const disabled = sessionIsRetired(meta) || isTerminalStatus(status);
+  const disabled = sessionIsRetired(meta) || !acceptsTurns(status);
 
   // The composer text. Seeded from — and mirrored back into — the per-session
   // draft map, because this component is keyed by sessionId (via
@@ -388,9 +386,9 @@ export default function ComposerPane({
   // off `state.blocks`, which is still empty).
   const placeholder = showSkeleton
     ? RESTORING_PLACEHOLDER
-    : idlePlaceholder !== undefined && status !== 'done' && status !== 'error' && !hasPendingQuestion && !hasPendingPermission
+    : idlePlaceholder !== undefined && acceptsTurns(status) && !hasPendingQuestion && !hasPendingPermission
       ? idlePlaceholder
-      : composerPlaceholder(status, errorMessage, hasPendingQuestion, hasPendingPermission);
+      : composerPlaceholder(status, hasPendingQuestion, hasPendingPermission);
   // FR-9: derived from RENDER_WINDOW, never a literal — replaces the context
   // percent slot for as long as the skeleton is up (the figure a real session
   // would show is not yet meaningful for one still restoring).

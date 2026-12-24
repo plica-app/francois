@@ -130,7 +130,7 @@ There is no UI to click through here — these flows describe the observable con
 
 - **FR-15**: `send` on an unknown `sessionId` → `SESSION_NOT_FOUND`.
 - **FR-16**: `send` with empty or whitespace-only `text` → `INVALID_INPUT`.
-- **FR-17**: `send` when `status` is `done` or `error` → `SESSION_NOT_RUNNING` (there is no live process to accept input; the caller must create a new session).
+- **FR-17**: `send` when `status` is `done` → `SESSION_NOT_RUNNING` (the caller must create a new session). `error` accepts a send like `idle`: the failed turn's process is gone, so a new one is spawned on the saved thread and `errorMessage` is cleared.
 - **FR-18**: `send` when `status === 'running'` enqueues `text` onto that session's FIFO queue (cap 20 — see FR-44) and resolves `ok:true` with `{ queued: true, queuePosition }` (1-based position after enqueue). No turn is started or blocked touched by this call.
 - **FR-19**: `send` when `status === 'idle'`: if the session has no live underlying process/query yet (a restored session's first `send`), the engine lazily spawns it first, synchronously as part of handling the call. Spawn failure resolves the call `ok:false` with `SPAWN_FAILED` **and** sets `status: 'error'` + emits `session.error` then `session.status` (so subscribers other than the caller also learn the session is now broken). On spawn success (or if already spawned), the engine emits `message.user` (new `BlockId`), transitions to `status: 'running'` (emits `session.status`), submits the text as a new turn, and resolves `ok:true` with `{ queued: false }`.
 - **FR-20**: Turn completion (no more content blocks; a terminal usage/result signal received): if the queue is non-empty, the engine immediately dequeues the next entry and submits it as a new turn — `message.user` is emitted for it, `status` remains `running`, and no `session.status` idle transition is observed in between. If the queue is empty, the engine transitions to `status: 'idle'` and emits `session.status`.
@@ -144,12 +144,12 @@ There is no UI to click through here — these flows describe the observable con
 
 ### Switch model
 
-- **FR-25**: `switchModel` on an unknown `sessionId` → `SESSION_NOT_FOUND`; unknown `modelId` → `INVALID_INPUT`; `status` `done`/`error` → `SESSION_NOT_RUNNING`.
+- **FR-25**: `switchModel` on an unknown `sessionId` → `SESSION_NOT_FOUND`; unknown `modelId` → `INVALID_INPUT`; `status` `done` → `SESSION_NOT_RUNNING`.
 - **FR-26**: Otherwise, `SessionMeta.model` is updated immediately regardless of `running`/`idle` and `session.meta` is emitted; the call resolves `ok:true` with the updated `SessionMeta`. The new model applies starting with the next turn submitted to the CLI/SDK; an in-flight turn is unaffected.
 
 ### Compact
 
-- **FR-27**: `compact` on an unknown `sessionId` → `SESSION_NOT_FOUND`; `status` `done`/`error` → `SESSION_NOT_RUNNING`; `status === 'running'` → `SESSION_ALREADY_RUNNING` (rejected outright, not queued).
+- **FR-27**: `compact` on an unknown `sessionId` → `SESSION_NOT_FOUND`; `status` `done` → `SESSION_NOT_RUNNING`; `status === 'running'` → `SESSION_ALREADY_RUNNING` (rejected outright, not queued).
 - **FR-28**: `compact` when `status === 'idle'` transitions to `running` (emits `session.status`), invokes the CLI/SDK's compaction, emits `context.usage` with the reduced `usedTokens`/`limitTokens` on completion, then transitions back to `idle` (emits `session.status`). The call resolves `ok:true` with `null` once the full cycle completes.
 
 ### Event ordering & id allocation
@@ -159,7 +159,7 @@ There is no UI to click through here — these flows describe the observable con
 - **FR-31**: `BlockId` allocation: exactly one per user-submitted turn (`message.user`, allocated at turn start — i.e. at dequeue/send time, not at enqueue time), one per contiguous assistant text content block (`assistant.delta`\*/`assistant.done`), and one per tool_use content block (`tool.start`/`tool.done`). IDs are fresh uuid v4s, never reused.
 - **FR-32**: `AgentId` allocation is independent of `BlockId`: one `AgentId` is minted per `Task` tool dispatch, at the same moment as that call's `BlockId`, but tracked in a separate registry (`AgentInfo` keyed by `AgentId`) — the transcript block and the agent record are two different objects referencing the same dispatch.
 - **FR-33**: `tool.start` is emitted once per tool_use block, only once its full input JSON has been assembled (not at the first partial input token) — `summary` is derived from the complete input (§5.4). `tool.done` is emitted once per tool_use block, when its paired `tool_result` arrives.
-- **FR-34**: On a process crash or fatal stream error mid-turn, the engine first closes any currently-open block exactly as in FR-24 (so nothing is left open indefinitely), then emits `session.error` (carrying an `AppError`), then `session.status` with `status: 'error'`. Any still-queued messages are discarded (the session is no longer usable — see §7).
+- **FR-34**: On a process crash or fatal stream error mid-turn, the engine first closes any currently-open block exactly as in FR-24 (so nothing is left open indefinitely), then emits `session.error` (carrying an `AppError`), then `session.status` with `status: 'error'`. Any still-queued messages are discarded (they were written for a turn that never finished; the session itself can be retried — FR-17).
 
 ### Tool / subagent / MCP mapping
 
@@ -371,7 +371,7 @@ Normalized source vocabulary (see §1): `system.init`, `content_block_start`, `c
 | `interrupt` when `idle`/`done`/`error` | No-op, `ok:true`, no events (FR-23). |
 | `send` queue at cap (20 pending) | 21st concurrent `send` while running → `ok:false`, `INVALID_INPUT`, message noting the queue is full; nothing enqueued (FR-44). |
 | `send`/`switchModel`/`compact`/`interrupt`/`remove` on unknown `sessionId` | `SESSION_NOT_FOUND`. |
-| `send`/`switchModel`/`compact` on a `done`/`error` session | `SESSION_NOT_RUNNING` — there is no live process; a new session must be created. |
+| `send`/`switchModel`/`compact` on a `done` session | `SESSION_NOT_RUNNING` — a new session must be created. On an `error` session they are accepted (FR-17). |
 | `compact` while a turn is in flight | `SESSION_ALREADY_RUNNING`, rejected outright (not queued) — retry once idle. |
 | `create`/`switchModel` with an unknown `modelId` | `INVALID_INPUT`. |
 | `remove` while a turn is in flight | The in-flight turn is aborted the same way `interrupt` would, then teardown proceeds; only `session.removed` is emitted (no separate `session.status`/`session.error` — the session is gone). |
@@ -391,7 +391,7 @@ Backend feature — no UI. All strings this engine produces (status dots, model 
 - [ ] `send` on an idle session emits, in order, `session.status(running)`, `message.user`, one or more `assistant.delta`/`tool.start`/`tool.done` events, `context.usage`, and finally `session.status(idle)`. (FR-19, FR-20, FR-21, FR-29)
 - [ ] `send` while a turn is in flight resolves `ok:true` with `{ queued: true, queuePosition: 1 }` for the first queued message, and does not start a new turn until the in-flight one completes. (FR-18, FR-20)
 - [ ] `send` queued past the 20-entry cap resolves `ok:false`, `error.code === 'INVALID_INPUT'`. (FR-44)
-- [ ] `send` on a `done`/`error` session resolves `ok:false`, `error.code === 'SESSION_NOT_RUNNING'`. (FR-17)
+- [ ] `send` on a `done` session resolves `ok:false`, `error.code === 'SESSION_NOT_RUNNING'`. (FR-17)
 - [ ] `interrupt` on a running session aborts the in-flight turn, closes any open block, and — if the queue is non-empty — starts the next queued turn without an observable idle transition. (FR-24, FR-20)
 - [ ] `interrupt` on an idle, done, or error session resolves `ok:true` and emits nothing. (FR-23)
 - [ ] `switchModel` updates `SessionMeta.model` and emits `session.meta` immediately, without disturbing an in-flight turn. (FR-26)

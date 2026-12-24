@@ -695,11 +695,9 @@ const SESSION_EVENT_HANDLERS: { [T in SessionEvent['type']]: SessionEventHandler
     setters.setErrorMessage(e.meta.errorMessage);
   },
   'session.error': (_dispatch, setters, e) => {
-    // USAGE_LIMIT is NOT terminal (contract/common.ts): the core keeps the
-    // session alive and a `session.status` idle follows. Flipping the view to
-    // `error` here would disable the composer, and nothing is emitted when the
-    // plan window resets to enable it again — the bug this branch exists for.
-    // It surfaces as a dismissible banner instead, cleared by the next turn.
+    // USAGE_LIMIT is not a failed session (contract/common.ts): the core keeps
+    // it idle and a `session.status` idle follows. It surfaces as a dismissible
+    // banner, cleared by the next turn, never as the `error` state.
     if (e.error.code === 'USAGE_LIMIT') {
       setters.setLimitNotice(e.error.message);
       return;

@@ -4,7 +4,7 @@
 // applied. Nothing is sent anywhere — a chip only lands in a composer.
 
 import type { SessionId, SessionMeta } from '../../../contract/common';
-import { isTerminalStatus } from '../../../contract/fleet-board';
+import { acceptsTurns } from '../../../contract/fleet-board';
 import { pathKey } from '../../lib/path';
 import { sessionIsRetired } from '../../lib/runtimeCapability';
 
@@ -15,9 +15,9 @@ export type TargetResolution =
   | { kind: 'pick'; sameRoot: SessionId[]; others: SessionId[]; highlight: SessionId }
   | { kind: 'none' };
 
-/** Live = not archived (`done`), not errored, not a retired runtime — a composer that can send. */
+/** Live = not archived (`done`), not a retired runtime — a composer that can send. */
 export function isLiveTarget(s: TargetSession): boolean {
-  return !isTerminalStatus(s.status) && !sessionIsRetired(s);
+  return acceptsTurns(s.status) && !sessionIsRetired(s);
 }
 
 export function resolveTarget(sessions: readonly TargetSession[], rootDir: string, remembered?: SessionId | null): TargetResolution {

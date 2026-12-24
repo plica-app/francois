@@ -8,12 +8,14 @@
 // Dismissible; also cleared automatically by the next user turn (see
 // conversation-blocks.ts's session event handlers).
 
+import type { ReactNode } from 'react';
 import { usageLimitNoticeText } from './usage-limit';
 
-export default function UsageLimitBanner({ message, onDismiss }: { message: string; onDismiss: () => void }) {
+export default function UsageLimitBanner({ message, actions, onDismiss }: { message: string; actions?: ReactNode; onDismiss: () => void }) {
   return (
     <div className="limit-banner">
       <span className="limit-banner__text">{usageLimitNoticeText(message)}</span>
+      {actions}
       <button type="button" onClick={onDismiss} className="limit-banner__dismiss" title="dismiss">
         ✕
       </button>

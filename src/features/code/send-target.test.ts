@@ -11,8 +11,9 @@ describe('resolveTarget (FR-5)', () => {
     expect(resolveTarget([s('a', 'C:\\repo'), s('b', '/other')], 'C:/repo')).toEqual({ kind: 'direct', sessionId: 'a' });
   });
 
-  it('ignores archived and errored sessions when counting', () => {
-    expect(resolveTarget([s('a', '/r'), s('old', '/r', 'done'), s('bad', '/r', 'error')], '/r')).toEqual({ kind: 'direct', sessionId: 'a' });
+  it('ignores archived sessions when counting, but not a failed one: it still takes a message', () => {
+    expect(resolveTarget([s('a', '/r'), s('old', '/r', 'done')], '/r')).toEqual({ kind: 'direct', sessionId: 'a' });
+    expect(resolveTarget([s('bad', '/r', 'error')], '/r')).toEqual({ kind: 'direct', sessionId: 'bad' });
   });
 
   it('asks with a picker when several sessions share the root, same-root first', () => {
