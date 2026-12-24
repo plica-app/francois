@@ -75,10 +75,14 @@ it is (R6).
   full command, every line of it, the text given to a subagent with its options, the script of a
   workflow, a skill's arguments, the whole edit, with the number of unchanged lines it leaves out. A
   part taller than its block scrolls, and the card says how many lines are still hidden, measured on
-  the screen; *Allow* stays off until every line of the command, the options and their names, the
-  file's path and the rule has been on screen, on the session's card as in the session list, the
-  Fleet and the overview: jumping to the end is not enough, the middle has to be scrolled through
-  too (looked at ten times a second; this proves it was displayed, not that you read it). The card says when a
+  the screen. What would run stands right over the buttons, with its warning; what the agent says of its
+  call comes under them, in a small block that scrolls. *Allow* stays off until every line of the
+  command, the options and their names, the file's path, the warning, the rule and the agent's words
+  was on screen, uncovered, in a block that had stood still for 0.8 s — on the session's card as in the
+  session list, the Fleet and the overview. What the conversation scrolls past by itself does not
+  count, nor does a jump to the end: the middle has to be scrolled through too. The screen is looked
+  at ten times a second, at the left, the middle and the right of each line. **This proves that the text was
+  displayed, not that you read it.** The card says when a
   **subagent** asks, and that its folder may not be the session's; such a request is allowed on the
   session's card only. *Allow* also waits a moment (0.8 s) after the request
   appears or another one arrives or ends, so a click or a key meant for something else does not answer
@@ -87,7 +91,8 @@ it is (R6).
   oldest is shown, with how many follow. A character that draws nothing, looks like a space or
   reverses the text is written out (`⟨U+202E⟩`), on a question of the agent's too. When the agent asks **several
   questions**, each one is answered on its own: a recommended answer it picked in advance is sent only
-  once that question was on screen, whole, for the same moment, and you answered it. A
+  once that question was on screen, whole, for the same moment, and you answered it. The preview of the
+  option you choose is part of it, and a link in a question is followed by its address. A
   request too large to show (over 1 MB) cannot be allowed, by the card or by Francois's core. What the agent says its call does is
   shown as the agent's words. Proven with Claude Code 2.1.357 against a stand-in for the API whose own permission
   check answered "allow" every time. The card says that every command will ask.

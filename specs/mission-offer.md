@@ -476,17 +476,32 @@ Fleet, keys — in every session (`src/lib/ask-sight.ts`,
 `src/lib/ask-keys.ts`, `src/lib/hooks/useAskGuard.ts`):
 
 - **Shown whole.** Each block of the request is measured on screen; what is hidden is counted and
-  said, and *Allow* is off until every line of every block was on screen
-  (`ui/ReadBlock.tsx`): the ranges displayed are kept, a part counting once it was there at two looks
-  running, so a jump to the end leaves the middle unread (V7-2). The file's path, the options' names
-  and the rule are such blocks too (V7-4). Hidden characters are written out by Unicode property
+  said, and *Allow* is off until every line of every block counts as shown (`ui/ReadBlock.tsx`). The
+  file's path, the options' names and the rule are such blocks too (V7-4), as are the danger
+  warning, the reason of the ask and the agent's own words (V8-1).
+- **What counts as shown** (V8-1, `nextRegion`). Only the part of a block's box that was on screen and
+  uncovered at every look of the last 0.8 s, the box not having moved (40 px at most, a line or two of
+  a growing transcript). Through that part, a line counts once it was there at two looks running, so
+  the person scrolls inside a block at their pace, and a jump to its end leaves the middle unread
+  (V7-2). The first look, taken before anything is drawn, never counts; a look that comes late, a
+  block that is covered or leaves the screen, starts the 0.8 s again. So neither the conversation
+  going to its end as it opens nor its animated follow can count for a look of the person.
+- **Where it stands** (V8-1). What would run is last in its block, right over the warnings and the
+  buttons, which must be whole on screen together for an *Allow*. Every other part is a few lines
+  tall and scrolls; the agent's words come after the buttons. This is comfort: the rule above holds
+  whatever the layout. The sentence that says something is missing sits in the row of the buttons
+  and moves nothing. Proof: `scripts/ask-screen/` (opt-in, `FRANCOIS_SCREEN_TESTS=1`, a headless
+  Chrome, not Tauri's own webview), the real `ConversationView` opened on a waiting request or
+  receiving it live, with and without animations.
+- Hidden characters are written out by Unicode property
   (`revealHidden`). The one-line surfaces (session list, overview, Fleet) offer *Allow* only when their
   line says the whole request, never for a subagent's.
 - **Who asks** (V7-6). `agent_id` of the CLI's request reaches the card (`PermissionAsk.agentId`), which
   says that a subagent asks and that the folder shown is the session's, not known to be its own.
 - **Questions of the agent** (V7-1, V7-5). Same rule for *Answer*, *Accept recommended* and ⏎, from the
   start again at each question; nothing is sent before each question was answered from the screen,
-  whatever recommendation was picked in advance (`advanceStep`).
+  whatever recommendation was picked in advance (`advanceStep`). The preview of each chosen option is
+  such a block too, and a link is followed by its address (V8-3).
 - **Settled.** *Allow* is off for 800 ms after the request comes on screen, and after any request
   arrives or ends anywhere; a click is refused if the buttons moved in the last 300 ms.
 - **One listener for the keys.** A key answers when a single request waits in the session, questions
