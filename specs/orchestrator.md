@@ -82,8 +82,8 @@ composer) and the **Fleet** (one card per step, in plan order, with live state, 
    orchestrator's `session wait --request` returns `accepted` or `denied`.
 4. **Conduct.** The steps without `after` start, up to *Max in parallel*. The rest show as dashed
    `queued` cards (`after 1 · 2`). Children appear nested under the orchestrator. When a child
-   asks to `git push`, it goes to NEEDS YOU with *via release-0.47 · step 2*. You answer it inline
-   from the roster or its Fleet card. When steps 1 and 2 finish their first turns, step 5 starts.
+   asks to `git push`, it goes to NEEDS YOU with *via release-0.47 · step 2*. *Review*, on the
+   roster or its Fleet card, opens it in the approval zone. When steps 1 and 2 finish their first turns, step 5 starts.
 5. **Steer.** You type into the Conductor's composer (*Steer the orchestrator…*). **Start now**
    on a queued card starts it ignoring `after`. **Pause fleet** holds the queue, and **Stop
    all** brakes every running turn in the tree and pauses.
