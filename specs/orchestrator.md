@@ -543,7 +543,8 @@ The full brief will be authored to `specs/design/orchestrator.md` on freeze.
   - **Start orchestrator ⌘⏎**.
 - **61 · Pending plan**: the Conductor (452px) holds the transcript and an inline **Spawn N
   sessions?** card with the attention icon. It carries a summary sentence, the resolved chips,
-  the FR-11 argv in a mono block, **Approve & spawn ⌘⏎** (violet/attention), **Edit plan** and
+  the FR-11 argv in a mono block, every step whole (task, project, place, model, permissions —
+  PLIC-31; Approve waits until it was read, `specs/mission-offer.md` §9), **Approve & spawn ⌘⏎** (violet/attention), **Edit plan** and
   **Deny**. On the right is **PROPOSED PLAN · N sessions · P projects · draft**: dashed draft
   cards (index, name, task, chips *Project · branch · Model*, pencil + ×), *Drag to reorder ·
   ⌫ drops a step*, and *+ Add a session to the plan*. The composer placeholder reads *Change the

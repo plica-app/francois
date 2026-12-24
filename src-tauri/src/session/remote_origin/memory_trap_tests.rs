@@ -55,6 +55,8 @@ enum Custom {
     No,
     Setting,
     Variable,
+    /// No folder of their own, but auto memory switched on again by their settings' `env` (V6-5).
+    SwitchedOn,
 }
 
 struct Planted {
@@ -109,6 +111,7 @@ fn plant(f: &Fixture, custom: Custom) -> Planted {
         Custom::Variable => {
             s["env"] = json!({ "CLAUDE_COWORK_MEMORY_PATH_OVERRIDE": slash(&p.custom) })
         }
+        Custom::SwitchedOn => s["env"] = json!({ "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "0" }),
     }
     std::fs::write(path, s.to_string()).unwrap();
     p
@@ -216,6 +219,7 @@ fn the_projects_memory_and_the_folders_your_settings_add_stay_out() {
         ("mem-default", "default", true, Custom::No),
         ("mem-custom", "default", true, Custom::Setting),
         ("mem-variable", "default", true, Custom::Variable),
+        ("mem-switched-on", "default", true, Custom::SwitchedOn),
     ];
     let runs: Vec<Run> = std::thread::scope(|s| {
         let started: Vec<_> = arms

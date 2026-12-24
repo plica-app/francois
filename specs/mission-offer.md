@@ -438,7 +438,7 @@ person's approval. The git neutralisation (§8) stays, as a second barrier.
   `/compact`, the context and usage probes — carries the launcher's own `--tools`
   (`neutralize::CLAUDE_TOOLS`) and `--settings` (`neutralize::CLAUDE_SETTINGS`, once: the CLI keeps
   only the last `--settings`). The repository never supplies them (`--setting-sources user`). They
-  are in the plan's argv, hence the fingerprint, and the profile is `claude-code-v4`. The list is
+  are in the plan's argv, hence the fingerprint, and the profile is `claude-code-v5`. The list is
   **closed** (§10): what is named is what is free, and a tool on no list is not offered.
 - **What asks.** Every tool that starts a command, edits a file or goes out to the web, whole
   tools, never a pattern (`Bash(git *)` is bypassed by `cmd /c git`, `env git`, a variable, an
@@ -468,6 +468,24 @@ person's approval. The git neutralisation (§8) stays, as a second barrier.
   does not stop it writing), and §8 does not hold a command that gives git another
   configuration itself or runs a program of the repository. The person's hooks run what they
   name.
+
+### What the person has seen before a yes (sixth verification)
+
+One rule for every surface that grants something, in every session (`src/lib/ask-sight.ts`,
+`src/lib/ask-keys.ts`, `src/lib/hooks/useAskGuard.ts`):
+
+- **Shown whole.** Each block of the request is measured on screen; what is hidden is counted and
+  said, and *Allow* is off until every block was on screen to its end (`ui/ReadBlock.tsx`). Hidden
+  characters are written out by Unicode property (`revealHidden`). The one-line surfaces (session
+  list, overview) offer *Allow* only when their line says the whole request.
+- **Settled.** *Allow* is off for 800 ms after the request comes on screen, and after any request
+  arrives or ends anywhere; a click is refused if the buttons moved in the last 300 ms.
+- **One listener for the keys.** A key answers when a single request waits in the session, questions
+  included, its card is whole on screen and uncovered, and the press is not a repeat.
+- **None lost.** Requests queue per session, oldest first, with "+N more".
+- **Also under the rule:** the plan of an orchestrator (every step's task, place, model and rights),
+  the mission card's *Start* (on top of its 2 s and pointer click), the consent of an extension.
+- **The core's own no.** An *Allow* of a request marked `inputTruncated` is refused and stays parked.
 
 ## 10. The closed list of tools (PLIC-31: N-3, N-B2, N-B5)
 
@@ -513,6 +531,13 @@ and reads nothing outside the worktree. Every tool of the proven version (2.1.35
   does not depend on the account's folder; `*--*` matches a project folder's name (`C--…`) and leaves a
   repository's own `projects/x/memory/` free (probed by hand, with case, `..`, `\\?\`, UNC, `::$DATA` and a
   junctioned `projects`).
+  The person's own `CLAUDE_CODE_DISABLE_AUTO_MEMORY=0` in their settings' `env` wins over
+  `autoMemoryEnabled: false`, so the launcher's `env` sets it to `1` (V6-5, proved).
+- **The person's configuration folder** (V6-7). Claude Code leaves `skills/`, `rules/`, `commands/`,
+  `agents/` and `plugins/` readable without a question. Of `plugins/`, `deny` closes
+  `Read(//**/plugins/data/*-*/**)` (what plugins store) and `Read(//**/plugins/marketplaces/**)`; the
+  rest stays open, because an installed plugin's skill reads its own files from `plugins/cache/`
+  (`config_trap_tests`). A repository's own `plugins/` stays free, but for folders of those two names.
 - **Limits.** The rule refuses, it does not ask. `sandbox.filesystem.allowRead` does not
   reopen the file tools (probed). Letter case counts: a path to the worktree spelled in another case
   than the session's folder is refused (fail closed). An approved command reads and sends whatever the

@@ -73,8 +73,16 @@ it is (R6).
   session, whose cards offer *Allow once* and *Deny* only. A question you leave unanswered runs
   nothing. **The card shows the whole request** (in every Francois session, not only a mission): the
   full command, every line of it, the text given to a subagent with its options, the script of a
-  workflow, a skill's arguments, the whole edit. What is long scrolls and says how long it is; a
-  request too large to show (over 1 MB) cannot be allowed. What the agent says its call does is
+  workflow, a skill's arguments, the whole edit, with the number of unchanged lines it leaves out. A
+  part taller than its block scrolls, and the card says how many lines are still hidden, measured on
+  the screen; *Allow* stays off until every part has been on screen, on the session's card as in the
+  session list, the Fleet and the overview. *Allow* also waits a moment (0.8 s) after the request
+  appears or another one arrives or ends, so a click or a key meant for something else does not answer
+  it. The keys `1`, `2`… answer only when one request waits in the session (questions included) and
+  its card is whole on screen; a held key answers nothing. Several requests wait in a queue: the
+  oldest is shown, with how many follow. A character that draws nothing, looks like a space or
+  reverses the text is written out (`⟨U+202E⟩`). A
+  request too large to show (over 1 MB) cannot be allowed, by the card or by Francois's core. What the agent says its call does is
   shown as the agent's words. Proven with Claude Code 2.1.357 against a stand-in for the API whose own permission
   check answered "allow" every time. The card says that every command will ask.
 - **Reading stays in the mission's folder, and web requests ask you.** The agent's file tools
@@ -86,7 +94,10 @@ it is (R6).
   are the transcripts of your sessions elsewhere, your main checkout included, and Claude Code's
   **memory of your project** (the notes it keeps from your other sessions on that repository) is
   neither put in the conversation nor readable. Proven with Claude Code 2.1.357, main loop and
-  subagent. **Still readable without a question**: your own Claude Code skills, and Claude Code's
+  subagent. **Still readable without a question**: of your Claude Code configuration, the folders
+  `skills/`, `rules/`, `commands/`, `agents/` and `plugins/` (installed plugins, so that their skills
+  keep working), so do not keep a secret there. What your plugins store (`plugins/data/`) and the copies of
+  their marketplaces (`plugins/marketplaces/`) are refused. Also Claude Code's
   own files for the mission's folder — its plan, its saved long outputs and the transcripts filed
   under that folder's path, those of an earlier session in the same place included. This holds the
   agent's file tools, not a command you approve (below).
