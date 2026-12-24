@@ -55,7 +55,7 @@ export interface VersionResult {
 
 // ---- sessions.list ----
 export interface SessionsListParams {
-  parentId?: SessionId; // empty result until orchestrator adds SessionMeta.parentId
+  parentId?: SessionId; // only the sessions with this parentId; unknown id → SESSION_NOT_FOUND
 }
 export interface SessionsListResult {
   sessions: SessionMeta[];

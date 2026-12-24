@@ -100,12 +100,19 @@ fn version(host: &dyn Host) -> Value {
 
 fn sessions_list(host: &dyn Host, params: Value) -> Result<Value, AppError> {
     let p: SessionsListParams = parse_params(params)?;
-    // `SessionMeta.parentId` does not exist until `orchestrator` adds it, so
-    // no session is anyone's child yet (FR-16).
-    if p.parent_id.is_some() {
-        return Ok(json!({ "sessions": [] }));
+    let mut rows = host.sessions();
+    // An exact id, and an unknown one is an error, as in `agents.status` and
+    // `session.status` (FR-16).
+    if let Some(parent) = &p.parent_id {
+        if !rows.iter().any(|r| &r.id == parent) {
+            return Err(AppError::new(
+                ErrorCode::SessionNotFound,
+                format!("no such session: {parent}"),
+            ));
+        }
+        rows.retain(|r| r.meta["parentId"].as_str() == Some(parent));
     }
-    let sessions: Vec<Value> = host.sessions().into_iter().map(|r| r.meta).collect();
+    let sessions: Vec<Value> = rows.into_iter().map(|r| r.meta).collect();
     Ok(json!({ "sessions": sessions }))
 }
 
@@ -208,12 +215,64 @@ mod tests {
         assert_eq!(ids, ["s1", "s2", "s3"]);
     }
 
+    /// `sessions.list` for one parent, over an orchestrator `boss` with two
+    /// children around an unrelated session, and a child of a removed one.
+    fn children_of(parent: &str) -> Value {
+        let child = |id: &str, parent: &str| {
+            let mut row = FakeHost::row(id, id, "/work/api");
+            row.meta["parentId"] = json!(parent);
+            row
+        };
+        let host = FakeHost {
+            rows: vec![
+                FakeHost::row("boss", "release", "/work"),
+                child("c2", "boss"),
+                FakeHost::row("solo", "web", "/work/web"),
+                child("c1", "boss"),
+                child("orphan", "gone"),
+            ],
+            ..Default::default()
+        };
+        let line = json!({ "id": 1, "method": "sessions.list", "params": { "parentId": parent } });
+        serde_json::to_value(handle_request_with(
+            &host,
+            &Caller::Anonymous,
+            &line.to_string(),
+            CS,
+        ))
+        .unwrap()
+    }
+
     #[test]
-    fn sessions_list_with_a_parent_id_is_empty_for_now() {
+    fn sessions_list_with_a_parent_id_returns_its_children_in_host_order() {
         assert_eq!(
-            call(r#"{"id":1,"method":"sessions.list","params":{"parentId":"p"}}"#),
+            children_of("boss")["result"]["sessions"],
+            json!([
+                { "id": "c2", "name": "c2", "cwd": "/work/api", "parentId": "boss" },
+                { "id": "c1", "name": "c1", "cwd": "/work/api", "parentId": "boss" },
+            ])
+        );
+    }
+
+    #[test]
+    fn sessions_list_of_a_parent_without_children_is_empty() {
+        assert_eq!(
+            children_of("solo"),
             json!({ "id": 1, "result": { "sessions": [] } })
         );
+    }
+
+    #[test]
+    fn sessions_list_of_an_unknown_parent_is_session_not_found() {
+        // A name is not an id, and a removed orchestrator is no longer a
+        // session even while its children still point at it.
+        for parent in ["zz", "release", "gone", ""] {
+            assert_eq!(
+                children_of(parent)["error"],
+                json!({ "code": "SESSION_NOT_FOUND", "message": format!("no such session: {parent}") }),
+                "{parent}"
+            );
+        }
     }
 
     #[test]
