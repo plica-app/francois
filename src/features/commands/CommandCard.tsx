@@ -9,7 +9,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import type { CommandCard, HelpEntry, SessionMeta, SessionStatus } from '../../../contract/common';
 import { formatContextTokens } from '../../../contract/conversation-view';
-import { isTerminalStatus } from '../../../contract/fleet-board';
+import { acceptsTurns } from '../../../contract/fleet-board';
 import type { CommandConversationBlock } from '../../../contract/interactive-commands';
 import { displayWslCwd } from '../../../contract/wsl-filesystem';
 import { sessionSwitchModel } from '../../lib/api';
@@ -159,7 +159,7 @@ function ContextBody({ card }: { card: Extract<CommandCard, { kind: 'context' }>
 function ModelBody({ card, sessionId }: { card: Extract<CommandCard, { kind: 'model' }>; sessionId: string }) {
   const live = useStore((s) => s.sessions.find((session) => session.id === sessionId));
   const currentId = liveCurrentModelId(live?.model.id, card.currentId); // FR-21: live, never the snapshot
-  const disabled = live !== undefined && isTerminalStatus(live.status);
+  const disabled = live !== undefined && !acceptsTurns(live.status);
   const [error, setError] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);

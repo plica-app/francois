@@ -708,16 +708,17 @@ export interface WorkflowRun {
 // ---------- MCP ----------
 
 /**
- * `pending` / `rejected` are APPROVAL states, not connection states: Claude Code
- * gates project-scope `.mcp.json` servers behind a first-run consent dialog, and a
- * server on either side of that decision never starts, so it would otherwise sit
- * at `connecting` forever. Only ever reported for a server the session's stream
- * has said nothing about — a live status always wins.
+ * `pending` / `rejected` are APPROVAL states, not connection states, for the project-scope
+ * `.mcp.json` servers. A refused one never starts; an undecided one does in a `claude -p` turn,
+ * which has no consent dialog. Only reported when the session's stream is silent on the server:
+ * a live status wins, `needsAuth` / `disabled` included (mcp-panel §0d).
  */
 export type McpStatus =
   | 'connected'
   | 'connecting'
   | 'error'
+  | 'needsAuth' // the server wants a sign-in before it serves any tool
+  | 'disabled' // switched off in the runtime's own configuration
   | 'pending' //  project-scope, no decision on record — Claude Code would ask
   | 'rejected' // project-scope, explicitly refused
   | 'approved'; // project-scope, decided yes but not started yet (next turn spawns it)

@@ -36,6 +36,9 @@ export const DOT_COLOR: Record<McpStatus, string> = {
   connected: 'var(--success)',
   connecting: 'var(--warn)',
   error: 'var(--error)',
+  // the runtime waits on the user — the violet "come here" family, not a fault
+  needsAuth: 'var(--state-attention)',
+  disabled: 'var(--text-disabled)',
   // approval states, not connection states — a decision is owed, nothing is wrong
   pending: 'var(--warn)',
   rejected: 'var(--text-disabled)',
@@ -46,11 +49,19 @@ export function dotColor(status: McpStatus): string {
   return DOT_COLOR[status];
 }
 
+/** The detail popover's status word: the contract identifier, unless that is not English. */
+export function statusLabel(status: McpStatus): string {
+  if (status === 'needsAuth') return 'needs sign-in';
+  if (status === 'disabled') return 'off';
+  return status;
+}
+
 /** The row/detail-popover secondary text: tool count, handshake notice, or the error message. */
-export function detailText(server: McpServerInfo, nativeAuth = false): { text: string; color: string } {
-  if (nativeAuth && server.status === 'pending') return { text: 'sign-in required', color: 'var(--warn)' };
+export function detailText(server: McpServerInfo): { text: string; color: string } {
   if (server.status === 'connected') return { text: `${server.toolCount ?? 0} tools`, color: 'var(--text-dim)' };
   if (server.status === 'connecting') return { text: 'handshake…', color: 'var(--text-dim)' };
+  if (server.status === 'needsAuth') return { text: statusLabel('needsAuth'), color: 'var(--state-attention-text)' };
+  if (server.status === 'disabled') return { text: statusLabel('disabled'), color: 'var(--text-disabled)' };
   if (server.status === 'pending') return { text: 'needs approval', color: 'var(--warn)' };
   if (server.status === 'rejected') return { text: 'not approved', color: 'var(--text-disabled)' };
   // Approved, but the CLI only starts `.mcp.json` servers when the next turn
@@ -61,7 +72,11 @@ export function detailText(server: McpServerInfo, nativeAuth = false): { text: s
 
 // ---------- first-run approval ----------
 
-/** These statuses are approval verdicts, not connection states — the panel can offer a decision. */
+/**
+ * These statuses are approval verdicts, not connection states — the panel can offer
+ * a decision. Never on a native-auth runtime (Codex): the decision is written to
+ * Claude Code's own store, which that runtime does not read.
+ */
 export function isApprovable(status: McpStatus, nativeAuth = false): boolean {
   return !nativeAuth && (status === 'pending' || status === 'rejected' || status === 'approved');
 }
@@ -69,10 +84,18 @@ export function isApprovable(status: McpStatus, nativeAuth = false): boolean {
 /**
  * Reconnect only means something for a server the session has actually started.
  * Offering it on an approval verdict would re-flag `connecting` for a process
- * nobody has spawned — a handshake that can never complete.
+ * nobody has spawned — a handshake that can never complete. The same goes for a
+ * server owed a sign-in or switched off, except on a native-auth runtime (Codex),
+ * whose reconnect really does run the login or re-enable the server.
  */
 export function canReconnect(status: McpStatus, nativeAuth = false): boolean {
-  return !isApprovable(status, nativeAuth);
+  if (nativeAuth) return true;
+  return !isApprovable(status) && status !== 'needsAuth' && status !== 'disabled';
+}
+
+/** Reconnect is a sign-in here: the server wants one, and the runtime can run the login itself. */
+export function canSignIn(status: McpStatus, nativeAuth: boolean): boolean {
+  return nativeAuth && status === 'needsAuth';
 }
 
 /** Nothing to ask about — the banner stays hidden. */

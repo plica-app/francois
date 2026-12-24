@@ -137,9 +137,19 @@ to the filter. In the session settings sheet, `⏎` applies your changes from a 
 | `s` | Stage all |
 | `c` | Open the commit field; then `⏎` commits and `esc` cancels |
 
+## Agents and Workflows tabs
+
+These keys work as soon as the tab is open with `3` or `6`, or after you have clicked in it.
+
+| Key | Action |
+| --- | --- |
+| `↑` / `↓` | Move the selection |
+| `⏎` | Unfold or fold the selected agent's last steps, or the workflow run's phases |
+| `x` | Stop the selected agent, if it is running (Agents only) |
+
 ## MCP servers and Skills tabs
 
-These keys work after you have clicked a row in the tab and closed what it opened.
+These keys work as soon as the tab is open with `4` or `5`, or after you have clicked in it.
 
 | Key | Action |
 | --- | --- |

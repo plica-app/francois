@@ -16,7 +16,7 @@ use super::*;
 use crate::ipc::ErrorCode;
 
 use crate::diff::{git_routed, repo_info, GitHost};
-use crate::ipc::{err, ok, IpcResult};
+use crate::ipc::{blocking, err, ok, IpcResult};
 use crate::session::Engine;
 use crate::wsl;
 use std::path::{Path, PathBuf};
@@ -178,7 +178,11 @@ fn git_brief(host: &GitHost, root: &str) -> Option<GitBrief> {
 /// whole window (see diff/commands.rs).
 #[tauri::command]
 pub async fn project_repo_brief(app: AppHandle, session_id: String) -> IpcResult<RepoBrief> {
-    let cwd = match app.state::<Engine>().cwd_of(&session_id) {
+    blocking(move || repo_brief(&app, &session_id)).await
+}
+
+fn repo_brief(app: &AppHandle, session_id: &str) -> IpcResult<RepoBrief> {
+    let cwd = match app.state::<Engine>().cwd_of(session_id) {
         Some(cwd) => cwd,
         None => return err(ErrorCode::SessionNotFound, "no such session"),
     };

@@ -24,7 +24,7 @@ These commands need the app to be open. They print a short table, or JSON with `
 | Command | Effect |
 | --- | --- |
 | `francois version [--json]` | The version of the running app, and of its protocol. |
-| `francois sessions [--parent <id>] [--json]` | Every session: name, status, model, directory. See the note below on `--parent`. |
+| `francois sessions [--parent <id>] [--json]` | Every session: name, status, model, directory. With `--parent`, only the sessions that orchestrator started. |
 | `francois agents --status [--session <id>] [--json]` | The subagents of a session. Without `--session`, the one that contains the current directory. |
 | `francois session status [<id>] [--json]` | One session: status, model, context used, and whether it is waiting on you. |
 | `francois session wait <id>… [--timeout <s>] [--json]` | Return when every listed session has stopped or needs you. Up to 16. |
@@ -37,10 +37,9 @@ can only leave the id out when it runs inside a session, where it means that ses
 `--timeout` is in seconds: 110 by default, 540 at most. A wait that runs out prints `timed out` and still
 exits with 0, so a script can simply wait again.
 
-::: warning `--parent` returns nothing
-`francois sessions --parent <id>` is accepted but currently always answers with an empty list. To find
-the sessions of an orchestrator, use `francois sessions --json` and filter on `parentId`.
-:::
+`francois sessions --parent <id>` prints an empty list when that session has started none, and fails
+with `no such session` when the id is unknown. Sessions whose orchestrator was removed keep its id in
+the `parentId` field of `francois sessions --json`.
 
 ### Exit codes
 

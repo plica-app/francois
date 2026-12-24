@@ -6,8 +6,9 @@
 // crate relative to it.
 
 use francois::{
-    account, caller_identity, cli, diagnostics, diff, dnd, editor, extensions, github, lsp,
-    permissions, profiles, project, session, shell, update, usage, vsx, window,
+    account, caller_identity, cli, cohorte, diagnostics, diff, dnd, editor, extensions, github,
+    lsp, permissions, profiles, project, registry_signal, session, shell, update, usage, vsx,
+    window,
 };
 
 use tauri::RunEvent;
@@ -62,6 +63,8 @@ fn main() {
         // jira-multi-account FR-5: the saved connections, each with its REST client, credentials,
         // probe and list cache.
         .manage(std::sync::Arc::new(francois::jira::JiraState::default()))
+        // Read-only ticket list; its streams start in `.setup()`, after the registries load.
+        .manage(cohorte::CohorteState::default())
         .setup(|app| {
             diagnostics::install_panic_log(app.handle());
             // core-architecture-wave3 FR-9: the crate root is the one place that
@@ -112,6 +115,11 @@ fn main() {
             // refuses to act on a registry that came back empty
             // (session-profiles §A2 / multi-account §A1).
             project::reconcile_defaults(app.handle());
+            // One stream per Cohorte folder, regrouped whenever a project or account
+            // registry is written — wired here so neither names `cohorte`.
+            let handle = app.handle().clone();
+            registry_signal::register(move || cohorte::refresh(&handle));
+            cohorte::start(app.handle());
             // MUST come before load_persisted: a session's context window is
             // derived from the model catalog at load time, so a cold catalog
             // gave every session the 200K placeholder (and clamped its used
@@ -218,6 +226,7 @@ fn main() {
             project::project_get_standards,
             project::project_set_standards,
             project::project_repo_brief,
+            cohorte::cohorte_tickets,
             profiles::profiles_list,
             profiles::profiles_create,
             profiles::profiles_update,
@@ -368,6 +377,8 @@ fn main() {
                 // code-editor-lsp FR-7: shutdown + exit, killed 2 s later.
                 lsp::stop_all(app);
                 session::kill_model_probes();
+                // Every `cohorte watch` runs in its own process group: nothing else ends it.
+                cohorte::stop_all(app);
                 session::kill_all(app);
                 // remote-control: the hosts are real interactive `claude`
                 // processes — leaking them leaves remote sessions live on the

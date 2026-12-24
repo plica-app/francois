@@ -14,6 +14,7 @@ import WorkflowView from '../features/workflows/WorkflowView';
 import { shellPaneEligibleProjects, type PaneSlot, type PaneTab } from '../lib/layoutStore';
 import { useElapsedClock } from '../lib/hooks/useElapsedClock';
 import { PaneCompactContext, useMeasuredCompact } from '../lib/pane-compact';
+import { shownStatus } from '../lib/live-agents';
 import { useStore } from '../lib/store';
 import { useSessionPanelOpen } from '../lib/hooks/useSessionPanelOpen';
 import { Button } from '../ui/Button';
@@ -158,8 +159,11 @@ function SessionPaneSection({
   // FR-11: "finished" is the footer state that offers a diff and a close — a
   // session with no turn in flight. isBusyStatus covers the two parked states
   // too, so a pane waiting on an approval keeps the `⌘<n> to focus` hint.
-  const settled = !!session && !isBusyStatus(session.status);
-  const status = session ? paneStatusText(session.status) : null;
+  // Subagents that outlive the turn count as work in flight.
+  const agents = useStore((s) => (sessionId ? (s.derived.get(sessionId)?.runningAgentCount ?? 0) : 0));
+  const shown = session ? shownStatus(session.status, agents) : null;
+  const settled = shown !== null && !isBusyStatus(shown);
+  const status = shown ? paneStatusText(shown) : null;
   // The clock ticks only while THIS pane's turn is in flight.
   const clockNow = useElapsedClock(status?.kind === 'clock');
   const showSessionPanel = useSessionPanelOpen();
@@ -185,7 +189,7 @@ function SessionPaneSection({
       data-pane={index}
     >
       <div className="split-pane__header">
-        {session && <StateIcon status={session.status} size={13} />}
+        {shown && <StateIcon status={shown} size={13} />}
         {/* The glyph beside it is the live sign, so the mark itself stays still. */}
         {provider && <ProviderMark provider={provider} size={12} />}
         {/* unbound-panes FR-14: the neutral project marker, immediately left of

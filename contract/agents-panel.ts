@@ -26,6 +26,8 @@ export interface AgentsDispatchResponse {
 // invoke('agents_dispatch', req: AgentsDispatchRequest): Promise<Result<AgentsDispatchResponse>>
 
 // francois:agents:kill
+// Really stops the subagent (FRAN-180): resolves ok once the runtime accepted or
+// confirmed the stop, and an error when the subagent may still be running.
 export interface AgentsKillRequest {
   agentId: AgentId;
 }

@@ -1,0 +1,163 @@
+//! FR-4: the `hello` line of `cohorte watch --json` — the only shape state comes from. Tolerant:
+//! unknown fields are ignored, optional ones may be absent, one bad entry is skipped.
+
+use serde::de::DeserializeOwned;
+use serde::Deserialize;
+use serde_json::Value;
+
+const SCHEMA_PREFIX: &str = "cohorte.watch-event/";
+const SCHEMA_MAJOR: &str = "1";
+
+#[derive(Deserialize, Clone, Debug, Default)]
+pub(super) struct ProjectRef {
+    pub(super) root: String,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+pub(super) struct Feature {
+    pub(super) project: ProjectRef,
+    pub(super) id: String,
+    #[serde(rename = "ticketId", default)]
+    pub(super) ticket_id: Option<String>,
+    #[serde(default)]
+    pub(super) title: Option<String>,
+    #[serde(default)]
+    pub(super) phase: Option<String>,
+    #[serde(default)]
+    pub(super) checkpoint: Value,
+    #[serde(default)]
+    pub(super) pr: Value,
+    #[serde(default)]
+    pub(super) driver: Value,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+pub(super) struct Ticket {
+    pub(super) project: ProjectRef,
+    pub(super) id: String,
+    #[serde(default)]
+    pub(super) title: Option<String>,
+    #[serde(rename = "type", default)]
+    pub(super) kind: Option<String>,
+    #[serde(default)]
+    pub(super) status: Option<String>,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+pub(super) struct Wait {
+    pub(super) project: ProjectRef,
+    #[serde(default)]
+    pub(super) kind: Option<String>,
+    #[serde(default)]
+    pub(super) feature: Option<String>,
+    #[serde(rename = "ref", default)]
+    pub(super) reference: Option<String>,
+    #[serde(default)]
+    pub(super) detail: Option<String>,
+    #[serde(default)]
+    pub(super) at: Option<String>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub(super) struct Document {
+    pub(super) features: Vec<Feature>,
+    pub(super) tickets: Vec<Ticket>,
+    pub(super) waiting: Vec<Wait>,
+}
+
+#[derive(Debug)]
+pub(super) enum Hello {
+    Read(Document),
+    /// FR-5: a schema this build does not read; not retried until the group changes.
+    Unsupported,
+    Invalid,
+}
+
+pub(super) fn parse_hello(line: &str) -> Hello {
+    let Ok(value) = serde_json::from_str::<Value>(line) else {
+        return Hello::Invalid;
+    };
+    let Some(schema) = value.get("schema").and_then(Value::as_str) else {
+        return Hello::Invalid;
+    };
+    let major = schema
+        .strip_prefix(SCHEMA_PREFIX)
+        .and_then(|rest| rest.split('.').next());
+    if major != Some(SCHEMA_MAJOR) {
+        return Hello::Unsupported;
+    }
+    if value.get("type").and_then(Value::as_str) != Some("hello") {
+        return Hello::Invalid;
+    }
+    Hello::Read(Document {
+        features: entries(&value, "features"),
+        tickets: entries(&value, "tickets"),
+        waiting: entries(&value, "waiting"),
+    })
+}
+
+fn entries<T: DeserializeOwned>(value: &Value, key: &str) -> Vec<T> {
+    value
+        .get(key)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| T::deserialize(entry).ok())
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const CAPTURE: &str = include_str!("fixtures/v1.0.1/watch-pr-merged.ndjson");
+    const SYNTHETIC: &str = include_str!("fixtures/v1.0.1/hello-waits.synthetic.ndjson");
+
+    fn read(line: &str) -> Document {
+        match parse_hello(line) {
+            Hello::Read(document) => document,
+            other => panic!("not a hello: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn the_captured_hello_line_is_read() {
+        let document = read(CAPTURE.lines().next().unwrap());
+        assert_eq!(document.features.len(), 3);
+        assert_eq!(document.tickets.len(), 5);
+        assert_eq!(document.waiting.len(), 1);
+        assert_eq!(document.waiting[0].kind.as_deref(), Some("pr"));
+        assert_eq!(document.features[2].ticket_id.as_deref(), Some("adopt-43"));
+    }
+
+    #[test]
+    fn a_later_line_is_not_a_snapshot() {
+        let change = CAPTURE.lines().nth(1).unwrap();
+        assert!(matches!(parse_hello(change), Hello::Invalid));
+    }
+
+    #[test]
+    fn unknown_fields_are_ignored_and_one_bad_entry_is_skipped() {
+        let document = read(SYNTHETIC.trim());
+        assert_eq!(document.features.len(), 8);
+    }
+
+    #[test]
+    fn missing_arrays_read_as_empty() {
+        let document = read(r#"{"schema":"cohorte.watch-event/1","type":"hello"}"#);
+        assert!(document.features.is_empty() && document.tickets.is_empty());
+    }
+
+    #[test]
+    fn another_schema_major_is_unsupported_and_noise_is_invalid() {
+        for line in [
+            r#"{"schema":"cohorte.watch-event/2","type":"hello"}"#,
+            r#"{"schema":"something-else/1","type":"hello"}"#,
+        ] {
+            assert!(matches!(parse_hello(line), Hello::Unsupported), "{line}");
+        }
+        for line in ["", "unknown command: watch", r#"{"type":"hello"}"#] {
+            assert!(matches!(parse_hello(line), Hello::Invalid), "{line}");
+        }
+    }
+}

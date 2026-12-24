@@ -22,6 +22,7 @@
 pub mod account;
 pub mod caller_identity;
 pub mod cli;
+pub mod cohorte;
 pub mod diagnostics;
 pub mod diff;
 pub mod dnd;
@@ -38,6 +39,7 @@ pub mod permissions;
 pub(crate) mod process_util;
 pub mod profiles;
 pub mod project;
+pub mod registry_signal;
 pub mod session;
 pub mod shell;
 pub mod update;

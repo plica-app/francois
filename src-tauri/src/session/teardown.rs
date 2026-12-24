@@ -21,8 +21,10 @@
 //! mutex to the documented hierarchy. Each hook takes its own domain's lock, as
 //! it did when it was called directly.
 
+use super::{status, Engine, SessionEvent, SessionMeta};
+
 use std::sync::OnceLock;
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 /// A domain that holds per-session resources and can release them.
 ///
@@ -80,11 +82,77 @@ impl crate::account::AccountRemovalObserver for SessionAccountObserver {
         super::adapter::codex::invalidate_catalog(account_id);
         super::reassign_account_sessions(app, account_id)
     }
+    fn signed_in(&self, app: &AppHandle, account_id: &str) {
+        let engine = app.state::<Engine>();
+        let reopened = reopen_signed_out(&engine, app, account_id);
+        if reopened.is_empty() {
+            return;
+        }
+        super::persist(app, &engine);
+        for meta in reopened {
+            super::emit(app, SessionEvent::Meta { meta });
+        }
+    }
+}
+
+/// `error` is terminal, so a turn refused for want of a login would leave its
+/// session unusable after the user signs back in. Only sessions that died of
+/// exactly that go back to `idle`; every other error stays.
+fn reopen_signed_out(
+    engine: &Engine,
+    accounts: &dyn crate::account::AccountKinds,
+    account_id: &str,
+) -> Vec<SessionMeta> {
+    let mut map = engine.sessions_guard();
+    map.values_mut()
+        .filter(|s| {
+            s.account_id == account_id
+                && s.status == status::ERROR
+                && s.error_message
+                    .as_deref()
+                    .is_some_and(crate::account::is_credential_failure)
+        })
+        .map(|s| {
+            s.status = status::IDLE.into();
+            s.error_message = None;
+            s.meta(accounts)
+        })
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::session::testutil::{fake_accounts, test_engine_with, test_session};
+
+    #[test]
+    fn signing_in_reopens_only_the_sessions_that_died_signed_out() {
+        let errored = |id: &str, account: &str, message: &str| {
+            let mut s = test_session();
+            s.id = id.into();
+            s.account_id = account.into();
+            s.status = status::ERROR.into();
+            s.error_message = Some(message.into());
+            s
+        };
+        let signed_out = "Not logged in · Please run /login";
+        let engine = test_engine_with(errored("s1", "default", signed_out));
+        for s in [
+            errored("s2", "a1", signed_out),
+            errored("s3", "default", "prompt is too long"),
+        ] {
+            engine.sessions_guard().insert(s.id.clone(), s);
+        }
+
+        let reopened = reopen_signed_out(&engine, &fake_accounts(), "default");
+
+        assert_eq!(reopened.len(), 1);
+        let map = engine.sessions_guard();
+        assert_eq!(map["s1"].status, status::IDLE);
+        assert!(map["s1"].error_message.is_none());
+        assert_eq!(map["s2"].status, status::ERROR, "another account");
+        assert_eq!(map["s3"].status, status::ERROR, "another failure");
+    }
 
     /// The seam itself, without an `AppHandle`: registration is the only piece
     /// with state, and the only piece that can silently be forgotten.

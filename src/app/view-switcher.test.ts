@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { buildShortcutActions, type ShortcutActionsContext } from './appShell';
 import {
   VIEW_SWITCHER_SEGMENTS,
   changeBadgeLabel,
@@ -6,12 +7,27 @@ import {
   nextViewSwitcherIndex,
   showsChangeDot,
   viewSwitcherIndex,
+  viewSwitcherTitle,
 } from './view-switcher';
 
 describe('VIEW_SWITCHER_SEGMENTS', () => {
   it('is Conversation, Changes, Terminal, in that order', () => {
     expect(VIEW_SWITCHER_SEGMENTS.map((s) => s.tab)).toEqual(['session', 'diff', 'shell']);
     expect(VIEW_SWITCHER_SEGMENTS.map((s) => s.label)).toEqual(['Conversation', 'Changes', 'Terminal']);
+  });
+});
+
+describe('viewSwitcherTitle', () => {
+  it('shows a key only where one opens that view', () => {
+    expect(VIEW_SWITCHER_SEGMENTS.map(viewSwitcherTitle)).toEqual(['Conversation', 'Changes · d', 'Terminal · t']);
+  });
+
+  // FRAN-181: `2` only focuses the main pane, so Conversation must not claim it.
+  it.each(VIEW_SWITCHER_SEGMENTS.filter((s) => s.key !== undefined))('$label: its key $key really opens it', ({ tab, key }) => {
+    const setMainTab = vi.fn();
+    const ctx = { setMainTab, setFocusedPane: vi.fn(), getMainTab: () => 'overview' } as unknown as ShortcutActionsContext;
+    buildShortcutActions(ctx)[key as string]();
+    expect(setMainTab).toHaveBeenCalledWith(tab);
   });
 });
 

@@ -32,13 +32,13 @@
 use super::*;
 use crate::ipc::ErrorCode;
 
-use crate::ipc::{ok, IpcResult};
+use crate::ipc::{blocking, ok, IpcResult};
 use portable_pty::{ChildKiller, MasterPty};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 mod codex;
 /// MP-3: remote control through a runtime's own process.
@@ -195,12 +195,14 @@ pub fn remote_stop(
 }
 
 /// francois:remote:get — current host state for a session.
-#[tauri::command(async)]
-pub fn remote_get(
-    app: AppHandle,
-    reg: State<'_, RemoteRegistry>,
-    session_id: String,
-) -> IpcResult<RemoteStatus> {
+/// Blocking pool: a runtime with native remote control answers from its process.
+#[tauri::command]
+pub async fn remote_get(app: AppHandle, session_id: String) -> IpcResult<RemoteStatus> {
+    blocking(move || remote_status(&app, session_id)).await
+}
+
+fn remote_status(app: &AppHandle, session_id: String) -> IpcResult<RemoteStatus> {
+    let reg = app.state::<RemoteRegistry>();
     let engine = app.state::<Engine>();
     if let Some(native) = adapter::session_adapter(&engine, &session_id).and_then(|a| {
         a.remote_control(

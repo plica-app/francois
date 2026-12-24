@@ -37,9 +37,11 @@
 // the double-click handler remain for Linux, whose WebKitGTK ignores it.
 
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { Code2, GitPullRequest, LayoutDashboard, MessagesSquare } from 'lucide-react';
+import { Code2, GitPullRequest, LayoutDashboard, ListTodo, MessagesSquare } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { accountDisplayLabel, accountNeedsLogin, findAccount, usageAccountId } from '../features/accounts/accounts';
+import { badgeLabel, badgeTitle, cohorteList } from '../features/cohorte/cohorte-list';
+import { useCohorteStore } from '../lib/cohorteStore';
 import { NotifyMutedChip } from '../features/notifications/NotifyMutedChip';
 import { togglePalette } from '../features/palette/palette';
 import { UpdateChip } from '../features/update/UpdateChip';
@@ -55,7 +57,7 @@ import { Icon } from '../ui/Icon';
 import { IconButton } from '../ui/IconButton';
 import { Kbd } from '../ui/Kbd';
 import { Logo } from '../ui/Logo';
-import { accountInitials, activeNav } from './app-bar';
+import { accountInitials, activeNav, navAriaLabel } from './app-bar';
 import { useActiveRepositoryInfo } from '../lib/hooks/useRepositoryInfo';
 import { repositoryLabels } from '../lib/repository-provider';
 import './app-bar.css';
@@ -96,7 +98,14 @@ export default function AppBar({ appVersion }: AppBarProps) {
   };
   const theme = useStore((s) => s.theme);
   const toggleTheme = useStore((s) => s.toggleTheme);
-  const tier = topbarTier(useWindowWidth());
+  const width = useWindowWidth();
+  const tier = topbarTier(width);
+  // At 840px and below the nav shows icons only (app-bar.css), so the name becomes the title.
+  const navTitle = (name: string, hint: string) => (width <= 840 ? name : hint);
+  const cohorteSnapshot = useCohorteStore((s) => s.snapshot);
+  const activeProjectId = useStore((s) => s.activeProjectId);
+  const cohorteWaiting = cohorteList(cohorteSnapshot, activeProjectId).waiting;
+  const cohorteBadge = badgeLabel(cohorteWaiting);
 
   // Fleet-wide on purpose: the parked session is usually NOT the one on screen. An orchestrator
   // whose plan waits on you counts too (orchestrator FR-21).
@@ -105,7 +114,7 @@ export default function AppBar({ appVersion }: AppBarProps) {
   const nav = activeNav(mainTab);
   const { navRef, indicator } = useNavIndicator(nav);
 
-  const go = (tab: 'overview' | 'session' | 'github' | 'code') => {
+  const go = (tab: 'overview' | 'session' | 'github' | 'code' | 'cohorte') => {
     if (settingsOpen) toggleSettings(); // the nav leaves Settings
     setFocusedPane('main');
     setMainTab(tab);
@@ -135,11 +144,12 @@ export default function AppBar({ appVersion }: AppBarProps) {
           <button
             type="button"
             className={nav === 'overview' ? 'app-bar__nav-item app-bar__nav-item--on' : 'app-bar__nav-item'}
-            title="cross-project dashboard · o"
+            title={navTitle('Overview', 'cross-project dashboard · o')}
+            aria-label={navAriaLabel('Overview', waiting.length > 0 ? `${waiting.length} waiting on you` : null)}
             onClick={() => go('overview')}
           >
             <LayoutDashboard className="app-bar__nav-icon" size={14} aria-hidden />
-            Overview
+            <span className="app-bar__nav-label">Overview</span>
             {waiting.length > 0 && (
               <span
                 className="app-bar__badge"
@@ -156,37 +166,55 @@ export default function AppBar({ appVersion }: AppBarProps) {
           <button
             type="button"
             className={nav === 'sessions' ? 'app-bar__nav-item app-bar__nav-item--on' : 'app-bar__nav-item'}
-            title="the selected session · 2"
+            title={navTitle('Sessions', 'the selected session')}
+            aria-label="Sessions"
             onClick={() => go('session')}
           >
             <MessagesSquare className="app-bar__nav-icon" size={14} aria-hidden />
-            Sessions
+            <span className="app-bar__nav-label">Sessions</span>
           </button>
           <button
             type="button"
             className={nav === 'github' ? 'app-bar__nav-item app-bar__nav-item--on' : 'app-bar__nav-item'}
-            title={`${repository.requests.toLowerCase()}, commits and branches`}
+            title={navTitle(repository.name, `${repository.requests.toLowerCase()}, commits and branches`)}
+            aria-label={repository.name}
             onClick={() => go('github')}
           >
             <GitPullRequest className="app-bar__nav-icon" size={14} aria-hidden />
-            {repository.name}
+            <span className="app-bar__nav-label">{repository.name}</span>
           </button>
           {/* code-editor FR-1: after GitHub, no single-key shortcut. */}
           <button
             type="button"
             className={nav === 'code' ? 'app-bar__nav-item app-bar__nav-item--on' : 'app-bar__nav-item'}
-            title="file explorer + editor"
+            title={navTitle('Code', 'file explorer + editor')}
+            aria-label="Code"
             onClick={() => go('code')}
           >
             <Code2 className="app-bar__nav-icon" size={14} aria-hidden />
-            Code
+            <span className="app-bar__nav-label">Code</span>
+          </button>
+          <button
+            type="button"
+            className={nav === 'cohorte' ? 'app-bar__nav-item app-bar__nav-item--on' : 'app-bar__nav-item'}
+            title={navTitle('Cohorte', 'Cohorte tickets')}
+            aria-label={navAriaLabel('Cohorte', cohorteBadge === null ? null : badgeTitle(cohorteWaiting))}
+            onClick={() => go('cohorte')}
+          >
+            <ListTodo className="app-bar__nav-icon" size={14} aria-hidden />
+            <span className="app-bar__nav-label">Cohorte</span>
+            {cohorteBadge !== null && (
+              <span className="app-bar__badge" title={badgeTitle(cohorteWaiting)}>
+                {cohorteBadge}
+              </span>
+            )}
           </button>
         </nav>
       </div>
 
       <button type="button" className="app-bar__search" onClick={() => togglePalette()} title="Command palette · ⌘K">
         <Icon name="search" size={14} />
-        <span className="app-bar__search-text truncate">Jump to a session, run a command…</span>
+        <span className="app-bar__search-text truncate">Run a command…</span>
         <Kbd keys="⌘K" />
       </button>
 

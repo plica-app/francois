@@ -14,7 +14,7 @@ skills. Each has a compact view beside the transcript and a full one in the main
 conversation. All of them follow the focused session. While the window is split, use the roster footer or the
 palette: the `3`–`6` keys do nothing there.
 
-The keys inside a full view (`↑`/`↓`, `⏎`, `/`) work once you have clicked in it.
+The keys inside a full view (`↑`/`↓`, `⏎`, `/`) work as soon as you open it with its number key, or click in it.
 
 ::: info What each agent supports
 Claude Code sessions have all four. Codex sessions have subagents, MCP servers and skills, but no
@@ -32,11 +32,9 @@ how it ended. From a row you can:
 - **Jump to step** to find where the transcript started it.
 - **Stop** it while it runs. **Stop all** at the bottom stops every running subagent.
 
-::: warning Stopping a Claude Code subagent
-For Claude Code sessions, stopping marks the subagent as stopped in Francois but does not interrupt it
-inside Claude Code. If it keeps working, its row goes back to running. To really stop everything, use
-**Stop** in the session header.
-:::
+Stopping a subagent interrupts that subagent only; the session carries on. Its row settles once the agent's
+own runtime confirms the stop. If it can't be confirmed, Francois says so and the row stays as running. To stop
+everything, use **Stop** in the session header.
 
 In the transcript, a group of subagents is one line with a count; **View →** opens their conversations.
 

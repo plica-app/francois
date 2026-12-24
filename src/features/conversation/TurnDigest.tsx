@@ -58,7 +58,7 @@ function TurnDigestRowImpl({
         </span>
         <span className="turn-digest__ask">{digest.ask !== '' ? digest.ask : '—'}</span>
         <span className="turn-digest__sp" />
-        {provider !== null && <ProviderMark provider={provider} size={12} title="" />}
+        {provider !== null && <ProviderMark provider={provider} size={12} title="" inTranscript />}
         {digest.outcome.map((c, i) => (
           <span key={i} className={`turn-digest__chip turn-digest__chip--${c.tone}`}>
             {c.text}

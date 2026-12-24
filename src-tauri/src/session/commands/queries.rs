@@ -1,10 +1,12 @@
 //! read-only / misc commands: transcript fetch, directory picker, session list.
 
 use crate::ipc::ErrorCode;
-use crate::ipc::{err, ok, IpcResult};
+use crate::ipc::{blocking, err, ok, IpcResult};
 use crate::session::*;
 use serde_json::Value;
-use tauri::{AppHandle, State};
+use std::time::{Duration, Instant};
+use tauri::ipc::{CommandArg, CommandItem, InvokeError};
+use tauri::{AppHandle, Manager, State};
 
 /// transcript-scale FR-9: clamp the client's requested page size into `1..=500`,
 /// defaulting to 200 — an out-of-range value is corrected, never `INVALID_INPUT`.
@@ -36,6 +38,35 @@ fn transcript_tail(engine: &Engine, session_id: &str, limit: usize) -> Option<Va
     })
 }
 
+/// FRAN-177: when the webview sent the call (epoch ms), from a request header so the payload stays
+/// the contract's. `None` when a caller sends none.
+pub struct SentAt(Option<u64>);
+
+const SENT_AT_HEADER: &str = "x-francois-sent-at";
+
+impl<'de, R: tauri::Runtime> CommandArg<'de, R> for SentAt {
+    fn from_command(command: CommandItem<'de, R>) -> Result<Self, InvokeError> {
+        Ok(Self(sent_at(command.message.headers())))
+    }
+}
+
+fn sent_at(headers: &tauri::http::HeaderMap) -> Option<u64> {
+    headers.get(SENT_AT_HEADER)?.to_str().ok()?.parse().ok()
+}
+
+/// One `transcript-timing.log` line. Durations only — never a session id or any content.
+/// `queued`: from the webview's `invoke` to this command running, i.e. the wait for a worker.
+/// `load`: the on-demand disk read, 0 when the buffer was already there.
+/// `serve`: the rest — waiting for the sessions lock and building the page.
+fn timing_line(sent: Option<u64>, entered: u64, load: Duration, serve: Duration) -> String {
+    let queued = sent.map_or("?".into(), |at| entered.saturating_sub(at).to_string());
+    format!(
+        "getTranscript queued={queued}ms load={}ms serve={}ms",
+        load.as_millis(),
+        serve.as_millis()
+    )
+}
+
 /// transcript-scale FR-7/FR-8: `before` ⇒ page backwards over the FOLDED
 /// persisted transcript (`folded`, already `parse_transcript`-upserted by
 /// blockId — never raw line offsets, since a resolved question/permission
@@ -59,20 +90,49 @@ fn page_before(folded: &[BufBlock], before: &str, limit: usize) -> Value {
 /// under the sessions lock; a `before` page re-reads and re-folds the on-disk
 /// transcript (FR-8, deliberately no cache) OUTSIDE that lock — only a quick
 /// existence check happens under it.
-#[tauri::command(async)]
-pub fn conversation_get_transcript(
+///
+/// FRAN-177: a session whose buffer boot has not loaded yet is loaded here first — an empty page
+/// would read as an empty session, and nothing makes the view ask again.
+#[tauri::command]
+pub async fn conversation_get_transcript(
     app: AppHandle,
-    engine: State<'_, Engine>,
+    sent: SentAt,
     session_id: String,
     before: Option<String>,
     limit: Option<usize>,
 ) -> IpcResult<Value> {
+    let entered = now_ms();
+    blocking(move || get_transcript(&app, sent, entered, &session_id, before, limit)).await
+}
+
+fn get_transcript(
+    app: &AppHandle,
+    SentAt(sent): SentAt,
+    entered: u64,
+    session_id: &str,
+    before: Option<String>,
+    limit: Option<usize>,
+) -> IpcResult<Value> {
+    let engine = app.state::<Engine>();
     let limit = clamp_limit(limit);
     match before {
-        None => match transcript_tail(&engine, &session_id, limit) {
-            None => err(ErrorCode::SessionNotFound, "no such session"),
-            Some(page) => ok(page),
-        },
+        None => {
+            let started = Instant::now();
+            let mut load = Duration::ZERO;
+            transcript_hydration::hydrate(&engine, session_id, || {
+                let reading = Instant::now();
+                let blocks = read_transcript(app, session_id);
+                load = reading.elapsed();
+                blocks
+            });
+            let page = transcript_tail(&engine, session_id, limit);
+            let line = timing_line(sent, entered, load, started.elapsed().saturating_sub(load));
+            crate::diagnostics::append_log(app, "transcript-timing.log", &line);
+            match page {
+                None => err(ErrorCode::SessionNotFound, "no such session"),
+                Some(page) => ok(page),
+            }
+        }
         Some(before_id) => {
             // This existence check and the `read_transcript` below are not
             // atomic — a `session_remove` racing between them resolves `ok`
@@ -80,10 +140,10 @@ pub fn conversation_get_transcript(
             // harmless (the frontend already treats an empty page as "nothing
             // more to load"), and matches the "file missing" edge case §7
             // already documents for a transcript read after removal.
-            if engine.with_session(&session_id, |_| ()).is_none() {
+            if engine.with_session(session_id, |_| ()).is_none() {
                 return err(ErrorCode::SessionNotFound, "no such session");
             }
-            let folded = read_transcript(&app, &session_id);
+            let folded = read_transcript(app, session_id);
             ok(page_before(&folded, &before_id, limit))
         }
     }
@@ -191,6 +251,28 @@ mod tests {
         let blocks = user_blocks(&["b1"]);
         let page = tail_page(&blocks, true, 200);
         assert_eq!(page["hasMore"], true);
+    }
+
+    #[test]
+    fn the_timing_line_holds_durations_only() {
+        let ms = Duration::from_millis;
+        assert_eq!(
+            timing_line(Some(1_000), 1_850, ms(12), ms(3)),
+            "getTranscript queued=850ms load=12ms serve=3ms"
+        );
+        // A webview clock ahead of ours, and a caller that sent no time.
+        assert!(timing_line(Some(2_000), 1_000, ms(0), ms(0)).contains("queued=0ms"));
+        assert!(timing_line(None, 1_000, ms(0), ms(0)).contains("queued=?ms"));
+    }
+
+    #[test]
+    fn the_send_time_is_read_from_the_header_and_optional() {
+        let mut headers = tauri::http::HeaderMap::new();
+        assert_eq!(sent_at(&headers), None);
+        headers.insert(SENT_AT_HEADER, "1766534400000".parse().unwrap());
+        assert_eq!(sent_at(&headers), Some(1_766_534_400_000));
+        headers.insert(SENT_AT_HEADER, "soon".parse().unwrap());
+        assert_eq!(sent_at(&headers), None);
     }
 
     #[test]

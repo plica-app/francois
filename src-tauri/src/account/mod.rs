@@ -16,6 +16,7 @@
 //  * registry.rs — accounts.json persistence, ordering, default resolution,
 //    the FR-6/7/8 mutation logic.
 //  * login.rs — the in-app login PTY + `<configDir>/.claude.json` identity poll.
+//  * relogin.rs — signing an existing row in again (`claude auth login`).
 //  * mirror.rs — seeding an account's config dir from the global `~/.claude`,
 //    so the override isolates credentials without also isolating the user's
 //    commands, agents, skills and hooks.
@@ -50,6 +51,8 @@ mod environment;
 mod login;
 mod mirror;
 mod registry;
+/// FR-17: signing an EXISTING Claude row in again, the built-in one included.
+mod relogin;
 /// multi-provider-grok FR-19..FR-22, generalized by MP-6 (FRAN-8): every
 /// vendor-CLI account whose login is a plain spawn polled for its row's
 /// sign-in marker (`grok-cli` and the CLIs after it) — add, sign in, poll.
@@ -307,7 +310,8 @@ pub struct LoginHandle {
     pub(crate) account_id: String,
     /// The caller-supplied label, if any (FR-5).
     pub(crate) label: Option<String>,
-    pub(crate) config_dir: String,
+    /// `None` ⇔ the built-in account, which runs on the ambient `~/.claude`.
+    pub(crate) config_dir: Option<String>,
     /// true ⇔ FR-17 Re-login: the row already exists and is only refreshed.
     pub(crate) existing: bool,
     pub(crate) writer: Box<dyn Write + Send>,
@@ -343,7 +347,8 @@ pub struct AccountInner {
     default_account_id: String,
     /// FR-22/23: runtime-only, never persisted. Cleared on a successful (re-)login.
     auth_failed_at: HashMap<String, u64>,
-    /// FR-3: the built-in account's identity, read best-effort at startup only.
+    /// FR-3: the built-in account's identity, read best-effort at startup and
+    /// refreshed when it signs in from Francois (relogin.rs).
     default_email: Option<String>,
     default_organization: Option<String>,
     /// FR-16: at most one login in flight, app-wide.
@@ -446,6 +451,8 @@ pub fn claude_config_dir_of(app: &AppHandle, account_id: &str) -> Option<String>
 pub trait AccountRemovalObserver: Send + Sync {
     fn credentials_changing(&self, _account_id: &str) {}
     fn account_removed(&self, app: &AppHandle, account_id: &str) -> Vec<String>;
+    /// An existing row signed in again (relogin.rs).
+    fn signed_in(&self, _app: &AppHandle, _account_id: &str) {}
 }
 
 static REMOVAL_OBSERVERS: std::sync::OnceLock<Vec<Box<dyn AccountRemovalObserver>>> =
@@ -471,6 +478,12 @@ pub fn notify_account_removed(app: &AppHandle, account_id: &str) -> Vec<String> 
                 .collect()
         })
         .unwrap_or_default()
+}
+
+pub(crate) fn notify_signed_in(app: &AppHandle, account_id: &str) {
+    for observer in REMOVAL_OBSERVERS.get().into_iter().flatten() {
+        observer.signed_in(app, account_id);
+    }
 }
 
 /// Reauthentication invalidates dependent memory state before login begins.
@@ -667,6 +680,12 @@ pub fn is_credential_failure(message: &str) -> bool {
         "not authenticated",
         "please run `claude`",
         "please log in",
+        "not logged in",
+        // Francois's own preflight refusal (FR-22).
+        "not signed in",
+        "please run /login",
+        "failed to authenticate",
+        "oauth token has expired",
     ]
     .iter()
     .any(|needle| m.contains(needle))
@@ -803,6 +822,8 @@ mod tests {
         assert!(is_credential_failure(
             "Authentication failed for this account"
         ));
+        // What `claude -p` answers with no stored login (2.1.357, captured).
+        assert!(is_credential_failure("Not logged in · Please run /login"));
         assert!(!is_credential_failure(
             "network timeout while contacting the API"
         ));

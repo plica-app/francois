@@ -32,7 +32,7 @@ neutral `--text-primary` of each theme (never a brand or state colour), which is
 the monochrome treatment the kit itself provides. The OpenAI name and Blossom
 logo are trademarks of OpenAI.
 
-## Not shipped — generic monogram instead
+## Not shipped — monogram instead (the Francois mark in the transcript)
 
 | provider | why |
 |---|---|

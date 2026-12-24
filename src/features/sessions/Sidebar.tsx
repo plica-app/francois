@@ -5,6 +5,7 @@ import type { EditorId } from '../../../contract/open-in-vscode';
 import { filterSessionsInProject } from '../../lib/session-scope';
 import { sessionOpenInEditor, sessionRemove, sessionWorktreeStatus } from '../../lib/api';
 import { useElapsedClock } from '../../lib/hooks/useElapsedClock';
+import { withShownStatus } from '../../lib/live-agents';
 import { conductingOrchestratorIds, rosterAttentionIds } from '../../lib/orchestrator-attention';
 import { useOrchestratorStore } from '../../lib/orchestratorStore';
 import { focusedSessionId, MAX_PANES, paneCount, paneIndicesOf } from '../../lib/layoutStore';
@@ -100,6 +101,8 @@ export default function Sidebar({ home }: { home: string }) {
   // dashboard reads the same numbers and a second subscription would double
   // every diff seed.
   const derived = useStore((s) => s.derived);
+  // As painted: a session whose turn ended reads RUNNING while its subagents work.
+  const shownSessions = useMemo(() => withShownStatus(sessions, derived), [sessions, derived]);
   // An open PR on a session's branch marks its row; archived rows are not probed.
   const liveSessions = useMemo(() => sessions.filter((s) => s.status !== 'done'), [sessions]);
   const pulls = useRosterPulls(liveSessions);
@@ -130,9 +133,9 @@ export default function Sidebar({ home }: { home: string }) {
   // On "All projects" the rows cluster by project inside each state band, so
   // one repo's sessions sit together instead of interleaving with the others.
   const inScope = useMemo(() => {
-    const visible = visibleSessions(sessions, activeProjectId, sidebarFilter);
+    const visible = visibleSessions(shownSessions, activeProjectId, sidebarFilter);
     return activeProjectId === null ? sortSessionsByProject(visible, projects) : visible;
-  }, [sessions, activeProjectId, sidebarFilter, projects]);
+  }, [shownSessions, activeProjectId, sidebarFilter, projects]);
 
   // design 12b: the roster groups by STATE and nothing else, so a blocked
   // session can never be the fourth row down behind two repos you are not
@@ -145,9 +148,9 @@ export default function Sidebar({ home }: { home: string }) {
   const fleets = useOrchestratorStore((s) => s.fleets);
   const stateNodes = useMemo(() => {
     const attention = rosterAttentionIds(inScope, fleets);
-    const running = conductingOrchestratorIds(sessions, fleets);
+    const running = conductingOrchestratorIds(shownSessions, fleets);
     return groupSessionsByState(inScope, unseenTurns, attention, running);
-  }, [inScope, sessions, unseenTurns, fleets]);
+  }, [inScope, shownSessions, unseenTurns, fleets]);
   const [collapsedStates, setCollapsedStates] = useState<ReadonlySet<string>>(loadCollapsedStates);
   const [collapsedTiers, setCollapsedTiers] = useState<ReadonlySet<string>>(loadCollapsedTiers);
   const [openedFolds, setOpenedFolds] = useState<ReadonlySet<string>>(loadOpenedFolds);
@@ -157,10 +160,10 @@ export default function Sidebar({ home }: { home: string }) {
   // the bands split into group tiers (roster-group-tier), a ticket's sessions nest under its lead
   // (jira-tickets FR-25). Derived per render — paint only, nothing is stored.
   const { placedNodes, placement, ticketNested } = useMemo(() => {
-    const orch = placeOrchestratorChildren(stateNodes, sessions, fleets);
-    const tickets = placeTicketSessions(withGroupTiers(orch.nodes, projects, groupRegistry), sessions);
+    const orch = placeOrchestratorChildren(stateNodes, shownSessions, fleets);
+    const tickets = placeTicketSessions(withGroupTiers(orch.nodes, projects, groupRegistry), shownSessions);
     return { placedNodes: tickets.nodes, placement: orch.placement, ticketNested: tickets.placement.nested };
-  }, [stateNodes, projects, groupRegistry, sessions, fleets]);
+  }, [stateNodes, projects, groupRegistry, shownSessions, fleets]);
   const ticketMode = useJiraStore(rosterTicketMode);
   // §6: the ticket rows' derived lines and the header read the work records — read each once.
   useEffect(() => {
@@ -301,7 +304,7 @@ export default function Sidebar({ home }: { home: string }) {
     if (focusedPaneIndex > 0) assignToFocusedPane(id);
     else setActiveSessionId(id);
     const t = useStore.getState().mainTab;
-    if (t === 'overview' || t === 'github') setMainTab('session');
+    if (t === 'overview' || t === 'github' || t === 'cohorte') setMainTab('session');
   };
 
   // FRAN-71: Review plan lands on the Conductor, so unlike a plain pick it leaves DIFF or SHELL too.

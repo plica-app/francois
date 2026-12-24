@@ -1,6 +1,7 @@
 //! the `francois:github:<verb>` Tauri command surface (contract/github-page.ts).
 //! Every command takes a `cwd`-scoped request and resolves an `IpcResult` —
-//! domain failures never reject across the bridge (§Conventions).
+//! domain failures never reject across the bridge (§Conventions). Each one waits on git, `gh` or
+//! `glab`, so each runs through `ipc::blocking`.
 
 use super::actions::{do_get_job, do_list_checks, do_rerun_failed};
 use super::actions_log::do_get_step_log;
@@ -12,7 +13,7 @@ use super::{
     remote_host_of, resolve_scope, BranchInfo, BranchWorktree, CheckJob, CheckRun, CommitDetail,
     CommitPage, GithubRepoInfo, MergeOutcome, PruneOutcome, PullDetail, PullSummary, StepLog,
 };
-use crate::ipc::{err, ok, AppError, ErrorCode, IpcResult};
+use crate::ipc::{blocking, err, ok, AppError, ErrorCode, IpcResult};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -116,53 +117,59 @@ pub struct GithubRerunFailedRequest {
     pub run_id: u64,
 }
 
-#[tauri::command(async)]
-pub fn github_repo_info(req: GithubScope) -> IpcResult<GithubRepoInfo> {
-    compute_repo_info(&req.cwd).into()
+#[tauri::command]
+pub async fn github_repo_info(req: GithubScope) -> IpcResult<GithubRepoInfo> {
+    blocking(move || compute_repo_info(&req.cwd).into()).await
 }
 
-#[tauri::command(async)]
-pub fn github_fetch(req: GithubScope) -> IpcResult<GithubRepoInfo> {
-    do_fetch(&req.cwd).into()
+#[tauri::command]
+pub async fn github_fetch(req: GithubScope) -> IpcResult<GithubRepoInfo> {
+    blocking(move || do_fetch(&req.cwd).into()).await
 }
 
-#[tauri::command(async)]
-pub fn github_list_pulls(req: GithubListPullsRequest) -> IpcResult<Vec<PullSummary>> {
-    let open_only = req.state.as_deref() == Some("open");
-    do_list_pulls(&req.cwd, req.limit.unwrap_or(30), open_only).into()
+#[tauri::command]
+pub async fn github_list_pulls(req: GithubListPullsRequest) -> IpcResult<Vec<PullSummary>> {
+    blocking(move || {
+        let open_only = req.state.as_deref() == Some("open");
+        do_list_pulls(&req.cwd, req.limit.unwrap_or(30), open_only).into()
+    })
+    .await
 }
 
-#[tauri::command(async)]
-pub fn github_get_pull(req: GithubGetPullRequest) -> IpcResult<PullDetail> {
-    do_get_pull(&req.cwd, req.number).into()
+#[tauri::command]
+pub async fn github_get_pull(req: GithubGetPullRequest) -> IpcResult<PullDetail> {
+    blocking(move || do_get_pull(&req.cwd, req.number).into()).await
 }
 
-#[tauri::command(async)]
-pub fn github_update_pull_branch(req: GithubGetPullRequest) -> IpcResult<Option<()>> {
-    match do_update_pull_branch(&req.cwd, req.number) {
+#[tauri::command]
+pub async fn github_update_pull_branch(req: GithubGetPullRequest) -> IpcResult<Option<()>> {
+    blocking(move || match do_update_pull_branch(&req.cwd, req.number) {
         Ok(()) => ok(None),
         Err(e) => e.into(),
-    }
+    })
+    .await
 }
 
-#[tauri::command(async)]
-pub fn github_merge_pull(req: GithubMergePullRequest) -> IpcResult<MergeOutcome> {
-    do_merge_pull(&req.cwd, req.number, &req.method, req.delete_branch).into()
+#[tauri::command]
+pub async fn github_merge_pull(req: GithubMergePullRequest) -> IpcResult<MergeOutcome> {
+    blocking(move || do_merge_pull(&req.cwd, req.number, &req.method, req.delete_branch).into())
+        .await
 }
 
-#[tauri::command(async)]
-pub fn github_list_commits(req: GithubListCommitsRequest) -> IpcResult<CommitPage> {
-    do_list_commits(&req.cwd, req.ref_.as_deref(), req.limit.unwrap_or(50)).into()
+#[tauri::command]
+pub async fn github_list_commits(req: GithubListCommitsRequest) -> IpcResult<CommitPage> {
+    blocking(move || do_list_commits(&req.cwd, req.ref_.as_deref(), req.limit.unwrap_or(50)).into())
+        .await
 }
 
-#[tauri::command(async)]
-pub fn github_get_commit(req: GithubGetCommitRequest) -> IpcResult<CommitDetail> {
-    do_get_commit(&req.cwd, &req.sha).into()
+#[tauri::command]
+pub async fn github_get_commit(req: GithubGetCommitRequest) -> IpcResult<CommitDetail> {
+    blocking(move || do_get_commit(&req.cwd, &req.sha).into()).await
 }
 
-#[tauri::command(async)]
-pub fn github_list_branches(req: GithubScope) -> IpcResult<Vec<BranchInfo>> {
-    do_list_branches(&req.cwd).into()
+#[tauri::command]
+pub async fn github_list_branches(req: GithubScope) -> IpcResult<Vec<BranchInfo>> {
+    blocking(move || do_list_branches(&req.cwd).into()).await
 }
 
 #[derive(serde::Serialize)]
@@ -172,47 +179,49 @@ pub struct WorktreeDiskUsage {
     worktrees: u32,
 }
 
-#[tauri::command(async)]
-pub fn github_worktree_disk_usage(req: GithubScope) -> IpcResult<WorktreeDiskUsage> {
-    match do_worktree_disk_usage(&req.cwd) {
+#[tauri::command]
+pub async fn github_worktree_disk_usage(req: GithubScope) -> IpcResult<WorktreeDiskUsage> {
+    blocking(move || match do_worktree_disk_usage(&req.cwd) {
         Ok((bytes, worktrees)) => ok(WorktreeDiskUsage { bytes, worktrees }),
         Err(e) => e.into(),
-    }
+    })
+    .await
 }
 
-#[tauri::command(async)]
-pub fn github_create_worktree(req: GithubCreateWorktreeRequest) -> IpcResult<BranchWorktree> {
-    do_create_worktree(&req.cwd, &req.branch).into()
+#[tauri::command]
+pub async fn github_create_worktree(req: GithubCreateWorktreeRequest) -> IpcResult<BranchWorktree> {
+    blocking(move || do_create_worktree(&req.cwd, &req.branch).into()).await
 }
 
-#[tauri::command(async)]
-pub fn github_prune(req: GithubPruneRequest) -> IpcResult<Vec<PruneOutcome>> {
-    do_prune(&req.cwd, &req.branches).into()
+#[tauri::command]
+pub async fn github_prune(req: GithubPruneRequest) -> IpcResult<Vec<PruneOutcome>> {
+    blocking(move || do_prune(&req.cwd, &req.branches).into()).await
 }
 
 // ---------- github-ci-logs ----------
 
-#[tauri::command(async)]
-pub fn github_list_checks(req: GithubListChecksRequest) -> IpcResult<Vec<CheckRun>> {
-    do_list_checks(&req.cwd, &req.sha).into()
+#[tauri::command]
+pub async fn github_list_checks(req: GithubListChecksRequest) -> IpcResult<Vec<CheckRun>> {
+    blocking(move || do_list_checks(&req.cwd, &req.sha).into()).await
 }
 
-#[tauri::command(async)]
-pub fn github_get_job(req: GithubGetJobRequest) -> IpcResult<CheckJob> {
-    do_get_job(&req.cwd, req.job_id).into()
+#[tauri::command]
+pub async fn github_get_job(req: GithubGetJobRequest) -> IpcResult<CheckJob> {
+    blocking(move || do_get_job(&req.cwd, req.job_id).into()).await
 }
 
-#[tauri::command(async)]
-pub fn github_get_step_log(req: GithubGetStepLogRequest) -> IpcResult<StepLog> {
-    do_get_step_log(&req.cwd, req.job_id, req.step_number).into()
+#[tauri::command]
+pub async fn github_get_step_log(req: GithubGetStepLogRequest) -> IpcResult<StepLog> {
+    blocking(move || do_get_step_log(&req.cwd, req.job_id, req.step_number).into()).await
 }
 
-#[tauri::command(async)]
-pub fn github_rerun_failed(req: GithubRerunFailedRequest) -> IpcResult<Option<()>> {
-    match do_rerun_failed(&req.cwd, req.run_id) {
+#[tauri::command]
+pub async fn github_rerun_failed(req: GithubRerunFailedRequest) -> IpcResult<Option<()>> {
+    blocking(move || match do_rerun_failed(&req.cwd, req.run_id) {
         Ok(()) => ok(None),
         Err(e) => e.into(),
-    }
+    })
+    .await
 }
 
 // ---------- open_url ----------
@@ -273,12 +282,13 @@ fn do_open_url(cwd: &str, url: &str) -> Result<(), AppError> {
         .map_err(|e| AppError::new(ErrorCode::Internal, format!("could not open browser: {e}")))
 }
 
-#[tauri::command(async)]
-pub fn github_open_url(req: GithubOpenUrlRequest) -> IpcResult<Option<()>> {
-    match do_open_url(&req.cwd, &req.url) {
+#[tauri::command]
+pub async fn github_open_url(req: GithubOpenUrlRequest) -> IpcResult<Option<()>> {
+    blocking(move || match do_open_url(&req.cwd, &req.url) {
         Ok(()) => ok(None),
         Err(e) => err(e.code, e.message),
-    }
+    })
+    .await
 }
 
 #[cfg(test)]

@@ -161,13 +161,13 @@ pub fn teleport_block(
     if normalized.contains(MCP_MARK) && normalized.contains(MCP_CONFIRM) {
         return stalled(
             "Claude Code is waiting for MCP server approval in that directory — approve \
-             it in the MCP SERVERS panel [4], then adopt again.",
+             it in the MCP servers view, then adopt again.",
         );
     }
     if TRUST_MARKS.iter().any(|m| lower.contains(m)) {
         return stalled(
             "Claude Code has not been told it may run in that directory — trust it in \
-             the MCP SERVERS panel [4], then adopt again.",
+             the MCP servers view, then adopt again.",
         );
     }
     None
@@ -378,7 +378,11 @@ mod tests {
         let mcp = "New MCP server found in this project: serena Use this MCP server?";
         let block = teleport_block(mcp, None, "teleporting").expect("detected");
         assert_eq!(block.code, ErrorCode::CloudAdoptStalled);
-        assert!(block.message.contains("panel [4]"), "{}", block.message);
+        assert!(
+            block.message.contains("in the MCP servers view"),
+            "{}",
+            block.message
+        );
 
         for raw in [
             "Trust this directory?",
@@ -406,7 +410,10 @@ mod tests {
             let block = teleport_block(&normalize_pty(raw), None, "teleporting")
                 .unwrap_or_else(|| panic!("must be detected: {raw}"));
             assert_eq!(block.code, ErrorCode::CloudAdoptStalled, "on {raw}");
-            assert!(block.message.contains("panel [4]"), "on {raw}");
+            assert!(
+                block.message.contains("in the MCP servers view"),
+                "on {raw}"
+            );
         }
         // …and still not out of ordinary prose about trust.
         assert_eq!(

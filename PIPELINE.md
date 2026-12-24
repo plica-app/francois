@@ -218,6 +218,7 @@ gate:
 - Each large domain is a module directory. Its `mod.rs` owns the shared data model; each child owns one concern and its own `#[cfg(test)] mod tests`. Shared fixtures go in `testutil`.
 - Mirror contract shapes with serde exactly. Fallible functions return `Result<T, AppError>` and set the `ErrorCode` where the failure is raised; commands convert with `.into()`.
 - Every child process goes through `process_util` (login-shell PATH). Never a bare `Command::new`.
+- A command that waits on a child process is an `async fn` whose body runs in `ipc::blocking`. `#[tauri::command(async)]` alone runs it on one of the few async workers, and a burst of them holds up every other command.
 - Check the cross-cutting helpers (`fs_util`, `process_util`, `wsl`, `window`, `ids`…) before adding a private copy. No new dependency cycle between domains.
 - Git is the system `git` CLI. The code must work on macOS, Linux and Windows, WSL paths included.
 - Runtime differences live in the `SessionAdapter` overrides and the `ProviderDescriptor` rows, never in a new `match` on `AgentRuntime`.

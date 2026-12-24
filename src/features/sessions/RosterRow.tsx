@@ -17,6 +17,7 @@ import { useInlineDecision } from '../../lib/hooks/useInlineDecision';
 import { optionsOfTicket } from '../../lib/jira-resolve';
 import { useJiraStore } from '../../lib/jiraStore';
 import { refUid } from '../../lib/ticket-uid';
+import { runningAgentsLine } from '../../lib/live-agents';
 import { askReasonLine } from '../../lib/permission-actions';
 import type { RosterAsk } from '../../lib/rosterStore';
 import { useStore } from '../../lib/store';
@@ -174,7 +175,10 @@ function RunningRow({ session, ctx, ticket }: BodyProps) {
   // audit C4: a turn waiting out a provider retry is not working — say so.
   const retry = activeRetry(session);
   const retryLine = retry ? retrySubLine(retry, ctx.now) : null;
-  const ticketLine = useTicketLine(session, ticket, false, retryLine ?? activity);
+  const agents = ctx.derived.get(session.id)?.runningAgentCount ?? 0;
+  // Between tools, or once its own turn ended, the subagents are what the session is doing.
+  const agentsLine = activity === null ? runningAgentsLine(agents) : null;
+  const ticketLine = useTicketLine(session, ticket, false, retryLine ?? activity ?? agentsLine);
   const step = splitActivity(activity ?? '');
   return (
     <>
@@ -184,7 +188,7 @@ function RunningRow({ session, ctx, ticket }: BodyProps) {
           session={session}
           ctx={ctx}
           keyed={ticket.keyed}
-          agents={ctx.derived.get(session.id)?.runningAgentCount ?? 0}
+          agents={agents}
           clock={since !== undefined ? formatElapsed(ctx.now - since) : formatRelativeTime(session.lastActivityAt, ctx.now)}
           live
         />
@@ -195,8 +199,8 @@ function RunningRow({ session, ctx, ticket }: BodyProps) {
           </div>
         ) : (
           <div className="roster-row__step">
-            {ticketLine ? (
-              <span className="truncate">{ticketLine}</span>
+            {ticketLine ?? agentsLine ? (
+              <span className="truncate">{ticketLine ?? agentsLine}</span>
             ) : (
               <>
                 {step.verb && <span>{step.verb}</span>}

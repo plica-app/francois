@@ -35,6 +35,7 @@ import type {
 import { accountAddCli, accountAddCodex, accountCliLogin, accountCodexLogin } from '../../lib/api';
 import {
   accountIsEndpoint,
+  FIRST_LOGIN_LABEL,
   accountLoginActionLabel,
   accountNeedsFirstLogin,
   accountNeedsLogin,
@@ -542,15 +543,16 @@ export function accountSessionNames(accounts: Account[], sessions: SessionMeta[]
  * The word on a credential card's login action, or `null` when the card has no
  * login route at all.
  *
- * The null case is load-bearing: the built-in account has no config dir of its
- * own — `claude` owns `~/.claude` directly — so there is nothing for it to
- * re-log into, and an endpoint account's credential is a key you Edit, never
- * an interactive sign-in. A CLI-login row says *Sign in* until there is a
+ * Null is an endpoint account: its credential is a key you Edit, never an
+ * interactive sign-in. The built-in account signs in on `~/.claude` directly,
+ * and has no `signedIn` flag, so a missing identity is what reads as "never
+ * signed in" there. A CLI-login row says *Sign in* until there is a
  * credential to renew (codex FR-25 / grok FR-21) — the word read off the CLI's
  * descriptor (`tool`) when the probe has answered.
  */
 export function credentialLoginLabel(account: Account, tool?: CliToolStatus | null): string | null {
-  if (accountIsEndpoint(account) || account.builtIn) return null;
+  if (accountIsEndpoint(account)) return null;
+  if (account.builtIn && !account.email) return FIRST_LOGIN_LABEL;
   return accountLoginActionLabel(account, tool);
 }
 

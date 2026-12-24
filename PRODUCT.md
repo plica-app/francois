@@ -70,6 +70,11 @@ There are no accounts, roles or permissions inside Francois: it is a single-pers
 - Follow a ticket's acceptance criteria, ticked by hand with evidence proposed by the session, and read its comments.
 - Hand a ticket back: open the request, move the ticket, comment, log time — each previewed and optional.
 
+### Cohorte
+- See the tickets Cohorte handles, for one project or all of them, grouped by what they ask: needs you, running, ready to merge, backlog, done.
+- See in the app bar how many Cohorte tickets wait for you.
+- Say, per project, which folder holds its Cohorte tickets when it is not the one of the project's account.
+
 
 ### Accounts and usage
 - Use several accounts side by side, with a default per project.

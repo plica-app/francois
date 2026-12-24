@@ -371,9 +371,7 @@ mod path_filter_tests {
 // Concern 3's data — the allowlist and how environment names compare — lives
 // in `env.rs`; the methods that apply it are below.
 mod supervision;
-#[cfg(any(test, feature = "harness"))]
-pub(crate) use supervision::FrameReader;
-pub(crate) use supervision::{FrameStream, OwnedChild};
+pub(crate) use supervision::{FrameReader, FrameStream, OwnedChild};
 mod env;
 
 pub use env::{scrub_env, ENV_ALLOWLIST};

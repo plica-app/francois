@@ -1,7 +1,34 @@
 import { describe, expect, it } from 'vitest';
 import type { Account } from '../../../contract/multi-account';
 import type { SessionProfile } from '../../../contract/session-profiles';
-import { basename, modelSelectionMismatch, profileRuntimeMismatch } from './new-session-form';
+import { basename, modelSelectionMismatch, profileRuntimeMismatch, wslRuntimeHint } from './new-session-form';
+
+describe('wslRuntimeHint', () => {
+  const DEFAULT_DISTRO_HINT = 'runs `claude` inside your default WSL distro (wsl.exe translates the directory)';
+
+  it('names the distro the path names, not the default one', () => {
+    expect(wslRuntimeHint('\\\\wsl$\\Ubuntu-24.04\\home\\u\\api')).toBe(
+      'WSL directory — claude will run inside Ubuntu-24.04',
+    );
+  });
+
+  it.each([
+    ['\\\\wsl.localhost\\Debian\\srv\\x', 'Debian'],
+    ['\\\\WSL.LOCALHOST\\openSUSE-Leap\\srv', 'openSUSE-Leap'],
+    ['\\\\WSL$\\Ubuntu\\home', 'Ubuntu'],
+    ['//wsl$/Ubuntu/home/u/', 'Ubuntu'],
+    ['\\\\wsl$\\Debian', 'Debian'],
+  ])('reads the distro of %s, its case preserved', (cwd, distro) => {
+    expect(wslRuntimeHint(cwd)).toBe(`WSL directory — claude will run inside ${distro}`);
+  });
+
+  it('keeps the default-distro line for a directory that names no distro', () => {
+    expect(wslRuntimeHint('D:\\acme-api')).toBe(DEFAULT_DISTRO_HINT);
+    expect(wslRuntimeHint('')).toBe(DEFAULT_DISTRO_HINT);
+    // A WSL prefix with an empty distro: the core passes no `-d` for it either.
+    expect(wslRuntimeHint('\\\\wsl$\\\\x')).toBe(DEFAULT_DISTRO_HINT);
+  });
+});
 
 describe('basename', () => {
   it('returns the last segment of a posix path', () => {

@@ -19,8 +19,8 @@ use crate::session::stream::{NativeStream, StreamEnvironment};
 // own glob import, same as every other child of `session`.
 use crate::session::{
     account_env, allow_response, allow_tool_response, claim_pending, claude_invocation,
-    deny_response, permission_args, route_line, write_control_line, LineRoute, PendingPermission,
-    PendingQuestion, PERMISSION_DENY_MSG,
+    deny_response, permission_args, route_line, stop_task_request, uuid, write_control_line,
+    LineRoute, PendingPermission, PendingQuestion, PERMISSION_DENY_MSG,
 };
 
 use serde_json::Value;
@@ -372,6 +372,14 @@ impl TurnControl for TurnHandle {
             self.settled.store(true, Ordering::SeqCst);
         }
         delivered
+    }
+
+    fn stop_task(&self, task_id: &str) -> ControlAck {
+        if write_control_line(&self.stdin, &stop_task_request(&uuid(), task_id)) {
+            ControlAck::Applied
+        } else {
+            ControlAck::ChannelClosed
+        }
     }
 
     fn drain_pending(&self) -> (Vec<String>, Vec<String>) {

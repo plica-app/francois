@@ -70,8 +70,8 @@ directory↔runtime mismatch gets a **hint + auto-suggest** (never a block);
 
 **A — WSL repo, end to end.** A user keeps `~/projects/api` inside Ubuntu. They
 create a session, browse to `\\wsl$\Ubuntu\home\u\projects\api` — the modal flips
-the runtime to `wsl` with a hint ("WSL directory — claude will run inside your
-default distro"). The card shows `Ubuntu:/home/u/projects/api`. Claude edits
+the runtime to `wsl` with a hint ("WSL directory — claude will run inside
+Ubuntu"). The card shows `Ubuntu:/home/u/projects/api`. Claude edits
 files; the DIFF badge updates on every edit (tool.done). Opening DIFF lists files
 via WSL git in well under a second; staging and committing use the distro's git
 identity. The SHELL tab is bash (their default shell) already in
@@ -182,7 +182,7 @@ intact). Removing `api` kills its PTY. With no sessions, the SHELL tab shows
 - **FR-16 (auto-suggest).** When the picked directory satisfies `isWslUncPath`,
   the modal sets runtime = `wsl` (only if the user hasn't explicitly touched the
   runtime chips this open) and shows: `WSL directory — claude will run inside
-  your default distro`. Editable as ever.
+  <distro>` (the distro the path names). Editable as ever.
 - **FR-17 (mismatch warning).** If runtime is `native` while the directory is a
   WSL UNC path, show the persistent hint: `Windows tools will access this
   directory over 9P — expect slow git and no live diff updates`. Creation is
@@ -288,7 +288,7 @@ card cwd line / SESSION header meta (display form only).
   → collapse duplication: footer shows `● Ubuntu · /home/u/api` (when
   shellName === distro, the display path drops its `<distro>:` prefix).
 - **Modal hints** (existing hint style, 10.5px):
-  - auto-suggest info: color `#565a63` — `WSL directory — claude will run inside your default distro`
+  - auto-suggest info: color `#565a63` — `WSL directory — claude will run inside <distro>`
   - mismatch warning: color `#c46b62` — `Windows tools will access this directory over 9P — expect slow git and no live diff updates`
 - **Cwd displays**: sidebar card line 2 and anywhere cwd is abbreviated render
   `Ubuntu:/home/u/api` via `displayWslCwd`, same faint `#565a63`, same ellipsis
@@ -377,3 +377,7 @@ behavior-only (§5 still holds — no new IPC/event/ErrorCode):
   has no filesystem path (shell-namespace nodes).
 - `ShellTerminal` takes a required `sessionId`; the dead `DEFAULT_SESSION_ID`
   fallback (pre-FR-10 global shell) is deleted.
+
+**2026-12-24 — the modal hint names the distro (FRAN-183).** The auto-suggest hint
+still said "your default distro" after the multi-distro remediation above. It now
+names the distro of the path (`wslRuntimeHint`), the one `wsl_base_args` targets.

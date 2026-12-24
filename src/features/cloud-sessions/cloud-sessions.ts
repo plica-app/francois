@@ -353,7 +353,7 @@ function logHint(detail: unknown): string {
 
 const CLOUD_MESSAGES: Partial<Record<ErrorCode, string>> = {
   CLOUD_AUTH_REQUIRED: 'Cloud sessions need a claude.ai login — API key auth is not sufficient.',
-  CLOUD_AUTH_EXPIRED: 'Your claude.ai login has expired. Run a turn, or sign in again with /login, and retry.',
+  CLOUD_AUTH_EXPIRED: 'Your claude.ai login has expired. Run a turn, or sign in again in Settings › Accounts, and retry.',
   CLOUD_DEVICE_UNTRUSTED: 'This device is not enrolled for cloud sessions yet. Enrol it with /login, then retry.',
   CLOUD_POLICY_DENIED: 'Your organization has turned cloud sessions off for this account.',
   CLOUD_SESSION_NOT_FOUND: 'No cloud session with that id — check the link, or that this account can see it.',

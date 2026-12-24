@@ -39,6 +39,13 @@ pub fn send_intercept(text: &str, source: SendSource) -> Option<(String, Option<
     }
 }
 
+/// Move a settled session on to `next`. A failure's message goes with the status
+/// it explained, so a retried session never carries the previous turn's error.
+fn leave_settled(s: &mut Session, next: &str) {
+    s.status = next.into();
+    s.error_message = None;
+}
+
 /// Shared send logic (used by session_send and skills_run): queue if a turn is
 /// running, else start a new turn. Assumes `text` is already non-empty.
 pub fn do_send(
@@ -97,7 +104,7 @@ pub fn do_send(
     if let Err((code, msg)) = s.validate_attachment_submission(&text) {
         return err(code, msg);
     }
-    if status::is_terminal(&s.status) {
+    if !status::accepts_turns(&s.status) {
         return err(
             ErrorCode::SessionNotRunning,
             "session has ended; create a new one",
@@ -166,7 +173,7 @@ pub fn do_send(
     let Some(s) = map.get_mut(session_id) else {
         return err(ErrorCode::SessionNotFound, "no such session");
     };
-    if status::is_busy(&s.status) || status::is_terminal(&s.status) {
+    if status::is_busy(&s.status) || !status::accepts_turns(&s.status) {
         // The session moved while the lock was released (the CLI resumed on
         // its own) — the message waits for it like any other.
         if s.queue.len() >= QUEUE_CAP {
@@ -179,9 +186,9 @@ pub fn do_send(
             queue_position: Some(pos),
         });
     }
-    // idle → start a turn. `starting` until the stream's system/init arrives, so
+    // idle, or failed (a retry) → start a turn. `starting` until the stream's system/init arrives, so
     // the card can say "spawning" instead of claiming work that has not begun.
-    s.status = status::STARTING.into();
+    leave_settled(s, status::STARTING);
     s.last_activity_at = now_ms();
     drop(map);
     emit(
@@ -295,7 +302,7 @@ pub fn session_compact(
                     "A turn is already running",
                 ));
             }
-            if status::is_terminal(&s.status) {
+            if !status::accepts_turns(&s.status) {
                 return Err((ErrorCode::SessionNotRunning, "Session has ended"));
             }
             if s.claude_session_id.is_none() {
@@ -304,7 +311,7 @@ pub fn session_compact(
                     "Send a first message before compacting this Codex session",
                 ));
             }
-            s.status = status::STARTING.into();
+            leave_settled(s, status::STARTING);
             Ok(())
         });
         match readiness {
@@ -352,7 +359,7 @@ pub fn session_compact(
         let Some(s) = map.get_mut(&session_id) else {
             return err(ErrorCode::SessionNotFound, "no such session");
         };
-        if status::is_terminal(&s.status) {
+        if !status::accepts_turns(&s.status) {
             return err(ErrorCode::SessionNotRunning, "session has ended");
         }
         if status::is_busy(&s.status) {
@@ -364,7 +371,7 @@ pub fn session_compact(
         // /compact is a synchronous side-spawn with its stdin closed immediately
         // (it can never park on an ask), so it goes straight to `running` — there
         // is no init to wait on and no `starting` window worth showing.
-        s.status = status::RUNNING.into();
+        leave_settled(s, status::RUNNING);
         (
             s.cwd.clone(),
             s.model_id.clone(),
@@ -487,9 +494,11 @@ pub fn session_compact(
 pub enum ClearOutcome {
     NotFound,
     Running,
-    /// Reset succeeded; carries `context_limit_tokens` for the follow-up usage event.
+    /// Reset succeeded; carries `context_limit_tokens` for the follow-up usage event,
+    /// and whether a failed session became idle (a `session.status` is then owed).
     Cleared {
         limit: u64,
+        was_failed: bool,
     },
 }
 
@@ -506,6 +515,8 @@ pub fn apply_clear(map: &mut HashMap<String, Session>, session_id: &str) -> Clea
         return ClearOutcome::Running;
     }
     s.block_buffer.clear();
+    // FRAN-177: a boot load still on its way must not undo this.
+    s.transcript_pending = false;
     // plan-view: a new thread starts a new task list (the CLI's ids restart too).
     s.plan = None;
     s.claude_session_id = None;
@@ -522,8 +533,14 @@ pub fn apply_clear(map: &mut HashMap<String, Session>, session_id: &str) -> Clea
         metrics.by_model.clear(); // the per-model split is the same thread total
     }
     s.last_activity_at = now_ms();
+    // The failed turn went with the transcript: nothing is left to retry.
+    let was_failed = s.status == status::ERROR;
+    if was_failed {
+        leave_settled(s, status::IDLE);
+    }
     ClearOutcome::Cleared {
         limit: s.context_limit_tokens,
+        was_failed,
     }
 }
 
@@ -538,7 +555,7 @@ pub fn session_clear(
     }
 
     // Mutate under the lock, then release it before any fs / persist / emit work.
-    let limit = {
+    let (limit, was_failed) = {
         let mut map = engine.sessions.lock().unwrap_or_else(|p| p.into_inner());
         match apply_clear(&mut map, &session_id) {
             ClearOutcome::NotFound => return err(ErrorCode::SessionNotFound, "no such session"),
@@ -548,7 +565,7 @@ pub fn session_clear(
                     "finish or interrupt the current turn before clearing",
                 )
             }
-            ClearOutcome::Cleared { limit } => limit,
+            ClearOutcome::Cleared { limit, was_failed } => (limit, was_failed),
         }
     };
     clear_transcript(&app, &session_id);
@@ -559,6 +576,15 @@ pub fn session_clear(
             session_id: session_id.clone(),
         },
     );
+    if was_failed {
+        emit(
+            &app,
+            SessionEvent::Status {
+                session_id: session_id.clone(),
+                status: status::IDLE.into(),
+            },
+        );
+    }
     // Reset the context/usage UI to empty.
     emit(
         &app,
@@ -602,7 +628,13 @@ mod tests {
             let mut map = engine.sessions.lock().unwrap_or_else(|p| p.into_inner());
             apply_clear(&mut map, "s1")
         };
-        assert!(matches!(outcome, ClearOutcome::Cleared { limit: 200_000 }));
+        assert!(matches!(
+            outcome,
+            ClearOutcome::Cleared {
+                limit: 200_000,
+                was_failed: false
+            }
+        ));
 
         let map = engine.sessions.lock().unwrap_or_else(|p| p.into_inner());
         let s = map.get("s1").unwrap();
@@ -652,6 +684,38 @@ mod tests {
         assert_eq!(metrics.cost_basis, "unknown");
         assert!(metrics.by_model.is_empty());
         assert_eq!(metrics.input_tokens, Some(1)); // the rest of metrics is untouched
+    }
+
+    #[test]
+    fn leaving_a_failure_drops_its_message() {
+        let mut s = test_session();
+        s.status = status::ERROR.into();
+        s.error_message = Some("API Error: 529 overloaded".into());
+        s.claude_session_id = Some("thread".into());
+        leave_settled(&mut s, status::STARTING);
+        assert_eq!(s.status, status::STARTING);
+        assert_eq!(s.error_message, None);
+        // The retry resumes the same thread.
+        assert_eq!(s.claude_session_id.as_deref(), Some("thread"));
+    }
+
+    #[test]
+    fn clearing_a_failed_session_makes_it_idle() {
+        let mut s = test_session();
+        s.status = status::ERROR.into();
+        s.error_message = Some("boom".into());
+        let engine = test_engine_with(s);
+        let mut map = engine.sessions.lock().unwrap_or_else(|p| p.into_inner());
+        assert!(matches!(
+            apply_clear(&mut map, "s1"),
+            ClearOutcome::Cleared {
+                was_failed: true,
+                ..
+            }
+        ));
+        let s = map.get("s1").unwrap();
+        assert_eq!(s.status, status::IDLE);
+        assert_eq!(s.error_message, None);
     }
 
     #[test]

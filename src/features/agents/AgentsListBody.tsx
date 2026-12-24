@@ -120,6 +120,11 @@ function Card({
   onKill: () => void;
   onAtBottom: (v: boolean) => void;
 }) {
+  const cardRef = useRef<HTMLDivElement>(null);
+  // The arrow keys can move the cursor past the fold.
+  useEffect(() => {
+    if (selected) cardRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [selected]);
   const sc = statusColor[agent.status] ?? 'var(--text-muted)';
   const elapsedMs = Math.max(0, (agent.endedAt ?? now) - agent.startedAt);
   const showKill = agent.status === 'running' && hover && !pending;
@@ -129,7 +134,7 @@ function Card({
     .filter(Boolean)
     .join(' ');
   return (
-    <div onClick={onClick} onMouseEnter={() => onHover(true)} onMouseLeave={() => onHover(false)} className={cardClass}>
+    <div ref={cardRef} onClick={onClick} onMouseEnter={() => onHover(true)} onMouseLeave={() => onHover(false)} className={cardClass}>
       <div className="agent-inline-row">
         <span className="agent-status-slot">
           {agent.status === 'running' ? <Orbit size={14} label={null} /> : <StatusDot color={sc} />}

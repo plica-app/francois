@@ -1026,7 +1026,7 @@ a {
    the focus-accent recolor, has to be expressed structurally here rather
    than via a __title class). */
 /* design-refresh: the mock's panel header — uppercase 11.5px/600 at .09em in
-   --text-hint, count/hotkey readout in --font-mono. */
+   --text-hint, count readout in --font-mono. */
 /* 9a: no bottom rule. The header is separated from the list under it by its
    own padding and the weight of its label — which is what the mock's roster
    header does, and the pane headers now match it. */

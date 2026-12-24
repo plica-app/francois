@@ -20,6 +20,8 @@ import { useStore } from '../../lib/store';
 import { Button } from '../../ui/Button';
 import { SettingsCard, SettingsHeader } from '../../ui/Settings';
 import { Tab, TabGroup } from '../../ui/Tab';
+import { CohorteFolderField } from './CohorteFolderField';
+import { cohorteFolderPlaceholder } from './cohorte-folder';
 import { DefaultsSection } from './DefaultsSection';
 import { GroupsSection } from './GroupsSection';
 import { IdentitySection } from './IdentitySection';
@@ -102,6 +104,17 @@ export default function ProjectSettingsPage({ settings, home }: { settings: Proj
             groups={registry.groups}
             groupId={selected.groupId ?? ''}
             onGroupChange={(groupId) => void mutations.assignGroup(groupId)}
+          />
+
+          <CohorteFolderField
+            draft={registry.cohorteDraft}
+            placeholder={cohorteFolderPlaceholder(selected.defaults?.accountId, accounts, home)}
+            canClear={registry.cohorteDraft !== ''}
+            error={registry.errors.cohorte}
+            onChange={registry.setCohorteDraft}
+            onCommit={mutations.commitCohorteDir}
+            onPick={() => void mutations.pickCohorteDir()}
+            onClear={mutations.clearCohorteDir}
           />
 
           {/* project-groups FR-19/FR-20: the groups a project can join, managed

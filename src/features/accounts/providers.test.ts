@@ -342,8 +342,13 @@ describe('accountSessionNames', () => {
 
 describe('credentialLoginLabel', () => {
   it('is null where there is nothing to sign into', () => {
-    expect(credentialLoginLabel(claude({ builtIn: true }))).toBeNull();
     expect(credentialLoginLabel(endpoint('https://api.openai.com/v1'))).toBeNull();
+  });
+
+  it('offers a login on the built-in account too', () => {
+    const builtIn = { builtIn: true, configDir: null };
+    expect(credentialLoginLabel(claude({ ...builtIn, email: 'me@acme.io' }))).toBe('Re-login');
+    expect(credentialLoginLabel(claude({ ...builtIn, email: undefined }))).toBe('Sign in');
   });
 
   it('says Re-login for a Claude account and Sign in for a never-authed Codex one', () => {
@@ -362,7 +367,6 @@ describe('credentialLoginLabel', () => {
     const tool = { loginActionLabel: 'Connect' } as CliToolStatus;
     expect(credentialLoginLabel(grok({ signedIn: false }), tool)).toBe('Connect');
     expect(credentialLoginLabel(grok({ signedIn: true }), tool)).toBe('Re-login');
-    expect(credentialLoginLabel(claude({ builtIn: true }), tool)).toBeNull();
   });
 });
 

@@ -20,9 +20,9 @@ pub(crate) const AWAITING_INPUT: &str = "awaiting_input";
 /// No turn in flight; ready for the next message.
 pub const IDLE: &str = "idle";
 /// Terminal: the session was closed out.
-#[cfg(test)]
 pub(crate) const DONE: &str = "done";
-/// Terminal: the session failed.
+/// The last turn failed. Nothing is alive, but the session still takes a new
+/// turn (`accepts_turns`): the saved thread is resumed, exactly as after a restart.
 pub const ERROR: &str = "error";
 
 /// A turn is in flight — the claude child is alive, whether it is streaming or
@@ -34,9 +34,17 @@ pub(crate) fn is_busy(status: &str) -> bool {
     )
 }
 
-/// The session is over for good and accepts no further turns.
+/// The session has settled on an ending: closed out, or its last turn failed.
+/// NOT the guard for "may it run again?" — that is `accepts_turns`.
 pub fn is_terminal(status: &str) -> bool {
-    matches!(status, "done" | ERROR)
+    matches!(status, DONE | ERROR)
+}
+
+/// May this session be given another turn, or settings for one? Only a closed-out
+/// session may not: after a failure the user retries, continues, or first switches
+/// the model that caused it.
+pub fn accepts_turns(status: &str) -> bool {
+    status != DONE
 }
 
 /// A turn failure the SESSION survives: the account hit its plan usage limit (or
@@ -130,6 +138,13 @@ mod tests {
         }
         for s in [STARTING, RUNNING, AWAITING_APPROVAL, AWAITING_INPUT, IDLE] {
             assert!(!is_terminal(s));
+        }
+    }
+
+    #[test]
+    fn a_failed_session_still_accepts_turns_and_only_done_refuses_them() {
+        for s in ALL {
+            assert_eq!(accepts_turns(s), s != DONE, "{s}");
         }
     }
 
