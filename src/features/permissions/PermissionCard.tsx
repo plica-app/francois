@@ -84,8 +84,8 @@ function PendingPermission({ block, sessionId }: { block: PermissionConversation
   const askedAt = useRef(Date.now());
   const rootRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
-  // PLIC-31 V6-1, V6-3: an Allow waits until its card has been on screen for a moment; `unseen` is
-  // the part of the request that never was.
+  // PLIC-31 V6-1, V6-3: an Allow waits until its card has been on screen for a moment, and until
+  // every part of the request was (`unseen`).
   const { armed, accepts } = useAskGuard(block.blockId, actionsRef);
   const { unseen, report } = useUnseen();
   const now = useElapsedClock(true, 30_000);
@@ -109,7 +109,7 @@ function PendingPermission({ block, sessionId }: { block: PermissionConversation
         !requestReplyAvailable(useStore.getState().sessions.find((s) => s.id === sessionId), block.blockId)
       )
         return;
-      if (actions.some((a) => a.decision === decision && a.allow) && !accepts()) return;
+      if (actions.some((a) => a.decision === decision && a.allow) && (unseen || !accepts())) return;
       setPendingDecision(decision);
       void submitDecision({
         decision,
@@ -127,14 +127,13 @@ function PendingPermission({ block, sessionId }: { block: PermissionConversation
         schedule,
       });
     },
-    [interactive, actions, refusedOnly, accepts, sessionId, block.blockId, tier, setError, schedule],
+    [interactive, actions, refusedOnly, unseen, accepts, sessionId, block.blockId, tier, setError, schedule],
   );
 
-  const offered = (a: (typeof actions)[number]) => interactive && !(a.allow && (refusedOnly || !armed));
+  const offered = (a: (typeof actions)[number]) => interactive && !(a.allow && (refusedOnly || !armed || unseen));
 
   // The keycaps on each button answer from the keyboard, through the one listener of lib/ask-keys:
-  // it alone decides whether this card is the one the press is for. An Allow by key also needs the
-  // whole request to have been on screen; a refusal does not.
+  // it alone decides whether this card is the one the press is for.
   const { keys, alone } = useAskKeys({
     sessionId,
     blockId: block.blockId,
@@ -143,7 +142,7 @@ function PendingPermission({ block, sessionId }: { block: PermissionConversation
     act: (key) => {
       const action = actions.find((_, i) => String(i + 1) === key);
       if (!action) return null;
-      return action.allow && unseen ? () => {} : () => decide(action.decision);
+      return () => decide(action.decision);
     },
   });
 
@@ -208,7 +207,7 @@ function PendingPermission({ block, sessionId }: { block: PermissionConversation
       {armed && unseen && !refusedOnly && (
         <div className="pcard__why pcard__why--unseen" role="status">
           <Icon name="info" size={13} />
-          <span>Part of this request has not been on screen yet. Scroll through it before you allow it.</span>
+          <span>Part of this request has not been on screen yet. Scroll to its end to be able to allow it.</span>
         </div>
       )}
 
@@ -220,13 +219,13 @@ function PendingPermission({ block, sessionId }: { block: PermissionConversation
       )}
 
       <div ref={actionsRef} className="pcard__actions">
-        {urlRequest && <Button disabled={!interactive || !armed} onClick={() => { if (!accepts()) return; void sessionOpenRequestUrl({ sessionId, blockId: block.blockId }).then((res) => { if (!res.ok) setError(res.error.message); }).catch(() => setError('Could not open the MCP request page')); }}>open request</Button>}
+        {urlRequest && <Button disabled={!interactive || !armed || unseen} onClick={() => { if (unseen || !accepts()) return; void sessionOpenRequestUrl({ sessionId, blockId: block.blockId }).then((res) => { if (!res.ok) setError(res.error.message); }).catch(() => setError('Could not open the MCP request page')); }}>open request</Button>}
         {actions.map((a, i) => (
           <Button
             key={a.decision}
             variant={actionButtonKind(a.decision)}
             className="pcard__choice"
-            shortcut={keys && offered(a) && !(a.allow && unseen) ? String(i + 1) : undefined}
+            shortcut={keys && offered(a) ? String(i + 1) : undefined}
             title={a.label}
             disabled={!offered(a)}
             busy={inFlight && pendingDecision === a.decision}

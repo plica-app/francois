@@ -11,6 +11,7 @@
 import type { AppError, ProjectId } from '../../../contract/common';
 import type { ConversationBlock } from '../../../contract/conversation-view';
 import type { DecideInput, EditPlanInput, FleetMeters, OrchestratorConfig, PlanStep, SpawnPlan } from '../../../contract/orchestrator';
+import { revealHidden, revealInline } from '../../lib/ask-content';
 import { CHILD_PERMISSION_OPTIONS, formatTokenBudget } from './orchestrator-form';
 
 // ---------- the draft ----------
@@ -352,8 +353,8 @@ export function placePlanCard(input: PlanPlacementInput): PlanPlacement {
 // ---------- keys ----------
 
 /** ⌘⏎ on macOS, Ctrl+Enter elsewhere — Approve while the plan card or the plan pane has focus. */
-export function isApproveChord(e: { key: string; metaKey: boolean; ctrlKey: boolean; nativeEvent?: { isComposing?: boolean } }): boolean {
-  return e.key === 'Enter' && (e.metaKey || e.ctrlKey) && e.nativeEvent?.isComposing !== true;
+export function isApproveChord(e: { key: string; metaKey: boolean; ctrlKey: boolean; repeat?: boolean; nativeEvent?: { isComposing?: boolean } }): boolean {
+  return e.key === 'Enter' && e.repeat !== true && (e.metaKey || e.ctrlKey) && e.nativeEvent?.isComposing !== true;
 }
 
 // ---------- the card's copy ----------
@@ -419,6 +420,28 @@ export function planChips(steps: readonly PlanStep[], config: OrchestratorConfig
   if (budget !== undefined) chips.push({ label: 'Budget', value: `${formatTokenBudget(budget)} tokens` });
   if (config) chips.push({ label: 'Git', value: config.childDefaults.allowGit ? 'allow' : 'ask' });
   return chips;
+}
+
+/**
+ * PLIC-31: everything the approval of a plan starts, one block per session — what it is told, where
+ * it runs, with which model and rights. The card shows it whole: the argv line only has the flags
+ * every step shares.
+ */
+export function planStepsText(steps: readonly PlanStep[]): string {
+  return steps
+    .map((s, i) => {
+      const where = s.worktree ? `worktree on ${s.branch ?? 'a new branch'}, off ${s.baseRef ?? 'the project default'}` : 'the project checkout';
+      const head = [
+        `${i + 1}. ${s.name}`,
+        `project ${s.projectName}`,
+        `model ${s.modelLabel && s.modelLabel !== s.modelId ? `${s.modelLabel} (${s.modelId})` : s.modelId}`,
+        `permissions ${permissionLabel(s.permissionMode)}`,
+        where,
+        ...(s.after.length > 0 ? [afterLabel(s.after)!] : []),
+      ].join(' · ');
+      return `${revealInline(head)}\n${s.task === '' ? '(no task)' : revealHidden(s.task)}`;
+    })
+    .join('\n\n');
 }
 
 /**

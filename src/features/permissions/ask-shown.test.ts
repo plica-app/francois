@@ -20,15 +20,16 @@ vi.mock('../../lib/store', async (importOriginal) => {
 });
 
 // PLIC-31 V6-1: how long the card has been on screen needs a real one; here it is said (ask-sight.test).
-const screen = vi.hoisted(() => ({ armed: true }));
+const screen = vi.hoisted(() => ({ armed: true, unseen: false }));
 vi.mock('../../lib/hooks/useAskGuard', async (original) => ({
   ...(await original<typeof import('../../lib/hooks/useAskGuard')>()),
   useAskGuard: () => ({ armed: screen.armed, accepts: () => screen.armed }),
+  useUnseen: () => ({ unseen: screen.unseen, report: () => {} }),
 }));
 
 const meta = { id: 'shown', agentRuntime: 'claude-code', status: 'running' } as SessionMeta;
 beforeEach(() => {
-  screen.armed = true;
+  Object.assign(screen, { armed: true, unseen: false });
   useStore.setState({ sessions: [meta] });
 });
 
@@ -69,6 +70,16 @@ const asked: string[] = (() => {
 
 const markers = (v: unknown): string[] =>
   typeof v === 'string' ? (v.match(/M\d+/g) ?? []) : typeof v === 'object' && v !== null ? Object.values(v).flatMap(markers) : [];
+
+describe('a request with a part that was never on screen', () => {
+  it('can be denied, not allowed, and says why', () => {
+    screen.unseen = true;
+    const markup = html('Bash', { command: 'ls' });
+    expect(buttonOf(markup, 'Allow once')).toContain('disabled');
+    expect(buttonOf(markup, 'Deny')).not.toContain('disabled');
+    expect(markup).toContain('has not been on screen yet');
+  });
+});
 
 describe('the folded card shows the whole of what it asks', () => {
   it.each(asked)('%s', (tool) => {

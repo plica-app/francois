@@ -9,6 +9,7 @@ import type { MissionCurrent } from '../../../contract/mission-offer';
 import { missionAccept, missionCurrent, missionDecline, missionDismiss, missionShown, onMissionEvent } from '../../lib/api';
 import { Button } from '../../ui/Button';
 import { Modal } from '../../ui/Modal';
+import { ReadBlock } from '../../ui/ReadBlock';
 import {
   canStart,
   cardLines,
@@ -17,6 +18,7 @@ import {
   keyAction,
   timeLeft,
   untrustedMeta,
+  untrustedText,
   visibilityReport,
   when,
 } from './mission-card';
@@ -26,6 +28,8 @@ export default function MissionCardHost(): JSX.Element | null {
   const [current, setCurrent] = useState<MissionCurrent>(null);
   const [now, setNow] = useState(() => Date.now());
   const [error, setError] = useState<string | null>(null);
+  // PLIC-31 V6-3: Start needs the whole card to have been on screen, the ticket's end included.
+  const [seen, setSeen] = useState(false);
 
   const refresh = useCallback(() => {
     void missionCurrent().then((r) => {
@@ -87,7 +91,7 @@ export default function MissionCardHost(): JSX.Element | null {
   if (waiting && now >= current.expiresAt) return null;
 
   const start = (e: MouseEvent<HTMLButtonElement>) => {
-    if (current.status !== 'ready' || !isPointerClick(e.detail) || !canStart(current, Date.now())) return;
+    if (current.status !== 'ready' || !isPointerClick(e.detail) || !canStart(current, Date.now()) || !seen) return;
     setError(null);
     void missionAccept({ offerId: current.offerId, fingerprint: current.fingerprint }).then((r) => {
       if (!r.ok) setError(r.error.message);
@@ -105,7 +109,12 @@ export default function MissionCardHost(): JSX.Element | null {
           </span>
         )}
       </div>
-      <div className="modal-body mission-card__body">
+      <ReadBlock
+        text={current.status === 'ready' ? current.fingerprint : `${current.offerId} ${current.status}`}
+        className="modal-body mission-card__body"
+        noteClassName="mission-card__more"
+        onSeen={(s) => setSeen(s === true)}
+      >
         {current.status === 'preparing' && <p className="mission-card__muted">Reading the repository and the ticket…</p>}
         {current.status === 'blocked' && (
           <p className="mission-card__blocked">This mission cannot start: {current.reason}</p>
@@ -131,16 +140,7 @@ export default function MissionCardHost(): JSX.Element | null {
               <div className="mission-card__untrusted-meta">
                 {untrustedMeta(current.card.ticket)}
               </div>
-              <pre className="mission-card__text">
-                {[
-                  current.card.ticket.summary,
-                  current.card.ticket.description,
-                  ...current.card.ticket.criteria.map((c) => `- ${c}`),
-                  ...current.card.ticket.comments.map((c) => `${c.author}, ${when(c.createdAt)}: ${c.body}`),
-                ]
-                  .filter(Boolean)
-                  .join('\n\n')}
-              </pre>
+              <pre className="mission-card__text">{untrustedText(current.card.ticket)}</pre>
             </section>
           </>
         )}
@@ -152,14 +152,14 @@ export default function MissionCardHost(): JSX.Element | null {
           </p>
         )}
         {error && <p className="mission-card__blocked">{error}</p>}
-      </div>
+      </ReadBlock>
       <div className="modal-footer mission-card__footer">
         {waiting ? (
           <>
             <Button variant="primary" autoFocus onClick={refuse}>
               Refuse
             </Button>
-            <Button variant="secondary" disabled={!canStart(current, now)} onClick={start}>
+            <Button variant="secondary" disabled={!canStart(current, now) || !seen} onClick={start}>
               Start
             </Button>
           </>

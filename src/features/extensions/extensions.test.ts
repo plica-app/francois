@@ -552,12 +552,12 @@ describe('formatArgv', () => {
     expect(formatArgv(['git'])).toBe('⁦git⁩');
   });
 
-  it('strips control and bidi-override characters out of each token before wrapping it (hygiene)', () => {
+  it('names control and bidi-override characters in each token instead of dropping them', () => {
     // an embedded newline could forge an extra display line; a bidi override
     // could visually reorder the token's own bytes.
     const withControl = formatArgv(['git', 'log‮vil.exe', 'a\nb']);
     expect(withControl).not.toMatch(/[ --؜‎‏‪-‮]/);
-    expect(withControl).toBe('⁦git⁩ ⁦logvil.exe⁩ ⁦ab⁩');
+    expect(withControl).toBe('\u2066git\u2069 \u2066log⟨U+202E⟩vil.exe\u2069 \u2066a⟨U+000A⟩b\u2069');
   });
 });
 

@@ -16,6 +16,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { McpServerInfo } from '../../../contract/common';
 import type { McpServerDetail } from '../../../contract/mcp-panel';
 import { mcpDetail, mcpReconnect } from '../../lib/api';
+import { revealHidden } from '../../lib/ask-content';
 import { useDelayedFlag } from '../../lib/hooks/useDelayedFlag';
 import { useSessionMeta } from '../../lib/hooks/useSessionMeta';
 import { sessionCapability, sessionUsesNativeMcpAuth } from '../../lib/runtimeCapability';
@@ -26,7 +27,7 @@ import { SettingsCard, SettingsHeader, SettingsNote } from '../../ui/Settings';
 import { StateIcon } from '../../ui/StateIcon';
 import { Tab, TabGroup } from '../../ui/Tab';
 import { Tag } from '../../ui/Tag';
-import { approvalSummary, approveAllDecision, hasApprovalWork } from './mcp';
+import { approvalNames, approvalSummary, approveAllDecision, hasApprovalWork } from './mcp';
 import {
   mcpConfigurationNote,
   filterMcpServers,
@@ -181,7 +182,7 @@ export default function McpServersPage({ projectName, sessionId, sessionName, fe
           {hasApprovalWork(approvals) && approvals && (
             <SettingsCard
               title={approvalSummary(approvals)}
-              description={decideError?.message ?? 'Claude Code asks before it starts these. They take effect on the session’s next turn.'}
+              description={decideError?.message ?? `Claude Code asks before it starts these. They take effect on the session’s next turn. ${approvalNames(approvals) ?? ''}`.trim()}
             >
               <Button variant="attention" disabled={deciding} onClick={() => void decide(approveAllDecision(approvals))}>
                 {showSavingCaret ? <Caret>Saving</Caret> : 'Approve all'}
@@ -246,7 +247,7 @@ function ServerRow({
   onApprove: () => void;
 }) {
   const status = mcpStatusView(server, nativeAuth);
-  const launch = detail ? (detail.transport === 'http' ? detail.url : detail.command) : undefined;
+  const launch = detail ? revealHidden((detail.transport === 'http' ? detail.url : detail.command) ?? '') : undefined;
   const classes = ['mcps-row'];
   if (server.status === 'error') classes.push('mcps-row--failed');
   if (server.status === 'rejected') classes.push('mcps-row--off');

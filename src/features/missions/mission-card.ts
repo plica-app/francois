@@ -1,6 +1,7 @@
 // PLIC-28 (MI-8): the pure half of the mission card — what may be pressed when, and the lines
 // it shows. Every value is rendered as plain text by the component; nothing here is markup.
 
+import { revealHidden } from '../../lib/ask-content';
 import type { MissionCard, MissionCurrent } from '../../../contract/mission-offer';
 
 type Current = Exclude<MissionCurrent, null>;
@@ -105,7 +106,7 @@ export function cardLines(card: MissionCard): CardLine[] {
       : 'Nothing is written to Jira.',
     note: card.jira.startWrite,
   });
-  return lines;
+  return lines.map((l) => ({ ...l, value: revealHidden(l.value) }));
 }
 
 /**
@@ -113,5 +114,19 @@ export function cardLines(card: MissionCard): CardLine[] {
  * the ticket; the text may since have been written by someone else.
  */
 export function untrustedMeta(t: MissionCard['ticket']): string {
-  return `${t.key} · Jira reporter: ${t.reporter ?? 'unknown'} · last modified: ${when(t.updatedAt)}`;
+  return revealHidden(`${t.key} · Jira reporter: ${t.reporter ?? 'unknown'} · last modified: ${when(t.updatedAt)}`);
+}
+
+/** The ticket as the session will read it, hidden characters named (PLIC-31 V6-2). */
+export function untrustedText(t: MissionCard['ticket']): string {
+  return revealHidden(
+    [
+      t.summary,
+      t.description,
+      ...t.criteria.map((c) => `- ${c}`),
+      ...t.comments.map((c) => `${c.author}, ${when(c.createdAt)}: ${c.body}`),
+    ]
+      .filter(Boolean)
+      .join('\n\n'),
+  );
 }

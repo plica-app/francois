@@ -2,17 +2,20 @@
 // `RemoveAccountConfirm` register (small, centred, two buttons), deliberately
 // NOT the session permission card (design brief §"Consent dialog"). Renders
 // every distinct argv the manifest declares, verbatim, one per line, mono,
-// unwrapped — never truncated, since a hidden flag is the exact thing this
+// wrapped — never truncated nor cut at the side, since a hidden flag is the exact thing this
 // dialog exists to prevent. `Cancel` takes the default focus: the whole point
 // is that inattention leaves the extension off.
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { AppError } from '../../../contract/common';
 import type { ExtensionInfo } from '../../../contract/extensions';
 import { extensionsConsent, extensionsList } from '../../lib/api';
+import { revealHidden } from '../../lib/ask-content';
+import { useAskGuard, useUnseen } from '../../lib/hooks/useAskGuard';
 import { useMounted } from '../../lib/hooks/useMounted';
 import { Button } from '../../ui/Button';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../../ui/Modal';
+import { ReadBlock } from '../../ui/ReadBlock';
 import { STALE_DIALOG_NOTICE, consentRequest, formatArgv, sanitizeForDisplay } from './extensions';
 
 export interface ConsentDialogProps {
@@ -33,7 +36,14 @@ export default function ConsentDialog({ extension, root, onClose, onApplied }: C
   const [error, setError] = useState<AppError | null>(null);
   const alive = useMounted();
 
+  // PLIC-31: a manifest that changed under the dialog is another request — read it again.
+  const commands = current.source.declaredCommands.map(formatArgv).join('\n');
+  const actionsRef = useRef<HTMLDivElement>(null);
+  const { armed, accepts } = useAskGuard(`${current.id}\n${current.source.manifestSha256}`, actionsRef);
+  const { unseen, report } = useUnseen();
+
   const confirm = () => {
+    if (unseen || !accepts()) return;
     setBusy(true);
     setError(null);
     // FR-18: the hash comes off `current` — the version on screen — so the
@@ -75,14 +85,14 @@ export default function ConsentDialog({ extension, root, onClose, onApplied }: C
       <ModalHeader>{`${current.id} wants to run these commands`}</ModalHeader>
       <ModalBody>
         {stale && <div className="ext-consent__stale">{STALE_DIALOG_NOTICE}</div>}
-        <div className="ext-consent__commands">
+        <ReadBlock text={commands} className="ext-consent__commands scz" noteClassName="ext-consent__stale" onSeen={(seen) => report('commands', seen)}>
           {current.source.declaredCommands.map((argv, i) => (
             <div className="ext-consent__command" key={i}>
               {formatArgv(argv)}
             </div>
           ))}
-        </div>
-        <div className="ext-consent__path">{sanitizeForDisplay(current.source.dir)}</div>
+        </ReadBlock>
+        <div className="ext-consent__path">{revealHidden(current.source.dir)}</div>
         {error && (
           <div className="ext-consent__error">{sanitizeForDisplay(error.message)}</div>
         )}
@@ -92,9 +102,11 @@ export default function ConsentDialog({ extension, root, onClose, onApplied }: C
         <Button autoFocus onClick={onClose} disabled={busy}>
           Cancel
         </Button>
-        <Button variant="primary" onClick={confirm} disabled={busy}>
-          Enable
-        </Button>
+        <div ref={actionsRef}>
+          <Button variant="primary" onClick={confirm} disabled={busy || !armed || unseen}>
+            Enable
+          </Button>
+        </div>
       </ModalFooter>
     </Modal>
   );

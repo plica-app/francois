@@ -50,6 +50,11 @@ export function revealHidden(text: string): string {
   });
 }
 
+/** For a name set inside a sentence or a list: a line break or a tab in it is named as well. */
+export function revealInline(text: string): string {
+  return revealHidden(text).replace(/[\n\t]/g, (c) => (c === '\n' ? '⟨U+000A⟩' : '⟨U+0009⟩'));
+}
+
 function parsed(inputJson: string): { value: unknown; ok: boolean } {
   if (inputJson.trim() === '') return { value: {}, ok: true };
   try {

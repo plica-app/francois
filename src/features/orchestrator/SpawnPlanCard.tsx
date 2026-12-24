@@ -9,11 +9,14 @@
 // ⌘⏎ / Ctrl+Enter approves while focus is inside the card (its root takes focus on click); the
 // composer is outside it, so typing there never approves.
 
-import type { KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, type KeyboardEvent } from 'react';
+import { revealHidden } from '../../lib/ask-content';
+import { useAskGuard, useUnseen } from '../../lib/hooks/useAskGuard';
 import { useElapsedClock } from '../../lib/hooks/useElapsedClock';
 import { Button } from '../../ui/Button';
+import { ReadBlock } from '../../ui/ReadBlock';
 import { StateIcon } from '../../ui/StateIcon';
-import { DENY_REASON_MAX, isApproveChord, planAge, planChips, planSummary, spawnTitle } from './plan-draft';
+import { DENY_REASON_MAX, isApproveChord, planAge, planChips, planStepsText, planSummary, spawnTitle } from './plan-draft';
 import type { PlanReview } from './usePlanReview';
 import './orchestrator-plan.css';
 
@@ -21,6 +24,19 @@ export function SpawnPlanCard({ review }: { review: PlanReview }) {
   // The deny form's state is the review's, so moving the card (a remount) never loses it.
   const { pending, config, meters, deciding, canApprove, editing, dirty, denying, reason, setDenying, setReason } = review;
   const now = useElapsedClock(pending !== null, 30_000);
+  // PLIC-31: approving starts every session below, so all of it is shown, and has to be read. An
+  // edited plan is another text: it starts again.
+  const text = useMemo(() => (pending ? planStepsText(pending.steps) : ''), [pending]);
+  const actionsRef = useRef<HTMLDivElement>(null);
+  const { armed, accepts } = useAskGuard(`${pending?.requestId ?? ''}\n${text}`, actionsRef);
+  const { unseen, report } = useUnseen();
+  const { gate } = review;
+  useEffect(() => {
+    gate.current = () => !unseen && accepts();
+    return () => {
+      gate.current = null;
+    };
+  }, [gate, unseen, accepts]);
   if (!pending) return null;
 
   const steps = pending.steps;
@@ -41,18 +57,20 @@ export function SpawnPlanCard({ review }: { review: PlanReview }) {
         <span className="plan-card__age">{planAge(Math.max(0, now - pending.createdAt))}</span>
       </div>
 
-      <p className="plan-card__summary">{planSummary(steps, meters?.maxParallel ?? config?.limits.maxParallel)}</p>
+      <p className="plan-card__summary">{revealHidden(planSummary(steps, meters?.maxParallel ?? config?.limits.maxParallel))}</p>
 
       <div className="plan-chips">
         {chips.map((c) => (
           <span key={c.label} className="plan-chip">
             <span className="plan-chip__label">{c.label}</span>
-            <span className="plan-chip__value">{c.value}</span>
+            <span className="plan-chip__value">{revealHidden(c.value)}</span>
           </span>
         ))}
       </div>
 
-      <pre className="plan-card__argv scz">{pending.argv}</pre>
+      <pre className="plan-card__argv scz">{revealHidden(pending.argv)}</pre>
+
+      <ReadBlock text={text} className="plan-card__steps scz" noteClassName="plan-card__note" onSeen={(seen) => report('steps', seen)} />
 
       {denying ? (
         <div className="plan-card__deny">
@@ -90,13 +108,13 @@ export function SpawnPlanCard({ review }: { review: PlanReview }) {
           </div>
         </div>
       ) : (
-        <div className="plan-card__actions">
+        <div ref={actionsRef} className="plan-card__actions">
           <Button
             variant="attention"
             shortcut="⌘⏎"
             busy={deciding === 'approve'}
-            disabled={!canApprove}
-            title={dirty ? 'Save or revert the edited plan first' : undefined}
+            disabled={!canApprove || !armed || unseen}
+            title={dirty ? 'Save or revert the edited plan first' : unseen ? 'Scroll to the end of the plan first' : undefined}
             onClick={review.approve}
           >
             Approve &amp; spawn

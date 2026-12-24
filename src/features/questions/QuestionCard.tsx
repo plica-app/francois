@@ -22,10 +22,8 @@ import { InlineMarkdown } from '../conversation/MarkdownView';
 import {
     acceptRecommended,
     advanceStep,
-    allComplete,
     answerSummary,
     buildAnswers,
-    currentSection,
     displayLabel,
     initialSelections,
     isRecommended,
@@ -114,7 +112,7 @@ function PendingQuestion({ block, sessionId }: { block: QuestionConversationBloc
   const shown = Math.min(step, Math.max(0, total - 1));
   const q = block.questions[shown];
   const cur = sel[shown] ?? { selected: [], freeText: '' };
-  const recCount = recommendedCount(block.questions);
+  const recCount = q === undefined ? 0 : recommendedCount([q]);
 
   const submit = useCallback(
     (answers: Record<string, string>) =>
@@ -145,10 +143,13 @@ function PendingQuestion({ block, sessionId }: { block: QuestionConversationBloc
 
   const acceptAll = () => {
     if (!interactive || !accepts()) return;
-    const next = acceptRecommended(block.questions, sel);
+    // One question at a time: the answer to a question that was not shown is never sent.
+    const all = acceptRecommended(block.questions, sel);
+    const next = sel.map((s, i) => (i === shown ? (all[i] ?? s) : s));
     setSel(next);
-    if (allComplete(next)) void submit(buildAnswers(block.questions, next));
-    else setStep(Math.max(0, currentSection(next)));
+    const to = advanceStep(next, shown);
+    if (to.kind === 'next') setStep(to.step);
+    else if (to.kind === 'submit') void submit(buildAnswers(block.questions, next));
   };
 
   const pick = useCallback(

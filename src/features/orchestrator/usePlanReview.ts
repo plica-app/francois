@@ -12,7 +12,7 @@
 // its controls too), and the core's answer is rebased onto the draft by position (`rebaseDraft`)
 // so an open step editor stays on its step.
 
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState, type MutableRefObject } from 'react';
 import type { AppError, SessionId } from '../../../contract/common';
 import type { FleetMeters, OrchestratorConfig, PlanStep, SpawnPlan } from '../../../contract/orchestrator';
 import { orchestratorDecide, orchestratorEditPlan } from '../../lib/api';
@@ -61,6 +61,9 @@ export interface PlanReview {
   /** 1-based step (as sent) → the core's refusal. */
   stepErrors: Readonly<Record<number, PlanError>>;
   approve: () => void;
+  /** PLIC-31: set by the plan card — true once the whole plan was on screen for a moment. No card on
+   *  screen, no approval, wherever the key was pressed. */
+  gate: MutableRefObject<(() => boolean) | null>;
   deny: (reason: string) => void;
   startEdit: () => void;
   revert: () => void;
@@ -80,6 +83,7 @@ export function usePlanReview(orchestratorId: SessionId): PlanReview {
   const projects = useStore((s) => s.projects);
   const mounted = useMounted();
 
+  const gate = useRef<(() => boolean) | null>(null);
   const [draft, setDraft] = useState<PlanDraft | null>(null);
   const [deciding, setDeciding] = useState<'approve' | 'deny' | null>(null);
   const [denying, setDenying] = useState(false);
@@ -113,7 +117,7 @@ export function usePlanReview(orchestratorId: SessionId): PlanReview {
 
   const decide = (decision: 'approve' | 'deny', reason?: string) => {
     if (!pending || deciding !== null) return;
-    if (decision === 'approve' && !canApprove) return;
+    if (decision === 'approve' && (!canApprove || gate.current?.() !== true)) return;
     setDeciding(decision);
     setCardError(null);
     const input = decideInput(pending.requestId, decision, reason);
@@ -193,6 +197,7 @@ export function usePlanReview(orchestratorId: SessionId): PlanReview {
     cardError,
     paneError,
     stepErrors,
+    gate,
     approve: () => decide('approve'),
     deny: (reason) => decide('deny', reason),
     startEdit: () => {

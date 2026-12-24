@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MissionCard, MissionCurrent } from '../../../contract/mission-offer';
-import { canStart, cardLines, isPointerClick, isWaiting, keyAction, timeLeft, untrustedMeta, visibilityReport, when } from './mission-card';
+import { canStart, cardLines, isPointerClick, isWaiting, keyAction, timeLeft, untrustedMeta, untrustedText, visibilityReport, when } from './mission-card';
 
 const card: MissionCard = {
   requestedThrough: 'Hameau',
@@ -44,6 +44,18 @@ const ready: MissionCurrent = {
 };
 
 describe('mission card', () => {
+  it('names every hidden character of the plan and of the ticket (PLIC-31 V6-2)', () => {
+    const odd = 'a\u200bb';
+    const c: MissionCard = {
+      ...card,
+      head: { ...card.head, subject: odd },
+      ticket: { ...card.ticket, reporter: odd, description: odd, criteria: [odd], comments: [{ author: odd, createdAt: 0, body: odd }] },
+    };
+    const shown = [...cardLines(c).map((l) => l.value), untrustedMeta(c.ticket), untrustedText(c.ticket)].join('\n');
+    expect(shown).not.toContain('\u200b');
+    expect(shown.match(/⟨U\+200B⟩/g)).toHaveLength(6);
+  });
+
   it('enables Start only on a ready card shown long enough and not expired', () => {
     expect(canStart(null, 5_000)).toBe(false);
     expect(canStart(ready, 1_999)).toBe(false);

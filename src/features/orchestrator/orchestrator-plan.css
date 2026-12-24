@@ -85,6 +85,19 @@
   user-select: text;
   -webkit-user-select: text;
 }
+.plan-card__steps {
+  max-height: 320px;
+  padding: var(--space-8) var(--space-10);
+  overflow: auto;
+  background: var(--bg-input);
+  border-radius: var(--radius-4);
+  color: var(--text-primary);
+  font: var(--type-mono-small);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  direction: ltr;
+  unicode-bidi: bidi-override;
+}
 .plan-card__actions {
   display: flex;
   align-items: center;

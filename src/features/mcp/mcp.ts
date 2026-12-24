@@ -4,6 +4,7 @@
 // without the DOM. Mirrors the `projects.ts` pattern: the component stays a
 // thin shell over these functions.
 
+import { revealInline } from '../../lib/ask-content';
 import type { AppError, McpServerInfo, McpStatus } from '../../../contract/common';
 import type { McpApprovalState, McpAttachRequest, McpRegistryEntry } from '../../../contract/mcp-panel';
 
@@ -94,6 +95,15 @@ export function approvalSummary(state: McpApprovalState | null): string {
   }
   if (state.trustRequired) parts.push('this folder is not trusted');
   return parts.join(' · ');
+}
+
+/**
+ * PLIC-31: what "approve all" says yes to — every name, hidden characters named, and that the
+ * command each one starts is on its own row. Null when no server waits.
+ */
+export function approvalNames(state: McpApprovalState): string | null {
+  if (state.pending.length === 0) return null;
+  return `${state.pending.map(revealInline).join(', ')} — this project's .mcp.json says what each one runs; open a server below to read its command first.`;
 }
 
 /** The "approve all" click: every pending server, plus the trust answer when it is owed. */
