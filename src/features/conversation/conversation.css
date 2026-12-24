@@ -144,9 +144,7 @@
   margin-top: var(--space-4);
   font-family: var(--font-mono);
   color: var(--text-faint);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .health-banner__actions {
   display: flex;

@@ -19,6 +19,7 @@ export default function CodeSurfaceView({
   open,
   onToggle,
   onSeen,
+  sessionCwd,
 }: {
   surface: CodeSurface;
   /** undefined ⇒ there is nothing to disclose, so the block is inert. */
@@ -26,6 +27,8 @@ export default function CodeSurfaceView({
   onToggle?: () => void;
   /** One of its blocks was seen whole, or not yet; null once it is gone. */
   onSeen?: (block: string, seen: boolean | null) => void;
+  /** The session's folder: Claude Code names no other, though a subagent or a `cd` may be elsewhere. */
+  sessionCwd?: string;
 }) {
   const label = open === true ? 'Hide the tool input' : 'Show the tool input';
   return (
@@ -48,7 +51,7 @@ export default function CodeSurfaceView({
             ))}
           </dl>
         )}
-        <Where surface={surface} />
+        <Where surface={surface} sessionCwd={sessionCwd} />
       </div>
       {onToggle !== undefined && (
         <button
@@ -81,14 +84,14 @@ function Scrolled({ text, onSeen, children }: { text: string; onSeen: OnSeen; ch
 }
 
 /** The faint second line: where it runs, or which file an edit touches. */
-function Where({ surface }: { surface: CodeSurface }) {
+function Where({ surface, sessionCwd }: { surface: CodeSurface; sessionCwd?: string }) {
   const { context, counts } = surface.header;
   if (context === '' && counts === null) return null;
   return (
     <span className="csurf__where">
       {context !== '' && (
         <span className="csurf__context" title={context}>
-          {surface.kind === 'diff' ? context : `in ${context}`}
+          {surface.kind === 'diff' ? context : `${context === sessionCwd ? 'session folder' : 'in'} ${context}`}
         </span>
       )}
       {counts !== null && (

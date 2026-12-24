@@ -71,6 +71,14 @@ const asked: string[] = (() => {
 const markers = (v: unknown): string[] =>
   typeof v === 'string' ? (v.match(/M\d+/g) ?? []) : typeof v === 'object' && v !== null ? Object.values(v).flatMap(markers) : [];
 
+describe('the folder on the card', () => {
+  it('is said to be the session\'s when it is, since the call may run elsewhere', () => {
+    useStore.setState({ sessions: [{ ...meta, cwd: 'C:/wt' }] });
+    expect(face('Bash', { command: 'ls' })).toContain('session folder C:/wt');
+    expect(face('Bash', { command: 'ls' }, { cwd: 'C:/other' })).toContain('in C:/other');
+  });
+});
+
 describe('a request with a part that was never on screen', () => {
   it('can be denied, not allowed, and says why', () => {
     screen.unseen = true;

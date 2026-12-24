@@ -165,7 +165,7 @@ function PendingPermission({ block, sessionId }: { block: PermissionConversation
 
       <div className="pcard__title">{askTitle(surface, block.ask.toolName)}</div>
 
-      <CodeSurfaceView surface={surface} open={detail ? open : undefined} onToggle={detail ? () => setOpen((v) => !v) : undefined} onSeen={report} />
+      <CodeSurfaceView surface={surface} open={detail ? open : undefined} onToggle={detail ? () => setOpen((v) => !v) : undefined} onSeen={report} sessionCwd={meta && revealHidden(meta.cwd ?? '')} />
 
       {open && <AskDetail block={block} surfaceContext={surface.header.context} />}
 
