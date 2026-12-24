@@ -5,7 +5,7 @@
 // children leave their own state bands for that tree, with one exception — a child in NEEDS YOU
 // keeps its full card there, marked `via <orchestrator> · step <n>`, because what waits on you is
 // never reduced to a line. The band is read from node membership, never recomputed from status, so
-// a row moved by another rule (cohorte's forceAttention) is judged where it is painted.
+// a row moved by another rule is judged where it is painted.
 //
 // The tree follows the orchestrator's row, so it only takes children whose orchestrator is itself
 // painted outside ARCHIVED: one filtered out of view, or finished and folded away, would hide

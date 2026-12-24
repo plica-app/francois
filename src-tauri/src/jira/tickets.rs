@@ -7,7 +7,8 @@
 
 use super::brief::{self, BriefParts};
 use super::client::{Issue, JiraClient};
-use super::list::ListCache;
+use super::list::Listed;
+use super::list_cache::ListCache;
 use super::list_gate::ListGate;
 use super::route::{not_mapped, Routes};
 use super::{
@@ -175,7 +176,7 @@ pub struct Service {
     pub(super) projects_gate: Gate,
     pub(super) statuses_gate: Gate,
     pub lists: ListGate,
-    pub cache: ListCache,
+    pub cache: ListCache<Listed>,
 }
 
 impl Service {
@@ -188,6 +189,12 @@ impl Service {
             lists: ListGate::default(),
             cache: ListCache::default(),
         }
+    }
+
+    /// Settings saved, or the connection's token changed or went (jira-multi-account FR-33): the
+    /// next list asks Jira.
+    pub fn forget_lists(&self) {
+        self.cache.clear();
     }
 
     /// [`get`], one at a time for this account. `routes` must lead the ticket here.

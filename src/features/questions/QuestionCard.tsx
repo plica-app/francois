@@ -1,13 +1,13 @@
 import { questionAnswerKey } from '../../lib/question-answers';
 import { requestReplyAvailable, requestReplyPending, submitRequestReply } from '../../lib/request-replies';
 import { useStore } from '../../lib/store';
-// session-questions — question card renderer for the SESSION transcript, drawn
-// to Graphite & Signal (Figma 02 "Question / Pending", 03 "Question / Answered").
-// A pending card shows ONE question at a time — head (`Question · 1 of 2` +
-// Accept recommended), the question as a title, the options as full-width rows
-// with a radio/checkbox and a keycap, the always-open "Something else" field,
-// and a footer with the Answer button. An answered card collapses to one
-// record per question. All selection/submit logic is pure in ./question-card
+// session-questions — question renderer for the SESSION transcript, drawn to the
+// calm transcript (FRAN-51, Figma T1 · 373:37496): an `Asks` step with its block
+// under it. The block shows ONE question at a time — the question + Accept
+// recommended, the options as full-width rows with a radio/checkbox and a
+// keycap, the always-open "Something else" line, and a footer with the Answer
+// button. Answered, it is one settled `Answered` step per question. The row and
+// the block are src/ui/StepRow.tsx. All selection/submit logic is pure in ./question-card
 // (unit-tested); this file is DOM assembly + card-local UI state.
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
@@ -17,7 +17,8 @@ import { sessionAnswerQuestion } from '../../lib/api';
 import { focusedSessionId } from '../../lib/layoutStore';
 import { Button } from '../../ui/Button';
 import { Kbd } from '../../ui/Kbd';
-import { StateIcon } from '../../ui/StateIcon';
+import { AttentionBlock, StepRow, StepThread } from '../../ui/StepRow';
+import { Tag } from '../../ui/Tag';
 import { InlineMarkdown } from '../conversation/MarkdownView';
 import {
     acceptRecommended,
@@ -29,7 +30,6 @@ import {
     displayLabel,
     initialSelections,
     isRecommended,
-    isRecommendedSelection,
     pickOption,
     questionHeading,
     recommendedCount,
@@ -51,39 +51,34 @@ export default function QuestionCard({
   return <PendingQuestion block={block} sessionId={sessionId} />;
 }
 
-// ---------- answered / cancelled (Figma 03) ----------
+// ---------- answered / cancelled (Figma L03 · 379:40610) ----------
 
 function ResolvedQuestion({ block }: { block: QuestionConversationBlock }) {
   const cancelled = block.state === 'cancelled';
   return (
-    <div className={'qdone' + (cancelled ? ' qdone--cancelled' : '')}>
+    <StepThread>
       {block.questions.map((q, i) => {
         // FR-19: the record is rebuilt from the persisted answer string, so it
         // survives hydration with no card-local state.
         const summary = cancelled ? null : answerSummary(q, block.answers?.[questionAnswerKey(q)]);
+        const answer = summary?.text ?? '';
         return (
-          <div key={q.id ?? i} className="qdone__item">
-            <div className="qdone__head">
-              <StateIcon kind={cancelled ? 'idle' : 'done'} size={14} className="qdone__glyph" />
-              <span className="qdone__q">
-                <InlineMarkdown text={q.question} />
-              </span>
-              {i === 0 && <span className="qdone__meta">{cancelled ? 'cancelled' : 'answered'}</span>}
-            </div>
-            {summary !== null && summary.text !== '' && (
-              <div className="qdone__answer">
-                <span className="qdone__value">{summary.text}</span>
-                {summary.recommended && <span className="qdone__note">· recommended</span>}
-              </div>
-            )}
-          </div>
+          <StepRow
+            key={q.id ?? i}
+            tone={cancelled ? 'cancelled' : 'settled'}
+            verb={cancelled ? 'Cancelled' : 'Answered'}
+            title={(answer !== '' ? `${answer}${summary?.recommended ? ' (recommended)' : ''} — ` : '') + q.question}
+          >
+            {answer !== '' && `${answer} — `}
+            <InlineMarkdown text={q.question} />
+          </StepRow>
         );
       })}
-    </div>
+    </StepThread>
   );
 }
 
-// ---------- pending (Figma 02) ----------
+// ---------- pending ----------
 
 function PendingQuestion({ block, sessionId }: { block: QuestionConversationBlock; sessionId: string }) {
   const [sel, setSel] = useState<SectionSelection[]>(() => initialSelections(block.questions));
@@ -203,75 +198,79 @@ function PendingQuestion({ block, sessionId }: { block: QuestionConversationBloc
     null;
 
   return (
-    <div ref={rootRef} className={'qcard' + (inFlight ? ' qcard--inflight' : '')}>
-      <div className="qcard__head">
-        <StateIcon kind="question" size={14} />
-        <span className="qcard__label">{questionHeading(shown, total)}</span>
-        {recCount > 0 && (
-          <button type="button" className="qcard__accept" disabled={!interactive} onClick={acceptAll}>
-            Accept recommended
-            {isRecommendedSelection(block.questions, sel) && lastStep && <Kbd keys="⏎" />}
-          </button>
-        )}
-      </div>
+    <div ref={rootRef}>
+      <StepThread open>
+        <StepRow tone="attention" verb="Asks" prose title={q.question} figure={`${shown + 1} of ${total}`}>
+          <InlineMarkdown text={q.question} />
+        </StepRow>
+        <AttentionBlock label={questionHeading(shown, total)} inFlight={inFlight} className="qcard">
+          <div className="qcard__head">
+            {/* Backticks in the question set as code (inline markdown). */}
+            <div className="attention-block__title qcard__title">
+              <InlineMarkdown text={q.question} />
+            </div>
+            {recCount > 0 && (
+              <button type="button" className="qcard__accept" disabled={!interactive} onClick={acceptAll}>
+                Accept recommended
+              </button>
+            )}
+          </div>
 
-      {/* Backticks in the question set as code (inline markdown). */}
-      <div className="qcard__title">
-        <InlineMarkdown text={q.question} />
-      </div>
+          {q.options.length > 0 && (
+            <div className="qcard__options" role={q.multiSelect ? 'group' : 'radiogroup'} aria-label={q.header || q.question}>
+              {q.options.map((o, oi) => (
+                <Option
+                  // Keyed by index, not label: FR-7 renders options verbatim, so two
+                  // identical labels are possible and must not collide.
+                  key={oi}
+                  o={o}
+                  index={oi}
+                  multi={q.multiSelect}
+                  chosen={cur.selected.includes(o.label)}
+                  interactive={interactive}
+                  onPick={() => pick(o.label)}
+                  onHover={setHovered}
+                />
+              ))}
+            </div>
+          )}
 
-      {q.options.length > 0 && (
-        <div className="qcard__options" role={q.multiSelect ? 'group' : 'radiogroup'} aria-label={q.header || q.question}>
-          {q.options.map((o, oi) => (
-            <Option
-              // Keyed by index, not label: FR-7 renders options verbatim, so two
-              // identical labels are possible and must not collide.
-              key={oi}
-              o={o}
-              index={oi}
-              multi={q.multiSelect}
-              chosen={cur.selected.includes(o.label)}
+          {allowsOther && (
+            <OtherField
+              q={q}
+              inputRef={otherRef}
+              value={cur.freeText}
+              ordinal={q.options.length + 1}
               interactive={interactive}
-              onPick={() => pick(o.label)}
-              onHover={setHovered}
+              onChange={(text) => setSel((s) => setFreeText(block.questions, s, shown, text))}
+              onSubmit={answer}
             />
-          ))}
-        </div>
-      )}
+          )}
 
-      {allowsOther && (
-        <OtherField
-          q={q}
-          inputRef={otherRef}
-          value={cur.freeText}
-          ordinal={q.options.length + 1}
-          interactive={interactive}
-          onChange={(text) => setSel((s) => setFreeText(block.questions, s, shown, text))}
-          onSubmit={answer}
-        />
-      )}
+          {preview !== null && <div className="scz qcard__preview">{preview}</div>}
 
-      {preview !== null && <div className="scz qcard__preview">{preview}</div>}
-
-      <div className="qcard__foot">
-        <span className="qcard__hint">
-          {block.blocking === false ? 'The session keeps going while this waits' : 'Session is paused until you answer'}
-        </span>
-        {multiStep && shown > 0 && (
-          <Button variant="ghost" className="qcard__back" disabled={!interactive} onClick={() => setStep(shown - 1)}>
-            Back
-          </Button>
-        )}
-        <Button
-          variant="attention"
-          className="qcard__answer"
-          shortcut="⏎"
-          disabled={!interactive || !sectionComplete(cur)}
-          onClick={answer}
-        >
-          {lastStep ? (multiStep ? `Answer ${total}` : 'Answer') : 'Next'}
-        </Button>
-      </div>
+          <div className="qcard__foot">
+            <span className="attention-block__note qcard__hint">
+              {block.blocking === false ? 'The session keeps going while this waits' : 'Session is paused until you answer'}
+            </span>
+            {multiStep && shown > 0 && (
+              <Button variant="ghost" size="sm" className="qcard__back" disabled={!interactive} onClick={() => setStep(shown - 1)}>
+                Back
+              </Button>
+            )}
+            <Button
+              variant="attention"
+              size="sm"
+              className="qcard__answer"
+              shortcut="⏎"
+              disabled={!interactive || !sectionComplete(cur)}
+              onClick={answer}
+            >
+              {lastStep ? (multiStep ? `Answer ${total}` : 'Answer') : 'Next'}
+            </Button>
+          </div>
+        </AttentionBlock>
+      </StepThread>
     </div>
   );
 }
@@ -308,7 +307,7 @@ function Option({
       <span className="qcard__text">
         <span className="qcard__option-title">
           <span className="qcard__option-label">{displayLabel(o.label)}</span>
-          {isRecommended(o) && <span className="qcard__rec">Recommended</span>}
+          {isRecommended(o) && <Tag>Recommended</Tag>}
         </span>
         {o.description !== '' && (
           <span className="qcard__desc">

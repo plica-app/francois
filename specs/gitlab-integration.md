@@ -95,7 +95,7 @@ None. Existing gh/glab authentication is reused; no in-app OAuth setup added.
 - Full npm quality gate and documentation build passed.
 - Real GitLab read-only adapter validation passed, including nonempty sanitized job trace.
 - Browser demo: GitLab navigation/MR detail/job logs/merge dialog/commits/branches; GitHub navigation; 1440px and 900px captures.
-- Browser demo has existing Cohorte null detection errors in both providers; repository interactions passed.
+- Browser demo: repository interactions passed in both providers.
 - Native packaged UI and real merge/retry mutations were not exercised.
 
 - Windows CI fixture follow-up: set init.defaultBranch locally in the temporary repository; targeted regression passes with a synthetic global defaultBranch=master. Test-only patch checked against review small-diff fast path.

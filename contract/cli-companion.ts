@@ -77,7 +77,7 @@ export interface SessionStatusParams {
 }
 export interface SessionStatusResult {
   session: SessionMeta;
-  waitingOnUser: boolean; // a pending approval or question
+  waitingOnUser: boolean; // a pending approval or question — of the session itself
   agentsRunning: number;
 }
 

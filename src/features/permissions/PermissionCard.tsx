@@ -1,9 +1,10 @@
 import { requestReplyAvailable, requestReplyPending, submitRequestReply } from '../../lib/request-replies';
-// permission-guardrails — approval card renderer for the SESSION transcript,
-// drawn to Graphite & Signal: Figma 04 "Permission / Pending", 05 "/ Detail"
-// (the raw input disclosed), and the one-line outcomes 06 "Allowed once",
-// 07 "Denied", 08 "Always allowed". Classes live in ./permissions.css (no
-// motion). All decision logic is pure in ./permission-card and
+// permission-guardrails — approval renderer for the SESSION transcript, drawn to
+// the calm transcript (FRAN-51, Figma T1 · 373:36999; the disclosed input is 05
+// · 133:1634): a `Wants to run` step with its action block under it, and once
+// answered one settled step — `Allowed once`, `Denied`, `Always allowed` (06–08).
+// The row and the block are src/ui/StepRow.tsx; ./permissions.css owns what is
+// inside (no motion). All decision logic is pure in ./permission-card and
 // ./permission-code (unit-tested); this file is DOM assembly + card-local UI
 // state (chosen tier, disclosure, in-flight flag, inline error).
 
@@ -18,13 +19,12 @@ import { useElapsedClock } from '../../lib/hooks/useElapsedClock';
 import { useTimedError } from '../../lib/hooks/useTimedError';
 import { focusedSessionId } from '../../lib/layoutStore';
 import { askReasonLine, permissionActions, writesRule } from '../../lib/permission-actions';
+import { usePaneCompact } from '../../lib/pane-compact';
 import { useStore } from '../../lib/store';
+import { compactTarget, fileName } from '../../lib/tool-step';
 import { Button } from '../../ui/Button';
-import { Icon } from '../../ui/Icon';
 import { LoaderCaret } from '../../ui/Loaders';
-import { StateIcon } from '../../ui/StateIcon';
-import { Tag } from '../../ui/Tag';
-import { tabClassName } from '../../ui/Tab';
+import { AttentionBlock, StepIndent, StepRow, StepThread, type StepRowTone } from '../../ui/StepRow';
 import CodeSurfaceView from './CodeSurface';
 import {
     actionButtonKind,
@@ -32,7 +32,6 @@ import {
     cardClass,
     hasDetail,
     outcomeLabel,
-    outcomeStateKind,
     relativeAge,
     rulePreviewScope,
     submitDecision,
@@ -40,6 +39,7 @@ import {
     tierLabel,
 } from './permission-card';
 import { askCodeSurface, askTitle } from './permission-code';
+import { askStep } from './permission-step';
 import './permissions.css';
 
 const TIERS: PermissionTier[] = ['local', 'global'];
@@ -55,7 +55,7 @@ export default function PermissionCard({
   return <PendingPermission block={block} sessionId={sessionId} />;
 }
 
-// ---------- pending (Figma 04 / 05) ----------
+// ---------- pending ----------
 
 function PendingPermission({ block, sessionId }: { block: PermissionConversationBlock; sessionId: string }) {
   // FR-6: local by default — a trust decision made in one repo must not leak.
@@ -144,6 +144,8 @@ function PendingPermission({ block, sessionId }: { block: PermissionConversation
     return () => window.removeEventListener('keydown', onKey, true);
   }, [interactive, sessionId, actions, decide]);
 
+  const compact = usePaneCompact();
+  const step = askStep(surface, block.ask.toolName);
   const why = surface.header.blast;
   // hook-diagnostics: why the CLI is asking at all (e.g. a project hook's `ask`).
   const reason = askReasonLine(block.ask);
@@ -152,90 +154,84 @@ function PendingPermission({ block, sessionId }: { block: PermissionConversation
   })();
 
   return (
-    <div ref={rootRef} className={cardClass('pending', inFlight)}>
-      <div className="pcard__head">
-        <StateIcon kind="approval" size={14} />
-        <span className="pcard__label">Permission</span>
-        {block.ask.toolName !== '' && <Tag>{block.ask.toolName}</Tag>}
-        <span className="pcard__gap" />
-        <span className="pcard__age">{relativeAge(now - askedAt.current)}</span>
-      </div>
+    <div ref={rootRef}>
+      <StepThread open>
+        <StepRow tone="attention" verb={step.verb} title={step.target} figure={relativeAge(now - askedAt.current)}>
+          {compact && surface.kind === 'diff' ? fileName(step.target) : step.target}
+        </StepRow>
+        <AttentionBlock label="Permission" inFlight={inFlight} className={cardClass('pending', inFlight)}>
+          <div className="attention-block__title">{askTitle(surface, block.ask.toolName)}</div>
 
-      <div className="pcard__title">{askTitle(surface, block.ask.toolName)}</div>
+          <CodeSurfaceView
+            surface={surface}
+            worktree={meta?.worktree?.branch}
+            open={detail ? open : undefined}
+            onToggle={detail ? () => setOpen((v) => !v) : undefined}
+          />
 
-      <CodeSurfaceView surface={surface} open={detail ? open : undefined} onToggle={detail ? () => setOpen((v) => !v) : undefined} />
+          {open && <AskDetail block={block} surfaceContext={surface.header.context} />}
 
-      {open && <AskDetail block={block} surfaceContext={surface.header.context} />}
+          {reason !== null && <div className="pcard__why">{reason}</div>}
+          {why !== null && <div className="pcard__why">{why}</div>}
 
-      {reason !== null && (
-        <div className="pcard__why pcard__why--reason">
-          <Icon name="info" size={13} />
-          <span>{reason}</span>
-        </div>
-      )}
-
-      {why !== null && (
-        <div className="pcard__why">
-          <Icon name="info" size={13} />
-          <span>{why}</span>
-        </div>
-      )}
-
-      {offersRules && block.ask.pattern !== '' && (
-        <div className="pcard__rule">
-          Always allow adds the rule <code className="pcard__pattern">{block.ask.pattern}</code> {rulePreviewScope(tier)}.
-        </div>
-      )}
-
-      <div className="pcard__actions">
-        {urlRequest && <Button disabled={!interactive} onClick={() => { void sessionOpenRequestUrl({ sessionId, blockId: block.blockId }).then((res) => { if (!res.ok) setError(res.error.message); }).catch(() => setError('Could not open the MCP request page')); }}>open request</Button>}
-        {actions.map((a, i) => (
-          <Button
-            key={a.decision}
-            variant={actionButtonKind(a.decision)}
-            className="pcard__choice"
-            shortcut={String(i + 1)}
-            title={a.label}
-            disabled={!interactive}
-            busy={inFlight && pendingDecision === a.decision}
-            onClick={() => decide(a.decision)}
-            onMouseEnter={interactive ? () => setHovered(a.decision) : undefined}
-            onMouseLeave={interactive ? () => setHovered(null) : undefined}
-          >
-            {actionFace(a.decision)}
-          </Button>
-        ))}
-        {actions.length === 0 && <span className="pcard__hint">No reply choices are available.</span>}
-        <span className="pcard__gap" />
-        {/* The tier only scopes the two `always` decisions; hovering a `once`
-            one dims it so it is clear the choice does not apply (§8.6). */}
-        {offersRules && (
-          <div
-            role="radiogroup"
-            aria-label="Rule scope"
-            className={'tab-group pcard__scope' + (tierControlDimmed(hovered) ? ' pcard__scope--inert' : '')}
-          >
-            {TIERS.map((t) => (
-              <button
-                type="button"
-                role="radio"
-                aria-checked={t === tier}
-                key={t}
-                className={tabClassName(t === tier, 'md', 'pcard__tier')}
+          <div className="pcard__actions">
+            {urlRequest && <Button variant="ghost" size="sm" disabled={!interactive} onClick={() => { void sessionOpenRequestUrl({ sessionId, blockId: block.blockId }).then((res) => { if (!res.ok) setError(res.error.message); }).catch(() => setError('Could not open the MCP request page')); }}>open request</Button>}
+            {actions.map((a, i) => (
+              <Button
+                key={a.decision}
+                variant={actionButtonKind(a.decision)}
+                size="sm"
+                className="pcard__choice"
+                shortcut={String(i + 1)}
+                title={compact ? `${a.label} · ${i + 1}` : a.label}
                 disabled={!interactive}
-                onClick={() => {
-                  if (interactive) setTier(t);
-                }}
+                busy={inFlight && pendingDecision === a.decision}
+                onClick={() => decide(a.decision)}
+                onMouseEnter={interactive ? () => setHovered(a.decision) : undefined}
+                onMouseLeave={interactive ? () => setHovered(null) : undefined}
               >
-                <span className="tab__label">{capitalize(tierLabel(t))}</span>
-              </button>
+                {actionFace(a.decision)}
+              </Button>
             ))}
+            {actions.length === 0 && <span className="attention-block__note">No reply choices are available.</span>}
+            <span className="pcard__gap" />
+            {/* The tier only scopes the two `always` decisions; hovering a `once`
+                one dims it so it is clear the choice does not apply (§8.6). */}
+            {offersRules && (
+              <div
+                role="radiogroup"
+                aria-label="Rule scope"
+                className={'pcard__scope' + (tierControlDimmed(hovered) ? ' pcard__scope--inert' : '')}
+              >
+                {TIERS.map((t) => (
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={t === tier}
+                    key={t}
+                    className={'pcard__tier' + (t === tier ? ' pcard__tier--on' : '')}
+                    disabled={!interactive}
+                    onClick={() => {
+                      if (interactive) setTier(t);
+                    }}
+                  >
+                    {capitalize(tierLabel(t))}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
-        )}
-      </div>
 
-      {/* FR-21: inline, transient, never an alert. */}
-      {error !== null && <div className="pcard__error">{error}</div>}
+          {offersRules && block.ask.pattern !== '' && (
+            <div className="attention-block__note">
+              Always allow adds <code className="pcard__pattern">{block.ask.pattern}</code> {rulePreviewScope(tier)}.
+            </div>
+          )}
+
+          {/* FR-21: inline, transient, never an alert. */}
+          {error !== null && <div className="pcard__error">{error}</div>}
+        </AttentionBlock>
+      </StepThread>
     </div>
   );
 }
@@ -252,6 +248,13 @@ function AskDetail({ block, surfaceContext }: { block: PermissionConversationBlo
 
 // ---------- resolved (Figma 06 / 07 / 08) ----------
 
+const OUTCOME_TONE: Record<PermissionConversationBlock['state'], StepRowTone> = {
+  pending: 'attention',
+  allowed: 'allowed',
+  denied: 'denied',
+  cancelled: 'cancelled',
+};
+
 function PermissionOutcome({ block, sessionId }: { block: PermissionConversationBlock; sessionId: string }) {
   const [open, setOpen] = useState(false);
   const [undo, setUndo] = useState<'idle' | 'busy' | 'done'>('idle');
@@ -260,6 +263,7 @@ function PermissionOutcome({ block, sessionId }: { block: PermissionConversation
   const detail = hasDetail(block.ask, false);
   const rule = block.rule;
   const summary = block.ask.summary || block.ask.toolName || 'tool call';
+  const shown = usePaneCompact() ? compactTarget(block.ask.toolName, summary) : summary;
 
   // Figma 08 "Undo": remove the rule the `always` decision wrote. The decision
   // itself already happened — undo only stops it applying to the NEXT ask.
@@ -281,49 +285,51 @@ function PermissionOutcome({ block, sessionId }: { block: PermissionConversation
   };
 
   return (
-    <div className={`pdone pdone--${block.state}`}>
-      <div className="pdone__row">
-        <StateIcon kind={outcomeStateKind(block.state)} size={14} />
-        <span className="pdone__label">{outcomeLabel(block.state, rule)}</span>
+    <StepThread>
+      <StepRow
+        tone={OUTCOME_TONE[block.state]}
+        verb={outcomeLabel(block.state, rule)}
+        title={rule !== undefined ? rule.pattern : summary}
+        figure={rule !== undefined ? <RuleActions undo={undo} onUndo={() => void onUndo()} onEdit={() => setPermissionsOpen(true)} /> : undefined}
+      >
         {rule !== undefined ? (
-          <span className="pdone__rule">
-            {undo === 'done' ? 'Rule removed from ' : 'Rule added to '}
-            {tierLabel(rule.tier)}: <code className="pdone__pattern">{rule.pattern}</code>
-          </span>
+          `${rule.pattern} ${undo === 'done' ? 'removed from' : 'added to'} ${tierLabel(rule.tier)}`
         ) : detail ? (
-          <button type="button" className="pdone__summary" onClick={() => setOpen((v) => !v)} aria-expanded={open} title={summary}>
-            {summary}
+          <button type="button" className="pdone__summary" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+            {shown}
           </button>
         ) : (
-          <span className="pdone__summary" title={summary}>
-            {summary}
-          </span>
+          shown
         )}
-        {rule !== undefined && undo !== 'done' && (
-          <button
-            type="button"
-            className="pdone__action pdone__action--strong"
-            disabled={undo === 'busy'}
-            aria-busy={undo === 'busy' || undefined}
-            onClick={() => void onUndo()}
-          >
-            {undo === 'busy' && <LoaderCaret />}
+      </StepRow>
+      {(open || error !== null) && (
+        <StepIndent>
+          {open && <AskDetail block={block} surfaceContext="" />}
+          {error !== null && <div className="pcard__error">{error}</div>}
+        </StepIndent>
+      )}
+    </StepThread>
+  );
+}
+
+/** Figma 08: `Undo · Edit rules` at the row's right edge. */
+function RuleActions({ undo, onUndo, onEdit }: { undo: 'idle' | 'busy' | 'done'; onUndo: () => void; onEdit: () => void }) {
+  const busy = undo === 'busy';
+  return (
+    <>
+      {undo !== 'done' && (
+        <>
+          <button type="button" className="pdone__action" disabled={busy} aria-busy={busy || undefined} onClick={onUndo}>
+            {busy && <LoaderCaret />}
             Undo
           </button>
-        )}
-        {rule !== undefined && (
-          <button type="button" className="pdone__action" onClick={() => setPermissionsOpen(true)}>
-            Edit rules
-          </button>
-        )}
-      </div>
-      {open && (
-        <div className="pdone__detail">
-          <AskDetail block={block} surfaceContext="" />
-        </div>
+          <span aria-hidden="true">·</span>
+        </>
       )}
-      {error !== null && <div className="pcard__error">{error}</div>}
-    </div>
+      <button type="button" className="pdone__action" onClick={onEdit}>
+        Edit rules
+      </button>
+    </>
   );
 }
 

@@ -31,6 +31,12 @@
 
 /* ── header ── */
 .split-pane__header {
+  /* FRAN-59: what a narrow header drops is decided by its own width (below).
+     Containment makes it a stacking context, so it is lifted over the body for
+     the `⋯` menu — the same trade as .session-header. */
+  container-type: inline-size;
+  position: relative;
+  z-index: 5;
   display: flex;
   align-items: center;
   gap: var(--space-10);
@@ -163,6 +169,98 @@
   color: var(--text-primary);
 }
 
+/* ── FRAN-59: the narrow header ──────────────────────────────────────────────
+   One row at any width: words give way in a declared order, never by cropping —
+   tokens → resting tabs' labels → project marker → the open tab's label → the
+   state word → the clock. The state glyph, the mark, the name, the views and
+   close always stay; the name's tooltip carries what was dropped. A dropped label is
+   clipped, not removed, so a screen reader still gets it. */
+.split-tab__icon {
+  display: none;
+  flex-shrink: 0;
+}
+.split-pane--compact .split-pane__header {
+  gap: var(--space-6);
+  padding: 0 var(--space-6) 0 var(--space-12);
+}
+.split-pane--compact .split-pane__name {
+  min-width: 44px;
+}
+.split-pane--compact .split-pane__tabs {
+  padding-left: var(--space-6);
+}
+/* The name truncates before a view goes out of reach. Agent chips still scroll. */
+.split-pane--compact .split-pane__tabs:not(:has(.split-tab--agent)) {
+  flex-shrink: 0;
+}
+@container (max-width: 660px) {
+  .split-pane__ctx {
+    display: none;
+  }
+}
+@container (max-width: 620px) {
+  .split-tab:not(.split-tab--on, .split-tab--agent) .split-tab__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .split-tab:not(.split-tab--on) .split-tab__icon {
+    display: block;
+  }
+}
+@container (max-width: 540px) {
+  .split-pane__marker {
+    display: none;
+  }
+}
+@container (max-width: 480px) {
+  .split-tab--on:not(.split-tab--agent) .split-tab__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .split-tab--on .split-tab__icon {
+    display: block;
+  }
+}
+@container (max-width: 440px) {
+  .split-pane__status:not(.split-pane__status--running) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+@container (max-width: 360px) {
+  .split-pane__status--running {
+    display: none;
+  }
+}
+/* Down here only the views, the name and closing matter: the panel toggle is
+   also in the session header (and `]`), the `⋯` comes back with the width. */
+@container (max-width: 300px) {
+  .split-pane__panel-toggle,
+  .split-pane__menu {
+    display: none;
+  }
+  .split-pane__tabs {
+    gap: var(--space-8);
+  }
+}
+@container (max-width: 220px) {
+  .split-pane--compact .split-pane__tabs:not(:has(.split-tab--agent)) {
+    flex-shrink: 1;
+  }
+  .split-pane__promote {
+    display: none;
+  }
+}
+
 /* ── body ── */
 .split-pane__body {
   flex: 1;
@@ -279,6 +377,11 @@
   font: var(--type-small);
   color: var(--text-faint);
   white-space: nowrap;
+}
+.split-pane--compact .pane-footer__hint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .pane-footer__key {
   font: var(--type-mono-small);

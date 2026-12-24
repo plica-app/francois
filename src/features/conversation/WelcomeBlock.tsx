@@ -1,12 +1,11 @@
 // The SESSION tab's welcome header — what stands in for an empty transcript.
 //
-// Layout is Figma "Graphite & Signal" screen 11 (Session / Welcome, 136:5306):
-// a heading naming the session, one subline (model · account · where it works),
-// then two filled context cards side by side — "This repo" (its CLAUDE.md and
-// where HEAD sits) and "Recent here" (the sessions that finished in this repo).
+// Layout is the calm transcript's (FRAN-51, Figma T1 · 374:38656): the speaker
+// who will answer, a heading naming the session, one subline (model · account ·
+// where it works), then two columns of plain lines — "This repo" (its CLAUDE.md
+// and where HEAD sits) and "Recent here" (the sessions that finished here).
 //
-// The subline and the recent card come from the store. The repo card's two
-// facts do not, so they come from one read-only probe (project_repo_brief,
+// The subline and the recent lines come from the store. The repo's two facts do not, so they come from one read-only probe (project_repo_brief,
 // contract/session-welcome.ts) fired once on mount — the header only exists
 // while the transcript is empty, so there is nothing to keep live. A failed or
 // pending probe simply renders fewer lines; it is never an error surface.
@@ -19,16 +18,19 @@ import type { RepoBrief } from '../../../contract/session-welcome';
 import { displayWslCwd } from '../../../contract/wsl-filesystem';
 import { projectRepoBrief } from '../../lib/api';
 import { useStore } from '../../lib/store';
-import { Icon } from '../../ui/Icon';
+import { ProviderMark } from '../../ui/ProviderMark';
 import { ProfileChip } from '../profiles/ProfileChip';
+import type { AssistantSpeaker } from './turn-speaker';
 import { claudeMdSegments, recentInRepo, welcomeSubline, workingOnSegments, type Segment } from './welcome';
 import './welcome.css';
 
 export interface WelcomeBlockProps {
   sessionId: string;
+  /** Who will sign the first reply; null until the session's vendor is known. */
+  speaker?: AssistantSpeaker | null;
 }
 
-export default function WelcomeBlock({ sessionId }: WelcomeBlockProps) {
+export default function WelcomeBlock({ sessionId, speaker }: WelcomeBlockProps) {
   const meta = useStore((s) => s.sessions.find((session) => session.id === sessionId) ?? null);
   const sessions = useStore((s) => s.sessions);
   const accounts = useStore((s) => s.accounts);
@@ -63,6 +65,13 @@ export default function WelcomeBlock({ sessionId }: WelcomeBlockProps) {
   return (
     <div className="welcome">
       <div className="welcome__intro">
+        {speaker && (
+          <div className="welcome__speaker">
+            <ProviderMark provider={speaker.provider} size={16} title="" />
+            <span className="welcome__who">{speaker.name}</span>
+            <span className="welcome__model">{meta.model.label}</span>
+          </div>
+        )}
         <h1 className="welcome__title">Start {meta.name}</h1>
         <div className="welcome__subline" title={cwd}>
           {subline && <span className="welcome__subline-text">{subline}</span>}
@@ -71,12 +80,9 @@ export default function WelcomeBlock({ sessionId }: WelcomeBlockProps) {
         </div>
       </div>
 
-      <div className="welcome__cards">
-        <section className="welcome__card">
-          <h2 className="welcome__card-head">
-            <Icon name="doc" size={14} />
-            This repo
-          </h2>
+      <div className="welcome__facts">
+        <section className="welcome__fact">
+          <h2 className="welcome__fact-head">This repo</h2>
           <p className="welcome__line">
             <Sentence segments={claudeMdSegments(brief?.claudeMd)} />
           </p>
@@ -88,15 +94,12 @@ export default function WelcomeBlock({ sessionId }: WelcomeBlockProps) {
         </section>
 
         {recent.length > 0 && (
-          <section className="welcome__card">
-            <h2 className="welcome__card-head">
-              <Icon name="clock" size={14} />
-              Recent here
-            </h2>
+          <section className="welcome__fact">
+            <h2 className="welcome__fact-head">Recent here</h2>
             {recent.map((entry) => (
               <p key={entry.id} className="welcome__line welcome__line--nowrap" title={entry.name}>
                 <span className="welcome__strong">{entry.name}</span>
-                <span className={entry.done ? undefined : 'welcome__failed'}> · {entry.phrase}</span>
+                <span className={entry.done ? undefined : 'welcome__failed'}> {entry.phrase}</span>
               </p>
             ))}
           </section>

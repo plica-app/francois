@@ -26,11 +26,8 @@ export function sessionMetaLine(
   session: Pick<SessionMeta, 'cwd'>,
   home: string,
   branchLabel: string | null,
-  /** jira-cohorte-bridge FR-9c: a cohorte host's `<feature.branch> / cohorte · <stage>` — cohorte's worktree, not the host's. */
-  hostLine: string | null = null,
 ): SessionMetaLine {
   const path = displayWslCwd(session.cwd) ?? abbreviate(session.cwd, home);
-  if (hostLine) return { branch: hostLine, text: hostLine, title: path };
   if (branchLabel) return { branch: branchLabel, text: `${branchLabel}  /  worktree`, title: path };
   return { branch: null, text: path, title: path };
 }

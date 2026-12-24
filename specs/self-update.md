@@ -76,7 +76,7 @@ always reports back.)
   npm registry — not GitHub — is the source of truth for the version, because it is exactly what
   `npm i -g francois@latest` will install. `release.yml` un-drafts the GitHub release *before* it
   dispatches `npm-publish.yml`, so a GitHub-first check would offer an update npm cannot yet serve.
-- **FR-3** `notes` come from `GET https://api.github.com/repos/antoine-gmnz/francois/releases/tags/v<latest>`
+- **FR-3** `notes` come from `GET https://api.github.com/repos/plica-app/francois/releases/tags/v<latest>`
   → `.body`, best-effort: a non-200, a timeout, or an unparseable body leaves `notes` absent and
   **must not** fail the check. Unauthenticated (60 req/h), which the launch+manual cadence never
   approaches. `notesUrl` is always populated, whether or not the body was fetched.

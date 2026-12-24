@@ -112,8 +112,7 @@
 }
 
 /* claude-project-health: same geometry as .worktree-notice. Trust is a --warn
-   ask (approvals still work, just noisier); the guard is --error because every
-   covered tool call is actually refused while it lasts. */
+   ask (approvals still work, just noisier). */
 .health-banner {
   display: flex;
   align-items: flex-start;
@@ -125,10 +124,6 @@
   margin: var(--space-6) var(--space-8);
   flex-shrink: 0;
   animation: fadeIn 120ms ease-out;
-}
-.health-banner--guard {
-  background: color-mix(in srgb, var(--error) 9%, transparent);
-  border-left-color: var(--error);
 }
 .health-banner__text {
   font-size: var(--font-size-11-5);
@@ -210,6 +205,22 @@
 .conv-item {
   width: 100%;
   max-width: 680px;
+}
+
+/* FRAN-51: an approval or a question is a step of the thread above it (Figma
+   373:37388), though it renders as its own item. It closes up under the reply —
+   14px after prose, flush after a step — and its spine runs up to that step. */
+.conv-item:has(> .turn--assistant) + .conv-item:has(> .step-thread, > div > .step-thread) {
+  margin-top: -6px;
+}
+.conv-item:has(> .turn > .turn__col > .turn__body > .toolrail:last-child) + .conv-item:has(> .step-thread, > div > .step-thread),
+.conv-item:has(> .step-thread, > div > .step-thread) + .conv-item:has(> .step-thread, > div > .step-thread) {
+  margin-top: calc(-1 * var(--space-20));
+}
+.conv-item:has(> .turn > .turn__col > .turn__body > .toolrail:last-child) + .conv-item .step-thread::before,
+.conv-item:has(> .step-thread, > div > .step-thread) + .conv-item .step-thread::before {
+  display: block;
+  top: -14px;
 }
 
 .conv-error-text {
@@ -1197,6 +1208,15 @@
   animation: live-breathe 2.4s var(--ease-calm) infinite;
 }
 
+/* FRAN-51: a step that went wrong is a red dot; one a hook refused is amber —
+   the project's own rule, not the agent failing. */
+.toolrow--error .toolrow__dot::after {
+  background: var(--state-danger);
+}
+.toolrow--refused .toolrow__dot::after {
+  background: var(--warn);
+}
+
 .toolrow__name {
   position: relative;
   flex-shrink: 0;
@@ -1303,18 +1323,16 @@
   color: var(--state-danger-text);
 }
 .toolrow__chip--error {
-  background: var(--tint-danger);
+  padding: 0;
   color: var(--state-danger-text);
 }
-/* hook-diagnostics: a PreToolUse hook's reason, after its `refused by hook`
-   chip. Capped so a long reason can never squeeze the target column to
-   nothing; the whole text is the chip's title and lives in the step detail. */
-.toolrow__chip--reason {
-  max-width: 48ch;
-  padding: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--state-danger-text);
+/* hook-diagnostics: why a PreToolUse hook refused, under its row and clear of
+   the spine (19px = dot slot 9 + gap 10). */
+.toolrow__reason {
+  padding: var(--space-4) 0 var(--space-6) 19px;
+  color: var(--text-muted);
+  font: var(--type-small);
+  overflow-wrap: anywhere;
 }
 /* The ordinary outcome — `176 lines`, `no matches`. No fill: a chip on every
    row would make the failures stop standing out, which is the whole point. */
@@ -1588,6 +1606,12 @@
   font-family: var(--font-mono);
   background: var(--bg-card);
   border-radius: 10px;
+}
+/* FRAN-51 (Figma "Output" 374:38237): what a failed step printed sits recessed,
+   on --bg-input — --bg-card stays the diff's. */
+.toolrow--error + .step-detail-wrap .step-detail {
+  background: var(--bg-input);
+  border-radius: var(--radius-6);
 }
 /* The command: prompt · code · actions. The code WRAPS (pre-wrap) and keeps
    every character the model wrote — heredocs, `\` continuations, alignment. */
@@ -2210,4 +2234,51 @@
 .block-brief__toggle:focus-visible {
   outline: 2px solid var(--border-focus);
   outline-offset: 1px;
+}
+
+/* ── FRAN-59: the compact transcript of a narrow split / grid pane ──────────
+   `.split-pane--compact` is measured by the pane (src/lib/pane-compact.ts); the
+   full-width SESSION tab never carries it. Same thread, tighter gutters. */
+.split-pane--compact .conv-scroll {
+  padding: var(--space-16) var(--space-16) var(--space-6);
+}
+/* The command or the file gives way first, but a long error figure is capped
+   and ellipses too, so the row always says what was run. */
+.split-pane--compact .toolrow__meta {
+  min-width: 0;
+  max-width: 55%;
+}
+.split-pane--compact .toolrow__chips,
+.split-pane--compact .toolrow__chip {
+  min-width: 0;
+}
+.split-pane--compact .toolrow__chip {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* One-line chrome that would otherwise scroll a very narrow pane sideways. */
+.split-pane--compact .conv-density-hint {
+  flex-wrap: wrap;
+}
+.split-pane--compact .composer-input::placeholder {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.split-pane--compact .composer-hint {
+  flex-wrap: wrap;
+  row-gap: var(--space-4);
+}
+.split-pane--compact .composer-hint__keys {
+  flex: 1 1 0;
+}
+/* An opened diff or output must not push the rest of a short pane away. */
+.split-pane--compact .step-detail__diff,
+.split-pane--compact .step-detail__output-body {
+  max-height: 240px;
+}
+.split-pane--compact .plancard {
+  padding: 0;
+  border: 0;
+  background: none;
 }

@@ -1,7 +1,7 @@
 ---
 id: pi-turn-controls
 title: Pi steering, follow-ups, cancellation and compaction
-status: superseded
+status: abandoned
 superseded_by: process-runtime-decisions
 branch: feat/pi-turn-controls
 created: 2026-09-18

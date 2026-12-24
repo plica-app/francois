@@ -2,7 +2,7 @@
 //! named after its account. It decides nothing: each call goes straight to the inner client, so
 //! `writes.rs` is still the only caller of a write (JT FR-30).
 
-use super::client::{ChangelogEntry, Comment, Issue, JiraClient, SearchPage, Transition, Whoami};
+use super::client::{Comment, Issue, JiraClient, SearchPage, Transition, Whoami};
 use super::rest::RestClient;
 use super::JiraProjectRef;
 use crate::ipc::AppError;
@@ -46,8 +46,5 @@ impl JiraClient for NamedClient {
     }
     fn add_worklog(&self, id: &str, seconds: u64, started: i64) -> Result<(), AppError> {
         self.named(self.inner.add_worklog(id, seconds, started))
-    }
-    fn changelog(&self, id: &str, since: i64) -> Result<Vec<ChangelogEntry>, AppError> {
-        self.named(self.inner.changelog(id, since))
     }
 }

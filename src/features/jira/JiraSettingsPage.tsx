@@ -1,8 +1,7 @@
 // Settings › App › Jira — jira-tickets FR-6–FR-12 (JI-3) and jira-multi-account FR-36–FR-40 (MJ-6,
 // FRAN-99). Figma 75 `465:55706` (several accounts), 75b `465:56169` (one), 75c `468:57348` (none),
-// light twins from `468:57698`. In order: the accounts, Projects ↔ repositories, With cohorte when a
-// mapped project has a supported cohorte (jira-cohorte-bridge FR-21–FR-23), each account's settings, the
-// default query, branch and session names, what Francois may write.
+// light twins from `468:57698`. In order: the accounts, Projects ↔ repositories, each account's
+// settings, the default query, branch and session names, what Francois may write.
 //
 // Every edit saves when its field is left (`jira_saveSettings`); the core re-validates and returns
 // what it saved, which becomes the page's state. With one account its name shows nowhere, and its
@@ -10,10 +9,8 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AppError } from '../../../contract/common';
-import type { JiraCohorteSettings } from '../../../contract/jira-cohorte-bridge';
 import type { JiraConnectionId, JiraListInput, JiraProjectMapping, JiraSettings, JiraStatusesData } from '../../../contract/jira-tickets';
-import { cohorteDetect, jiraCohorteSettings, jiraList, jiraProjectStatuses, jiraSaveCohorteSettings, jiraSaveSettings, jiraStatus } from '../../lib/api';
-import { useCohorteStore } from '../../lib/cohorteStore';
+import { jiraList, jiraProjectStatuses, jiraSaveSettings, jiraStatus } from '../../lib/api';
 import { severalAccounts } from '../../lib/jira-connections';
 import { optionsOf, withOptions } from '../../lib/jira-resolve';
 import { hydrateJira, loadJiraProjects, useJiraStore } from '../../lib/jiraStore';
@@ -21,10 +18,8 @@ import { useStore } from '../../lib/store';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
 import { SettingsField, SettingsHeader } from '../../ui/Settings';
-import { cohorteSection, mappedRoots } from './cohorte-settings';
 import JiraAccounts, { type AccountPanel } from './JiraAccounts';
 import JiraAccountSettings, { CriteriaField, type OptionsPatch } from './JiraAccountSettings';
-import JiraCohorte from './JiraCohorte';
 import JiraMappings from './JiraMappings';
 import JiraWrites from './JiraWrites';
 import JqlField from './JqlField';
@@ -63,10 +58,7 @@ export default function JiraSettingsPage({ home }: { home: string }): JSX.Elemen
   const readError = useJiraStore((s) => s.readError);
   const names = useJiraStore((s) => s.jiraProjects);
   const projects = useStore((s) => s.projects);
-  const cohorte = useJiraStore((s) => s.cohorte);
-  const detections = useCohorteStore((s) => s.detections);
   const target = useJiraSettingsTarget((s) => s.target);
-  const [cohorteError, setCohorteError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<SaveError | null>(null);
   const [panel, setPanel] = useState<AccountPanel | null>(null);
   const [openRow, setOpenRow] = useState<string | null>(null);
@@ -108,30 +100,6 @@ export default function JiraSettingsPage({ home }: { home: string }): JSX.Elemen
     [],
   );
 
-  // jira-cohorte-bridge FR-21–FR-23: the bridge settings save one at a time on the latest copy.
-  const saveCohorte = useMemo(
-    () =>
-      serialSaves<JiraCohorteSettings>(
-        async (next) => {
-          try {
-            const r = await jiraSaveCohorteSettings(next);
-            if (!r.ok) {
-              setCohorteError(r.error.message);
-              return null;
-            }
-            setCohorteError(null);
-            useJiraStore.getState().setCohorte(r.data);
-            return r.data;
-          } catch {
-            setCohorteError('Could not reach the core.');
-            return null;
-          }
-        },
-        () => useJiraStore.getState().cohorte,
-      ),
-    [],
-  );
-
   useEffect(() => {
     void hydrateJira().finally(() => setProbed(true));
     const t = window.setInterval(() => setNow(Date.now()), 30_000);
@@ -169,33 +137,6 @@ export default function JiraSettingsPage({ home }: { home: string }): JSX.Elemen
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `mappedWith` is what it reads
   }, [mappedWith]);
-
-  // jira-cohorte-bridge FR-21: the bridge settings (hydrateJira skips them while Jira is off).
-  useEffect(() => {
-    if (!enabled || useJiraStore.getState().cohorte) return;
-    void jiraCohorteSettings()
-      .then((r) => r.ok && useJiraStore.getState().setCohorte(r.data))
-      .catch(() => {});
-  }, [enabled]);
-
-  // FR-21: is a supported cohorte in a mapped project? Ask once for each mapped root not yet detected.
-  const roots = settings ? mappedRoots(settings.mappings, projects) : [];
-  useEffect(() => {
-    for (const root of roots) {
-      if (useCohorteStore.getState().detections[root]) continue;
-      void cohorteDetect({ startDir: root })
-        .then((r) => {
-          if (!r.ok) return;
-          const store = useCohorteStore.getState();
-          store.setDetection(root, r.data);
-          if (r.data.state === 'detected' && r.data.root && !store.roots[r.data.root]) store.applyEvent({ type: 'detection', startDir: root, detection: r.data });
-        })
-        .catch(() => {});
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run when the mapped roots change
-  }, [roots.join('\n')]);
-  const cohorteInfo = settings ? cohorteSection(settings.mappings, projects, detections) : null;
-  const showCohorte = cohorteInfo !== null && cohorte !== null;
 
   function updateCounts(change: (c: RowCounts) => RowCounts): void {
     heldCounts.current = change(heldCounts.current);
@@ -419,10 +360,6 @@ export default function JiraSettingsPage({ home }: { home: string }): JSX.Elemen
             onQuery={(m, draft) => void commitRow(m, draft)}
           />
 
-          {showCohorte && (
-            <JiraCohorte settings={cohorte} info={cohorteInfo} statuses={statuses} error={cohorteError} onSave={(update) => void saveCohorte(update)} />
-          )}
-
           {only && options ? (
             <section className="jira-settings__section" aria-label="Acceptance criteria">
               <h2 className="jira-settings__eyebrow">Acceptance criteria</h2>
@@ -472,7 +409,6 @@ export default function JiraSettingsPage({ home }: { home: string }): JSX.Elemen
           connections={connections}
           statuses={only ? (statuses[only.id] ?? null) : null}
           error={errorAt('writes')}
-          cohorteNote={showCohorte && cohorte.enabled}
           onSave={(update) => void save(update)}
           onOptions={(patch) => only && saveOptions(only.id, patch)}
         />

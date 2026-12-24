@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatStepElapsed, isFailedMeta, stepVerb, toolResultChips } from './tool-step';
+import { compactTarget, fileName, formatStepElapsed, isFailedMeta, stepVerb, toolResultChips } from './tool-step';
 
 // FRAN-45 (TC-4): the step thread's words — the verb a row leads with and the
 // clock a running step shows on its right edge.
@@ -82,11 +82,13 @@ describe('toolResultChips (design 9a: a result is chips, not a trailing sentence
   });
 
   // hook-diagnostics: the core states the tone; the meta's wording no longer decides it.
-  it('shows a PreToolUse hook refusal as a refused chip plus its reason, in the error tone', () => {
+  it('shows a PreToolUse hook refusal as a tag plus its reason, never in the error tone', () => {
     expect(toolResultChips('stub-gate: DENYME is forbidden', 'hookRefusal')).toEqual([
-      { tone: 'error', text: 'refused by hook', title: 'Refused by a PreToolUse hook' },
-      { tone: 'reason', text: 'stub-gate: DENYME is forbidden', title: 'stub-gate: DENYME is forbidden' },
+      { tone: 'hook', text: 'blocked by hook', title: 'Refused by a PreToolUse hook' },
+      { tone: 'reason', text: 'PreToolUse hook refused: stub-gate: DENYME is forbidden' },
     ]);
+    // The core's stand-in for an empty reason is not repeated as one.
+    expect(toolResultChips('refused', 'hookRefusal')[1]).toEqual({ tone: 'reason', text: 'PreToolUse hook refused this call' });
   });
 
   it('keeps an explicit error tone even when the meta never says "error"', () => {
@@ -98,8 +100,8 @@ describe('toolResultChips (design 9a: a result is chips, not a trailing sentence
     expect(toolResultChips('error', undefined)).toEqual([{ tone: 'error', text: 'error' }]);
     // A refusal reason that reads like a failure is still the refusal.
     expect(toolResultChips('[python3 "gate.py"]: failed; blocking', 'hookRefusal')[0]).toEqual({
-      tone: 'error',
-      text: 'refused by hook',
+      tone: 'hook',
+      text: 'blocked by hook',
       title: 'Refused by a PreToolUse hook',
     });
   });
@@ -109,5 +111,28 @@ describe('isFailedMeta', () => {
   it('knows the whole metas the runtimes write for a failure, and no word inside a sentence', () => {
     expect(['error', 'failed', 'exit 1', 'exit -9'].map(isFailedMeta)).toEqual([true, true, true, true]);
     expect(['done', '12 lines', 'exit 0', 'fixed the failed test'].map(isFailedMeta)).toEqual([false, false, false, false]);
+  });
+});
+
+// FRAN-59: a narrow pane names the file; the tooltip keeps the path.
+describe('compactTarget', () => {
+  it('keeps only the file name of a file tool', () => {
+    expect(compactTarget('Edit', 'services/billing/src/charge.ts')).toBe('charge.ts');
+    expect(compactTarget('Read', 'C:\\work\\my app\\main.rs')).toBe('main.rs');
+    expect(compactTarget('Write', 'README.md')).toBe('README.md');
+  });
+
+  it('keeps the count of a several-file edit', () => {
+    expect(compactTarget('Edit', 'src/auth/retry.ts +2 more')).toBe('retry.ts +2 more');
+  });
+
+  it('never cuts a command or a pattern', () => {
+    expect(compactTarget('Bash', 'cat src/a.ts')).toBe('cat src/a.ts');
+    expect(compactTarget('Grep', 'src/.*/x')).toBe('src/.*/x');
+  });
+
+  it('returns a path with no name to keep whole', () => {
+    expect(fileName('src/')).toBe('src/');
+    expect(compactTarget('Edit', '')).toBe('');
   });
 });

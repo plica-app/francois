@@ -24,6 +24,7 @@ export function SpawnPlanCard({ review }: { review: PlanReview }) {
   if (!pending) return null;
 
   const steps = pending.steps;
+  const title = spawnTitle(steps.length);
   const chips = planChips(steps, config, meters);
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (!isApproveChord(e)) return;
@@ -33,10 +34,10 @@ export function SpawnPlanCard({ review }: { review: PlanReview }) {
   };
 
   return (
-    <div className="plan-card" tabIndex={-1} onKeyDown={onKeyDown} aria-label={spawnTitle(steps.length)} role="group">
+    <div className="plan-card" tabIndex={-1} onKeyDown={onKeyDown} aria-label={title} role="group">
       <div className="plan-card__head">
         <StateIcon kind="approval" size={13} />
-        <span className="plan-card__title">{spawnTitle(steps.length)}</span>
+        <span className="plan-card__title">{title}</span>
         <span className="plan-card__gap" />
         <span className="plan-card__age">{planAge(Math.max(0, now - pending.createdAt))}</span>
       </div>

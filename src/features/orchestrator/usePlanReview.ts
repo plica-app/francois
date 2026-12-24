@@ -35,7 +35,6 @@ import {
   type StepPatch,
 } from './plan-draft';
 
-
 export interface PlanReview {
   orchestratorId: SessionId;
   pending: SpawnPlan | null;
@@ -130,8 +129,8 @@ export function usePlanReview(orchestratorId: SessionId): PlanReview {
     // On success the store drops the request (markDecided), which unmounts the card.
     void orchestratorDecide(input).then(
       (r) => {
-        if (r.ok) decided();
-        else fail(r.error);
+        if (!r.ok) return fail(r.error);
+        decided();
       },
       () => fail(null),
     );

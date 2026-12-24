@@ -19,13 +19,12 @@ export interface PulseSegment {
   band: SessionState;
 }
 
-/** `orphans`: waiting Cohorte features with no session — rows of NEEDS YOU all the same. */
-export function fleetPulse(nodes: readonly RosterStateNode[], unseen: UnseenTurns, orphans = 0): PulseSegment[] {
+export function fleetPulse(nodes: readonly RosterStateNode[], unseen: UnseenTurns): PulseSegment[] {
   const of = (state: SessionState) => nodes.find((n) => n.state === state)?.sessions ?? [];
   const idle = of('idle');
   const fresh = idle.filter((s) => unseen[s.id]).length;
   return [
-    { key: 'attention', count: of('attention').length + orphans, label: 'needs you', band: 'attention' },
+    { key: 'attention', count: of('attention').length, label: 'needs you', band: 'attention' },
     { key: 'running', count: of('running').length, label: 'running', band: 'running' },
     { key: 'fresh', count: fresh, label: 'new', band: 'idle' },
     { key: 'idle', count: idle.length - fresh, label: 'idle', band: 'idle' },

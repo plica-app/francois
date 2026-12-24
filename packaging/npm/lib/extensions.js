@@ -148,18 +148,18 @@ function isGitUrl(source) {
   return /^[\w.-]+@[\w.-]+:/.test(source) || /^[a-z][a-z0-9+.-]*:\/\//i.test(source) || source.endsWith('.git');
 }
 
-/** FR-28a: the bare-name convention. `cohorte` → the repository
- * `francois-plugin-cohorte`. This is a URL SHORTHAND, not the plugin registry
+/** FR-28a: the bare-name convention. `docker` → the repository
+ * `francois-plugin-docker`. This is a URL SHORTHAND, not the plugin registry
  * §2 refuses: there is no index to fetch, nothing to search, no version to
  * resolve, and no list anyone curates. A name that does not follow the
  * convention is still installable — by its full URL, exactly as before. */
 const PLUGIN_REPO_PREFIX = 'francois-plugin-';
 /** The owner a bare `<name>` (no `<owner>/`) is looked up under. */
-const DEFAULT_PLUGIN_OWNER = 'antoine-gmnz';
+const DEFAULT_PLUGIN_OWNER = 'plica-app';
 /** GitHub's own owner rule: alphanumerics and single hyphens, not at the ends. */
 const OWNER_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
 
-/** `francois-plugin-cohorte` → `cohorte`. Applied to every source kind, so an
+/** `francois-plugin-docker` → `docker`. Applied to every source kind, so an
  * extension's id never depends on how it was fetched. */
 function stripRepoPrefix(name) {
   return name.startsWith(PLUGIN_REPO_PREFIX) ? name.slice(PLUGIN_REPO_PREFIX.length) : name;
@@ -174,15 +174,15 @@ function conventionUrl(owner, name) {
  * under. Precedence, most explicit first:
  *
  *   1. an explicit git URL        ⇒ cloned as given
- *   2. an EXISTING local directory ⇒ copied (so `install ./cohorte` and
- *      `install cohorte` next to a real directory keep working — a bare name
+ *   2. an EXISTING local directory ⇒ copied (so `install ./docker` and
+ *      `install docker` next to a real directory keep working — a bare name
  *      never silently reaches the network when a local answer exists)
  *   3. `<name>` or `<owner>/<name>` ⇒ the convention above
  *
  * The id comes from the NAME the user typed, never from the repository's
- * basename — otherwise `francois-plugin-cohorte` would install under the id
- * `francois-plugin-cohorte` and FR-3 would mint every panel as
- * `francois-plugin-cohorte:health`.
+ * basename — otherwise `francois-plugin-docker` would install under the id
+ * `francois-plugin-docker` and FR-3 would mint every panel as
+ * `francois-plugin-docker:health`.
  */
 function resolveInstallSource(source, { cwd = process.cwd() } = {}) {
   if (!source) throw new Error('a source path or git URL is required');
@@ -205,7 +205,7 @@ function resolveInstallSource(source, { cwd = process.cwd() } = {}) {
   // A path the user actually has wins over anything remote.
   const local = path.resolve(cwd, source);
   if (fs.existsSync(local) && fs.statSync(local).isDirectory()) {
-    // The prefix is stripped here too, so cloning `francois-plugin-cohorte`
+    // The prefix is stripped here too, so cloning `francois-plugin-docker`
     // by hand and installing the PATH lands on the same id as installing the
     // NAME. Anything else would make the id depend on how you fetched it.
     return { kind: 'dir', location: local, id: stripRepoPrefix(idFromSource(local)) };

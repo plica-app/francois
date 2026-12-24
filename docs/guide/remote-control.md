@@ -1,94 +1,75 @@
-# Remote control
+# Remote control & cloud sessions
 
-Remote control lets you pick up a running Claude Code session on your phone,
-tablet, or any browser at `claude.ai/code` — continuing the exact same
-conversation thread, not a new one. Francois does this by **hosting** Claude
-Code's own native Remote Control feature for a session; it does not build its
-own remote protocol.
+Two features connect Francois to Claude Code on the web and on your phone, in opposite directions:
 
-## What it does
+- **Remote control** keeps a session in Francois and lets you continue it from another device.
+- **Adopting a cloud session** brings a session you started on claude.ai or your phone into Francois.
 
-When you turn remote control on for a session, Francois spawns an interactive
-`claude --remote-control` process for that session in a PTY that the core
-owns. That process registers a remote session with Anthropic and Francois
-learns the resulting `claude.ai/code` URL, which it then shows you.
+## Remote control
 
-Because Francois already persists each session's `claudeSessionId`
-(durable sessions), the remote-control host resumes that same id instead of
-starting a fresh thread. Anything already in the transcript is what shows up
-when you open the URL on another device, and anything you or Claude add from
-either side continues the same conversation.
+Francois hosts Claude Code's own Remote Control for a session. It starts an interactive
+`claude --remote-control` process and shows you the `claude.ai/code` link it registers. The host resumes
+the session's existing thread, so what is already in the transcript is there on the other device, and
+what you add from either side continues the same conversation.
 
-Francois is the **host** side of remote control only. It cannot act as a
-remote-control *client* — there is no local protocol to drive someone else's
-session; the relay is outbound HTTPS to Anthropic with short-lived
-credentials, and only Anthropic's own web and mobile clients can drive a
-remote session. So this feature is strictly "reach a Francois session from
-your phone," never the reverse.
+Francois is only the host: it cannot drive a session running somewhere else.
 
-## Starting it per session
+### Starting it
 
-Remote control is a toggle scoped to a single session, not a global setting.
-Turning it on for a session:
+Remote control is switched on per session. Click the **rc** chip in the session header, under the session
+name. Its dot shows the state:
 
-- Reuses that session's existing Claude thread with `--resume` if it already
-  has a `claudeSessionId`, or mints a fresh one and passes `--session-id` so
-  the transcript path is known before the child process says anything.
-- Uses the session's name for the remote-control label, unless you gave the
-  toggle a different name.
-- Is idempotent: toggling on a session that's already starting or active just
-  returns its current status — the Claude CLI only allows one remote session
-  per process, so Francois never spawns a second host for the same session.
-  A session whose host previously failed gets a fresh one on retry.
+| State | Meaning |
+| --- | --- |
+| **off** | No host is running for this session. |
+| **connecting** | The host is registering with claude.ai. |
+| **active** | The link is ready. The chip also shows a short handle, to tell two remote sessions apart. |
+| **failed** | The host did not start. The popover gives the reason. |
 
-Turning it off kills the host process and clears its state. Quitting
-Francois does the same for every remote-controlled session in the window —
-no host is left running (and no remote session left live on your account)
-after the app closes.
+Once it is active, click the chip for the full link, then **copy url** and open it on the other device.
+There is no QR code. **stop** ends the remote session.
 
-Starting a host can fail. The most common case is a session folder with an
-unapproved `.mcp.json` server, or an unapproved "trust this folder" prompt:
-the underlying `claude` process stops on that consent dialog and waits for a
-keypress Francois will never send (these are your trust decisions, so
-Francois never auto-answers them). When that happens the session's remote
-control state goes to failed within seconds, with a message telling you to
-run `claude` in that folder once, approve the prompt yourself, and retry —
-rather than leaving you to wait out a timeout. Remote control also requires
-a claude.ai Pro/Max/Team/Enterprise login; API-key or Bedrock/Vertex/Foundry
-setups are rejected by the CLI and likewise surface as failed.
+Everything keeps working locally meanwhile: transcript, changes and terminal.
 
-## The URL and copying it
+### When it fails
 
-Once the host registers, Francois surfaces a `https://claude.ai/code/session_…`
-URL for that session. Opening it in a browser, or on the Claude mobile app,
-continues the same thread the session already had. A short `session_…`
-handle is also shown alongside it.
+- **Claude Code hasn't been told it may run here.** If the folder isn't trusted, or the project declares
+  MCP servers you haven't approved, Francois says so before starting anything. **approve & start** records
+  the approval and starts the host in one click. To decide server by server, use the
+  [MCP servers view](/guide/agents-mcp-skills#mcp-servers).
+- **No link was published.** Francois gives up after two minutes, or as soon as the host exits.
+  **retry** starts a new host.
 
-The URL is copyable from the UI (see below) so you can send it to your phone
-without typing it. A QR code for scanning is a deferred piece of this
-feature — for now, copying the link and opening it on the other device
-covers the same case in one extra step.
+### How long it lasts
 
-## What keeps working, and the status badge
+A remote session lives as long as its host. Quitting Francois stops every host, and nothing is restored
+at the next launch: start remote control again when you need it.
 
-Remote control doesn't change what a session can do locally: the transcript,
-the diff view, and the shell tab keep working in Francois exactly as before.
-Remote control just adds another live entry point into the same Claude
-thread — anything typed on the phone lands in the same conversation you see
-in Francois, and vice versa.
+### Other providers
 
-In the UI, a small `rc` chip sits in the SESSION tab's header meta row, with
-a status dot:
+Remote Control is an Anthropic service, so the chip is unavailable for Grok, Gemini and
+OpenAI-compatible sessions. A connected **Codex** session uses Codex's own remote control instead: the
+chip gives you a pairing code, with its expiry time, to enter in your Codex remote client.
 
-- **off / idle** — no host running for this session (disabled tone).
-- **starting** — the host is registering; counts as "live" so the toggle
-  flips immediately, but there's no URL yet.
-- **active** — a URL has been published. The chip discloses a popover with
-  the full URL, a copy action, and a stop control.
-- **failed** — the host didn't reach active; the chip shows the reason (for
-  example, the consent-dialog message above).
+## Adopting a cloud session
 
-A remote session only survives as long as its host process does — nothing
-about remote control is persisted across a Francois restart. If Francois
-restarts, every session's remote control state comes back as off, and you'd
-start a new host to reach it remotely again.
+Click the cloud button at the top of the roster, or run **⌘K → Adopt cloud session**. Then:
+
+1. Pick the **Claude account** the session belongs to.
+2. Paste its `claude.ai/code` link or session id, or pick it from the list. If the list can't be loaded,
+   pasting still works.
+3. Choose where it lands:
+   - **New worktree** (the default) — a fresh worktree on the cloud session's own branch.
+   - **This project's checkout** — stashes your uncommitted changes and checks the branch out there. You
+     have to confirm this one.
+4. Choose the project. Francois selects it for you when the repository matches one you registered.
+5. Click **Adopt**.
+
+The dialog follows each step. You can close it: the adoption carries on in the background and the session
+appears in the roster when it is ready. From then on it is an ordinary local session, with the cloud
+conversation as its history and a **cloud** chip to recall where it came from.
+
+::: warning Adoption is one-way
+After adopting, the session lives in Francois. Work you do here does not go back to claude.ai. To keep
+working from your phone, turn on remote control for the adopted session.
+:::

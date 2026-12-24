@@ -32,9 +32,6 @@ import { AccountLine, AccountProblemLine } from './TicketAccountLine';
 import { useTicketAccount } from './useTicketAccount';
 import { TicketKey } from './TicketKey';
 import { requestTicketTask } from './ticket-task-request';
-import { openFeature } from '../cohorte/actions';
-import TicketCheckpoints from './TicketCheckpoints';
-import { useCohorteDrives, useCohorteLink } from './useThroughCohorte';
 import {
   criteriaCounter,
   criterionView,
@@ -63,12 +60,6 @@ export default function TicketSection({ session }: SessionPanelSectionProps): JS
   const [pending, setPending] = useState<number | null>(null);
   // FR-28: the PR on this session's branch (the Changes card's own lookup) until FR-38 fills `pr`.
   const { pull } = useSessionPull(session.id, session.cwd);
-  // jira-cohorte-bridge FR-10: cohorte drives this ticket — its writes are off, Hand back becomes
-  // Open in the cohorte view.
-  const drives = useCohorteDrives(session);
-  // jira-cohorte-bridge FR-19 (JI-11): a linked ticket reads as cohorte's checkpoints — also once
-  // cohorte is done with it, so an accepted ticket does not fall back to hand-checked criteria.
-  const link = useCohorteLink(session);
   // FR-11b: turned off, the hand-back write surface goes.
   const writesOn = useJiraStore(jiraEnabled);
 
@@ -147,56 +138,42 @@ export default function TicketSection({ session }: SessionPanelSectionProps): JS
   return (
     <>
       <SidePanelBody className="ticket-tab">
-        {link ? (
-          <TicketCheckpoints
-            ticket={ticket}
-            linked={link.linked}
-            summary={detail?.summary ?? ticket.summary}
-            jiraCriteria={work?.criteria.length ? work.criteria.map((c) => c.text) : (detail?.criteria ?? [])}
-            onRefresh={() => void refresh()}
-            account={accountLine}
-            problem={problemLine}
-          />
-        ) : (
-          <>
-            <div className="ticket-tab__head">
-              <div className="ticket-tab__meta">
-                <TicketKey value={ticket.key} />
-                <span className="ticket-tab__type truncate">{metaLine(ticket.type, detail?.status.name ?? null)}</span>
-                <span className="app-flex-spacer" />
-                <IconButton size={24} title="Refresh from Jira" onClick={() => void refresh()}>
-                  <Icon name="refresh" size={12} />
-                </IconButton>
-                <a className="ticket-tab__open" href={ticket.url} target="_blank" rel="noreferrer" title="Open in Jira">
-                  <Icon name="external" size={12} />
-                </a>
-              </div>
-              {accountLine}
-              {detail?.movedTo && <div className="ticket-tab__note">Moved to {detail.movedTo}</div>}
-              <div className="ticket-tab__summary">{detail?.summary ?? ticket.summary}</div>
-              {problemLine}
-            </div>
+        <div className="ticket-tab__head">
+          <div className="ticket-tab__meta">
+            <TicketKey value={ticket.key} />
+            <span className="ticket-tab__type truncate">{metaLine(ticket.type, detail?.status.name ?? null)}</span>
+            <span className="app-flex-spacer" />
+            <IconButton size={24} title="Refresh from Jira" onClick={() => void refresh()}>
+              <Icon name="refresh" size={12} />
+            </IconButton>
+            <a className="ticket-tab__open" href={ticket.url} target="_blank" rel="noreferrer" title="Open in Jira">
+              <Icon name="external" size={12} />
+            </a>
+          </div>
+          {accountLine}
+          {detail?.movedTo && <div className="ticket-tab__note">Moved to {detail.movedTo}</div>}
+          <div className="ticket-tab__summary">{detail?.summary ?? ticket.summary}</div>
+          {problemLine}
+        </div>
 
-            <SidePanelLabel count={criteriaCounter(work)}>Acceptance criteria</SidePanelLabel>
-            <Criteria
-              work={work}
-              detail={detail}
-              loading={read.state === 'loading'}
-              sessions={sessions}
-              pending={pending}
-              onSet={(i, c) => void setCriterion(i, c)}
-            />
-            {(work?.criteria.length ?? 0) > 0 && (
-              <div className="ticket-tab__hint">
-                <span>Proposed by the sessions from what they changed and ran — tick what you agree with.</span>
-                <Button size="sm" variant="ghost" disabled={busy} onClick={() => void askForEvidence()}>
-                  Ask for evidence
-                </Button>
-              </div>
-            )}
-            {notice && <div className="ticket-tab__notice">{notice}</div>}
-          </>
+        <SidePanelLabel count={criteriaCounter(work)}>Acceptance criteria</SidePanelLabel>
+        <Criteria
+          work={work}
+          detail={detail}
+          loading={read.state === 'loading'}
+          sessions={sessions}
+          pending={pending}
+          onSet={(i, c) => void setCriterion(i, c)}
+        />
+        {(work?.criteria.length ?? 0) > 0 && (
+          <div className="ticket-tab__hint">
+            <span>Proposed by the sessions from what they changed and ran — tick what you agree with.</span>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void askForEvidence()}>
+              Ask for evidence
+            </Button>
+          </div>
         )}
+        {notice && <div className="ticket-tab__notice">{notice}</div>}
 
         <SidePanelLabel>Linked</SidePanelLabel>
         <div className="ticket-tab__links">
@@ -226,21 +203,7 @@ export default function TicketSection({ session }: SessionPanelSectionProps): JS
 
         <Comments read={read} />
       </SidePanelBody>
-      {drives === 'reading' ? (
-        <SidePanelFooter>
-          <span className="ticket-tab__foot">Reading cohorte's tickets for this project…</span>
-        </SidePanelFooter>
-      ) : link?.linked.active ? (
-        <SidePanelFooter>
-          <Button onClick={() => openFeature(link.root, link.linked.ticket.id)}>Open in the cohorte view</Button>
-          {link.linked.state?.controls && <span className="ticket-tab__foot">Pause and Cancel live there.</span>}
-        </SidePanelFooter>
-      ) : drives ? (
-        <SidePanelFooter>
-          <Button onClick={() => openFeature(drives.root, drives.linked.ticket.id)}>Open in the cohorte view</Button>
-          <span className="ticket-tab__foot">cohorte drives {ticket.key}: Francois's own Start and Hand back writes are off for it.</span>
-        </SidePanelFooter>
-      ) : writesOn && (
+      {writesOn && (
         <SidePanelFooter>
           <Button variant={suggested ? 'primary' : 'secondary'} onClick={handBack}>
             Hand back {ticket.key}…

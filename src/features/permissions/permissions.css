@@ -1,74 +1,31 @@
-/* permission-guardrails — the approval card and its outcome line, drawn to
-   Graphite & Signal (Figma 04 "Permission / Pending" 133:1278, 05 "/ Detail"
-   133:1634, 06 "/ Allowed once" 133:2002, 07 "/ Denied" 133:2320, 08
-   "/ Always allowed" 133:2633), plus the rules editor modal below.
-
-   Pending: a violet-tinted card — attention means the session is blocked on
-   you. Resolved: one quiet rail-surface line. Every colour is a theme token, so
-   the light "L" frames follow without a branch.
+/* permission-guardrails — what an approval puts inside its attention block, and
+   the quiet actions of its outcome row (FRAN-51, Figma T1 · Approval / Pending
+   373:36999, disclosed input 133:1634, outcomes 133:2002 · 133:2320 · 133:2633),
+   plus the rules editor modal below. The row, the violet wash and its 2px rule
+   are shared: src/ui/step-row.css. Every colour is a theme token, so the light
+   frames follow without a branch.
 
    Motion: none — no @keyframes, no animation, no transition anywhere in this
    file (state changes are instant swaps). */
 
-/* ── pending card ─────────────────────────────────────────────────────────── */
-.pcard {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-12);
-  padding: var(--space-14) var(--space-16) var(--space-16);
-  background: var(--tint-attention);
-  border: 1px solid var(--tint-attention-line);
-  border-radius: var(--radius-6);
-  color: var(--text-primary);
-}
-
-.pcard--inflight {
-  opacity: 0.7;
-}
-
-.pcard__head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  min-height: 16px;
-}
-
-.pcard__label {
-  flex-shrink: 0;
-  color: var(--state-attention-text);
-  font: var(--type-label);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
-}
-
+/* The spacer between the choices and the rule scope. */
 .pcard__gap {
   flex: 1 1 auto;
   min-width: 0;
 }
 
-.pcard__age {
-  flex-shrink: 0;
-  color: var(--text-faint);
-  font: var(--type-mono-small);
-}
-
-.pcard__title {
-  font: var(--type-title);
-  letter-spacing: var(--tracking-title);
-  color: var(--text-primary);
-}
-
-/* ── the code surface (Figma "Command") ── */
+/* ── the ask, as one line of code ── */
 .csurf {
   display: flex;
   align-items: flex-start;
   gap: var(--space-10);
   width: 100%;
-  padding: var(--space-10) var(--space-12);
+  padding: 0;
   border: 0;
-  border-radius: var(--radius-4);
-  background: var(--bg-canvas);
-  color: var(--text-primary);
+  border-radius: var(--radius-3);
+  background: none;
+  color: var(--text-muted);
+  font: var(--type-mono);
   text-align: left;
 }
 
@@ -80,15 +37,14 @@
 }
 .csurf--toggle:focus-visible {
   outline: 2px solid var(--border-focus);
-  outline-offset: 1px;
+  outline-offset: 3px;
 }
 
+/* Running text: a long command wraps and takes its "in <cwd>" along. */
 .csurf__main {
-  display: flex;
   flex: 1 1 auto;
-  flex-direction: column;
-  gap: var(--space-4);
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .csurf__caret {
@@ -97,65 +53,25 @@
   color: var(--text-faint);
 }
 
-.csurf__line {
-  display: flex;
-  gap: var(--space-8);
-  min-width: 0;
-  font: var(--type-mono);
-}
-
-.csurf__prompt {
-  flex-shrink: 0;
-  color: var(--text-faint);
-}
-
 .csurf__code {
-  min-width: 0;
-  font: var(--type-mono-medium);
-  color: var(--text-primary);
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
-.csurf__code--plain {
-  font: var(--type-mono);
-}
-
-/* The command stays one voice (Figma sets it in a single weight); only the
-   glue between commands and quoted strings step back, so a chain still reads
-   as a chain. */
+/* The command is one voice; the glue between commands steps back, so a chain
+   still reads as a chain. A request's host is what decides whether it is safe. */
 .csurf__tok--operator {
-  color: var(--text-muted);
-}
-.csurf__tok--string {
-  color: var(--text-secondary);
+  color: var(--text-faint);
 }
 .csurf__tok--host {
   color: var(--text-primary);
 }
-.csurf__tok--arg {
-  color: var(--text-primary);
-}
 
-.csurf__where {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-8);
-  min-width: 0;
-  color: var(--text-faint);
-  font: var(--type-small);
-}
-
-.csurf__context {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.csurf__sep {
+  margin: 0 var(--space-7);
 }
 
 .csurf__count {
-  flex-shrink: 0;
-  font: var(--type-mono-small);
+  margin-left: var(--space-8);
 }
 .csurf__count--add {
   color: var(--diff-add-text);
@@ -170,14 +86,17 @@
   display: flex;
   flex-direction: column;
   max-height: 260px;
+  margin-bottom: var(--space-8);
+  padding: var(--space-8) 0;
   overflow: auto;
-  font: var(--type-mono);
+  border-radius: var(--radius-6);
+  background: var(--bg-card);
 }
 
 .csurf__row {
   display: flex;
   gap: var(--space-8);
-  padding: 0 var(--space-4);
+  padding: 0 var(--space-12);
 }
 
 .csurf__sign {
@@ -214,14 +133,13 @@
   font-style: italic;
 }
 
-/* ── Figma 05 "Arguments": the raw tool input, recessed ── */
+/* ── the raw tool input (133:1634): a recessed ground, no edge ── */
 .pcard__input {
   max-height: 240px;
   overflow: auto;
   padding: var(--space-10) var(--space-12);
-  border: 1px solid var(--line-subtle);
-  border-radius: var(--radius-4);
-  background: var(--bg-canvas);
+  border-radius: var(--radius-6);
+  background: var(--bg-input);
   color: var(--text-muted);
   font: var(--type-mono);
   white-space: pre;
@@ -233,34 +151,16 @@
   overflow-wrap: anywhere;
 }
 
-/* ── the why line (Figma 05 "Why") ── */
+/* Why the CLI asks, and what the call would do. */
 .pcard__why {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-8);
   color: var(--text-muted);
   font: var(--type-small);
-}
-.pcard__why .icon {
-  margin-top: 1.5px;
-}
-/* hook-diagnostics: the CLI's own reason for asking reads above the blast
-   radius, in the primary text colour — it is the answer to "why me?". */
-.pcard__why--reason {
-  color: var(--text-primary);
   overflow-wrap: anywhere;
 }
 
-/* ── the rule an "always" would write ── */
-.pcard__rule {
-  color: var(--text-muted);
-  font: var(--type-small);
-}
-
-.pcard__pattern,
-.pdone__pattern {
-  color: var(--text-primary);
-  font: var(--type-mono-small);
+/* The rule an "always" would write, inside its sentence. */
+.pcard__pattern {
+  font: inherit;
   overflow-wrap: anywhere;
 }
 
@@ -269,25 +169,63 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-8);
+  gap: var(--space-6);
 }
 
-.pcard__hint {
-  color: var(--text-faint);
-  font: var(--type-small);
-}
-
+/* The rule scope: two words, the chosen one brighter. */
 .pcard__scope {
-  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-10);
 }
-
 /* §8.6: hovering a `once` decision dims the scope — it does not apply there. */
 .pcard__scope--inert {
   opacity: 0.45;
 }
-
+.pcard__tier {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-faint);
+  font: var(--type-small);
+  cursor: pointer;
+}
+.pcard__tier:hover:not(:disabled) {
+  color: var(--text-primary);
+}
+.pcard__tier--on {
+  color: var(--text-primary);
+  font: var(--type-small-medium);
+}
 .pcard__tier:disabled {
   cursor: default;
+}
+
+/* FRAN-59: in a narrow pane the choices keep one line to themselves — the rule
+   scope drops to the next — and give up their keycaps (still in the tooltip)
+   when the line gets short. The ask's own diff stays in view, but capped. */
+.split-pane--compact .pcard {
+  container-type: inline-size;
+}
+.split-pane--compact .pcard__gap {
+  display: none;
+}
+.split-pane--compact .pcard__scope {
+  flex-basis: 100%;
+}
+.split-pane--compact .csurf__diff {
+  max-height: 132px;
+}
+@container (max-width: 400px) {
+  .split-pane--compact .pcard__choice .btn__shortcut {
+    display: none;
+  }
+  .split-pane--compact .pcard__actions {
+    gap: var(--space-6) var(--space-4);
+  }
+  .split-pane--compact .pcard__choice {
+    padding: 0 var(--space-8);
+  }
 }
 
 .pcard__error {
@@ -295,98 +233,46 @@
   font: var(--type-small);
 }
 
-/* ── resolved: one outcome line (Figma 06–08) ─────────────────────────────── */
-.pdone {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-  padding: var(--space-10) var(--space-14);
-  background: var(--bg-rail);
-  border: 1px solid var(--line-subtle);
-  border-radius: var(--radius-6);
-}
-
-.pdone--cancelled {
-  opacity: 0.7;
-}
-
-.pdone__row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-10);
-  min-width: 0;
-}
-
-.pdone__label {
-  flex-shrink: 0;
-  color: var(--text-primary);
-  font: var(--type-ui-medium);
-}
-.pdone--denied .pdone__label {
-  color: var(--state-danger-text);
-}
-
-.pdone__summary {
-  flex: 1 1 auto;
-  min-width: 0;
+/* ── the outcome row's controls: its target (opens the ask) and its actions ── */
+.pdone__summary,
+.pdone__action {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--text-muted);
-  font: var(--type-mono);
-  text-align: left;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.pdone__summary {
+  display: block;
+  max-width: 100%;
   overflow: hidden;
+  text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-button.pdone__summary {
-  cursor: pointer;
-}
-button.pdone__summary:hover {
-  color: var(--text-primary);
-}
-
-.pdone__rule {
-  flex: 1 1 auto;
-  min-width: 0;
-  color: var(--text-muted);
-  font: var(--type-small);
-}
-
 .pdone__action {
   display: inline-flex;
   align-items: center;
   gap: var(--space-5);
-  flex-shrink: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--text-muted);
-  font: var(--type-small);
-  cursor: pointer;
 }
-.pdone__action--strong {
-  color: var(--text-primary);
-  font: var(--type-small-medium);
-}
+.pdone__summary:hover,
 .pdone__action:hover:not(:disabled) {
   color: var(--text-primary);
-  text-decoration: underline;
 }
 .pdone__action:disabled {
   cursor: default;
   opacity: 0.6;
 }
-.pdone__summary:focus-visible,
+.pcard__tier:focus-visible,
 .pdone__action:focus-visible {
   outline: 2px solid var(--border-focus);
   outline-offset: 2px;
 }
-
-.pdone__detail {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
+/* Inside: the row clips what it truncates, an outer ring included. */
+.pdone__summary:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: -2px;
 }
 
 /* PermissionsModal (spec §8.10-14). Bespoke shell:

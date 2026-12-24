@@ -22,8 +22,8 @@ design_files: []
 
 ## 1. Summary
 
-`extensions` ships a registry compiled into the Francois binary: three entries (`cohorte`, `git`,
-`docker`) that no user can add to. This feature **deletes that array** and makes the registry a
+`extensions` ships a registry compiled into the Francois binary: two entries (`git`, `docker`)
+that no user can add to. This feature **deletes that array** and makes the registry a
 directory: `~/.francois/extensions/<id>/extension.json`. A plugin is a manifest — an id, a detection
 predicate, and a list of panels declaring provider argv — referencing binaries the user already has
 on `PATH`. Francois reads manifests, it never ships them.
@@ -41,7 +41,7 @@ and the e2e fixture.
 **Goals**
 
 - One registry source: `~/.francois/extensions/*/extension.json`. The compiled array is gone.
-- A manifest schema covering everything the three built-ins expressed, so nothing regresses in
+- A manifest schema covering everything the two built-ins expressed, so nothing regresses in
   expressive power: declarative detection predicates and a declarative output adapter.
 - A consent model where installing and authorizing are two separate acts.
 - `francois ext install|list|remove` — filesystem verbs in the npm launcher, off the socket.
@@ -64,9 +64,7 @@ and the e2e fixture.
   intact, and it is the half that carried the threat.
 - **Contributed JS or CSS**, a published/stable schema, or a compatibility promise across Francois
   versions. `manifest: 1` is a refusal marker, not a contract.
-- **The `cohorte-dashboard` launch action.** It leaves with cohorte (FR-24). Whether a manifest may
-  declare a mutating action is its own decision, taken when cohorte returns as a plugin.
-- **Re-authoring cohorte / git / docker as plugins.** Out of scope beyond the git example; they are
+- **Re-authoring git / docker as plugins.** Out of scope beyond the git example; they are
   the user's to write against this schema.
 - **A filesystem watcher.** `extensions` FR-4 refused one for the detection cache; the same reasoning
   holds for the manifest directory (FR-13).
@@ -166,7 +164,7 @@ and the e2e fixture.
   because a compiled definition was authorized by being merged and a manifest is authorized by
   nobody until the user says so.
 - **FR-16** Enabling requires a **consent step**, not a toggle flip: a Francois-owned confirmation
-  (the `extensions` FR-48 idiom — `src/ui/Modal`, the `RemoveAccountConfirm` register) listing
+  (`src/ui/Modal`, the `RemoveAccountConfirm` register) listing
   **every distinct argv the manifest declares**, deduplicated, one per line, monospace, including
   the `commandSucceeds` predicate's. The user confirms or cancels; cancelling leaves it disabled.
 - **FR-17** **Nothing from an unconsented extension executes** — not a panel, not a stream, and not
@@ -201,10 +199,8 @@ and the e2e fixture.
 
 ### What leaves
 
-- **FR-24** `PanelAction`, `extensions_probe`, `extensions_launch`, `ProbeResult`, `LaunchRequest`,
-  `EXT_DASHBOARD_URL`, `EXT_PORT_OCCUPIED`, `EXT_LAUNCH_FAILED` and `DashboardAction.tsx` are
-  **deleted**. `extensions` FR-46..FR-48 are void. No panel mutates anything, with no exception.
-- **FR-25** `src-tauri/src/extensions/registry.rs`'s compiled array and `detect.rs`'s three
+- **FR-24** No panel mutates anything, with no exception.
+- **FR-25** `src-tauri/src/extensions/registry.rs`'s compiled array and `detect.rs`'s two
   hard-coded predicates are deleted. `registry.rs` becomes the loader; `detect.rs` becomes the
   predicate evaluator. Everything else in `src-tauri/src/extensions/` stays.
 - **FR-26** With an empty directory the Extensions modal renders an empty state naming the path and
@@ -222,12 +218,12 @@ and the e2e fixture.
   and always prints both the **resolved source** and that the extension arrived **disabled**. A git
   URL is cloned with the `git` on `PATH`; there is no download, no archive, no checksum.
 - **FR-28a** `install <name>` resolves a **bare name** by convention to the repository
-  `github.com/<owner>/francois-plugin-<name>`, with `<owner>` defaulting to `antoine-gmnz` and
+  `github.com/<owner>/francois-plugin-<name>`, with `<owner>` defaulting to `plica-app` and
   `<owner>/<name>` naming another. Resolution order is most-explicit-first: an explicit **git URL**
   is cloned as given; an **existing local directory** of that name is copied — so a bare name never
   reaches the network when a local answer exists; only then does the convention apply. The
   `francois-plugin-` prefix is **stripped to form the id** for every source kind, so installing the
-  path of a hand-cloned `francois-plugin-cohorte` and installing the name `cohorte` land on the same
+  path of a hand-cloned `francois-plugin-docker` and installing the name `docker` land on the same
   id — an extension's id never depends on how it was fetched. A source shaped like a path (`..`,
   `.`, a backslash, an empty segment) is refused as an invalid id rather than reinterpreted as a
   repository name. There is no index, no lookup and no network call in the resolution itself.
@@ -249,12 +245,9 @@ and the e2e fixture.
 `contract/extensions.ts` is **rewritten in place** — the `extensions` domain keeps one contract file
 (`_decisions.md`, 2026-08-04 · api). No `contract/extension-install.ts` is created.
 
-**Unchanged**: `PanelScope`, `PrimitiveKind`, `StatusTone`, `ColumnKind`, `ColumnDef`, `PanelInfo`
-(minus `action`), `KeyValueRow`, `TableRow`, `StatTile`, `PanelData`, `ExtensionEvent`, `TOKEN_PATTERN`,
+**Unchanged**: `PanelScope`, `PrimitiveKind`, `StatusTone`, `ColumnKind`, `ColumnDef`, `PanelInfo`,
+`KeyValueRow`, `TableRow`, `StatTile`, `PanelData`, `ExtensionEvent`, `TOKEN_PATTERN`,
 and every `EXT_*` cap constant.
-
-**Removed**: `PanelAction`, `ProbeResult`, `LaunchRequest`, `ProbeResponse`, `LaunchResponse`,
-`EXT_DASHBOARD_URL`, and `PanelInfo.action`.
 
 **Changed / added**:
 
@@ -343,8 +336,6 @@ is not `granted` — the frontend must route through `extensions_consent`.
 | 'EXT_CONSENT_STALE'         // FR-18: the manifest changed under the dialog
 ```
 
-Removed: `EXT_PORT_OCCUPIED`, `EXT_LAUNCH_FAILED`.
-
 ## 6. Data & state
 
 - **Core** — the loaded registry (`Vec<LoadedExtension>`, rebuilt on launch and on
@@ -407,11 +398,10 @@ the live thing.
       that would observe the spawn.
 - [ ] `francois ext install`/`list`/`remove` work with the app closed; `install` prints `disabled`;
       `remove` refuses a path outside the directory (FR-27..FR-30).
-- [ ] `francois ext install cohorte` resolves to `francois-plugin-cohorte` under the default owner
-      and installs under the id `cohorte`; an existing `./cohorte` directory wins over it; and
-      installing a hand-cloned `francois-plugin-cohorte` path yields the same id (FR-28a).
+- [ ] `francois ext install docker` resolves to `francois-plugin-docker` under the default owner
+      and installs under the id `docker`; an existing `./docker` directory wins over it; and
+      installing a hand-cloned `francois-plugin-docker` path yields the same id (FR-28a).
 - [ ] No manifest is read from a repo, `~/.claude`, or an env-var path (FR-1) — asserted by a test.
-- [x] `grep -r cohorte-dashboard src src-tauri contract` returns nothing (FR-24).
 - [x] `cargo test` loads and validates `examples/extensions/plugin-example/extension.json` (FR-32).
 
 ## Remediation

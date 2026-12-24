@@ -103,11 +103,6 @@ export interface ConversationViewProps {
   onRenderedBlocks?: (blocks: readonly ConversationBlock[]) => void;
   /** FRAN-56: a role name the reply header shows in place of the vendor's (`Orchestrator`). */
   speakerName?: string;
-  /**
-   * jira-cohorte-bridge FR-9c — a line pinned above the transcript (a cohorte host's *cohorte
-   * drives <KEY> in its own worktree*). Filled by the app shell, so this feature names no other.
-   */
-  pinned?: ReactNode;
 }
 
 export interface ToolRowOverride {
@@ -127,7 +122,6 @@ export default function ConversationView({
   composerPlaceholder,
   onRenderedBlocks,
   speakerName,
-  pinned,
 }: ConversationViewProps) {
   const meta = useSessionMeta(sessionId);
   // FRAN-43: resolved once here so every Turn receives a string, never the Account.
@@ -422,12 +416,9 @@ export default function ConversationView({
             event fires for). */}
         {resumeFailed && <ResumeFailBanner onDismiss={dismissResumeFailed} />}
 
-        {/* claude-project-health: untrusted folder ignoring its allow rules, and
-            Cohorte's guard missing its interpreter. Probed on open/switch. */}
+        {/* claude-project-health: untrusted folder ignoring its allow rules. Probed
+            on open/switch. */}
         <ProjectHealthBanners sessionId={sessionId} visible={visible} />
-
-        {pinned}
-
 
         {/* pi-session-durability §8: missing/corrupt/incompatible/account-missing
             refuse resume with one cause plus Retry/Create new session (FR-3/7).
@@ -472,7 +463,7 @@ export default function ConversationView({
               // design 7a: the framed welcome block stands in for the transcript
               // until the first turn — see WelcomeBlock for what it states.
               <div className="conv-item">
-                {retired ? <Centered>No saved transcript is available.</Centered> : <WelcomeBlock sessionId={sessionId} />}
+                {retired ? <Centered>No saved transcript is available.</Centered> : <WelcomeBlock sessionId={sessionId} speaker={speaker} />}
               </div>
             ) : (
               // design 9a: the transcript is a list of TURNS. A card (approval,

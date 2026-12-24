@@ -1,222 +1,225 @@
 # Sessions & projects
 
-Francois orchestrates any number of Claude Code sessions in one window. This page covers the
-entities that make that possible: the **session** (a running conversation with Claude Code), the
-**project** (a named, persisted workspace that pre-fills sessions and carries its own coding
-standards), the **group** (a name over several projects), and the **profile** (a reusable way of
-working you can pick at spawn).
+Francois runs any number of coding sessions in one window. This page covers the things that organise
+them: the **session** (a conversation with a coding agent), the **project** (a folder with its own
+defaults and standards), the **group** (a name over several projects) and the **profile** (a reusable
+way of working).
 
 ## What a session is
 
-A session is one Claude Code conversation, owned end to end by the Rust core: a working
-directory, a model, a running/idle/done/error status, and the transcript of everything said
-so far. The core spawns and supervises the underlying Claude Code process — either a new
-`claude -p --output-format stream-json` child per turn (passing `--resume <id>` to keep
-continuity across turns), or, if that path proves insufficient, a persistent query through a
-bundled Agent SDK sidecar. Either way, every other feature in the app — the sessions list, the
-conversation view, the diff view, the agents panel, the MCP panel — is a client of this
-engine: they read the session's metadata and event stream and never talk to the Claude Code
-process directly.
+A session is one conversation with a coding agent, working in one folder. It keeps its transcript,
+model, settings and context usage for as long as it exists. The agent is Claude Code by default. Codex,
+Grok, Gemini and OpenAI-compatible endpoints work too, depending on the
+[account](/guide/accounts) you choose.
 
-A session's status is one of four values:
+A session is always in one of these states:
 
-| Status | Meaning |
+| State | Meaning |
 |---|---|
-| `running` | A turn (or a context compaction) is currently in flight. |
-| `idle` | The session is ready and waiting for the next message. |
-| `done` | The session ended cleanly on its own initiative and will not run further turns, but was not removed. |
-| `error` | Spawn, stream, or process failure; an error message is attached. |
+| Starting, Running | A turn is in progress. |
+| Needs approval | The agent wants to do something that needs your permission. |
+| Question | The agent asked you a question. |
+| Idle | Ready for your next message. |
+| Done | The session has ended and takes no more messages. |
+| Failed | The session failed and takes no more messages. The message field says why. |
 
-Sending a message while a session is `running` doesn't start a second turn — it queues the
-text (up to 20 pending messages) and runs it as soon as the current turn finishes, with no
-observable `idle` blip in between. Interrupting a running turn closes out whatever was
-in-flight and, if anything is queued, immediately starts the next queued turn.
-
-Each session also tracks context usage — tokens used against the model's context window —
-updated once per completed turn, and can be compacted on demand to reduce that figure.
+You can write to a running session. The message waits and is sent when the turn ends, with up to 20
+messages in the queue.
 
 ## The roster
 
-The roster (pane `[1]`) is the always-visible list of every session Francois is running, nested
-under its project and, if the project has one, its group. It also doubles as a **fleet board**: each row is a status card showing the session's status dot,
-name, abbreviated working directory, model, context usage, and — when relevant — an
-uncommitted-diff file count and a running-subagent count. It hydrates once from the session
-list and then stays live from the shared session event stream, so every card updates in place
-as turns run, agents dispatch, and files change, with no re-fetch. See the fleet board's own
-page for the full status-board detail — this page only covers what's needed to understand
-sessions and projects.
+The left column lists every session, grouped by state. The order never changes, so whatever is blocked
+on you is always at the top:
 
-Each row shows, top to bottom: a small status dot (colored and, for `running`, gently
-pulsing), the session's name, its working directory (abbreviated to `~` when it's under the
-home directory), and a status line reading `<status> · <model label>`. The row for the
-currently active session is visually highlighted; selecting a different row (by click, or by
-arrow keys + Enter) switches which session drives the rest of the window — the conversation
-tab, the diff tab, the agents panel, and the MCP panel all follow the active session.
+- **Needs you**: approvals, questions and failures. An approval shows what the agent wants to run, with
+  **Allow** and **Deny** on the row, so you can answer without opening the session. A question quotes
+  itself. A failure shows its first line.
+- **Running**: the step in progress, a clock, and the number of running subagents.
+- **Idle**: one line each, plus the line counts when there are uncommitted changes. A session that
+  finished while you were elsewhere moves to the top and stays marked until you open it.
+- **Archived**: ended sessions, collapsed until you open the group.
 
-The list supports an inline `/` filter over name and path, and a right-click menu with "Rename
-session" and "Remove session" (the latter behind an inline confirm).
+Idle keeps its five most recent sessions in view and folds the rest into one row, such as
+`9 older · 3d – 3w`. Click the row to open it. The session you have open is never folded away.
 
-## Renaming a session
+A row stays short and only shows what is unusual. The project's name appears when the list covers more
+than one, the account when it isn't your default, the provider when it isn't the project's usual one, and
+a mark when the branch has an open pull or merge request. Hover a row for the folder, branch, model and
+context usage.
 
-Session names are picked before the work exists, so they go stale — `test`, `tmp`, `wip` — and the
-name is what identifies the session in the roster, the session row, and the overview rollup. Rename from the sidebar row's right-click menu or the palette's **Rename
-session**; both open the same modal, and both are allowed in any state, including mid-turn, since
-the name touches no process.
+An [orchestrator](/guide/orchestrator) is a card with the sessions it started listed under it. Sessions
+working on the same [Jira ticket](/guide/jira) are nested together.
 
-The new name propagates to every surface at once and is persisted. What it deliberately does
-*not* touch: a worktree session's git branch (frozen at creation — it may already be pushed or
-carry an open PR), the underlying Claude session id, the remote-control title, and past
-activity-feed entries, which keep the name they were recorded with. Names don't have to be
-unique — sessions are identified by id.
+### Narrowing the list
 
-## Creating a new session
+The **project scope** control at the top switches between *All projects* and a single project. Its picker
+has a search field, lets you pin projects, and lists the sessions of a project when you hover it.
+Choosing a project with no session yet opens New task.
 
-Pressing `n` (or clicking "+ new session" in the sidebar footer) opens the new-session modal.
-Its fields, in order:
+`/` filters what is left by name and path.
 
-1. **Project** — pick a configured project to inherit its working directory and defaults, or
-   `— none —` for a from-scratch session (see [What a project is](#what-a-project-is) below).
-   Hidden entirely if no projects are configured yet.
-2. **Directory** — only shown when no project is selected; opens the native OS folder picker.
-   When a project is selected this row is replaced by a read-only `runs in <root>` line, since
-   the project's root *is* the working directory.
-3. **Name** — defaults to the directory's basename; stays in sync with the directory until the
-   user edits it by hand.
-4. **Profile** — an optional [session profile](#session-profiles) to spawn under. Hidden when you
-   have none.
-5. **Account** — which registered Anthropic account the session runs under, defaulting to the
-   account marked default (or a project's own default). Fixed for the session's whole life — see
-   [Accounts & usage](/guide/accounts).
-6. **Model** — one of the model catalog entries (Sonnet, Opus, Haiku), defaulting to the first
-   entry unless a project default overrides it.
-7. **Effort** and **permission mode** — additional per-session settings, also pre-filled from
-   a project's defaults when one is selected.
-8. **Runtime** — native, or **WSL** (Windows only): a WSL session runs `claude`, git, and its
-   shell inside your default WSL distro rather than on Windows. See
-   [Diff & shell → WSL support](/guide/diff-and-shell#wsl-support) for how paths, git, and the
-   shell behave.
-9. **Allow git** — auto-approves direct `git`/`gh` commands without a permission prompt, on top
-   of whatever permission mode is selected.
-10. **Worktree** — appears only when the chosen directory is a git repo: give the session its own
-    checkout on its own branch, or attach it to a worktree that already exists. See
-    [Worktree isolation](/guide/worktree-isolation).
+### Right-click menu
 
-Any field pre-filled by a project can still be overridden before submitting — an override
-only affects that one session and never changes the project's own defaults. Submitting spawns
-the underlying Claude Code process; if the spawn fails (binary not found, not authenticated),
-the modal stays open with an inline error and preserves everything the user entered so they
-can fix it and retry.
+Right-click a session to open its folder in an external editor, open it in another pane, change its
+settings, copy its path or remove it.
+
+## Starting a task
+
+Press `n`, or click `+` at the top of the roster. The New task dialog has up to three tabs: **Blank
+task**, described here, **Orchestrator** ([its own page](/guide/orchestrator)) and, once Jira is
+connected, **From a ticket** ([Jira](/guide/jira)).
+
+- **What should the agent do?** Sent as the first message. Leave it empty to start an idle session.
+- **Name**: how the session appears everywhere.
+- **Project**: sets the folder and fills in the project's defaults. With *No project*, you choose a
+  directory instead.
+- **Model**: from the catalogue of the chosen account.
+- **Where it works**, for a git repository: the *Current checkout*, or a *Dedicated worktree* on its own
+  branch. You can also attach to a worktree that already exists. See
+  [Worktree isolation](/guide/worktree-isolation).
+
+Everything else is under **Advanced**, which sums up its values while folded and highlights the ones you
+changed: effort, account, profile, permissions, response mode, git approval, the base ref of a new
+worktree and, on Windows, whether the session runs natively or in WSL.
+
+`⌘⏎` or `Ctrl+⏎` starts the task. If it can't start, the dialog stays open with the error and everything
+you typed.
+
+What you change here applies to this session only. The project's defaults stay as they are.
+
+## Session settings
+
+Click the session's name in the header, press `⌘,` or `Ctrl+,`, or choose **Settings…** in the
+right-click menu.
+
+You can change the **name**, **model**, **effort**, **permissions**, **response** and **git** approval at
+any time, including during a turn. Changed rows show the previous value, and nothing happens until you
+press **Apply**. The model, effort, permissions and response take effect from the next turn, and the
+sheet says so.
+
+The folder, worktree, runtime, account and profile are fixed when the session starts. To change one of
+those, use **New session from these ↗**, which opens New task with the same values.
+
+The line under the message field, showing the model, effort and permission mode, is a shortcut to those
+three. For Claude Code sessions it also sets the advisor model.
+
+### Renaming
+
+Rename a session with the **Name** row of its settings. The new name shows everywhere at once. The git
+branch and the folder of a worktree session keep the names they were created with.
+
+### Permission mode
+
+The permission mode decides what the agent may do without asking:
+
+| Mode | Effect |
+|---|---|
+| Default | Follows your Claude settings and asks for risky tools |
+| Plan | Reads and plans, never edits or runs commands |
+| Accept edits | File edits go through, other tools follow your settings |
+| Auto | Claude Code judges each action; pushes and pull requests still ask |
+| Bypass | Nothing asks |
+
+*Bypass* is shown in red wherever the mode appears. **Allow git commands** is separate and
+only for Claude Code sessions: it approves direct `git`, `gh` and `glab` commands without asking, unless
+one of the project's hooks asks. Other runtimes translate the mode into their own controls. A setting a runtime can't change is disabled, with the reason.
+
+[Approving tool calls](/guide/conversation-and-permissions#approving-tool-calls) covers what happens when
+the agent does ask.
+
+### Response mode
+
+The response mode tells the agent how to write back. It works with any model.
+
+| Mode | Effect |
+|---|---|
+| Default | The agent's own style |
+| Concise | The shortest useful answer, result first |
+| Explanatory | Says why it made each choice that isn't obvious |
+| Learning | Leaves small pieces for you as `TODO(human)` and explains as it goes |
+
+## Removing sessions
+
+**Remove session** in the right-click menu asks you to confirm. If the session has its own worktree, you
+can remove that too: Francois warns you when it holds uncommitted or unpushed work. Uncommitted files are
+lost with the worktree, but the branch is always kept.
+
+To remove several sessions, `⌘`-click or `Ctrl`-click their rows, or `⇧`-click for a range, then use
+**Remove…** at the bottom of the roster. Worktrees, and the sessions an orchestrator started, go along
+unless you untick them.
 
 ## What a project is
 
-A project is a registry entry, not a running process — think of it as a saved shortcut plus a
-set of house rules for one repository. Concretely, a project is:
+A project is a folder Francois remembers, with the settings its sessions should start from:
 
-- a **name** and an absolute **working-directory root**, unique per project (two projects
-  can't point at the same directory);
-- a set of **session defaults** — model, effort, permission mode, runtime, and whether git
-  operations are allowed — that pre-fill the new-session modal whenever that project is
-  selected;
-- a set of **coding standards** that Francois writes into that project's own
-  `<root>/CLAUDE.md`, inside a delimited managed block it owns exclusively (everything outside
-  the block is left untouched, byte for byte).
+- a **name** and a **root directory**;
+- **session defaults**: account, profile, model, effort, permission mode, runtime and git approval, used
+  to fill in New task;
+- **standards**: notes and rules that Francois writes into the project's `CLAUDE.md`.
 
-Projects are persisted in Francois's own app-data directory (`projects.json`), separate from
-the standards themselves, which live in the repo's `CLAUDE.md` where a plain `claude` run (or
-a teammate cloning the repo) picks them up natively — no Francois-specific machinery required.
-`claude` re-reads `CLAUDE.md` on every turn, so editing a project's standards while a session
-is mid-conversation takes effect on that session's very next turn with nothing else to do on
-Francois's part.
+Open **Manage projects** from the palette or the project scope picker. It leads to Settings, where each
+project has three tabs: *General*, *Session defaults* and *Standards*. There is no save button; an edit
+is saved when you leave the field.
 
-Session defaults, by contrast, are a **snapshot at creation time**: choosing a project in the
-new-session modal copies its current defaults onto the new session, and from that point on the
-session owns them independently. Changing a project's defaults later never reaches back and
-changes an already-created session.
+Defaults are copied when a session starts. Changing them later never alters a session that already
+exists.
 
-A project management modal (opened from the command palette) is where projects are created,
-edited, and removed, and where the standards editor lives. Removing a project deletes the
-registry entry and unlinks any sessions that pointed at it — the sessions themselves keep
-running, and nothing under the project's root, including `CLAUDE.md`, is touched.
+Standards live in `CLAUDE.md`, in a marked block that belongs to Francois. The rest of the file is left
+alone. Because it is an ordinary file in the repository, a plain `claude` run or a teammate's clone reads
+the same rules.
 
-Sessions don't have to belong to a project. A session created with `— none —` behaves exactly
-as sessions did before projects existed: a plain directory, model, and settings with no
-inherited defaults and no linked standards file.
+Removing a project only removes it from Francois. Its files, its `CLAUDE.md` and its sessions are kept.
+
+A session doesn't need a project: choose *No project* in New task and pick a directory.
 
 ## Project groups
 
-A Francois project is a **checkout**; the thing you actually work on is often a **product** that
-spans several. A group is a named parent over projects — `ODO` over `ODO - Frontend` and
-`ODO - Databases` — and it shows up in two places: as a second tier in the roster tree (group →
-project → session cards) and as a section in the Projects modal, where you create one, rename it,
-and assign projects into it.
+One product often spans several repositories. A group puts a name over their projects. Create, rename and
+remove groups in the *General* tab of any project, and choose a project's group there too.
 
-A group is *only* an organising tier. It carries no session defaults, no standards, and it is not a
-scope: nothing inherits from a group, and scoping the app to a project still means one project.
-Removing a group leaves its projects alone — they simply become ungrouped again.
+Groups then appear as headings inside each state of the roster, and in the project scope picker. They
+only organise: a group has no defaults or standards of its own, and removing one keeps its projects.
 
 ## Session profiles
 
-A profile is a **reusable identity for a session**: a name, a system prompt, and any extra `claude`
-arguments Francois doesn't itself model, bundled so a role-carrying shell alias becomes a
-first-class thing inside the app instead of a reason to go back to the terminal.
+A profile is a role you can reuse: a name, a system prompt and extra command-line arguments. Manage them
+with **Profiles…** in the palette, or **Profiles** at the bottom of the roster.
 
-- **System prompt** — inline text. When set, it *replaces* Claude Code's own prompt for that
-  session (up to 16k characters).
-- **Extra args** — raw argv, parsed as you'd type it. Flags that would break the stream contract or
-  silently outrank the project are refused at save time with a named reason — `--output-format`,
-  `-p`, `--resume`, `--model`, `--permission-mode`, `--dangerously-skip-permissions`,
-  `--permission-prompt-tool` and friends.
+- **System prompt**: replaces the agent's own base instructions. Leave it blank to keep them. The limit
+  is 16,384 characters.
+- **Extra args**: passed to the agent's command line, for example `--add-dir "/some path"`. Arguments
+  that Francois depends on or already controls, such as `--model`, `--resume`, `--permission-mode` or
+  `--output-format`, are refused when you save, with the reason.
 
-A profile deliberately does **not** carry a model, an effort level, or a permission mode: a profile
-is always paired with a project, and the project's own session defaults own those three. Pick a
-profile in the new-session modal (or run **New session with profile…** from `⌘K`) and it is
-**snapshotted onto the session** — editing the profile later never reaches back into a session that
-already exists, and the session shows which profile it was spawned under across a reopen.
+A profile doesn't set a model, an effort or a permission mode. Those come from the project or from New
+task.
 
-Profiles are managed in a Profiles modal, a sibling of the Projects modal, from `⌘K` →
-**Manage profiles**. Names don't have to be unique — profiles are identified by id.
+Pick a profile under *Advanced* in New task, run **New session with profile…** from the palette, or make
+it a project's default. The session keeps a copy, so editing a profile never changes existing sessions.
 
 ## Adopting a cloud session
 
-Work you started from a phone or from claude.ai — a **Claude Code on the web** session — can be
-pulled into the local fleet. Open **Adopt cloud session…** from `⌘K` or the roster, pick a session
-from the list (or paste its `claude.ai/code` URL or id), and choose where it lands on disk: a fresh
-`git worktree`, or an existing checkout (which asks for an explicit confirmation first, since it
-changes what's checked out).
+You can pull a Claude Code on the web session, started from claude.ai or your phone, into Francois. Use
+the cloud button at the top of the roster or **Adopt cloud session** in the palette. Choose the Claude
+account, pick a session from the list or paste its `claude.ai/code` link, then choose the project and
+where it lands:
 
-What you get is an **ordinary local session** — the cloud conversation history, the session's branch
-checked out, and every local surface that implies: transcript, DIFF, agents, shell. A `cloud` chip
-on the session card and in the session header records where it came from.
+- **New worktree**: a fresh one, on the session's own branch;
+- **This project's checkout**: this stashes your uncommitted changes and checks out the branch, so it
+  asks you to confirm first.
 
-Adoption is a **one-way pull**. After it, the cloud copy no longer receives your work — the local
-session is the live one. A failed or cancelled adoption cleans up after itself: the process is
-killed and a worktree it had created is removed, so a retry starts from a clean slate.
+The result is an ordinary local session with the conversation and the branch. A `cloud` chip in its
+header records where it came from.
 
-## Durable sessions: surviving quit and reopen
+Adoption goes one way. From then on the session lives in Francois, and claude.ai no longer sees your
+work. To follow a local session from your phone instead, use [Remote control](/guide/remote-control).
 
-Sessions in Francois are durable across app restarts, not just for the lifetime of one window.
-Concretely, when the app quits and is reopened:
+## After a restart
 
-- **The full transcript is back.** Every finalized message, assistant reply, and tool call
-  from before the restart is rendered in the conversation view exactly as it would be for a
-  session that never closed — nothing is replayed as new activity, it's just there.
-- **Status and context usage are restored.** A reloaded session comes back `idle` (never mid-turn
-  — nothing auto-resumes on startup), with its last-known context-usage figures intact, so
-  the sidebar looks correct on relaunch even before anything runs.
-- **The Claude thread itself resumes**, not just the local display. The core persists the
-  underlying Claude session id alongside the transcript, so the first message sent after a
-  restart passes `--resume <id>` and continues the actual conversation thread on Claude's
-  side, not just a locally-replayed copy of it.
+Quit Francois and open it again, and your sessions are still there, with their transcript, settings and
+context usage. They come back idle: nothing starts on its own. Your next message continues the same
+conversation with the agent, not a copy of it. A turn that was running when the app closed is not
+resumed, so send the message again.
 
-If that resume fails — for example, because Claude has since pruned or expired the old thread
-— Francois doesn't surface an error and stop. It transparently re-runs the same message on a
-fresh thread, captures and persists the new thread id, and shows a small dismissible banner in
-the conversation view: "previous thread unavailable — continuing fresh." The prior transcript
-stays exactly as it was; only the underlying thread identity changed, and the user's message
-still completes normally without any action on their part. The banner clears when dismissed or
-when the next message is sent.
-
-A couple of edge cases worth knowing: if the app is killed mid-turn, only the turns that had
-already finished are persisted — the interrupted, incomplete turn is simply absent on reload,
-and the session comes back idle so the user can just resend. And if a project a session was
-linked to has since been removed, the session reloads unlinked rather than erroring.
+If Claude Code can no longer find the saved conversation, the turn fails and a banner says *previous
+thread unavailable — start a new session to continue*. The transcript stays readable.

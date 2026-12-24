@@ -172,15 +172,6 @@ review a file against `HEAD` and revert hunks.
 A repositories view in the app bar: pull/merge requests, commits, branches and worktrees for one
 repo, live CI job steps and in-app step logs, through the `gh` / `glab` CLI's own authentication.
 
-### 12. Cohorte
-
-In a project set up for Cohorte 1.x (`npm i -g @plica/cohorte`; `PIPELINE.md` + `.claude/pipeline.json`, `cohorte` CLI
-`>=1.0.0 <2.0.0`), Francois polls the CLI and shows tickets, each feature's phase and the checkpoint
-waiting on you — roster, notification, a Cohorte tab in the session panel, a tickets tab and
-Settings · Cohorte. Relayed answers go through the CLI; person-only decisions run in a PTY inside the
-waiting card, where the user types Cohorte's `yes`. Nothing runs in a project that is not detected.
-See `docs/guide/cohorte.md`.
-
 ## Keyboard model
 
 Keyboard-first throughout. Single-key bindings stand down while a text input or the SHELL terminal
@@ -275,9 +266,6 @@ token override of the same system (geometry, type and spacing do not change).
 8. **Code editor** — Monaco in the webview; the core serves files per root, runs Language Server
    Protocol servers per (root, language) and installs the declarative part of Open VSX extensions.
 9. **Repositories** — GitHub and GitLab through the user's own `gh` / `glab` CLI authentication.
-10. **Cohorte** — the `cohorte` CLI polled per detected project root, its documents diffed into
-   events; person-only decisions run in a core-owned PTY the user types into. Cohorte's state files
-   are never read or written.
 
 Every frontend↔core payload shape lives in [`contract/`](contract/); the Rust core mirrors it with
 serde. Spawned children resolve their binaries against the **login-shell** PATH, not launchd's.

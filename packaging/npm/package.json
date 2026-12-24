@@ -1,16 +1,16 @@
 {
   "name": "francois",
   "version": "0.0.0-dev",
-  "description": "Mission control for your Claude Code fleet — installs the Francois desktop app without an installer.",
+  "description": "Mission control for your coding-agent fleet — installs the Francois desktop app without an installer.",
   "license": "AGPL-3.0-only",
   "author": "Antoine Gimenez",
-  "homepage": "https://github.com/antoine-gmnz/francois#readme",
+  "homepage": "https://github.com/plica-app/francois#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/antoine-gmnz/francois.git",
+    "url": "git+https://github.com/plica-app/francois.git",
     "directory": "packaging/npm"
   },
-  "bugs": "https://github.com/antoine-gmnz/francois/issues",
+  "bugs": "https://github.com/plica-app/francois/issues",
   "keywords": [
     "claude",
     "claude-code",

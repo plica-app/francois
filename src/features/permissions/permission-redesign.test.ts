@@ -46,9 +46,9 @@ describe('actionFace / actionButtonKind (Figma 04 action row)', () => {
     expect(actionFace('cancel')).toBe('Cancel turn');
   });
 
-  it('gives allow-once the attention fill and always-deny the ghost', () => {
-    expect(PERMISSION_ACTIONS.map((a) => actionButtonKind(a.decision))).toEqual(['attention', 'secondary', 'secondary', 'ghost']);
-    expect(permissionActions(['cancel']).map((a) => actionButtonKind(a.decision))).toEqual(['secondary']);
+  it('gives allow-once the one attention fill and leaves the rest ghosts', () => {
+    expect(PERMISSION_ACTIONS.map((a) => actionButtonKind(a.decision))).toEqual(['attention', 'ghost', 'ghost', 'ghost']);
+    expect(permissionActions(['cancel']).map((a) => actionButtonKind(a.decision))).toEqual(['ghost']);
   });
 });
 

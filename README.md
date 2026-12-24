@@ -1,6 +1,9 @@
 <div align="center">
 
-<img src="app-icon.svg" width="96" alt="Francois logo" />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/public/francois-mark-dark.svg" />
+  <img src="docs/public/francois-mark-light.svg" width="96" alt="Francois logo" />
+</picture>
 
 # Francois
 
@@ -8,85 +11,95 @@
 
 One window: every session, its transcript, its diff, its agents — and a real shell.
 
-[![build](https://github.com/antoine-gmnz/francois/actions/workflows/release.yml/badge.svg)](https://github.com/antoine-gmnz/francois/actions/workflows/release.yml)
-[![install](https://img.shields.io/badge/npm_i_--g-francois-c3f53f)](https://www.npmjs.com/package/francois)
-[![platforms](https://img.shields.io/badge/Windows_·_macOS_·_Linux-16171c)](https://github.com/antoine-gmnz/francois/releases)
+[![build](https://github.com/plica-app/francois/actions/workflows/release.yml/badge.svg)](https://github.com/plica-app/francois/actions/workflows/release.yml)
+[![install](https://img.shields.io/badge/npm_i_--g-francois-eceae5)](https://www.npmjs.com/package/francois)
+[![platforms](https://img.shields.io/badge/Windows_·_macOS_·_Linux-24262d)](https://github.com/plica-app/francois/releases)
 [![stack](https://img.shields.io/badge/Tauri_2-Rust_core_·_React-24262d)](#under-the-hood)
 [![license](https://img.shields.io/badge/license-AGPL--3.0-24262d)](LICENSE)
 
 </div>
 
-![Francois — a session streaming, its diff, a real shell, and the ⌘K palette](screenshots/francois.gif)
+![Francois in use](docs/public/screenshots/francois.gif)
+
+**[Read the documentation](https://plica-app.github.io/francois/)**
 
 ## Why
 
-[Claude Code](https://claude.com/claude-code) stopped being one terminal tab a long time ago. You've got a refactor running in one repo, tests being written in another, an infra change waiting for review in a third — and you're alt-tabbing between them like it's air-traffic control with sticky notes.
+A coding agent stopped being one terminal tab a long time ago. You've got a refactor running in one repo, tests being written in another, an infra change waiting for review in a third — and you're alt-tabbing between them like it's air-traffic control with sticky notes.
 
-Francois turns that into an actual control room. It spawns and supervises multiple Claude Code sessions across project directories, streams their activity into a structured UI, and puts a **real terminal** next to the AI — so you never leave the window to run something yourself.
+Francois turns that into an actual control room. It spawns and supervises many agent sessions across project directories, streams their activity into a structured UI, and puts a **real terminal** next to the AI — so you never leave the window to run something yourself. A session can run on [Claude Code](https://claude.com/claude-code), Codex, Grok, Gemini or any OpenAI-compatible endpoint.
 
-It's a **native desktop app** (Tauri 2: Rust core, system webview — no Electron), styled like a console you'd actually want to look at: one acid accent reserved for the live thing, on cool greys, IBM Plex Sans for chrome and JetBrains Mono for everything that's code, a path, or a number — dark or light, keyboard-first, full mouse support.
+It's a **native desktop app** (Tauri 2: Rust core, system webview — no Electron). The interface is quiet graphite, and colour is reserved for state: cyan is running, violet is waiting on you. Dark or light, keyboard-first, full mouse support.
 
 ## What you get
 
-![The SESSION tab — a turn streaming, with agents, MCP, skills and workflows on the right rail](screenshots/francois.png)
+![A session: the roster on the left, the transcript in the middle, the session panel on the right](docs/public/screenshots/session.png)
 
-**⌗ The fleet board** — one status card per session: colour-coded state (pulsing while a turn runs), model, live context usage (`128.4K/1M`), an uncommitted-diff badge, running-agent count, and a last-activity clock. The state of every workstream, one glance.
+### Sessions
 
-**§ Structured transcripts** — not scraped terminal output. Francois drives Claude Code's `stream-json` interface, so user blocks, assistant text, tool calls (`⧉ Read`, `⌕ Grep`, `✎ Edit · +34 −19`), and subagent dispatches render as first-class blocks, streaming live.
+**A roster sorted by what wants you** — every session in one list, grouped by state: needs you, running, idle, archived. A blocked session is never the fourth row down, and you can allow or deny its request from the row itself. Scope the list to one project, or put up to four sessions side by side.
 
-**≡ A diff tab that commits** — per-session working-tree view: a collapsible **folder tree** with status glyphs, ±counts and a `/` filter box, word-level intraline emphasis so a one-character rename doesn't read as a whole red line beside a whole green one, a windowed unified diff that stays snappy on 5k-line changes, stage-all and commit without leaving the app.
+**A calm transcript** — not scraped terminal output. Francois reads each runtime's structured event stream, so messages, tool calls and subagents render as what they are, live. Tools are a thread of one-line steps you can open to see what ran; approvals and questions are steps too. `v` switches between Focus, which folds the work, and Detailed, which leaves it open.
 
-**❯ A real shell** — PTY-backed terminal per session (xterm.js + `portable-pty`), in the session's working directory. Not a toy console — your actual shell.
+**A session panel** — `]` shows what surrounds the conversation: **Changes** (the working tree), **Activity** (subagents and workflow runs) and **Context** (what fills the context window, MCP servers, skills). A session started from a Jira ticket gets a **Ticket** tab as well.
 
-**⇉ Agents, MCP, skills, workflows** — four views per session, opened from the roster's own rows or with `3`–`6`: live subagent progress `[3]`, MCP server health (tool counts, handshakes, timeouts) `[4]`, installed skills `[5]`, and running `Workflow` scripts — declared phases, live elapsed, completion `[6]`. Click an agent card, or a workflow run, to open its own transcript as its own tab.
+**Changes you can commit** — a folder tree with a filter, a unified diff with word-level emphasis, stage all and commit, without leaving the app.
 
-**⌘K everything** — command palette with fuzzy matching: new session, switch model, run skill, attach MCP server, compact context, kill agent, rename a session, toggle layout…
+**Real shells** — PTY-backed terminals in the session's directory, several per session. Not a toy console — your actual shell.
 
-**⌂ Projects, groups & the OVERVIEW tab** — register your repos once, get per-project session defaults, and a cross-project dashboard: fleet totals, what needs attention, per-project rollup, activity feed. Group several checkouts of the same product under one name and the sidebar roster gains a tier: group → project → session cards.
+**Durable sessions, isolated when you want** — quit, reopen, and your fleet is still there: transcripts, model, context usage. Run a session in its own `git worktree`, or attach it to one that already exists.
 
-**◈ Session profiles** — save a way of working (system prompt, allowed tools, MCP set) as a named profile paired to a project, pick it when you spawn a session, and it's snapshotted onto that session for good. Manage them in a Profiles modal beside Projects, or from `⌘K`.
+### Bigger pieces of work
 
-**⚇ Several accounts at once** — run more than one Anthropic account side by side, each with its own `CLAUDE_CONFIG_DIR`, logged in from inside the app through a real `claude` TUI. Pick one per session, or a default per project; the titlebar carries that account's plan meters and reset clock, and the status bar says which account the selected session runs on.
+**Orchestrator** — give a goal to an orchestrator session and it proposes a plan of child sessions. By default you approve, edit or deny that plan before anything starts, and you set the limits: projects in scope, sessions at once, total sessions, token budget. The fleet reads as a timeline with one card per step. An orchestrator never merges, and never answers a child's approval for you. See [Orchestrator](https://plica-app.github.io/francois/guide/orchestrator).
 
-**⇱ Approvals, questions and attachments** — permission cards for gated tool calls (with a rules editor over Claude Code's own `settings.json`), `AskUserQuestion` cards, `/` command autocomplete, arrow-up message recall, and file/clipboard attachments in the composer (drop, paste a screenshot, or pick — Claude reads them off disk through its own tooling).
+![An orchestrator session and its fleet timeline](docs/public/screenshots/orchestrator.png)
 
-**⊞ Extensions** — teach Francois about the tools it doesn't ship with. Drop an `extension.json` in `~/.francois/extensions/` (`francois ext install`) and get a main-pane tab beside SESSION / DIFF / SHELL, fed by a command already on your `PATH` and rendered as tables, stat tiles, key-value lists or a live log tail. **No code, ever** — a manifest declares commands, and nothing runs until you've read them in the consent dialog and enabled it. Edit the manifest and it flips straight back off.
+**Jira tickets** — connect one or several Jira accounts and start a session from a ticket: name, branch and first message come from it, and you can edit them. Follow the acceptance criteria in the Ticket tab, then hand the ticket back. Francois writes to Jira in four ways only — move at start, move at hand-back, comment, log time — and each one can be switched off. See [Jira tickets](https://plica-app.github.io/francois/guide/jira).
 
-**⇄ Remote control** — hand a session to Claude Code's native Remote Control and keep the same thread going from your phone or claude.ai.
+**GitHub and GitLab** — pull and merge requests, commits, branches and worktrees, with CI checks and their logs in the app. It reuses the authentication of the `gh` / `glab` CLI, so there is nothing to sign in to twice.
 
-**⎇ GitHub and GitLab** — a repositories page for pull/merge requests, commits, branches and worktrees, with live CI check runs and in-app step logs. It reuses the `gh` / `glab` CLI's existing authentication, so there is nothing to sign in to twice.
+**A code editor** — Monaco over a file explorer, with split editors, quick open, search in files and a problems panel. Language servers for TypeScript, Rust, Python and Go, when you have them installed, and grammars and snippets from Open VSX. Send a selection to a session, or see what an agent changed in a file. See [Code editor](https://plica-app.github.io/francois/guide/code-editor).
 
-**✎ A code editor** — a **Code** view in the app bar: Monaco (VS Code's editor engine) over a file explorer rooted at a project or a session's worktree, with split editors, quick open, search in files and a problems panel. Real language servers (TypeScript, Rust, Python, Go — whichever you already have installed) give cross-file go-to-definition, references and rename, and the declarative half of VS Code extensions from Open VSX adds grammars and snippets without running extension code. It knows about your agents too: send a selection to a session, see which lines an agent just changed, review a file against `HEAD`.
+### Your setup
 
-**⛭ Cohorte, built in** — in a project set up for [Cohorte](https://www.npmjs.com/package/@plica/cohorte) 1.x, Francois polls the `cohorte` CLI and shows its tickets, each feature's phase and the checkpoint waiting on you — in the roster, as a notification and as a card in the session panel. It relays the answers Cohorte accepts from a pipe; the decisions only a person may take run in the card, where you type Cohorte's own `yes`. It talks to Cohorte only through its CLI and nothing runs in a project without one. See [Cohorte](docs/guide/cohorte.md).
+**Several runtimes, several accounts** — Claude Code, Codex, Grok and Gemini sign in through their own CLI; OpenAI-compatible endpoints take a key. Keep several accounts side by side, set a default per project, and check a plan's limits and reset times from the app bar. See [Accounts](https://plica-app.github.io/francois/guide/accounts).
 
-**⌬ More than Claude** — Codex (ChatGPT subscription, via `codex login`), Grok and OpenAI-compatible endpoints run through the same roster, transcript and approvals as Claude Code. See [Accounts](docs/guide/accounts.md).
+**Projects, groups and profiles** — register a repo once with its session defaults and coding standards, group related checkouts under one name, and save a way of working as a named profile. **Overview** shows every project at once: what needs you, what is running, what just happened.
 
-**⟳ Durable sessions** — quit, reopen, and your fleet is still there: transcripts, status, model, context usage. Sessions are resumable, not disposable. Optionally run one in its own `git worktree`.
+**Approvals and permission rules** — allow or deny once or always, change a session's permission mode along the way, and edit the standing rules in Claude Code's own `settings.json`.
 
-**♪ Notifications you'll actually notice** — a desktop banner when a session is blocked on an approval or a question, or its turn lands — plus a short synthesized **tone** for the same two moments, so the cue reaches you when your eyes are on an editor and not on the corner of the screen. One toggle (`⌘K` → sound), throttled, silent under OS Do Not Disturb.
+**Notifications you'll actually notice** — a desktop banner and a short tone when a session is blocked or its turn lands. Mute each kind separately; sounds stay silent under OS Do Not Disturb.
 
-**▯ A layout that gets out of the way** — two chrome tiers do the talking (one for the app, one for the selected session), so the pane below is a bare surface; `[` folds the roster to a 46px rail. Up to four resizable session panes side by side, a measured ~680px reading column in the transcript, and a titlebar carrying the project switcher, your plan meters and the account. Theme and layout preferences persist.
+**Away from the desk** — hand a Claude Code session to its native Remote Control and continue it from your phone or claude.ai, or adopt a Claude Code on the web session into Francois.
+
+**Extensions** — drop an `extension.json` in `~/.francois/extensions/` and get a tab fed by commands you already have, rendered as tables, stat tiles, key-value lists or a live log. A manifest only declares commands, and nothing runs until you've read them and agreed. Change the manifest and it asks again.
+
+**The `francois` command** — query the running app from any terminal: `francois sessions`, `francois agents --status`, `francois session wait`. See the [CLI reference](https://plica-app.github.io/francois/reference/cli).
 
 ## Keyboard
 
 | Key | Action |
 |---|---|
-| `1` / `2` | Focus the roster / the main pane |
-| `3`–`6` | Open agents / mcp / skills / workflows (again returns to SESSION) |
-| `↑` `↓` `⏎` | Navigate the focused pane · commit selection |
-| `d` / `t` / `o` | Toggle DIFF / SHELL / OVERVIEW tab |
-| `w` | Close the active agent tab |
-| `n` / `a` | New session / new agent |
-| `x` | Kill the selected agent (in AGENTS) |
-| `/` | Filter sessions (or skills in SKILLS, files in DIFF) |
-| `←` `→` | Collapse / expand a folder in the DIFF tree |
-| `[` | Fold the roster to its rail |
 | `⌘K` / `Ctrl+K` | Command palette |
-| `↑` `↓` | Recall previously sent messages (in the composer) |
-| `s` / `c` | Stage all / commit (in DIFF) |
+| `n` | New task |
+| `1` / `2` | Focus the roster / the main pane |
+| `↑` `↓` `⏎` | Move through the roster · open the session |
+| `/` | Filter sessions (or files, in Changes) |
+| `d` / `t` | Toggle Changes / Terminal |
+| `o` | Toggle Overview |
+| `3`–`6` | Open agents / MCP servers / skills / workflows (again returns to the conversation) |
+| `v` | Switch the transcript between Focus and Detailed |
+| `[` / `]` | Fold the roster / show or hide the session panel |
+| `a` | New agent in the current session |
+| `w` | Close the open agent or workflow tab |
+| `s` / `c` | Stage all / commit (in Changes) |
+| `⌘,` / `Ctrl+,` | Session settings |
+| `⌘1`–`⌘4` / `Ctrl+1`–`Ctrl+4` | Focus a pane, when split |
+| `↑` `↓` | Recall previous messages (in the composer) |
+| `Ctrl+C` | Stop the running turn (in the composer) |
 
-Single-key bindings stand down while you're typing in an input or the SHELL terminal has focus; `⌘K` always works.
+Single-key bindings stand down while you type in an input or a terminal, and in the Code view; `⌘K` always works. The [full list](https://plica-app.github.io/francois/reference/keyboard-shortcuts) is in the docs.
 
 ## Install
 
@@ -108,23 +121,23 @@ It really is installed, not just a command on your `PATH`:
 | **macOS** | the app in `~/Applications`, found by Spotlight, Launchpad and the Dock |
 | **Linux** | a `.desktop` launcher and icon under `~/.local/share` |
 
-All per-user — no admin rights, no elevation prompt. The download is checked against a published sha256, and `npm uninstall -g francois` cleans up after itself.
+All per-user — no admin rights, no elevation prompt. The download is checked against a published sha256. To remove everything, run `francois uninstall`: a plain `npm uninstall -g francois` does not clean up the app and its desktop entry.
 
-Every push to `main` cuts a new version, so installing is always the newest build — the in-app update chip moves you up, or run `npm i -g francois@latest --allowed-scripts=francois` yourself.
+Every push to `main` cuts a new version, so installing is always the newest build. When there is a newer one, an update button appears next to the version in the app bar — or run `npm i -g francois@latest --allowed-scripts=francois` yourself.
 
 <details>
 <summary>Or use the native installers</summary>
 
-**[⇓ Grab the latest release](https://github.com/antoine-gmnz/francois/releases/latest)** — Windows (`.exe`/`.msi`), macOS universal (`.dmg`, Apple Silicon + Intel), Linux (`.AppImage`/`.deb`). Every version ever shipped is in [releases](https://github.com/antoine-gmnz/francois/releases).
+**[Grab the latest release](https://github.com/plica-app/francois/releases/latest)** — Windows (`.exe`/`.msi`), macOS universal (`.dmg`, Apple Silicon + Intel), Linux (`.AppImage`/`.deb`). Every version ever shipped is in [releases](https://github.com/plica-app/francois/releases).
 
 > These are **unsigned**, and the browser download marks them: on Windows, SmartScreen → *More info → Run anyway*; on macOS, right-click the app → *Open* (or `xattr -cr /Applications/Francois.app`).
 
 </details>
 
 **You need:**
-- [Node 18+](https://nodejs.org) — you already have it if Claude Code runs
-- [Claude Code](https://claude.com/claude-code) installed and authenticated — `claude` must be on your `PATH` (Francois spawns it per session)
-- `git` on your `PATH` (powers the DIFF tab)
+- [Node 18+](https://nodejs.org) for the npm install
+- An agent to run: [Claude Code](https://claude.com/claude-code) installed and authenticated, with `claude` on your `PATH`, is the default. Codex, Grok and Gemini need their own CLI; an OpenAI-compatible endpoint needs only a key
+- `git` on your `PATH` (powers Changes and worktrees)
 
 ### Build from source
 
@@ -141,17 +154,20 @@ separate data directories — run both at once, sessions never collide.
 
 ## Under the hood
 
-- **Core**: Rust — session lifecycle, NDJSON event streaming from `claude -p --output-format stream-json`, PTY management, git via the system CLI. Heavy work stays off the UI thread.
-- **Frontend**: React 18 + TypeScript (`strict`), zustand, xterm.js, plain CSS design tokens (per-feature stylesheets, a shared UI kit, no inline styles), IBM Plex Sans + JetBrains Mono.
-- **Contract-first**: every frontend↔core payload shape lives in [`contract/`](contract/) — the Rust core mirrors it with serde. No stringly-typed IPC.
-- **Spec-driven**: every feature ships from a frozen spec in [`specs/`](specs/), through an agent pipeline described in [`CONVENTIONS.md`](CONVENTIONS.md). The design reference lives in [`PROJECT.md`](PROJECT.md).
-- **CI**: typecheck + vitest + cargo test on every PR. Every push to `main` cuts a version — the next semver is derived from the conventional commits since the last tag, built for all three OSes, attached to a GitHub release (installers + installer-free archives), and published to the [`francois` npm package](packaging/npm). No manual step at any point.
+- **Core**: Rust — session lifecycle, one adapter per runtime (Claude Code over `stream-json`, Codex over its app server, Grok and Gemini over the Agent Client Protocol, and a built-in agent loop for OpenAI-compatible endpoints), PTY management, git via the system CLI.
+- **Frontend**: React 18 + TypeScript (`strict`), zustand, xterm.js, Monaco, plain CSS design tokens with per-feature stylesheets, self-hosted Geist and Geist Mono.
+- **Contract-first**: frontend↔core payload shapes live in [`contract/`](contract/) — the Rust core mirrors them with serde.
+- **Spec-driven**: features are built from a frozen spec in [`specs/`](specs/). Stack, conventions and design rules are in [`CONVENTIONS.md`](CONVENTIONS.md).
+- **CI**: typecheck + vitest + cargo test on every PR. Every push to `main` cuts a version — the next semver is derived from the conventional commits since the last tag, built for all three OSes, attached to a GitHub release, and published to the [`francois` npm package](packaging/npm). No manual step at any point.
 
-## Roadmap
+More in [Architecture](https://plica-app.github.io/francois/guide/architecture).
 
-- **Live `francois` CLI** — query the running app's sessions and agents from any terminal ([spec](specs/cli-companion.md), frozen, not built). The `francois` command you get today launches and manages the install, and `francois ext install|list|remove` manages extensions on disk — see [the CLI reference](docs/reference/cli.md).
+## Known gaps
 
-Stopping a running turn mid-flight, which used to sit here, ships: **Stop** in the session header or the composer, or `⌃C` in the composer.
+- Only Claude Code can be an orchestrator, and an orchestrator cannot run under WSL. The other runtimes have fewer features in general.
+- Gemini sign-in and a full Gemini session have not been checked with a real account.
+- A message sent while the agent works waits for the end of the turn. To redirect it sooner, stop the turn.
+- The window goes down to 720px wide, but not every screen is tuned for it.
 
 ## The name
 

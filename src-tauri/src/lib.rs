@@ -22,7 +22,6 @@
 pub mod account;
 pub mod caller_identity;
 pub mod cli;
-pub mod cohorte;
 pub mod diagnostics;
 pub mod diff;
 pub mod dnd;

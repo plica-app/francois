@@ -124,7 +124,7 @@ describe('mainPaneBranch', () => {
 
   // extensions FR-9: the third dynamic tab kind — one per available extension.
   it('routes an ext:<id> tab to the ext branch', () => {
-    expect(mainPaneBranch('ext:cohorte')).toBe('ext');
+    expect(mainPaneBranch('ext:docker')).toBe('ext');
     expect(mainPaneBranch('ext:git')).toBe('ext');
   });
 

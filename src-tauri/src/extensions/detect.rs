@@ -223,7 +223,7 @@ mod tests {
         let spec = DetectPredicate::PathJsonEquals {
             path: ".claude/pipeline.json".into(),
             pointer: "/pipeline".into(),
-            equals: "cohorte".into(),
+            equals: "docker".into(),
         };
         assert!(!evaluate(&spec, &root, true).detected);
 
@@ -240,7 +240,7 @@ mod tests {
 
         std::fs::write(
             root.join(".claude/pipeline.json"),
-            br#"{"pipeline":"cohorte","name":"Francois"}"#,
+            br#"{"pipeline":"docker","name":"Francois"}"#,
         )
         .unwrap();
         assert!(evaluate(&spec, &root, true).detected);
@@ -376,7 +376,7 @@ mod tests {
     fn json_pointer_equals_refuses_to_escape_the_root() {
         let root = tmp_root("detect-json-equals-escape");
         let outside = tmp_root("detect-json-equals-target");
-        std::fs::write(outside.join("secret.json"), br#"{"pipeline":"cohorte"}"#).unwrap();
+        std::fs::write(outside.join("secret.json"), br#"{"pipeline":"docker"}"#).unwrap();
         let escape_path = format!(
             "../{}/secret.json",
             outside.file_name().unwrap().to_string_lossy()
@@ -385,7 +385,7 @@ mod tests {
             &root,
             &escape_path,
             "/pipeline",
-            "cohorte"
+            "docker"
         ));
     }
 
@@ -394,13 +394,13 @@ mod tests {
     fn json_pointer_equals_refuses_a_symlink_that_escapes_the_root() {
         let root = tmp_root("detect-json-equals-symlink-escape");
         let outside = tmp_root("detect-json-equals-symlink-target");
-        std::fs::write(outside.join("secret.json"), br#"{"pipeline":"cohorte"}"#).unwrap();
+        std::fs::write(outside.join("secret.json"), br#"{"pipeline":"docker"}"#).unwrap();
         std::os::unix::fs::symlink(outside.join("secret.json"), root.join("link.json")).unwrap();
         assert!(!json_pointer_equals(
             &root,
             "link.json",
             "/pipeline",
-            "cohorte"
+            "docker"
         ));
     }
 
@@ -507,7 +507,7 @@ mod tests {
         let mut cache = DetectCache::default();
         cache.put(&root, "git", Detection::yes());
         assert!(cache.get(&root, "git").unwrap().detected);
-        assert!(cache.get(&root, "cohorte").is_none());
+        assert!(cache.get(&root, "docker").is_none());
     }
 
     // FR-51: `path`/`pointer`/`equals` are manifest-controlled and must never

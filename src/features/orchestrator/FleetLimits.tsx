@@ -9,6 +9,7 @@ import { useOrchestratorStore } from '../../lib/orchestratorStore';
 import { Button } from '../../ui/Button';
 import { LimitSteppers } from './LimitSteppers';
 import { stepLimit, validateLimits, type LimitValues } from './orchestrator-form';
+import './orchestrator-form.css';
 import './fleet-limits.css';
 
 export function FleetLimits({ fleet }: { fleet: FleetState }): JSX.Element {

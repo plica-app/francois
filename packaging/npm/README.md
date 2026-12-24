@@ -1,6 +1,10 @@
 # francois
 
-**Mission control for your Claude Code fleet** — installed without an installer.
+**Model-agnostic mission control for your coding-agent fleet** — installed without an installer.
+
+Francois is a desktop app that runs and supervises many coding-agent sessions from one window:
+Claude Code, Codex, Grok, Gemini and OpenAI-compatible endpoints. Each session gets its own
+transcript, changes and terminals, and the ones waiting on you come first.
 
 ```sh
 npm i -g francois --allowed-scripts=francois
@@ -13,7 +17,7 @@ Then launch it **from the Start Menu, Launchpad or your applications menu** like
 any other app — or type `francois` in a terminal, whichever you prefer.
 
 This package ships no binaries. Its postinstall downloads the platform build from
-the matching [GitHub release](https://github.com/antoine-gmnz/francois/releases),
+the matching [GitHub release](https://github.com/plica-app/francois/releases),
 verifies it against a sha256 digest baked in at publish time, and registers it
 with your desktop.
 
@@ -25,12 +29,13 @@ with your desktop.
 | **macOS** | the app bundle in `~/Applications` — Spotlight, Launchpad and the Dock all find it |
 | **Linux** | a `.desktop` launcher and icon under `~/.local/share` |
 
-All per-user: no administrator rights, no elevation prompt. Run `francois
-uninstall` to remove them again — current npm (v7+) doesn't run the
-`preuninstall` hook a plain `npm uninstall -g francois` would need, so that
-alone leaves the app behind in `~/Applications` (or the Start Menu / `.desktop`
-entry). `francois shortcut --remove` unregisters just the desktop entry,
-without touching the npm package.
+All per-user: no administrator rights, no elevation prompt. On Windows the app
+itself lives in `%LOCALAPPDATA%\francois\app-<version>`, outside the npm package.
+
+Run `francois uninstall` to remove it all again — current npm (v7+) doesn't run
+the `preuninstall` hook a plain `npm uninstall -g francois` would need, so that
+alone leaves the app and its Start Menu entry behind on Windows, the bundle in
+`~/Applications` on macOS, and the `.desktop` entry on Linux.
 
 ## Why install this way
 
@@ -43,12 +48,12 @@ certificate, no *More info → Run anyway*, no right-click → Open.
 ## Requirements
 
 - Node 18+
-- [Claude Code](https://claude.com/claude-code) on your `PATH`, authenticated — Francois spawns `claude` per session
-- `git` on your `PATH` — powers the DIFF tab
+- An agent to run. [Claude Code](https://claude.com/claude-code) is the default: `claude` on your `PATH`, authenticated. Codex, Grok and Gemini need their own CLI; an OpenAI-compatible endpoint needs only a key
+- `git` on your `PATH` — powers the Changes view and worktrees
 - Windows only: the [WebView2 runtime](https://developer.microsoft.com/microsoft-edge/webview2/) (preinstalled on Windows 11 and current Windows 10)
 
 Prebuilt for macOS (universal), Windows x64 and Linux x64. On anything else,
-[build from source](https://github.com/antoine-gmnz/francois#build-from-source).
+[build from source](https://github.com/plica-app/francois#build-from-source).
 
 ## Usage
 
@@ -58,9 +63,28 @@ Prebuilt for macOS (universal), Windows x64 and Linux x64. On anything else,
 | `francois --attach` | launch it in the foreground with its output attached |
 | `francois --version` | print the app + package versions |
 | `francois shortcut` | re-register the desktop entry (after deleting it, or a headless install) |
-| `francois shortcut --remove` | unregister it |
+| `francois shortcut --remove` | unregister it; on Windows and macOS this also deletes the app, so reinstall to get it back |
 | `francois uninstall` | unregister the desktop entry, then remove the npm package — the supported way to uninstall |
 | `francois --help` | usage |
+
+These manage extensions on disk, and work with the app closed:
+
+| Command | Effect |
+|---|---|
+| `francois ext install <name\|path\|git-url>` | install an extension; it stays disabled until you enable it in the app |
+| `francois ext list` | list installed extensions |
+| `francois ext remove <id>` | delete one |
+
+And these talk to the running app (add `--json` for machine-readable output):
+
+| Command | Effect |
+|---|---|
+| `francois version` | the running app's version |
+| `francois sessions` | list its sessions |
+| `francois agents --status` | list a session's agents |
+| `francois session status [<id>]` | one session's state |
+| `francois session wait <id>…` | wait until sessions stop or need you |
+| `francois session spawn` | spawn sessions; for orchestrator sessions only |
 
 Environment: `FRANCOIS_SKIP_DOWNLOAD=1` skips the postinstall download,
 `FRANCOIS_DOWNLOAD_BASE` overrides the release host (mirrors, air-gapped setups).
@@ -79,5 +103,6 @@ switching NVM's active Node version does not change which copy they open. Termin
 launches still follow the active Node installation. To select a particular copy
 for desktop launches, run that copy's `francois shortcut` command.
 
-[Full documentation](https://github.com/antoine-gmnz/francois) ·
-[AGPL-3.0](https://github.com/antoine-gmnz/francois/blob/main/LICENSE)
+[Documentation](https://plica-app.github.io/francois/) ·
+[Source](https://github.com/plica-app/francois) ·
+[AGPL-3.0](https://github.com/plica-app/francois/blob/main/LICENSE)
