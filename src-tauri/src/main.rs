@@ -26,6 +26,7 @@ fn main() {
     // its own SHELL PTYs and probes. Still single-threaded here.
     caller_identity::scrub_inherited();
     tauri::Builder::default()
+        .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .manage(shell::Registry::default())
