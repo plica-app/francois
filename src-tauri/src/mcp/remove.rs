@@ -210,7 +210,7 @@ mod tests {
 
             let hub = w.hub();
             let context = hub.context(w.spec_in(folder, "acc"));
-            let root = Some(w.root_key()).filter(|_| scope != "user");
+            let root = (scope != "user").then(|| w.root_key());
             hub.record.add("acc", "gone", root.as_deref());
             let (_, removed) = remove(&hub, &context, "gone", &|_| {}).unwrap();
             assert_eq!(serde_json::to_value(removed).unwrap(), scope);
