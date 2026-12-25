@@ -156,20 +156,6 @@ export function outcomeLabel(state: PermissionState, rule?: PermissionRule): str
   }
 }
 
-/** The state glyph on the card's head (pending) or its outcome line. */
-export function outcomeStateKind(state: PermissionState): 'approval' | 'done' | 'failed' | 'idle' {
-  switch (state) {
-    case 'allowed':
-      return 'done';
-    case 'denied':
-      return 'failed';
-    case 'cancelled':
-      return 'idle';
-    default:
-      return 'approval';
-  }
-}
-
 /** Figma 04: the end of "Always allow adds the rule … to this project." */
 export function rulePreviewScope(tier: PermissionTier): string {
   return `to ${tierLabel(tier)}`;

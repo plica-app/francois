@@ -46,7 +46,10 @@ fn neither_folder_trust_nor_an_mcp_approval_is_recorded_for_a_remote_session() {
 
 /// The body of `fn <name>` in `src` (up to the next top-level `}`).
 fn body<'a>(src: &'a str, name: &str) -> &'a str {
-    let start = src.find(&format!("pub fn {name}(")).expect(name);
+    let start = src
+        .find(&format!("pub fn {name}("))
+        .or_else(|| src.find(&format!("pub async fn {name}(")))
+        .expect(name);
     let rest = &src[start..];
     // A CRLF checkout (`core.autocrlf=true`) ends the body with `\n}\r\n`.
     let end = rest

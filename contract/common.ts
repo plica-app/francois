@@ -847,8 +847,7 @@ export interface SessionQuestion {
 }
 
 // ---------- permission guardrails ----------
-// Shared by the SessionEvent union below (same placement rule as SessionQuestion);
-// contract/permission-guardrails.ts re-exports both types. Spec §5.2.
+// Shared by the SessionEvent union below; contract/permission-guardrails.ts re-exports both. Spec §5.2.
 
 /** Where a permission rule is written. 'local' = <cwd>/.claude/settings.local.json. */
 export type PermissionTier = 'local' | 'global';

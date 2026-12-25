@@ -151,7 +151,6 @@ html[data-hidden='1'] .fr-orbit i {
   /* FRAN-41: transcript prose (Figma T1 · 360:36195) — a prompt and a reply's text. */
   --type-prose: 400 15px/24px var(--font-ui);
   /* FRAN-51: the question an approval or a question block puts to you (Figma T1 · 373:37476). */
-  --type-ask-title: 500 14px/20px var(--font-ui);
   --type-ui: 400 13px/18px var(--font-ui);
   --type-ui-medium: 500 13px/18px var(--font-ui);
   --type-ui-strong: 600 13px/18px var(--font-ui);

@@ -1,10 +1,6 @@
-/* StepRow / AttentionBlock (src/ui/StepRow.tsx) — the ask and its outcome as
-   steps of the calm transcript. Figma T1: "Step / Wants to run" 373:37467,
-   "Approval" 373:37475, "Question" 373:37965, outcomes 377:40639. Geometry is
-   the tool row's (conversation.css `.toolrow`): 9px dot slot, 10px gap, 28px
-   tall. No frame anywhere — attention is a wash and a 2px left rule. Tokens
-   only, so the light frames follow. Motion: none (the block arrives as a whole,
-   see `.arrive` in styles.css). */
+/* StepRow (src/ui/StepRow.tsx) — what you answered, as steps of the calm transcript (Figma T1,
+   outcomes 377:40639). Geometry is the tool row's (conversation.css `.toolrow`): 9px dot slot,
+   10px gap, 28px tall. Tokens only, so the light frames follow. Motion: none. */
 .step-thread {
   position: relative;
   display: flex;
@@ -22,10 +18,6 @@
   width: 1px;
   background: var(--line-default);
   pointer-events: none;
-}
-.step-thread--open::before {
-  display: block;
-  bottom: 16px;
 }
 
 .step-row {
@@ -103,35 +95,4 @@
   gap: var(--space-8);
   min-width: 0;
   padding: var(--space-4) 0 var(--space-6) 19px;
-}
-
-.attention-block {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-12);
-  min-width: 0;
-  padding: var(--space-14) var(--space-16);
-  border-left: 2px solid var(--state-attention);
-  border-radius: 0 var(--radius-6) var(--radius-6) 0;
-  background: var(--tint-attention);
-  color: var(--text-primary);
-}
-.attention-block--inflight {
-  opacity: 0.7;
-}
-.attention-block__title {
-  min-width: 0;
-  color: var(--text-primary);
-  font: var(--type-ask-title);
-  overflow-wrap: anywhere;
-}
-.attention-block__note {
-  color: var(--text-faint);
-  font: var(--type-small);
-}
-
-/* FRAN-59: the ask in a narrow split / grid pane — same wash and rule, less air. */
-.split-pane--compact .attention-block {
-  gap: var(--space-8);
-  padding: var(--space-10) var(--space-12);
 }

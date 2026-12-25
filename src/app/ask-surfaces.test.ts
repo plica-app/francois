@@ -45,7 +45,7 @@ const empty = new Map();
 const ctx = {
   home: 'C:/', now: 0, derived: empty, cursorId: null, activeSessionId: null, tileOf: () => ({ monogram: 'A', hue: 'blue' }), projectLabelOf: () => null,
   projectAccountIdOf: () => undefined, paneOf: () => null, pulls: empty, onSelect: () => {}, pickedIds: new Set(), onReviewPlan: () => {}, onContext: () => {},
-  cohorte: { bySession: empty, hostLines: empty }, placement: { via: empty }, ticketNested: new Set(), ticketMode: false, motionOf: () => null,
+  placement: { via: empty }, ticketNested: new Set(), ticketMode: false, motionOf: () => null,
 } as unknown as RosterRowContext;
 
 const SURFACES: Record<string, (ask: PermissionAsk, blockId: string) => ReactElement> = {
