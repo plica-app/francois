@@ -5,13 +5,17 @@
 //! and its diff driver in the mission worktree (`session_git_trap_tests`).
 //!
 //! Registered when a remote session is launched ([`super::launch::start`]) and when one is loaded
-//! from disk. A folder inside a registered worktree is covered too.
+//! from disk. A folder inside a registered worktree is covered too, under any name of it: git
+//! answers with the resolved path, so a worktree reached through a junction, a symlink or a short
+//! 8.3 name would otherwise lose its cover at the second git call.
 
 use std::sync::{Mutex, OnceLock};
 
 /// A mission worktree and the filters git sees there (MI-11 M-d: [`super::git::filter_overrides`]).
 struct Entry {
     path: String,
+    /// The same folder with its links and short names resolved, when the disk answers.
+    real: Option<String>,
     filters: Vec<String>,
 }
 
@@ -30,6 +34,16 @@ fn norm(p: &str) -> String {
     }
 }
 
+/// `path` resolved on disk, in the form [`norm`] gives.
+fn resolved(path: &str) -> Option<String> {
+    let real = std::fs::canonicalize(path).ok()?;
+    let real = real.to_string_lossy().replace('\\', "/");
+    Some(match real.strip_prefix("//?/UNC/") {
+        Some(share) => norm(&format!("//{share}")),
+        None => norm(&real),
+    })
+}
+
 /// `path` is a mission worktree; the filters git sees there are read now (again on every turn,
 /// so a filter the person adds later is neutralised from the next turn on). A listing git
 /// cannot give keeps what was known (`lfs` is always neutralised).
@@ -44,15 +58,20 @@ pub(crate) fn register_with(path: &str, filters: Option<Vec<String>>) {
     if p.is_empty() {
         return;
     }
+    let real = resolved(path);
     let mut s = set().lock().unwrap_or_else(|e| e.into_inner());
     match s.iter_mut().find(|e| e.path == p) {
         Some(e) => {
+            if real.is_some() {
+                e.real = real;
+            }
             if let Some(f) = filters {
                 e.filters = f;
             }
         }
         None => s.push(Entry {
             path: p,
+            real,
             filters: filters.unwrap_or_default(),
         }),
     }
@@ -62,22 +81,38 @@ fn inside(c: &str, p: &str) -> bool {
     c == p || c.starts_with(&format!("{p}/"))
 }
 
+/// The names to look `cwd` up by: as given, and resolved. The disk is read only once a mission
+/// worktree is known, so git calls cost nothing more without one.
+fn names_of(cwd: &str) -> Vec<String> {
+    let known = !set().lock().unwrap_or_else(|e| e.into_inner()).is_empty();
+    let real = if known { resolved(cwd) } else { None };
+    std::iter::once(norm(cwd)).chain(real).collect()
+}
+
+impl Entry {
+    fn covers(&self, names: &[String]) -> bool {
+        names.iter().any(|n| {
+            inside(n, &self.path) || self.real.as_deref().is_some_and(|real| inside(n, real))
+        })
+    }
+}
+
 /// `cwd` is a registered mission worktree or a folder inside one.
 pub(crate) fn covers(cwd: &str) -> bool {
-    let c = norm(cwd);
+    let names = names_of(cwd);
     set()
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .iter()
-        .any(|e| inside(&c, &e.path))
+        .any(|e| e.covers(&names))
 }
 
 /// The filters known for the mission worktree(s) covering `cwd`; none elsewhere.
 pub(crate) fn filters_for(cwd: &str) -> Vec<String> {
-    let c = norm(cwd);
+    let names = names_of(cwd);
     let mut out: Vec<String> = Vec::new();
     for e in set().lock().unwrap_or_else(|e| e.into_inner()).iter() {
-        if inside(&c, &e.path) {
+        if e.covers(&names) {
             for f in &e.filters {
                 if !out.contains(f) {
                     out.push(f.clone());
@@ -133,5 +168,42 @@ mod tests {
         register_with(&wt, None);
         assert_eq!(filters_for(&wt), ["crypt"]);
         assert!(filters_for(&format!("C:/wt/fr-f-{id}-other")).is_empty());
+    }
+
+    /// The same folder under another name (a junction, a symlink, a short 8.3 name) is the same
+    /// worktree: git answers with the resolved path whatever name the session was given.
+    #[test]
+    fn a_worktree_is_covered_under_every_name_of_its_folder() {
+        let root = std::env::temp_dir().join(format!("fr-alias-{}", crate::session::uuid()));
+        let (real, alias) = (root.join("real"), root.join("alias"));
+        for d in ["one/src", "two/src"] {
+            std::fs::create_dir_all(real.join(d)).unwrap();
+        }
+        #[cfg(windows)]
+        assert!(crate::process_util::spawn("cmd")
+            .args(["/c", "mklink", "/J"])
+            .arg(&alias)
+            .arg(&real)
+            .output()
+            .unwrap()
+            .status
+            .success());
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&real, &alias).unwrap();
+        let at = |base: &std::path::Path, d: &str| base.join(d).to_string_lossy().to_string();
+
+        register_with(&at(&alias, "one"), Some(vec!["crypt".into()]));
+        assert!(covers(&at(&real, "one/src")));
+        assert_eq!(filters_for(&at(&real, "one/src")), ["crypt"]);
+        register_with(&at(&real, "two"), Some(vec!["crypt".into()]));
+        assert!(covers(&at(&alias, "two/src")));
+        assert_eq!(filters_for(&at(&alias, "two/src")), ["crypt"]);
+        assert!(!covers(&at(&real, "")));
+
+        #[cfg(windows)]
+        let _ = std::fs::remove_dir(&alias);
+        #[cfg(unix)]
+        let _ = std::fs::remove_file(&alias);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

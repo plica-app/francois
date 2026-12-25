@@ -171,7 +171,7 @@ fn the_plans_env_is_what_execution_resolves_for_the_session() {
         for (k, _) in &ctx.execution.environment {
             assert!(
                 p.env.iter().any(|(pk, _)| pk == k) || p.env_per_session.contains(k),
-                "{k} is set but not in the plan (hameau {hameau})"
+                "a variable is set but not in the plan (hameau {hameau})"
             );
         }
     }
