@@ -109,16 +109,23 @@ fn scope_project(app: &AppHandle, id: &str) -> Option<ScopeProjectInfo> {
     })
 }
 
+/// What the gate learns of a caller. PLIC-30 (MI-10): a session of remote origin is never an
+/// orchestrator, whatever its record says — its agent must not reach `session.spawn` and start an
+/// unmarked child outside the read-only ceiling (a record edited on disk included).
+pub(crate) fn caller_kind(s: &super::Session) -> CallerKind {
+    CallerKind {
+        parent_id: s.parent_id.clone(),
+        orchestrator: s.is_orchestrator() && s.remote_origin.is_none(),
+    }
+}
+
 struct AppGateHost(AppHandle);
 
 impl GateHost for AppGateHost {
     fn caller(&self, session_id: &str) -> Option<CallerKind> {
         self.0
             .state::<Engine>()
-            .with_session(session_id, |s| CallerKind {
-                parent_id: s.parent_id.clone(),
-                orchestrator: s.is_orchestrator(),
-            })
+            .with_session(session_id, caller_kind)
     }
 
     fn snapshot(&self, orchestrator_id: &str) -> Option<PolicySnapshot> {

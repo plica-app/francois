@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AppError, McpServerInfo } from '../../../contract/common';
 import type { McpApprovalState, McpDecision, McpRegistryEntry, McpServerDetail } from '../../../contract/mcp-panel';
+import { revealHidden } from '../../lib/ask-content';
 import { panelKeySuppressed, usePanelFocused } from '../../app/panel-keys';
 import { mcpDetach, mcpDetail, mcpReconnect } from '../../lib/api';
 import { sessionCapability, sessionUsesNativeMcpAuth } from '../../lib/runtimeCapability';
@@ -11,7 +12,7 @@ import { CapabilityNotice } from '../../ui/CapabilityNotice';
 import { HintBar } from '../../ui/HintBar';
 import { LoaderCaret, Orbit } from '../../ui/Loaders';
 import { StatusDot } from '../../ui/StatusDot';
-import { approvalSummary, approveAllDecision, canReconnect, canSignIn, detailText, dotColor, hasApprovalWork, isApprovable, scopeColor, scopeText, statusLabel } from './mcp';
+import { approvalNames, approvalSummary, approveAllDecision, canReconnect, canSignIn, detailText, dotColor, hasApprovalWork, isApprovable, scopeColor, scopeText, statusLabel } from './mcp';
 import { useAttachFlow } from './useAttachFlow';
 import { useApprovals, useMcpServers } from './useMcpServers';
 import { RegistryStep } from './RegistryStep';
@@ -192,7 +193,7 @@ function ApprovalBanner({
   return (
     <div className="mcp-approval" onClick={(e) => e.stopPropagation()}>
       <div className="mcp-approval-row">
-        <span className="mcp-approval-text truncate" title={state.pending.join(', ')}>
+        <span className="mcp-approval-text">
           {approvalSummary(state)}
         </span>
         <span
@@ -205,6 +206,7 @@ function ApprovalBanner({
           approve all
         </span>
       </div>
+      {approvalNames(state) !== null && <div className="mcp-approval-names">{approvalNames(state)}</div>}
       <div className="mcp-approval-note">
         {state.trustRequired && state.pending.length === 0
           ? 'Claude Code asks before running in a folder it has not seen. Remote Control cannot start until it is answered.'
@@ -327,8 +329,8 @@ function DetailPopover({
           <>
             <Field label="TRANSPORT" value={data.transport} />
             {data.scope && <Field label="SCOPE" value={scopeText(data.scope)} />}
-            {data.transport === 'stdio' && data.command && <Field label="COMMAND" value={data.command} mono />}
-            {data.transport === 'http' && data.url && <Field label="URL" value={data.url} mono />}
+            {data.transport === 'stdio' && data.command && <Field label="COMMAND" value={revealHidden(data.command)} mono />}
+            {data.transport === 'http' && data.url && <Field label="URL" value={revealHidden(data.url)} mono />}
             {data.status === 'connected' && <Field label="TOOLS" value={String(data.toolCount ?? 0)} />}
             {data.status === 'needsAuth' && <Field label="AUTHENTICATION" value="Sign in to connect and load tools" />}
             {data.status === 'error' && data.errorMessage && <Field label="ERROR" value={data.errorMessage} color="var(--error)" />}

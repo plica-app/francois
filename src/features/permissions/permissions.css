@@ -1,77 +1,100 @@
-/* permission-guardrails — what an approval puts inside its attention block, and
-   the quiet actions of its outcome row (FRAN-51, Figma T1 · Approval / Pending
-   373:36999, disclosed input 133:1634, outcomes 133:2002 · 133:2320 · 133:2633),
-   plus the rules editor modal below. The row, the violet wash and its 2px rule
-   are shared: src/ui/step-row.css. Every colour is a theme token, so the light
-   frames follow without a branch.
+/* permission-guardrails — what an approval shows in the approval zone, the quiet actions of its
+   outcome step in the transcript (FRAN-51, ui/step-row.css), plus the rules editor modal below. The card itself is ui/ask-frame.css.
 
-   Motion: none — no @keyframes, no animation, no transition anywhere in this
-   file (state changes are instant swaps). */
+   Every colour is a theme token, so the light "L" frames follow without a branch. Motion: none. */
 
-/* The spacer between the choices and the rule scope. */
-.pcard__gap {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-/* ── the ask, as one line of code ── */
+/* ── what would run, in the approval zone's box (ui/AskFrame): the box scrolls, nothing in here does ── */
 .csurf {
   display: flex;
-  align-items: flex-start;
-  gap: var(--space-10);
-  width: 100%;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-3);
-  background: none;
-  color: var(--text-muted);
-  font: var(--type-mono);
-  text-align: left;
-}
-
-.csurf--toggle {
-  cursor: pointer;
-}
-.csurf--toggle:hover .csurf__caret {
-  color: var(--text-primary);
-}
-.csurf--toggle:focus-visible {
-  outline: 2px solid var(--border-focus);
-  outline-offset: 3px;
-}
-
-/* Running text: a long command wraps and takes its "in <cwd>" along. */
-.csurf__main {
-  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-6);
   min-width: 0;
-  overflow-wrap: anywhere;
 }
 
-.csurf__caret {
+.csurf__line {
+  display: flex;
+  gap: var(--space-8);
+  min-width: 0;
+  font: var(--type-mono);
+}
+
+.csurf__prompt {
   flex-shrink: 0;
-  margin-top: 2px;
   color: var(--text-faint);
 }
 
 .csurf__code {
+  min-width: 0;
+  font: var(--type-mono-medium);
+  color: var(--text-primary);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
-/* The command is one voice; the glue between commands steps back, so a chain
-   still reads as a chain. A request's host is what decides whether it is safe. */
+.csurf__code--plain {
+  font: var(--type-mono);
+}
+
+/* Every other argument of the call, one per line. */
+.csurf__fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+  font: var(--type-mono-small);
+}
+.csurf__field {
+  display: flex;
+  gap: var(--space-8);
+  min-width: 0;
+}
+.csurf__key {
+  flex-shrink: 0;
+  max-width: 40%;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.csurf__value {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The command stays one voice (Figma sets it in a single weight); only the
+   glue between commands and quoted strings step back, so a chain still reads
+   as a chain. A comment does NOT step back: the lexer is not a parser, and what
+   it takes for a comment may run. */
 .csurf__tok--operator {
-  color: var(--text-faint);
+  color: var(--text-muted);
+}
+.csurf__tok--string {
+  color: var(--text-secondary);
 }
 .csurf__tok--host {
   color: var(--text-primary);
 }
 
-.csurf__sep {
-  margin: 0 var(--space-7);
+.csurf__where {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+  min-width: 0;
+  color: var(--text-faint);
+  font: var(--type-small);
+}
+
+/* An edit names its file here and nowhere else: it wraps, it is never cut. */
+.csurf__context {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .csurf__count {
-  margin-left: var(--space-8);
+  flex-shrink: 0;
+  font: var(--type-mono-small);
 }
 .csurf__count--add {
   color: var(--diff-add-text);
@@ -85,18 +108,13 @@
 .csurf__diff {
   display: flex;
   flex-direction: column;
-  max-height: 260px;
-  margin-bottom: var(--space-8);
-  padding: var(--space-8) 0;
-  overflow: auto;
-  border-radius: var(--radius-6);
-  background: var(--bg-card);
+  font: var(--type-mono);
 }
 
 .csurf__row {
   display: flex;
   gap: var(--space-8);
-  padding: 0 var(--space-12);
+  padding: 0 var(--space-4);
 }
 
 .csurf__sign {
@@ -133,16 +151,33 @@
   font-style: italic;
 }
 
-/* ── the raw tool input (133:1634): a recessed ground, no edge ── */
+/* PLIC-31 V6-2: a request reads in the order it runs. Right-to-left letters would otherwise reorder
+   the plain ones around them, with no hidden character to name. */
+.csurf__code,
+.csurf__text,
+.csurf__key,
+.csurf__value,
+.csurf__context,
+.csurf__tok,
+.pcard__why,
+.pcard__input,
+.pcard__meta {
+  direction: ltr;
+  unicode-bidi: bidi-override;
+}
+
+/* ── Figma 05 "Arguments": the raw tool input, recessed ── */
 .pcard__input {
   max-height: 240px;
   overflow: auto;
   padding: var(--space-10) var(--space-12);
-  border-radius: var(--radius-6);
-  background: var(--bg-input);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-4);
+  background: var(--bg-canvas);
   color: var(--text-muted);
   font: var(--type-mono);
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .pcard__meta {
@@ -151,83 +186,17 @@
   overflow-wrap: anywhere;
 }
 
-/* Why the CLI asks, and what the call would do. */
 .pcard__why {
-  color: var(--text-muted);
+  color: var(--text-secondary);
   font: var(--type-small);
   overflow-wrap: anywhere;
 }
-
-/* The rule an "always" would write, inside its sentence. */
-.pcard__pattern {
-  font: inherit;
-  overflow-wrap: anywhere;
-}
-
-/* ── actions ── */
-.pcard__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-6);
-}
-
-/* The rule scope: two words, the chosen one brighter. */
 .pcard__scope {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--space-10);
-}
-/* §8.6: hovering a `once` decision dims the scope — it does not apply there. */
-.pcard__scope--inert {
-  opacity: 0.45;
-}
-.pcard__tier {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--text-faint);
-  font: var(--type-small);
-  cursor: pointer;
-}
-.pcard__tier:hover:not(:disabled) {
-  color: var(--text-primary);
-}
-.pcard__tier--on {
-  color: var(--text-primary);
-  font: var(--type-small-medium);
+  flex-shrink: 0;
 }
 .pcard__tier:disabled {
   cursor: default;
 }
-
-/* FRAN-59: in a narrow pane the choices keep one line to themselves — the rule
-   scope drops to the next — and give up their keycaps (still in the tooltip)
-   when the line gets short. The ask's own diff stays in view, but capped. */
-.split-pane--compact .pcard {
-  container-type: inline-size;
-}
-.split-pane--compact .pcard__gap {
-  display: none;
-}
-.split-pane--compact .pcard__scope {
-  flex-basis: 100%;
-}
-.split-pane--compact .csurf__diff {
-  max-height: 132px;
-}
-@container (max-width: 400px) {
-  .split-pane--compact .pcard__choice .btn__shortcut {
-    display: none;
-  }
-  .split-pane--compact .pcard__actions {
-    gap: var(--space-6) var(--space-4);
-  }
-  .split-pane--compact .pcard__choice {
-    padding: 0 var(--space-8);
-  }
-}
-
 .pcard__error {
   color: var(--state-danger-text);
   font: var(--type-small);

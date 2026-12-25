@@ -47,7 +47,7 @@
 //! `jira/<id>.token` (written by `credentials` alone, the token user-only).
 
 mod adf;
-mod brief;
+pub(crate) mod brief;
 mod client;
 mod commands;
 mod connection;
@@ -62,6 +62,7 @@ mod json;
 mod list;
 mod list_cache;
 mod list_gate;
+pub(crate) mod mission_read;
 mod named_client;
 pub mod report;
 mod rest;

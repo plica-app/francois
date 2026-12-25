@@ -371,10 +371,14 @@ mod path_filter_tests {
 // Concern 3's data — the allowlist and how environment names compare — lives
 // in `env.rs`; the methods that apply it are below.
 mod supervision;
-pub(crate) use supervision::{FrameReader, FrameStream, OwnedChild};
+#[cfg(windows)]
+pub(crate) use supervision::in_supervised_job;
+pub(crate) use supervision::{
+    contain_pid, contain_pty_child, FrameReader, FrameStream, OwnedChild, PidJob,
+};
 mod env;
 
-pub use env::{scrub_env, ENV_ALLOWLIST};
+pub use env::{env_name_eq, scrub_env, ENV_ALLOWLIST};
 
 /// A `Command` with the four spawn concerns already applied. Build it with
 /// [`spawn`]; every method mirrors the `Command` method of the same name, so a
@@ -490,14 +494,29 @@ impl CommandBuilder {
     /// `cwd` must never make a bare `argv0` resolve inside the open repo);
     /// `None` keeps whatever `PATH` survived the scrub.
     ///
-    /// `env_clear()` appears here and in [`Self::exact_env`] only — see that
-    /// method's doc and the crate-wide test below.
+    /// `env_clear()` appears here and in [`Self::inherit_only`] only — see the
+    /// crate-wide test below.
     pub fn scrubbed_env(mut self, path_override: Option<&str>) -> Self {
         self.cmd.env_clear();
         for (k, v) in scrub_env(std::env::vars()) {
             self.cmd.env(k, v);
         }
         if let Some(path) = path_override {
+            self.cmd.env("PATH", path);
+        }
+        self
+    }
+
+    /// Concern 3, a third answer: of the inherited environment only `names`, and the login shell's
+    /// `PATH`. Forgets every variable set before it, so it comes before `env` / `envs`.
+    pub fn inherit_only(mut self, names: &[&str]) -> Self {
+        self.cmd.env_clear();
+        for (k, v) in std::env::vars_os() {
+            if names.iter().any(|n| env_name_eq(n, &k.to_string_lossy())) {
+                self.cmd.env(k, v);
+            }
+        }
+        if let Some(path) = login_shell_path_env() {
             self.cmd.env("PATH", path);
         }
         self
@@ -793,7 +812,7 @@ mod facade_tests {
 
     /// ext-path-resolution FR-4, raised to the whole crate by FR-7: the scrub
     /// is a security boundary, and a second implementation of it is how such a
-    /// boundary drifts. `scrubbed_env`/`exact_env` are the only `env_clear()`
+    /// boundary drifts. `scrubbed_env`/`inherit_only` are the only `env_clear()`
     /// call sites in the tree, so there is exactly one answer to "what can a
     /// child this app spawns read?".
     ///

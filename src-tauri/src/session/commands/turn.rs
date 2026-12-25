@@ -354,6 +354,7 @@ pub fn session_compact(
         turn_response_mode,
         session_env,
         hameau_declarations,
+        remote_pin,
     ) = {
         let mut map = engine.sessions.lock().unwrap_or_else(|p| p.into_inner());
         let Some(s) = map.get_mut(&session_id) else {
@@ -394,6 +395,9 @@ pub fn session_compact(
             s.session_env.clone(),
             // session-env FR-13: and its Hameau declarations, derived now.
             s.hameau_declarations(),
+            // PLIC-29: a remote-origin /compact is clamped like its turns; PLIC-31 (M3): and
+            // runs the program pinned at launch.
+            s.remote_origin.as_ref().map(|o| o.program.clone()),
         )
     };
     // orchestrator FR-3: /compact is a claude spawn too — same mode, tool
@@ -404,6 +408,34 @@ pub fn session_compact(
         &engine,
         &session_id,
     ));
+    // PLIC-29 (MI-9): `/compact` is a claude spawn outside `build_turn_context`, so it gets the
+    // remote-origin clamp here — same ceiling, same neutralisation, no profile prompt or args.
+    let (mut permission_mode, mut system_prompt) = (permission_mode, system_prompt);
+    let is_remote = remote_pin.is_some();
+    let mut program_override: Option<String> = None;
+    if let Some(pin) = remote_pin {
+        match crate::session::remote_origin::program::remote_claude(pin.as_ref(), false, &runtime) {
+            Ok(p) => program_override = Some(p.path().to_string()),
+            Err(e) => {
+                crate::session::turn::fail_session_error(&app, &session_id, e);
+                return ok(None);
+            }
+        }
+    }
+    if is_remote {
+        // PLIC-31 (F10): the launch's own gate, on every claude spawn of the session.
+        if let Err(e) = crate::session::remote_origin::launch::check_tool(AgentRuntime::ClaudeCode)
+        {
+            crate::session::turn::fail_session_error(&app, &session_id, e);
+            return ok(None);
+        }
+        crate::session::remote_origin::policy::enforce_fields(
+            AgentRuntime::ClaudeCode,
+            &mut permission_mode,
+            &mut system_prompt,
+            &mut extra_args,
+        );
+    }
     // multi-account FR-21: a /compact turn is a claude spawn on behalf of the
     // session, so it runs under the session's account like any other.
     let account_config_dir = crate::account::config_dir_of(&app, &account_id);
@@ -454,6 +486,7 @@ pub fn session_compact(
         // cli-companion FR-10: /compact is a turn child of this session.
         &crate::caller_identity::session_vars(&session_id),
         limit,
+        program_override.as_deref(),
     );
     {
         let mut map = engine.sessions.lock().unwrap_or_else(|p| p.into_inner());

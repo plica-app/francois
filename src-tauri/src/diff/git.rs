@@ -7,11 +7,22 @@ use std::sync::{Mutex, OnceLock};
 
 use crate::wsl;
 
+/// Francois's git calls are background reads of a tree an agent is working in. PLIC-30 (MI-10):
+/// with optional locks on, `git status` refreshes and rewrites the index, which runs the
+/// repository's `post-index-change` hook — repository content under husky's
+/// `core.hooksPath=.husky` — in a mission worktree nobody approved code for. Off, it rewrites
+/// nothing (and never races the agent's own git for `index.lock`). Writes (`add`, `commit`)
+/// still take their locks: only *optional* ones are skipped.
+pub(crate) const BACKGROUND_GIT_ENV: (&str, &str) = ("GIT_OPTIONAL_LOCKS", "0");
+
 /// Run `git <args>` in cwd with an argv array (never a shell string — FR-13).
 pub fn git(cwd: &str, args: &[&str]) -> std::io::Result<GitOut> {
     let out = crate::process_util::spawn("git")
         .args(args)
         .current_dir(cwd)
+        .env(BACKGROUND_GIT_ENV.0, BACKGROUND_GIT_ENV.1)
+        // PLIC-31: in a mission worktree, the session's git environment — no repository program.
+        .envs(crate::session::remote_origin::worktrees::git_env_for(cwd))
         .output()?;
     Ok(GitOut {
         code: out.status.code().unwrap_or(-1),

@@ -128,7 +128,7 @@ pub fn run_probe(
             vec!["app-server".into(), "--listen".into(), "stdio://".into()],
         )
     } else {
-        let args: Vec<String> = vec![
+        let mut args: Vec<String> = vec![
             "-p".into(),
             format!("/{command}"),
             "--output-format".into(),
@@ -137,9 +137,41 @@ pub fn run_probe(
             "--model".into(),
             model_id,
         ];
-        claude_invocation(&runtime, &cwd, args, worktree_distro.as_deref())
+        // PLIC-29: a remote-origin session's probe runs under its ceiling and neutralisation.
+        let pin = app
+            .state::<crate::session::Engine>()
+            .with_session(&session_id, |s| {
+                s.remote_origin.as_ref().map(|o| o.program.clone())
+            })
+            .flatten();
+        args.extend(crate::session::remote_origin::policy::claude_side_args(
+            pin.is_some(),
+        ));
+        let (program, argv) = claude_invocation(&runtime, &cwd, args, worktree_distro.as_deref());
+        // PLIC-31 (M3): and the program pinned at launch, never a PATH lookup.
+        match pin.map(|p| {
+            crate::session::remote_origin::program::remote_claude(p.as_ref(), false, &runtime)
+        }) {
+            None => (program, argv),
+            Some(Ok(p)) => (p.path().to_string(), argv),
+            Some(Err(e)) => {
+                finish_probe(
+                    &app,
+                    &session_id,
+                    &block_id,
+                    &command,
+                    CommandCard::Notice { text: e.message },
+                );
+                return;
+            }
+        }
     };
     // multi-account FR-21/FR-24.
+    let remote = !is_app_server
+        && app
+            .state::<crate::session::Engine>()
+            .with_session(&session_id, |s| s.remote_origin.is_some())
+            .unwrap_or(false);
     let env = if is_app_server {
         account_env_for_kind(
             account_config_dir.as_deref(),
@@ -148,10 +180,19 @@ pub fn run_probe(
             &[],
         )
     } else {
-        account_env(account_config_dir.as_deref(), &runtime, &[])
+        // PLIC-31 (MI-11 N1): a remote session's probe gets the same finished environment.
+        crate::session::remote_origin::env::for_worktree_if(
+            remote,
+            &cwd,
+            crate::session::remote_origin::env::apply_if(
+                remote,
+                account_env(account_config_dir.as_deref(), &runtime, &[]),
+            ),
+        )
     };
-    let mut cmd = crate::process_util::spawn(program)
-        .args(argv)
+    // PLIC-31 V5-8: and inherits a fixed list of variables only.
+    let cmd = crate::process_util::spawn(program).args(argv);
+    let mut cmd = crate::session::remote_origin::env::inherit(remote, cmd)
         .envs(env)
         .stdin(if is_app_server {
             Stdio::piped()

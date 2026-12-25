@@ -21,6 +21,8 @@
 
 pub(crate) mod gate;
 mod methods;
+#[cfg(test)]
+mod mission_adverse_tests;
 mod resolve;
 pub(crate) mod spawn;
 mod transport;
@@ -51,11 +53,32 @@ pub(crate) struct CliHello {
     pub caller: Option<Value>,
 }
 
+/// PLIC-31 (MI-11 N2): where the transport placed the client **process** of a connection —
+/// established by the OS, not by anything the client sends. Only the Windows transport places a
+/// client today (missions are Windows-only in V1); elsewhere every connection is `Unknown`, so
+/// the two other variants are built by tests only there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) enum PeerOrigin {
+    /// Outside every process tree Francois supervises (Windows: in none of its jobs).
+    Outside,
+    /// Inside the tree of a child Francois supervises — a session's agent or what it started.
+    SessionTree,
+    /// Could not be established (the client is gone, the system refused, or this OS has no
+    /// check yet).
+    Unknown,
+}
+
 /// Who a request runs as (FR-13). `Invalid` refuses every request of the
 /// connection with `CLI_CALLER_INVALID` — never a silent downgrade.
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) enum Caller {
+    /// No `caller`, from a process placed outside every session's tree.
     Anonymous,
+    /// PLIC-31 (MI-11 N2): no `caller`, but the process could not be placed outside every
+    /// session's tree ([`PeerOrigin::SessionTree`] or [`PeerOrigin::Unknown`]). Served like
+    /// `Anonymous` except for `mission.*`, which it never reaches.
+    AnonymousUnplaced,
     Session(String),
     Invalid,
 }
@@ -78,6 +101,16 @@ impl Caller {
             Caller::Session(id.to_string())
         } else {
             Caller::Invalid
+        }
+    }
+    /// The caller as the transport placed its process: an anonymous caller not placed
+    /// [`PeerOrigin::Outside`] becomes [`Caller::AnonymousUnplaced`]. A session caller is
+    /// already identified by its token, and an invalid one stays invalid.
+    pub fn placed(self, origin: PeerOrigin) -> Self {
+        match (self, origin) {
+            (Caller::Anonymous, PeerOrigin::Outside) => Caller::Anonymous,
+            (Caller::Anonymous, _) => Caller::AnonymousUnplaced,
+            (other, _) => other,
         }
     }
     pub fn session_id(&self) -> Option<&str> {
@@ -145,6 +178,10 @@ pub(crate) trait Host: Send + Sync {
     fn spawn_gate(&self) -> &dyn gate::SpawnGate {
         &gate::DenyAllGate
     }
+    /// PLIC-28: the mission desk; `None` ⇒ `MISSION_DISABLED`.
+    fn missions(&self) -> Option<Arc<crate::mission::desk::Desk>> {
+        None
+    }
 }
 
 struct AppHost(AppHandle);
@@ -186,6 +223,11 @@ impl Host for AppHost {
             Some(slot) => slot.inner().0.as_ref(),
             None => &gate::DenyAllGate,
         }
+    }
+    fn missions(&self) -> Option<Arc<crate::mission::desk::Desk>> {
+        self.0
+            .try_state::<crate::mission::runtime::MissionState>()
+            .map(|s| s.inner().0.clone())
     }
 }
 
@@ -270,6 +312,8 @@ pub(crate) mod testutil {
         pub signal: crate::session::CliChangeSignal,
         /// The spawn gate; `None` ⇒ `DenyAllGate`.
         pub gate: Option<Arc<dyn gate::SpawnGate>>,
+        /// The mission desk; `None` ⇒ missions disabled.
+        pub missions: Option<Arc<crate::mission::desk::Desk>>,
     }
 
     impl FakeHost {
@@ -354,6 +398,9 @@ pub(crate) mod testutil {
                 Some(g) => g.as_ref(),
                 None => &gate::DenyAllGate,
             }
+        }
+        fn missions(&self) -> Option<Arc<crate::mission::desk::Desk>> {
+            self.missions.clone()
         }
     }
 }

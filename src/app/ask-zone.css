@@ -1,0 +1,16 @@
+/* PLIC-31 — the approval zone, at the foot of the window. Its height comes from the request and the
+   window alone; what is above it gives way. */
+.ask-zone {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  max-height: max(60vh, min(100vh, 400px));
+  border-top: 1px solid var(--line-subtle);
+  outline: none;
+}
+.ask-zone__more {
+  color: var(--text-primary);
+}
+.ask-zone .btn--sm {
+  height: 20px;
+}

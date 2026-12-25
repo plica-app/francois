@@ -5,6 +5,7 @@ import type { McpServerInfo } from '../../../contract/common';
 import type { McpApprovalState, McpRegistryEntry } from '../../../contract/mcp-panel';
 
 import {
+  approvalNames,
   approvalSummary,
   approveAllDecision,
   buildAttachRequest,
@@ -198,6 +199,11 @@ describe('approval vocabulary', () => {
       '1 server needs approval · this folder is not trusted',
     );
     expect(approvalSummary(state())).toBe('');
+  });
+
+  it('approvalNames gives every name in full, hidden characters and line breaks named (PLIC-31)', () => {
+    expect(approvalNames(state({ pending: ['a\u200b', 'b\nc'] }))).toContain('a⟨U+200B⟩, b⟨U+000A⟩c — ');
+    expect(approvalNames(state({ trustRequired: true }))).toBeNull();
   });
 
   it('approveAllDecision approves every pending server and only trusts when owed', () => {

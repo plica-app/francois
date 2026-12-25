@@ -286,3 +286,12 @@
   white-space: nowrap;
   flex-shrink: 0;
 }
+
+/* ClipText (PLIC-31 V9-1): one line high, and nothing of its letters is drawn outside of it. */
+.clip-text {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  vertical-align: top;
+  white-space: pre;
+}

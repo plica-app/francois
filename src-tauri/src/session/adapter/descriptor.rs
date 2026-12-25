@@ -155,6 +155,10 @@ pub(crate) struct ProviderDescriptor {
     pub cancel_via_permission: bool,
     /// Execution is gone; saved records stay readable as raw data.
     pub retired: bool,
+    /// PLIC-29 (MI-9): what a session of remote origin may do on this runtime — the ceiling and
+    /// the repository neutralisation. The values live in `remote_origin::neutralize`, one
+    /// `static` per tool, which is what MI-6 adjusts.
+    pub remote_origin: &'static crate::session::remote_origin::neutralize::RemoteOriginProfile,
 }
 
 impl std::fmt::Debug for ProviderDescriptor {
@@ -197,6 +201,7 @@ static CLAUDE_CODE: ProviderDescriptor = ProviderDescriptor {
     native_continuity: true,
     cancel_via_permission: false,
     retired: false,
+    remote_origin: &crate::session::remote_origin::neutralize::CLAUDE,
 };
 
 /// Our own loop over `/chat/completions`.
@@ -214,6 +219,7 @@ static FRANCOIS: ProviderDescriptor = ProviderDescriptor {
     native_continuity: false,
     cancel_via_permission: false,
     retired: false,
+    remote_origin: &crate::session::remote_origin::neutralize::UNSUPPORTED,
 };
 
 static CODEX: ProviderDescriptor = ProviderDescriptor {
@@ -243,6 +249,7 @@ static CODEX: ProviderDescriptor = ProviderDescriptor {
     native_continuity: true,
     cancel_via_permission: true,
     retired: false,
+    remote_origin: &crate::session::remote_origin::neutralize::CODEX,
 };
 
 static GROK: ProviderDescriptor = ProviderDescriptor {
@@ -263,6 +270,7 @@ static GROK: ProviderDescriptor = ProviderDescriptor {
     native_continuity: false,
     cancel_via_permission: false,
     retired: false,
+    remote_origin: &crate::session::remote_origin::neutralize::GROK,
 };
 
 /// `gemini --acp -m <model> --approval-mode <mode>` (MP-6, FRAN-8). The CLI's
@@ -345,6 +353,7 @@ static GEMINI: ProviderDescriptor = ProviderDescriptor {
     native_continuity: false,
     cancel_via_permission: false,
     retired: false,
+    remote_origin: &crate::session::remote_origin::neutralize::UNSUPPORTED,
 };
 
 static PI: ProviderDescriptor = ProviderDescriptor {
@@ -361,6 +370,7 @@ static PI: ProviderDescriptor = ProviderDescriptor {
     native_continuity: false,
     cancel_via_permission: false,
     retired: true,
+    remote_origin: &crate::session::remote_origin::neutralize::UNSUPPORTED,
 };
 
 /// The one exhaustive `match` on `AgentRuntime` for provider identity.
@@ -373,6 +383,15 @@ pub(crate) fn descriptor(runtime: AgentRuntime) -> &'static ProviderDescriptor {
         AgentRuntime::Gemini => &GEMINI,
         AgentRuntime::Pi => &PI,
     }
+}
+
+/// PLIC-28: the runtime a mission request's `provider` names, read off each descriptor's
+/// `remote_origin.mission_provider`. `None` for any other name.
+pub(crate) fn runtime_for_mission_provider(provider: &str) -> Option<AgentRuntime> {
+    [&CLAUDE_CODE, &FRANCOIS, &CODEX, &GROK, &GEMINI, &PI]
+        .into_iter()
+        .find(|d| d.remote_origin.mission_provider == Some(provider))
+        .map(|d| d.runtime)
 }
 
 /// The descriptor whose runtime drives sessions of `kind`. Exhaustive, so a

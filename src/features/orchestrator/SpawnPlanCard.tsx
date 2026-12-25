@@ -6,10 +6,11 @@
 // decides once per request, ./usePlanAnchor). It goes away when `pending` leaves the store — a
 // `fleet.update` clearing it, or the core accepting the decision (usePlanReview → markDecided).
 //
-// ⌘⏎ / Ctrl+Enter approves while focus is inside the card (its root takes focus on click); the
-// composer is outside it, so typing there never approves.
+// PLIC-31: it approves nothing. *Review* (and ⌘⏎ / Ctrl+Enter inside the card) opens the approval zone,
+// which shows all that would start (./PlanZone); here are *Edit plan* and the deny with a reason.
 
 import type { KeyboardEvent } from 'react';
+import { revealHidden } from '../../lib/ask-content';
 import { useElapsedClock } from '../../lib/hooks/useElapsedClock';
 import { Button } from '../../ui/Button';
 import { StateIcon } from '../../ui/StateIcon';
@@ -19,7 +20,7 @@ import './orchestrator-plan.css';
 
 export function SpawnPlanCard({ review }: { review: PlanReview }) {
   // The deny form's state is the review's, so moving the card (a remount) never loses it.
-  const { pending, config, meters, deciding, canApprove, editing, dirty, denying, reason, setDenying, setReason } = review;
+  const { pending, config, meters, deciding, editing, dirty, denying, reason, setDenying, setReason } = review;
   const now = useElapsedClock(pending !== null, 30_000);
   if (!pending) return null;
 
@@ -30,7 +31,7 @@ export function SpawnPlanCard({ review }: { review: PlanReview }) {
     if (!isApproveChord(e)) return;
     e.preventDefault();
     e.stopPropagation();
-    review.approve();
+    review.review();
   };
 
   return (
@@ -42,18 +43,16 @@ export function SpawnPlanCard({ review }: { review: PlanReview }) {
         <span className="plan-card__age">{planAge(Math.max(0, now - pending.createdAt))}</span>
       </div>
 
-      <p className="plan-card__summary">{planSummary(steps, meters?.maxParallel ?? config?.limits.maxParallel)}</p>
+      <p className="plan-card__summary">{revealHidden(planSummary(steps, meters?.maxParallel ?? config?.limits.maxParallel))}</p>
 
       <div className="plan-chips">
         {chips.map((c) => (
           <span key={c.label} className="plan-chip">
             <span className="plan-chip__label">{c.label}</span>
-            <span className="plan-chip__value">{c.value}</span>
+            <span className="plan-chip__value">{revealHidden(c.value)}</span>
           </span>
         ))}
       </div>
-
-      <pre className="plan-card__argv scz">{pending.argv}</pre>
 
       {denying ? (
         <div className="plan-card__deny">
@@ -78,10 +77,10 @@ export function SpawnPlanCard({ review }: { review: PlanReview }) {
             }}
           />
           <div className="plan-card__actions">
-            <Button variant="danger" busy={deciding === 'deny'} disabled={deciding !== null} onClick={() => review.deny(reason)}>
+            <Button variant="danger" busy={deciding} onClick={() => review.deny(reason)}>
               Confirm
             </Button>
-            <Button variant="ghost" disabled={deciding !== null} onClick={() => setDenying(false)}>
+            <Button variant="ghost" disabled={deciding} onClick={() => setDenying(false)}>
               Cancel
             </Button>
             <span className="plan-card__gap" />
@@ -92,21 +91,14 @@ export function SpawnPlanCard({ review }: { review: PlanReview }) {
         </div>
       ) : (
         <div className="plan-card__actions">
-          <Button
-            variant="attention"
-            shortcut="⌘⏎"
-            busy={deciding === 'approve'}
-            disabled={!canApprove}
-            title={dirty ? 'Save or revert the edited plan first' : undefined}
-            onClick={review.approve}
-          >
-            Approve &amp; spawn
+          <Button variant="secondary" shortcut="⌘⏎" onClick={review.review}>
+            Review
           </Button>
-          <Button disabled={editing || deciding !== null} onClick={review.startEdit}>
+          <Button disabled={editing || deciding} onClick={review.startEdit}>
             Edit plan
           </Button>
           <span className="plan-card__gap" />
-          <Button variant="ghost" disabled={deciding !== null} onClick={() => setDenying(true)}>
+          <Button variant="ghost" disabled={deciding} onClick={() => setDenying(true)}>
             Deny
           </Button>
         </div>

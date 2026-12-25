@@ -67,6 +67,17 @@ fn routes(app: &AppHandle) -> Result<Routes, AppError> {
     Ok(Routes::new(settings(app)?, &all(app)?))
 }
 
+/// PLIC-28 (MI-8): read a mission's ticket with Francois's own credentials — the one account
+/// that maps the key's Jira project to `project_id` (`mission_read`). Never writes.
+pub(crate) fn mission_ticket(
+    app: &AppHandle,
+    key: &str,
+    project_id: &str,
+    with_comments: bool,
+) -> Result<super::mission_read::MissionTicket, AppError> {
+    super::mission_read::read(&routes(app)?, key, project_id, with_comments)
+}
+
 /// FR-6: the account an error names is asked again who it is, when it says it refused.
 fn after_error(app: &AppHandle, e: &AppError) {
     let id = e.detail.as_ref().and_then(|d| d["connectionId"].as_str());

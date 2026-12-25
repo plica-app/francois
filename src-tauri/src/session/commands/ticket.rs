@@ -85,6 +85,7 @@ fn create(app: &AppHandle, engine: &Engine, plan: &StartPlan) -> Result<Value, A
         kind: None,
         parent_id: None,
         ticket: Some(plan.ticket.clone()),
+        remote: None,
     };
     let seed = seed.unwrap_or_default();
     ipc_result(super::create_session_impl(

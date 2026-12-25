@@ -1,10 +1,7 @@
 //! park/decide commands over the stdio control channel: answer a question,
 //! decide a gated permission ask.
 
-#[cfg(test)]
-use crate::ipc::AppError;
-use crate::ipc::ErrorCode;
-use crate::ipc::{err, IpcResult};
+use crate::ipc::{err, AppError, ErrorCode, IpcResult};
 #[cfg(test)]
 use crate::permissions::PermissionRule;
 use crate::session::*;
@@ -87,6 +84,60 @@ fn remember_rule(
     crate::permissions::write_rule(&path, &tier, effect, &pattern)
 }
 
+/// PLIC-31 V5-1: the card of `block_id` could not carry the whole request (`inputTruncated`), so
+/// nobody saw what an Allow would run. The card disables its buttons; this is the core's own no.
+fn shown_in_part(engine: &Engine, session_id: &str, block_id: &str) -> bool {
+    engine
+        .with_session(session_id, |s| {
+            s.block_buffer
+                .iter()
+                .find(|b| b.block_id == block_id)
+                .and_then(|b| b.card.as_ref()?.pointer("/ask/inputTruncated")?.as_bool())
+        })
+        .flatten()
+        .unwrap_or(false)
+}
+
+/// The core's own no to an Allow, *Always* included, of a request nobody saw whole. A refusal or a
+/// cancel always passes. Called before anything is claimed or written: the request stays parked.
+fn refuse_unseen(
+    engine: &Engine,
+    session_id: &str,
+    block_id: &str,
+    choice: PermissionDecision,
+) -> Result<(), AppError> {
+    if choice == PermissionDecision::Allow && shown_in_part(engine, session_id, block_id) {
+        return Err(AppError::new(
+            ErrorCode::InvalidInput,
+            "this request is too large to show in full, so it cannot be allowed",
+        ));
+    }
+    Ok(())
+}
+
+/// Every decision of a person goes through here.
+fn decide_seen(
+    engine: &Engine,
+    effects: &dyn application::RuntimeEffectPort,
+    session_id: &str,
+    block_id: &str,
+    choice: PermissionDecision,
+    remember: bool,
+    tier: Option<&str>,
+) -> Result<(), AppError> {
+    refuse_unseen(engine, session_id, block_id, choice)?;
+    application::decide_permission(
+        &runtime_bridge::EngineState(engine),
+        effects,
+        &runtime_bridge::Rules(engine),
+        session_id,
+        block_id,
+        choice,
+        remember,
+        tier,
+    )
+}
+
 /// francois:permissions:decide (permission-guardrails FR-6..FR-9, §5.4).
 ///
 /// Ordering matters and is spec'd (FR-7): an `*Always` decision writes the RULE
@@ -123,13 +174,12 @@ pub fn permissions_decide(
     } else {
         return err(ErrorCode::InvalidInput, "unknown decision");
     };
-    application::decide_permission(
-        &runtime_bridge::EngineState(&engine),
+    decide_seen(
+        &engine,
         &runtime_bridge::AppEffects {
             app: app.clone(),
             cwd: String::new(),
         },
-        &runtime_bridge::Rules(&engine),
         &session_id,
         &block_id,
         choice,
@@ -146,6 +196,78 @@ mod tests {
     use crate::session::testutil::{test_engine_with, test_session, FakeTurnControl};
     use std::path::{Path, PathBuf};
 
+    #[test]
+    fn an_ask_shown_in_part_is_known_to_the_core() {
+        let engine = test_engine_with(test_session());
+        for (id, chars, cut) in [("whole", 9_000, false), ("cut", 1_000_001, true)] {
+            let input = serde_json::json!({ "command": "x".repeat(chars) });
+            let ask = crate::permissions::build_ask("Bash", &input, "/r");
+            engine.with_session_mut("s1", |s| {
+                s.buf_permission(id, serde_json::to_value(&ask).unwrap())
+            });
+            assert_eq!(shown_in_part(&engine, "s1", id), cut, "{id}");
+        }
+        assert!(!shown_in_part(&engine, "s1", "unknown"));
+    }
+
+    struct NoEffects;
+    impl application::RuntimeEffectPort for NoEffects {
+        fn apply(
+            &self,
+            _: &application::RuntimeScope,
+            _: application::RuntimeEvent,
+        ) -> Result<(), AppError> {
+            Ok(())
+        }
+    }
+
+    /// PLIC-31: an Allow of a request too large to be shown is refused by the core whatever the
+    /// webview sends — once or always, no rule written — and the request stays parked, so the
+    /// person can still deny it. The same request, shown whole, is allowed.
+    #[test]
+    fn an_ask_shown_in_part_cannot_be_allowed_only_refused() {
+        use PermissionDecision::{Allow, Deny};
+        let dir = tmpdir("unseen");
+        for (chars, refused) in [(1_000_001, true), (9_000, false)] {
+            let engine = engine_at(&dir);
+            let context = crate::session::turn::build_turn_context(
+                &engine,
+                "s1",
+                "b".into(),
+                "hi".into(),
+                TurnMode::Normal,
+            )
+            .unwrap();
+            let state = runtime_bridge::EngineState(&engine);
+            let (_, owner) = application::SessionStatePort::claim_start(&state, context).unwrap();
+            let control = FakeTurnControl::new(0, 1);
+            assert!(application::install_control(&owner, control.clone()));
+            let input = serde_json::json!({ "command": "x".repeat(chars) });
+            let ask = crate::permissions::build_ask("Bash", &input, "/r");
+            engine.with_session_mut("s1", |s| {
+                s.buf_permission("p1", serde_json::to_value(&ask).unwrap())
+            });
+            let decide = |choice, remember| {
+                decide_seen(&engine, &NoEffects, "s1", "p1", choice, remember, None)
+            };
+            let parked = || control.pending_counts().permissions;
+            if refused {
+                for remember in [false, true] {
+                    let e = decide(Allow, remember).expect_err("nobody saw it whole");
+                    assert_eq!(e.code, ErrorCode::InvalidInput);
+                    assert!(e.message.contains("too large to show"), "{}", e.message);
+                    assert_eq!(parked(), 1);
+                }
+                assert!(!dir.join(".claude").exists());
+                decide(Deny, false).expect("a refusal always passes");
+            } else {
+                decide(Allow, false).expect("shown whole");
+            }
+            assert_eq!(parked(), 0);
+        }
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
     fn tmpdir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("francois-decide-{tag}-{}", uuid()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -159,6 +281,31 @@ mod tests {
         let mut s = test_session();
         s.cwd = cwd.to_string_lossy().into_owned();
         test_engine_with(s)
+    }
+
+    /// PLIC-31 (S1): an *Always* decision on a session of remote origin writes no rule — neither
+    /// in the worktree's `.claude/settings.local.json` nor in the person's own settings — and
+    /// leaves the ask parked for a once-decision.
+    #[test]
+    fn an_always_decision_on_a_remote_session_writes_nothing() {
+        let dir = tmpdir("remote");
+        let mut s = crate::session::remote_origin::acceptance_tests::tampered_remote(
+            crate::session::AgentRuntime::ClaudeCode,
+        );
+        s.cwd = dir.to_string_lossy().into_owned();
+        let engine = test_engine_with(s);
+        let control = FakeTurnControl::new(0, 1);
+        for tier in [None, Some("local".to_string()), Some("global".to_string())] {
+            let e = remember_rule(&engine, control.as_ref(), "s1", "p1", tier, true)
+                .expect_err("a remote session never records a rule");
+            assert_eq!(
+                crate::session::remote_origin::reason_of(&e).as_deref(),
+                Some("consent")
+            );
+        }
+        assert!(!dir.join(".claude").exists());
+        assert_eq!(control.pending_counts().permissions, 1);
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

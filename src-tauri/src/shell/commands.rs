@@ -74,6 +74,11 @@ fn spawn_shell_child(
     for (k, v) in session::account_env(account_config_dir, runtime, &["TERM/u"]) {
         cmd.env(k, v);
     }
+    // PLIC-31: a shell in a mission worktree gets the session's git environment, so a
+    // git-aware prompt's `git status` runs none of the repository's programs (fsmonitor, filters).
+    for (k, v) in crate::session::remote_origin::worktrees::git_env_for(spawn_cwd.unwrap_or("")) {
+        cmd.env(k, v);
+    }
 
     let child = pair
         .slave

@@ -120,7 +120,7 @@ describe('a card that needs you', () => {
   const ask: PermissionAsk = {
     toolName: 'Bash',
     summary: `git push origin ${'x'.repeat(200)}`,
-    inputJson: '{}',
+    inputJson: JSON.stringify({ command: `git push origin ${'x'.repeat(200)}` }),
     cwd: '/r',
     pattern: 'Bash(git push:*)',
     patternLabel: 'git push (any arguments)',
@@ -129,14 +129,15 @@ describe('a card that needs you', () => {
     renderToStaticMarkup(createElement(ApprovalAsk, { child: child('c2', 'awaiting_approval', { agentRuntime: 'claude-code' }), task: 'Port the fix', parked: { blockId, ask: { ...ask, ...over } } }));
   const decisions = (html: string) => [...html.matchAll(/<button[^>]*class="btn[^>]*>([^<]*)/g)].map((m) => ({ label: m[1], off: m[0].includes('disabled=""') }));
 
-  it('an approval carries the task, the whole command, then Open, Deny, Allow', () => {
+  // PLIC-31: a yes is given in the approval zone, where the request is whole.
+  it('an approval carries the task, the command, then Open, Deny, Review: no Allow', () => {
     const html = approval('b1');
     expect(html).toContain('Port the fix');
     expect(html).toContain(ask.summary);
     expect(decisions(html)).toEqual([
       { label: 'Open', off: false },
       { label: 'Deny', off: false },
-      { label: 'Allow', off: false },
+      { label: 'Review', off: false },
     ]);
   });
 
@@ -144,11 +145,11 @@ describe('a card that needs you', () => {
     expect(approval('b1', { decisionReason: 'protected branch' })).toContain('protected branch');
   });
 
-  it('a decision already sent, from anywhere, disables Deny and Allow', async () => {
+  it('a decision already sent, from anywhere, disables Deny', async () => {
     const meta = child('c2', 'awaiting_approval', { agentRuntime: 'claude-code' });
     let answer!: (r: { ok: false; error: AppError }) => void;
     const sent = submitRequestReply(meta, 'b2', () => new Promise((resolve) => { answer = resolve; }));
-    expect(decisions(approval('b2')).map((d) => d.off)).toEqual([false, true, true]);
+    expect(decisions(approval('b2')).map((d) => d.off)).toEqual([false, true, false]);
     answer({ ok: false, error: { code: 'INTERNAL', message: 'no' } as AppError });
     await sent;
     expect(decisions(approval('b2')).map((d) => d.off)).toEqual([false, false, false]);

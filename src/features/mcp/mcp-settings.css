@@ -80,9 +80,8 @@
 .mcps-server__launch {
   color: var(--text-faint);
   font: var(--type-mono-small);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .mcps-mono {
   color: var(--text-secondary);

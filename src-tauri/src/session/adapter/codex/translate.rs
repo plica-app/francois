@@ -762,7 +762,7 @@ not json at all
         // Verbatim from the live capture — the whole reason this helper exists.
         assert_eq!(
             shell_summary(
-                r#""C:\Users\gnzan\AppData\Local\Microsoft\WindowsApps\pwsh.exe" -Command ls"#
+                r#""C:\Users\alice\AppData\Local\Microsoft\WindowsApps\pwsh.exe" -Command ls"#
             ),
             "ls"
         );

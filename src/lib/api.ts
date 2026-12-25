@@ -20,6 +20,13 @@ import type {
   SetCriterionInput,
   TicketWork,
 } from '../../contract/jira-tickets';
+import type {
+  MissionAcceptInput,
+  MissionCurrent,
+  MissionDeclineInput,
+  MissionEvent,
+  MissionShownInput,
+} from '../../contract/mission-offer';
 import type { OpenTargetRequest, OpenTargetResponse } from '../../contract/open-target';
 import type { SessionProjectHealthResponse, SessionTrustFolderResponse } from '../../contract/claude-project-health';
 import type { ContextBreakdownResponse } from '../../contract/token-viewer';
@@ -567,6 +574,21 @@ export const orchestratorStopAll = (input: OrchestratorIdInput) =>
   ipc<Result<FleetState>>('orchestrator_stop_all', input);
 export const orchestratorSetLimits = (input: SetLimitsInput) =>
   ipc<Result<FleetState>>('orchestrator_set_limits', input);
+
+/** PLIC-28: the mission offer waiting for the person (`francois:mission:current`). */
+export const missionCurrent = () => ipc<Result<MissionCurrent>>('mission_current');
+/** PLIC-28: the card's Start — the fingerprint of the card shown. */
+export const missionAccept = (input: MissionAcceptInput) => ipc<Result<null>>('mission_accept', { input });
+/** PLIC-31 (F7): the card is visible on screen, or hidden again — Start's delay counts from here. */
+export const missionShown = (input: MissionShownInput) => ipc<Result<null>>('mission_shown', { input });
+/** PLIC-28: the card's Refuse. */
+export const missionDecline = (input: MissionDeclineInput) => ipc<Result<null>>('mission_decline', { input });
+/** PLIC-28: close the card of an offer already started (or failed). */
+export const missionDismiss = (input: MissionDeclineInput) => ipc<Result<null>>('mission_dismiss', { input });
+/** Subscribe to francois://mission/event (PLIC-28). */
+export function onMissionEvent(cb: (e: MissionEvent) => void): Promise<UnlistenFn> {
+  return stream<MissionEvent>('francois://mission/event', cb);
+}
 
 /** Subscribe to francois://orchestrator/event (fleet.update, orchestrator §5). */
 export function onOrchestratorEvent(cb: (e: OrchestratorEvent) => void): Promise<UnlistenFn> {

@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { ShieldAlert } from 'lucide-react';
 import type { EditorRoot } from '../../../contract/code-editor';
 import type { LspLanguage, LspServerStatus } from '../../../contract/code-editor-lsp';
+import { revealInline } from '../../lib/ask-content';
 import { Button } from '../../ui/Button';
 import { useCodeStore } from './codeStore';
 import { lspLanguageForPath, pillView, showAction } from './lsp-status';
@@ -46,7 +47,7 @@ export function LspTrustBar({ root, rk }: { root: EditorRoot; rk: string }): JSX
   return (
     <div className="code-bar code-lsp-trust" role="status">
       <ShieldAlert size={14} className="code-bar__icon" aria-hidden />
-      <span className="code-bar__text">Language servers can run code from {label} (tsconfig plugins, build scripts).</span>
+      <span className="code-bar__text">Language servers can run code from {revealInline(label)} (tsconfig plugins, build scripts).</span>
       <Button variant="primary" size="sm" busy={busy} onClick={() => void allow()}>
         Allow
       </Button>

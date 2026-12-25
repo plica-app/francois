@@ -4,8 +4,7 @@
 // block, and a footer of `+41 −12 · 3 files` with the card's one action.
 //
 // The whole card opens the session. The footer action does the specific thing:
-// an approval is answered in place (Allow · Deny, once-only — "always" is a
-// trust decision that belongs beside the full tool input in the transcript),
+// an approval is reviewed in the approval zone or denied in place,
 // Review opens the Changes tab, everything else just opens — a `plan` card (an
 // orchestrator whose spawn plan waits on you) included: the plan is reviewed in
 // the session, never approved from here.
@@ -15,9 +14,10 @@ import type { SessionMeta } from '../../../contract/common';
 import { formatElapsed } from '../../../contract/conversation-view';
 import { formatRelativeTime, type SessionDerived } from '../../../contract/fleet-board';
 import { askLine } from '../../lib/ask-line';
+import { useAskZone } from '../../lib/askZoneStore';
 import { useOrchestratorStore } from '../../lib/orchestratorStore';
-import { useInlineDecision } from '../../lib/hooks/useInlineDecision';
-import type { RosterAsk } from '../../lib/rosterStore';
+import { useInlineDeny } from '../../lib/hooks/useInlineDeny';
+import { othersWaiting, othersWaitingText, type RosterAsk } from '../../lib/rosterStore';
 import { useStore } from '../../lib/store';
 import { ProviderMark } from '../../ui/ProviderMark';
 import { sessionProvider } from '../../ui/provider-mark';
@@ -46,16 +46,17 @@ export interface OverviewCardProps {
 }
 
 export function OverviewCard({ session, kind, derived, projectName, now, onOpen }: OverviewCardProps) {
+  const attention = kind === 'approval' || kind === 'plan' || kind === 'question';
   const since = useStore((s) => s.runningSince.get(session.id));
   const activity = useStore((s) => s.sessionActivity.get(session.id));
-  const parked = useStore((s) => (kind === 'approval' ? s.pendingAsk.get(session.id) : undefined));
+  const parked = useStore((s) => (kind === 'approval' ? s.pendingAsks.get(session.id)?.[0] : undefined));
+  const others = useStore((s) => (attention ? othersWaitingText(othersWaiting(s, session.id)) : null));
   const provider = useStore((s) => sessionProvider(session, s.accounts));
   const planSize = useOrchestratorStore((s) => (kind === 'plan' ? s.fleets[session.id]?.pending?.steps.length : undefined));
 
   const age = kind === 'running' ? formatElapsed(now - (since ?? session.lastActivityAt)) : formatRelativeTime(session.lastActivityAt, now);
   const output = parked ? parkedOutput(parked) : planSize !== undefined ? planCardOutput(planSize) : cardOutput(kind, session, activity);
   const stat = cardDiffStat(derived);
-  const attention = kind === 'approval' || kind === 'plan' || kind === 'question';
 
   return (
     <div
@@ -88,6 +89,7 @@ export function OverviewCard({ session, kind, derived, projectName, now, onOpen 
           <span className="truncate">{output}</span>
         </div>
       )}
+      {others && <div className="ov-card__others">{others}</div>}
 
       <div className="ov-card__footer">
         {stat && (
@@ -98,7 +100,7 @@ export function OverviewCard({ session, kind, derived, projectName, now, onOpen 
         )}
         <span className="ov-card__note truncate">{cardNote(kind, derived, session.model.label)}</span>
         {kind === 'approval' && parked ? (
-          <AskActions session={session} parked={parked} />
+          <AskActions key={parked.blockId} session={session} parked={parked} />
         ) : (
           <button
             type="button"
@@ -121,28 +123,19 @@ function parkedOutput(parked: RosterAsk): string {
   return askOutput(parked.ask.toolName, line.lead, line.code);
 }
 
-/** Once-only Allow · Deny, the same reply path the roster's approval card uses. */
+/** *Review* opens the approval zone on the request, the one place that allows it (PLIC-31); Deny is here. */
 function AskActions({ session, parked }: { session: SessionMeta; parked: RosterAsk }) {
-  // The roster's own reply path, narrowed to the two once-only faces the card has room for.
-  const { actions, writable, inFlight, failed, decide } = useInlineDecision(
-    session,
-    parked,
-    (a) => a.decision === 'allowOnce' || a.decision === 'denyOnce',
-  );
-
+  const { denials, open, failed, deny } = useInlineDeny(session, parked);
   return (
     <span className="ov-card__actions" onClick={(e) => e.stopPropagation()} title={failed ?? undefined}>
       {failed && <span className="ov-card__failed">failed</span>}
-      {actions.map((action, i) => (
+      <button type="button" className="ov-card__action" onClick={() => useAskZone.getState().openAsk(session.id, parked.blockId)}>
+        Review
+      </button>
+      {denials.map((action) => (
         <span key={action.decision} className="ov-card__actions-item">
-          {i > 0 && <span className="ov-card__sep">·</span>}
-          <button
-            type="button"
-            className="ov-card__action"
-            title={action.label}
-            disabled={inFlight || !writable}
-            onClick={() => decide(action.decision)}
-          >
+          <span className="ov-card__sep">·</span>
+          <button type="button" className="ov-card__action" title={action.label} disabled={!open} onClick={() => deny(action)}>
             {action.short}
           </button>
         </span>

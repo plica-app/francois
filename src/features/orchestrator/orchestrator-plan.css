@@ -72,18 +72,13 @@
   color: var(--text-secondary);
   font: 400 12px/18px var(--font-ui);
 }
-.plan-card__argv {
-  margin: 0;
-  padding: var(--space-8) var(--space-10);
-  overflow-x: auto;
-  background: var(--bg-input);
-  border-radius: var(--radius-4);
+/* The plan in the approval zone (PlanZone). */
+.plan-zone__argv {
   color: var(--text-secondary);
-  font: var(--type-mono-small);
-  white-space: pre-wrap;
-  word-break: break-word;
-  user-select: text;
-  -webkit-user-select: text;
+}
+.plan-zone__limits {
+  color: var(--text-muted);
+  font: var(--type-small);
 }
 .plan-card__actions {
   display: flex;

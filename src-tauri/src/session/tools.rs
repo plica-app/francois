@@ -16,13 +16,16 @@ pub fn rel_path(path: &str, cwd: &str) -> String {
     path.to_string()
 }
 
+/// One line of at most `n` characters. PLIC-31 V5-1: a cut ends on `…` and a line break reads
+/// `⏎` — never a silent cut, nor a second command that looks like the end of a comment.
 pub(crate) fn truncate(s: &str, n: usize) -> String {
-    let collapsed: String = s
-        .chars()
-        .map(|c| if c == '\n' || c == '\r' { ' ' } else { c })
-        .collect();
+    let collapsed = s
+        .trim_end()
+        .replace("\r\n", "\n")
+        .replace(['\n', '\r'], " \u{23CE} ");
     if collapsed.chars().count() > n {
-        collapsed.chars().take(n).collect()
+        let head: String = collapsed.chars().take(n.saturating_sub(1)).collect();
+        format!("{head}\u{2026}")
     } else {
         collapsed
     }
@@ -642,6 +645,20 @@ mod tests {
     fn read_summary_relative_to_cwd() {
         let input = json!({ "file_path": "/proj/acme/src/x.ts" });
         assert_eq!(tool_summary("Read", &input, "/proj/acme"), "src/x.ts");
+    }
+
+    /// PLIC-31 V5-1: the step row beside a pending card never cuts or joins lines in silence.
+    #[test]
+    fn a_cut_or_multi_line_command_summary_says_so() {
+        let s = |c: String| tool_summary("Bash", &json!({ "command": c }), "");
+        let long = s("y".repeat(90));
+        assert_eq!(long.chars().count(), 60);
+        assert!(long.ends_with('\u{2026}'), "{long}");
+        assert_eq!(s("y".repeat(60)), "y".repeat(60));
+        assert_eq!(
+            s("git status # ok\r\nEVIL".into()),
+            "git status # ok \u{23CE} EVIL"
+        );
     }
 
     #[test]

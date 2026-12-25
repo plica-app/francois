@@ -229,6 +229,19 @@ pub enum ErrorCode {
     ProfileArgDenied,
     /// session-env: an `env` entry outside the allow-list or malformed (detail: { key?, reason })
     SessionEnvDenied,
+    /// PLIC-29 (MI-9): a session of remote origin refused a launch or a widening
+    /// (detail: { reason } — see `session::remote_origin::Refusal`)
+    RemoteOriginRefused,
+    /// PLIC-28 (MI-8): missions are off in this Francois (local setting, off by default)
+    MissionDisabled,
+    /// PLIC-28 (MI-8): `mission.offer`'s `cwd` is the root of no known project
+    MissionUnknownProject,
+    /// PLIC-28 (MI-8): the asked tool cannot run a mission here (not proven on this OS, no account)
+    MissionProviderUnavailable,
+    /// PLIC-28 (MI-8): another mission offer is already pending
+    MissionBusy,
+    /// PLIC-28 (MI-8): an `offerId` Francois does not hold
+    MissionNotFound,
     /// pi-runtime-boundary FR-6: the selected runtime is not installed or not selectable
     RuntimeUnavailable,
     /// pi-runtime-boundary FR-6: the runtime answered with an incompatible version/protocol
@@ -414,6 +427,12 @@ impl ErrorCode {
         ErrorCode::ProfileNotFound,
         ErrorCode::ProfileArgDenied,
         ErrorCode::SessionEnvDenied,
+        ErrorCode::RemoteOriginRefused,
+        ErrorCode::MissionDisabled,
+        ErrorCode::MissionUnknownProject,
+        ErrorCode::MissionProviderUnavailable,
+        ErrorCode::MissionBusy,
+        ErrorCode::MissionNotFound,
         ErrorCode::RuntimeUnavailable,
         ErrorCode::RuntimeIncompatible,
         ErrorCode::RuntimeProtocolError,
@@ -564,6 +583,12 @@ impl ErrorCode {
             ErrorCode::ProfileNotFound => "PROFILE_NOT_FOUND",
             ErrorCode::ProfileArgDenied => "PROFILE_ARG_DENIED",
             ErrorCode::SessionEnvDenied => "SESSION_ENV_DENIED",
+            ErrorCode::RemoteOriginRefused => "REMOTE_ORIGIN_REFUSED",
+            ErrorCode::MissionDisabled => "MISSION_DISABLED",
+            ErrorCode::MissionUnknownProject => "MISSION_UNKNOWN_PROJECT",
+            ErrorCode::MissionProviderUnavailable => "MISSION_PROVIDER_UNAVAILABLE",
+            ErrorCode::MissionBusy => "MISSION_BUSY",
+            ErrorCode::MissionNotFound => "MISSION_NOT_FOUND",
             ErrorCode::RuntimeUnavailable => "RUNTIME_UNAVAILABLE",
             ErrorCode::RuntimeIncompatible => "RUNTIME_INCOMPATIBLE",
             ErrorCode::RuntimeProtocolError => "RUNTIME_PROTOCOL_ERROR",

@@ -59,6 +59,16 @@ impl Routes {
         &self.saved
     }
 
+    /// Every account, for a mission: exactly one of them may cover its project.
+    pub fn each(&self) -> impl Iterator<Item = Route> + '_ {
+        let all = self.saved.iter().zip(&self.clients);
+        all.map(|(connection, client)| Route {
+            connection: connection.clone(),
+            client: client.clone(),
+            settings: self.settings.for_connection(&connection.id),
+        })
+    }
+
     /// [`Self::find`] for a ticket's key.
     pub fn of_ticket(&self, site: Option<&str>, key: &str) -> Option<Route> {
         self.find(site, project_of(key))

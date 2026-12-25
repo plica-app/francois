@@ -1,70 +1,59 @@
-// The line an approval sets its ask on (FRAN-51, Figma T1 · 373:37477): the
-// thing being approved, set as code — a tokenized command, a request line or a
-// real diff — followed by where it runs. No surface of its own, except a diff,
-// which keeps the one ground code gets in the transcript. Every string it
-// renders is derived purely in ./permission-code; this file is DOM assembly.
-//
-// The block doubles as the disclosure control when the card has detail to
-// reveal (Figma 05 shows the raw arguments under it): the surface already IS
-// the headline, so a second "details" row would say nothing new.
+// What an approval would run, set as code: a tokenized command, a request line or a real diff, then
+// EVERY other argument of the call and where it runs (PLIC-31 V5-1). Every string is derived purely in
+// ./permission-code; this file is DOM assembly. The box around it (ui/AskFrame) does the scrolling and
+// knows what was read. What would run comes first, so nothing else is ever in its way.
 
-import { Icon } from '../../ui/Icon';
+import { ClipText } from '../../ui/ClipText';
 import type { CodeSurface } from './permission-code';
 import './permissions.css';
 
 export default function CodeSurfaceView({
   surface,
-  worktree,
-  open,
-  onToggle,
+  sessionCwd,
+  subagent = false,
 }: {
   surface: CodeSurface;
-  /** The session's worktree branch, stated after a command's cwd. */
-  worktree?: string;
-  /** undefined ⇒ there is nothing to disclose, so the block is inert. */
-  open?: boolean;
-  onToggle?: () => void;
-}) {
-  const inner = (
-    <>
-      <span className="csurf__main">
-        {body(surface)}
-        <Where surface={surface} worktree={worktree} />
-      </span>
-      {onToggle !== undefined && (
-        <Icon name={open === true ? 'chevron-down' : 'chevron-right'} size={14} className="csurf__caret" />
+  /** The session's folder: Claude Code names no other, though a subagent or a `cd` may be elsewhere. */
+  sessionCwd?: string;
+  /** A subagent asks: the folder is the session's, not known to be its own (PLIC-31 V7-6). */
+  subagent?: boolean;
+}): JSX.Element {
+  // An edit is nothing without its file: there, where comes before what.
+  const where = <Where surface={surface} sessionCwd={sessionCwd} subagent={subagent} />;
+  return (
+    <div className="csurf">
+      {surface.kind === 'diff' && where}
+      <Body surface={surface} />
+      {surface.fields.length > 0 && (
+        <dl className="csurf__fields">
+          {surface.fields.map((f, i) => (
+            // By place, not by name: two names may read the same (V8-2).
+            <div key={i} className="csurf__field">
+              <dt className="csurf__key">
+                <ClipText text={f.key} />
+              </dt>
+              <dd className="csurf__value">
+                <ClipText text={f.value} />
+              </dd>
+            </div>
+          ))}
+        </dl>
       )}
-    </>
-  );
-  // A <button> only when there IS something to disclose — otherwise an inert
-  // stop in the tab order that answers nothing when pressed.
-  return onToggle !== undefined ? (
-    <button
-      type="button"
-      className="csurf csurf--toggle"
-      onClick={onToggle}
-      aria-expanded={open}
-      title={open === true ? 'Hide the tool input' : 'Show the tool input'}
-    >
-      {inner}
-    </button>
-  ) : (
-    <div className="csurf">{inner}</div>
+      {surface.kind !== 'diff' && where}
+    </div>
   );
 }
 
-/** Where it runs, or which file an edit touches. */
-function Where({ surface, worktree }: { surface: CodeSurface; worktree?: string }) {
+/** Where it runs, or which file an edit touches (PLIC-31 V7-4). */
+function Where({ surface, sessionCwd, subagent }: { surface: CodeSurface; sessionCwd?: string; subagent: boolean }) {
   const { context, counts } = surface.header;
   if (context === '' && counts === null) return null;
+  const lead = subagent ? "a subagent's call; the session's folder is" : context === sessionCwd ? 'session folder' : 'in';
   return (
-    <span>
-      {/* Real spaces, so the line breaks here rather than inside a word. */}
-      {surface.kind !== 'diff' && <> <span className="csurf__sep">·</span> </>}
+    <div className="csurf__where">
       {context !== '' && (
-        <span title={context}>
-          {surface.kind === 'diff' ? context : `in ${context}`}
-          {surface.kind === 'command' && worktree !== undefined && ` · worktree ${worktree}`}
+        <span className="csurf__context">
+          <ClipText text={surface.kind === 'diff' ? context : `${lead} ${context}`} />
         </span>
       )}
       {counts !== null && (
@@ -73,60 +62,75 @@ function Where({ surface, worktree }: { surface: CodeSurface; worktree?: string 
           <span className="csurf__count csurf__count--del">−{counts.removed}</span>
         </>
       )}
-    </span>
+    </div>
   );
 }
 
-function body(surface: CodeSurface) {
+/** Past this the rows are one block of text: a span per line would only slow the card. */
+const MAX_ROWS = 1500;
+
+const SIGN = { add: '+', del: '−', context: ' ', elision: ' ' } as const;
+
+function Body({ surface }: { surface: CodeSurface }) {
   if (surface.kind === 'command') {
     return (
-      <span>
-        {'$ '}
+      <div className="csurf__line">
+        <span className="csurf__prompt">{surface.header.language === 'powershell' ? 'PS' : '$'}</span>
         <span className="csurf__code">
           {surface.tokens.map((t, i) => (
             // Index-keyed on purpose: a command is a positional sequence, and
             // the same word legitimately repeats (`cp a a`).
-            <span key={i} className={`csurf__tok--${t.tone}`}>
-              {i > 0 ? ' ' : ''}
-              {t.text}
+            <span key={i} className={`csurf__tok csurf__tok--${t.tone}`}>
+              <ClipText text={t.text} />
             </span>
           ))}
         </span>
-      </span>
+      </div>
     );
   }
 
   if (surface.kind === 'fetch') {
     return (
-      <span>
-        {'↗ '}
+      <div className="csurf__line">
+        <span className="csurf__prompt">↗</span>
         <span className="csurf__code">
-          {surface.method} {surface.scheme}
+          <ClipText text={`${surface.method} ${surface.scheme}`} />
           {/* The host is the only part of a URL that decides whether the request
               is safe, so it is the only part that carries weight. */}
-          <span className="csurf__tok--host">{surface.host}</span>
-          {surface.path}
+          <span className="csurf__tok csurf__tok--host">
+            <ClipText text={surface.host} />
+          </span>
+          <ClipText text={surface.path} />
         </span>
-      </span>
+      </div>
     );
   }
 
   if (surface.kind === 'diff') {
+    const { rows } = surface;
     return (
-      <span className="csurf__diff">
-        {surface.rows.map((r, i) => (
-          <span key={i} className={`csurf__row csurf__row--${r.kind}`}>
-            <span className="csurf__sign">{r.kind === 'add' ? '+' : r.kind === 'del' ? '−' : ' '}</span>
-            <span className="csurf__text">{r.text}</span>
+      <div className="csurf__diff">
+        {rows.length > MAX_ROWS ? (
+          <span className="csurf__text">
+            <ClipText text={rows.map((r) => `${SIGN[r.kind]} ${r.text}`).join('\n')} />
           </span>
-        ))}
-      </span>
+        ) : (
+          rows.map((r, i) => (
+            <span key={i} className={`csurf__row csurf__row--${r.kind}`}>
+              <span className="csurf__sign">{SIGN[r.kind]}</span>
+              <span className="csurf__text">
+                <ClipText text={r.text} />
+              </span>
+            </span>
+          ))
+        )}
+      </div>
     );
   }
 
   return (
-    <span>
-      <span className="csurf__code">{surface.text}</span>
-    </span>
+    <div className="csurf__code csurf__code--plain">
+      <ClipText text={surface.text} />
+    </div>
   );
 }

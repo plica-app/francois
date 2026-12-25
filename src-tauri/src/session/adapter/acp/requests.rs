@@ -15,8 +15,6 @@ use crate::session::SessionQuestion;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
-const INPUT_JSON_LIMIT: usize = 4000;
-
 #[derive(Clone, Debug)]
 struct Choice {
     id: String,
@@ -69,17 +67,6 @@ fn pick<'a>(choices: &'a [Choice], kind: &str) -> Option<&'a Choice> {
     choices.iter().find(|choice| choice.kind == kind)
 }
 
-/// The tool a permission request is about, as one pretty JSON string bounded
-/// like Claude's cards.
-fn input_json(tool_call: &Value) -> String {
-    let input = tool_call.get("rawInput").cloned().unwrap_or(Value::Null);
-    let mut text = serde_json::to_string_pretty(&input).unwrap_or_default();
-    if text.len() > INPUT_JSON_LIMIT {
-        text.truncate(text.floor_char_boundary(INPUT_JSON_LIMIT));
-    }
-    text
-}
-
 /// The permission mode answers some requests itself, without a card:
 /// `acceptEdits`/`auto` allow file edits, `bypassPermissions` allows all
 /// (the agent also runs with its own always-approve flag, so this is a
@@ -124,6 +111,9 @@ impl Ledger {
             return None;
         }
         let tool_call = params.get("toolCall").unwrap_or(&Value::Null);
+        // Whole, like Claude's cards (PLIC-31 V5-1).
+        let (input_json, input_truncated) =
+            crate::permissions::ask_input(tool_call.get("rawInput").unwrap_or(&Value::Null));
         let ask = PermissionAsk {
             allowed_decisions: Some(decisions),
             tool_name,
@@ -132,8 +122,10 @@ impl Ledger {
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .to_string(),
-            input_json: input_json(tool_call),
+            input_json,
+            input_truncated,
             cwd: cwd.into(),
+            agent_id: None,
             pattern: String::new(),
             pattern_label: String::new(),
             decision_reason: None,

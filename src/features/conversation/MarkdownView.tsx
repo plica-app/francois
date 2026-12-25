@@ -1,5 +1,6 @@
-import { createContext, memo, useContext, useMemo, useRef } from 'react';
+import { createContext, Fragment, memo, useContext, useMemo, useRef } from 'react';
 import { codeTarget } from '../../lib/open-target';
+import { ClipText } from '../../ui/ClipText';
 import { TargetLink, TargetText } from '../../ui/TargetText';
 import { parseInline, parseMarkdown, type MdBlock, type MdInline, type TableAlign } from './markdown';
 import { CodeSpanLink } from './CodeLinks';
@@ -13,6 +14,12 @@ import './conversation.css';
 /** FRAN-50: true inside a streaming reply's live tail — its text leaves render
  *  through StreamText (chunked fade, no autolink until the reply settles). */
 const StreamTailContext = createContext(false);
+
+/**
+ * PLIC-31: true in what someone is asked to answer. A link says where it leads and what else is
+ * written in it (V8-3, V9-4), and no letter draws outside its place (V9-1).
+ */
+const AddressContext = createContext(false);
 
 /**
  * FRAN-50: one text leaf of the live tail. Remembers where each flush ended
@@ -37,8 +44,17 @@ function StreamText({ value }: { value: string }) {
   );
 }
 
+/** What a link does not show by itself: its address, unless that is its very text, and its title. */
+function linkNote(n: Extract<MdInline, { type: 'link' }>): string {
+  const [only] = n.children;
+  const bare = n.children.length === 1 && only?.type === 'text' && only.value === n.href;
+  const parts = [...(bare ? [] : [n.href]), ...(n.title ? [n.title] : [])];
+  return parts.length === 0 ? '' : ` (${parts.join(' ')})`;
+}
+
 function Inline({ nodes, autolink = true }: { nodes: MdInline[]; autolink?: boolean }) {
   const streamTail = useContext(StreamTailContext);
+  const addresses = useContext(AddressContext);
   return (
     <>
       {nodes.map((n, i) => {
@@ -51,6 +67,7 @@ function Inline({ nodes, autolink = true }: { nodes: MdInline[]; autolink?: bool
                 </span>
               );
             }
+            if (addresses) return <ClipText key={i} text={n.value} />;
             return <span key={i}>{autolink ? <TargetText text={n.value} /> : n.value}</span>;
           case 'br':
             return <br key={i} />;
@@ -75,7 +92,9 @@ function Inline({ nodes, autolink = true }: { nodes: MdInline[]; autolink?: bool
           case 'code':
             return (
               <code key={i} className="md-code">
-                {autolink ? (
+                {addresses ? (
+                  <ClipText text={n.value} />
+                ) : autolink ? (
                   // code-editor-agents FR-14: a file in the session root opens in the Code tab.
                   <CodeSpanLink
                     text={n.value}
@@ -88,9 +107,12 @@ function Inline({ nodes, autolink = true }: { nodes: MdInline[]; autolink?: bool
             );
           case 'link':
             return (
-              <TargetLink key={i} target={n.href}>
-                <Inline nodes={n.children} autolink={false} />
-              </TargetLink>
+              <Fragment key={i}>
+                <TargetLink target={n.href}>
+                  <Inline nodes={n.children} autolink={false} />
+                </TargetLink>
+                {addresses && <ClipText text={linkNote(n)} />}
+              </Fragment>
             );
         }
       })}
@@ -103,11 +125,15 @@ function Inline({ nodes, autolink = true }: { nodes: MdInline[]; autolink?: bool
  * with no block structure around it. Exported for the surfaces that render a
  * single provider-authored string in place: a question's own text and its
  * option descriptions (design 13c, where backticks were reaching the screen as
- * literal characters).
+ * literal characters). `addresses` writes each link's address after it.
  */
-export function InlineMarkdown({ text }: { text: string }) {
+export function InlineMarkdown({ text, addresses = false }: { text: string; addresses?: boolean }) {
   const nodes = useMemo(() => parseInline(text), [text]);
-  return <Inline nodes={nodes} />;
+  return (
+    <AddressContext.Provider value={addresses}>
+      <Inline nodes={nodes} />
+    </AddressContext.Provider>
+  );
 }
 
 const HEADING_SIZE: Record<number, number> = { 1: 15, 2: 14, 3: 13.5, 4: 13, 5: 12.5, 6: 12.5 };
