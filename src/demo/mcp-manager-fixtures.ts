@@ -91,8 +91,10 @@ export function mcpManagerDemoState(): McpManagerDemoState {
 }
 
 function actionsOf(s: Entry): McpActions {
-  if (s.scope === 'claudeai' || s.status === 'notChecked') return NO_ACTIONS;
+  if (s.scope === 'claudeai') return NO_ACTIONS;
   const mine = s.scope !== 'plugin';
+  // Read from the files: only what touches files works (FR-9).
+  if (s.status === 'notChecked') return { ...NO_ACTIONS, edit: mine, remove: mine };
   const undecided = s.status === 'needsApproval' || s.status === 'refused';
   return {
     signIn: s.status === 'needsSignIn',
@@ -115,8 +117,8 @@ function toolsOf(s: Entry): McpTool[] {
   return [...known, ...made].slice(0, s.toolCount).map((name) => ({ name, readOnly: /^(get|list|search)_/.test(name) || undefined }));
 }
 
-function definedInOf(s: Entry): string | null {
-  if (s.scope === 'project') return s.id === 'redis' ? '~/code/.mcp.json' : '~/code/orbit/.mcp.json';
+function definedInOf(s: Entry, project: string): string | null {
+  if (s.scope === 'project') return s.id === 'redis' ? '~/code/.mcp.json' : `~/code/${project}/.mcp.json`;
   return s.scope === 'user' || s.scope === 'local' ? '~/.claude.json' : null;
 }
 
@@ -219,7 +221,7 @@ export function routeMcpManager(st: McpManagerDemoState, emit: (e: McpEvent) => 
       const entry = c.servers.find((s) => s.id === input.serverId);
       const server = snapshot(c).servers.find((s) => s.id === input.serverId);
       if (!entry || !server) return refused('MCP_ERROR', 'This MCP server is no longer in the list.', { reason: 'serverNotFound' });
-      return ok({ server, tools: toolsOf(entry), definedIn: definedInOf(entry) });
+      return ok({ server, tools: toolsOf(entry), definedIn: definedInOf(entry, c.id.startsWith('proj-infra') ? 'infra' : 'orbit') });
     }
     case 'mcp_unwatch':
     case 'mcp_sign_in_open':

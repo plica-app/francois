@@ -385,7 +385,7 @@ function Tools({ server, details }: { server: McpManagedServer; details: McpServ
       </ul>
       {shown.length === 0 && (
         <p className="mcp-tools__empty" role="status">
-          {tools.length === 0 ? 'This server has no tools.' : 'No tool matches.'}
+          {tools.length === 0 ? 'Claude Code lists no tools for it.' : 'No tool matches.'}
         </p>
       )}
       {more > 0 && (

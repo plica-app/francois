@@ -84,7 +84,7 @@ export default function RemoveServerDialog({ target, server, projectName, onClos
               Cancel
             </Button>
           </span>
-          <Button variant="danger" busy={removing} disabled={busy || !page} onClick={() => void remove()}>
+          <Button variant="danger" busy={removing} disabled={busy || (server.scope === 'project' && !page)} onClick={() => void remove()}>
             Remove
           </Button>
         </div>
