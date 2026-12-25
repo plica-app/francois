@@ -57,6 +57,11 @@ pub struct CohorteTicketRow {
     pub ask: Option<CohorteAsk>,
     pub state: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    /// 1, 2 or 3; only on a checkpoint ask.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub checkpoint: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pr: Option<u64>,

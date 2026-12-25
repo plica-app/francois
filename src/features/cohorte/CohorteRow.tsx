@@ -1,4 +1,4 @@
-// One ticket (Figma "Ticket row", frames 85 / 88): state glyph, title, then its id and what it
+// One ticket (Figma "Ticket row", frames 85 / 88): state glyph, title, then its name and what it
 // asks, and how long it has waited. Read-only, so not clickable and without a hover fill. Every
 // Cohorte string is rendered as plain text.
 
@@ -6,11 +6,13 @@ import type { CohorteTicketRow } from '../../../contract/cohorte-tickets';
 import { projectHue, projectMonogram } from '../../lib/project-tile';
 import { ProjectTile } from '../../ui/ProjectTile';
 import { StateIcon } from '../../ui/StateIcon';
-import { askLabel, rowFigure, rowStateKind, rowTone } from './cohorte-list';
+import { askLabel, askTooltip, rowDetail, rowFigure, rowName, rowStateKind, rowTone } from './cohorte-list';
 import './cohorte.css';
 
 export default function CohorteRow({ row, projectName, now }: { row: CohorteTicketRow; projectName: string | null; now: number }) {
   const figure = rowFigure(row, now);
+  const ask = askLabel(row);
+  const detail = rowDetail(row);
   return (
     <li className="cohorte-row">
       {projectName !== null && (
@@ -25,15 +27,21 @@ export default function CohorteRow({ row, projectName, now }: { row: CohorteTick
         </span>
         <span className="cohorte-row__meta">
           <span className="cohorte-row__id truncate" title={row.id}>
-            {row.id}
+            {rowName(row)}
           </span>
-          <span className="cohorte-row__sep" aria-hidden>
-            ·
-          </span>
-          <span className={`cohorte-row__ask cohorte-row__ask--${rowTone(row)}`}>{askLabel(row)}</span>
-          {row.lane === 'needsYou' && row.detail && (
-            <span className={`cohorte-row__detail cohorte-row__ask--${rowTone(row)} truncate`} title={row.detail}>
-              · {row.detail}
+          {ask !== null && (
+            <>
+              <span className="cohorte-row__sep" aria-hidden>
+                ·
+              </span>
+              <span className={`cohorte-row__ask cohorte-row__ask--${rowTone(row)}`} title={askTooltip(row)}>
+                {ask}
+              </span>
+            </>
+          )}
+          {detail !== null && (
+            <span className={`cohorte-row__detail cohorte-row__ask--${rowTone(row)} truncate`} title={detail}>
+              · {detail}
             </span>
           )}
         </span>
