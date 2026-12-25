@@ -130,6 +130,13 @@ impl AccountRemovalObserver for AccountObserver {
         }
     }
 
+    /// A Claude row signs in again without `credentials_changing`, maybe as someone else.
+    fn signed_in(&self, app: &AppHandle, account_id: &str) {
+        if let Ok(hub) = hub_of(app) {
+            sign_in::account_changed(&hub, account_id);
+        }
+    }
+
     /// No session changes account here, hence no id.
     fn account_removed(&self, app: &AppHandle, account_id: &str) -> Vec<String> {
         if let Ok(hub) = hub_of(app) {
