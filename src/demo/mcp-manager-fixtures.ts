@@ -5,6 +5,9 @@
 //   linear connects · figma is refused (82a) · canva times out (82b) · slack needs a client ID (82c)
 // notion waits until it is cancelled. An address pasted with a `code=` connects any of them.
 //
+// chrome (orbit, Personal) comes from a plugin of another name and has 64 tools; redis is declared by the
+// .mcp.json of a parent folder.
+//
 // orbit has the mock's eight servers; infra an old CLI, so the files; ledger nothing yet.
 
 import type {
@@ -16,6 +19,7 @@ import type {
   McpSignInEndReason,
   McpSnapshot,
   McpTarget,
+  McpTool,
 } from '../../contract/mcp-manager';
 
 const ANSWER_MS = 9_000;
@@ -54,6 +58,7 @@ const ORBIT = (): Entry[] => [
 const ORBIT_PERSONAL = (): Entry[] => [
   ...ORBIT().slice(0, 5),
   plugin('canva', 'mcp.canva.com', {}),
+  { id: 'plugin:devtools:chrome', name: 'chrome', pluginName: 'devtools', scope: 'plugin', transport: 'stdio', launch: 'npx chrome-devtools-mcp@latest', status: 'connected', auth: 'none', toolCount: 64 },
   { id: 'slack', scope: 'user', transport: 'http', launch: 'https://mcp.slack.com/mcp', host: 'mcp.slack.com', status: 'needsSignIn', auth: 'signedOut' },
   { id: 'datadog', scope: 'local', transport: 'http', launch: 'https://mcp.datadoghq.com/api/unstable/mcp-server/mcp', host: 'mcp.datadoghq.com', status: 'needsClientId', auth: 'signedOut' },
   { id: 'playwright', scope: 'project', transport: 'stdio', launch: 'npx @playwright/mcp@latest', status: 'needsApproval', auth: 'none' },
@@ -91,13 +96,28 @@ function actionsOf(s: Entry): McpActions {
   const undecided = s.status === 'needsApproval' || s.status === 'refused';
   return {
     signIn: s.status === 'needsSignIn',
-    signOut: s.auth === 'signedIn',
+    signOut: s.status === 'connected' && s.auth === 'signedIn',
     toggle: !undecided,
-    reconnect: s.status === 'connected' || s.status === 'failed',
+    reconnect: ['connected', 'failed', 'needsSignIn'].includes(s.status),
     edit: mine,
     remove: mine,
     decide: undecided,
   };
+}
+
+/** Names only, as Claude Code gives them (FR-30). */
+function toolsOf(s: Entry): McpTool[] {
+  if (s.status !== 'connected') return [];
+  const known = ['search_issues', 'get_issue_details', 'list_projects', 'update_issue'];
+  const verbs = ['get', 'list', 'create', 'update', 'delete'];
+  const things = ['page', 'comment', 'release', 'event', 'team', 'monitor', 'dashboard', 'trace', 'replay', 'attachment', 'member', 'environment'];
+  const made = things.flatMap((thing) => verbs.map((verb) => `${verb}_${thing}`));
+  return [...known, ...made].slice(0, s.toolCount).map((name) => ({ name, readOnly: /^(get|list|search)_/.test(name) || undefined }));
+}
+
+function definedInOf(s: Entry): string | null {
+  if (s.scope === 'project') return s.id === 'redis' ? '~/code/.mcp.json' : '~/code/orbit/.mcp.json';
+  return s.scope === 'user' || s.scope === 'local' ? '~/.claude.json' : null;
 }
 
 const over = (s: McpSignIn) => s.phase === 'connected' || s.phase === 'ended';
@@ -110,7 +130,8 @@ function snapshot(c: DemoContext): McpSnapshot {
     notice: c.notice,
     settling: c.servers.some((s) => s.status === 'checking'),
     checkedAt: c.checkedAt,
-    servers: c.servers.map((s) => ({ ...s, name: s.name ?? s.id, actions: actionsOf(s) })),
+    // The core tells of a sign-in only while the server answers (FR-15).
+    servers: c.servers.map((s) => ({ ...s, name: s.name ?? s.id, auth: s.status === 'off' && s.auth === 'signedIn' ? 'unknown' : s.auth, actions: actionsOf(s) })),
     signIns: c.signIns.filter((s) => !over(s)),
   };
 }
@@ -192,6 +213,13 @@ export function routeMcpManager(st: McpManagerDemoState, emit: (e: McpEvent) => 
     case 'mcp_watch': {
       const c = here();
       return ok({ watchId: `demo-watch-${++st.seq}`, snapshot: snapshot(c) });
+    }
+    case 'mcp_server_page': {
+      const c = here();
+      const entry = c.servers.find((s) => s.id === input.serverId);
+      const server = snapshot(c).servers.find((s) => s.id === input.serverId);
+      if (!entry || !server) return refused('MCP_ERROR', 'This MCP server is no longer in the list.', { reason: 'serverNotFound' });
+      return ok({ server, tools: toolsOf(entry), definedIn: definedInOf(entry) });
     }
     case 'mcp_unwatch':
     case 'mcp_sign_in_open':

@@ -247,7 +247,7 @@
 /* The window goes down to 720px: transport and tools leave first, then the scope. */
 @media (max-width: 1160px) {
   .mcps-row {
-    grid-template-columns: 44px minmax(0, 1fr) 84px minmax(0, 1fr) minmax(92px, max-content);
+    grid-template-columns: 44px minmax(0, 1fr) 84px minmax(0, 1fr) minmax(100px, max-content);
   }
   .mcps-col-detail {
     display: none;
@@ -255,7 +255,7 @@
 }
 @media (max-width: 860px) {
   .mcps-row {
-    grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1fr) minmax(76px, max-content);
+    grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1fr) minmax(100px, max-content);
   }
   .mcps-col-scope {
     display: none;
