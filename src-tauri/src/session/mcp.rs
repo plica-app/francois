@@ -1,4 +1,4 @@
-//! MCP server discovery, attach/detach, and the mcp-panel commands.
+//! MCP server discovery, and the mcp-panel commands that read.
 
 use super::application::ResourceRequest;
 use super::*;
@@ -11,9 +11,8 @@ use tauri::{AppHandle, Manager, State};
 // ---------- mcp-panel commands (spec §5) ----------
 //
 // v1 note: Claude Code connects MCP servers when it runs a turn in the project
-// cwd (reported via system.init → mcp.update). `attach`/`detach` write the
-// project-scope `.mcp.json`; `reconnect` lives in the `mcp` domain. The real
-// connection state resolves on the session's next turn. The panel shows
+// cwd (reported via system.init → mcp.update). `attach`, `detach` and
+// `reconnect` live in the `mcp` domain. The real connection state resolves on the session's next turn. The panel shows
 // project-scope servers merged with the last runtime status.
 
 pub fn mcp_json_path(cwd: &str) -> std::path::PathBuf {
@@ -25,24 +24,6 @@ pub fn read_mcp_json(cwd: &str) -> Value {
         .ok()
         .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
         .unwrap_or_else(|| serde_json::json!({}))
-}
-
-/// Read `.mcp.json` for a WRITE path: absent → `{}`, valid object → it, present-but-
-/// unparseable → Err so attach/detach never clobber a malformed file (parity with
-/// skills_install's settings.json guard).
-pub fn read_mcp_json_for_write(cwd: &str) -> Result<Value, AppError> {
-    // core-architecture-wave3 FR-6: MCP_ERROR, the code both call sites stamped.
-    let failed = |m: String| AppError::new(ErrorCode::McpError, m);
-    match std::fs::read(mcp_json_path(cwd)) {
-        Ok(bytes) => match serde_json::from_slice::<Value>(&bytes) {
-            Ok(v) if v.is_object() => Ok(v),
-            _ => Err(failed(
-                "refusing to overwrite .mcp.json — it is not valid JSON".into(),
-            )),
-        },
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(serde_json::json!({})),
-        Err(e) => Err(failed(format!("could not read .mcp.json: {e}"))),
-    }
 }
 
 /// Read `~/.claude.json` (the CLI's user store; holds user-scope `mcpServers` and
@@ -90,13 +71,6 @@ pub fn project_node<'a>(cj: &'a Value, cwd: &str) -> Option<&'a Value> {
         .as_object()?
         .iter()
         .find_map(|(k, v)| path_eq(k, cwd).then_some(v))
-}
-
-pub fn write_mcp_json(cwd: &str, v: &Value) -> std::io::Result<()> {
-    std::fs::write(
-        mcp_json_path(cwd),
-        serde_json::to_vec_pretty(v).unwrap_or_default(),
-    )
 }
 
 pub fn transport_of(cfg: &Value) -> &'static str {
@@ -437,26 +411,55 @@ pub fn set_mcp_server(
     })
 }
 
-/// `mcp_reconnect` for a runtime with its own inventory. `None`: the `mcp` domain answers.
+/// A removed server is not listed any more. No event: the panel drops its own row.
+pub fn forget_mcp_server(engine: &Engine, session_id: &str, name: &str) {
+    engine.with_session_mut(session_id, |s| s.mcp.remove(name));
+}
+
+/// For a runtime with its own inventory. `None`: the `mcp` domain answers.
+fn native_mcp(
+    app: &AppHandle,
+    engine: &Engine,
+    session_id: &str,
+    request: ResourceRequest,
+) -> Option<Result<(), AppError>> {
+    let native = adapter::session_adapter(engine, session_id)
+        .and_then(|a| a.resource(app, engine, session_id, request));
+    if let Some(native) = native {
+        return Some(native.map(|_| ()));
+    }
+    let refused = engine.require_capability(session_id, "mcp").err();
+    refused.map(|(code, msg)| Err(AppError::new(code, msg)))
+}
+
 pub fn native_mcp_reconnect(
     app: &AppHandle,
     engine: &Engine,
     session_id: &str,
     name: &str,
 ) -> Option<Result<(), AppError>> {
-    let native = adapter::session_adapter(engine, session_id).and_then(|a| {
-        a.resource(
-            app,
-            engine,
-            session_id,
-            ResourceRequest::McpReconnect(name.to_string()),
-        )
-    });
-    if let Some(native) = native {
-        return Some(native.map(|_| ()));
-    }
-    let refused = engine.require_capability(session_id, "mcp").err();
-    refused.map(|(code, msg)| Err(AppError::new(code, msg)))
+    let request = ResourceRequest::McpReconnect(name.to_string());
+    native_mcp(app, engine, session_id, request)
+}
+
+pub fn native_mcp_attach(
+    app: &AppHandle,
+    engine: &Engine,
+    session_id: &str,
+    entry: &Value,
+) -> Option<Result<(), AppError>> {
+    let request = ResourceRequest::McpAttach(entry.clone());
+    native_mcp(app, engine, session_id, request)
+}
+
+pub fn native_mcp_detach(
+    app: &AppHandle,
+    engine: &Engine,
+    session_id: &str,
+    name: &str,
+) -> Option<Result<(), AppError>> {
+    let request = ResourceRequest::McpDetach(name.to_string());
+    native_mcp(app, engine, session_id, request)
 }
 
 /// Sessions as (id, cwd, account, servers heard of).
@@ -474,189 +477,6 @@ pub fn mcp_engine_with(rows: &[(&str, &str, &str, &[&str])]) -> Engine {
         engine.sessions_guard().insert(id.to_string(), session);
     }
     engine
-}
-
-#[tauri::command(async)]
-pub fn mcp_detach(
-    app: AppHandle,
-    engine: State<'_, Engine>,
-    session_id: String,
-    name: String,
-) -> IpcResult<Option<()>> {
-    if let Some(native) = adapter::session_adapter(&engine, &session_id).and_then(|a| {
-        a.resource(
-            &app,
-            &engine,
-            &session_id,
-            ResourceRequest::McpDetach(name.clone()),
-        )
-    }) {
-        return match native {
-            Ok(_) => ok(None),
-            Err(error) => error.into(),
-        };
-    }
-
-    if let Err((code, msg)) = engine.require_capability(&session_id, "mcp") {
-        return err(code, msg);
-    }
-    let Some(cwd) = engine.with_session(&session_id, |s| s.cwd.clone()) else {
-        return err(ErrorCode::SessionNotFound, "no such session");
-    };
-    // Only project-scope servers live in this project's .mcp.json. Refuse to silently
-    // edit the user's global ~/.claude.json for local/user-scope servers.
-    if let Some((_, scope)) = find_mcp_config(&cwd, &name) {
-        if scope != "project" {
-            return err(ErrorCode::McpError, format!("'{name}' is {scope}-scoped (managed globally) — remove it with `claude mcp remove {name}`"));
-        }
-    }
-    engine.with_session_mut(&session_id, |s| {
-        s.mcp.remove(&name);
-    });
-    let mut cfg = match read_mcp_json_for_write(&cwd) {
-        Ok(v) => v,
-        Err(e) => return e.into(),
-    };
-    if let Some(servers) = cfg.get_mut("mcpServers").and_then(|m| m.as_object_mut()) {
-        servers.remove(&name);
-    }
-    if let Err(e) = write_mcp_json(&cwd, &cfg) {
-        return err(
-            ErrorCode::McpError,
-            format!("could not write .mcp.json: {e}"),
-        );
-    }
-    ok(None)
-}
-
-#[tauri::command(async)]
-pub fn mcp_attach(
-    app: AppHandle,
-    engine: State<'_, Engine>,
-    session_id: String,
-    entry: Value,
-) -> IpcResult<Option<()>> {
-    if let Some(native) = adapter::session_adapter(&engine, &session_id).and_then(|a| {
-        a.resource(
-            &app,
-            &engine,
-            &session_id,
-            ResourceRequest::McpAttach(entry.clone()),
-        )
-    }) {
-        return match native {
-            Ok(_) => ok(None),
-            Err(error) => error.into(),
-        };
-    }
-
-    if let Err((code, msg)) = engine.require_capability(&session_id, "mcp") {
-        return err(code, msg);
-    }
-    let name = entry
-        .get("name")
-        .and_then(|n| n.as_str())
-        .unwrap_or("")
-        .trim()
-        .to_string();
-    if name.is_empty() {
-        return err(ErrorCode::InvalidInput, "server name is required");
-    }
-    let transport = entry
-        .get("transport")
-        .and_then(|t| t.as_str())
-        .unwrap_or("stdio");
-    let Some(cwd) = engine.with_session(&session_id, |s| s.cwd.clone()) else {
-        return err(ErrorCode::SessionNotFound, "no such session");
-    };
-
-    let mut cfg = match read_mcp_json_for_write(&cwd) {
-        Ok(v) => v,
-        Err(e) => return e.into(),
-    };
-    let servers = cfg
-        .as_object_mut()
-        .unwrap()
-        .entry("mcpServers")
-        .or_insert_with(|| serde_json::json!({}))
-        .as_object_mut();
-    let Some(servers) = servers else {
-        return err(
-            ErrorCode::McpError,
-            "malformed .mcp.json (mcpServers is not an object)",
-        );
-    };
-    if servers.contains_key(&name) {
-        return err(
-            ErrorCode::InvalidInput,
-            format!("'{name}' already exists in this project's .mcp.json"),
-        );
-    }
-
-    let secret = entry.get("secretParams").and_then(|s| s.as_object());
-    let server = if transport == "http" {
-        let url = entry
-            .get("url")
-            .and_then(|u| u.as_str())
-            .unwrap_or("")
-            .trim();
-        if url.is_empty() {
-            return err(
-                ErrorCode::InvalidInput,
-                "url is required for an http server",
-            );
-        }
-        let mut o = serde_json::json!({ "type": "http", "url": url });
-        if let Some(sec) = secret {
-            if !sec.is_empty() {
-                o["headers"] = Value::Object(sec.clone());
-            }
-        }
-        o
-    } else {
-        let cmdline = entry
-            .get("command")
-            .and_then(|c| c.as_str())
-            .unwrap_or("")
-            .trim();
-        if cmdline.is_empty() {
-            return err(
-                ErrorCode::InvalidInput,
-                "command is required for a stdio server",
-            );
-        }
-        let mut parts = cmdline.split_whitespace();
-        let cmd = parts.next().unwrap_or("");
-        let args: Vec<&str> = parts.collect();
-        let mut o = serde_json::json!({ "command": cmd, "args": args });
-        if let Some(sec) = secret {
-            if !sec.is_empty() {
-                o["env"] = Value::Object(sec.clone());
-            }
-        }
-        o
-    };
-
-    servers.insert(name.clone(), server);
-    if let Err(e) = write_mcp_json(&cwd, &cfg) {
-        return err(
-            ErrorCode::McpError,
-            format!("could not write .mcp.json: {e}"),
-        );
-    }
-
-    let info = connecting_info(&name);
-    engine.with_session_mut(&session_id, |s| {
-        s.mcp.insert(name.clone(), info.clone());
-    });
-    emit(
-        &app,
-        SessionEvent::McpUpdate {
-            session_id,
-            server: info,
-        },
-    );
-    ok(None)
 }
 
 #[cfg(test)]
