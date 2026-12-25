@@ -1,7 +1,7 @@
 //! The commands that read, reconnect, decide and trust. The others live with what they change.
 
 use super::app::{hub_of, resolve};
-use super::context::{Context, Hub};
+use super::context::{Context, ContextSpec, Hub};
 use super::{
     files, McpDecideServerInput, McpDecision, McpErrorDetail, McpManagedServer, McpManagerStatus,
     McpServerInput, McpServerPage, McpSnapshot, McpTarget, McpTargetInput, McpUnwatchInput,
@@ -99,14 +99,14 @@ pub async fn mcp_trust_folder(app: AppHandle, input: McpTargetInput) -> IpcResul
     .await
 }
 
-fn unreadable(path: &Path) -> AppError {
+pub fn unreadable(path: &Path) -> AppError {
     McpErrorDetail::UnreadableFile {
         file: path.to_string_lossy().into_owned(),
     }
     .into_error()
 }
 
-fn not_written(path: &Path) -> AppError {
+pub fn not_written(path: &Path) -> AppError {
     McpErrorDetail::WriteFailed {
         file: path.to_string_lossy().into_owned(),
     }
@@ -131,14 +131,26 @@ pub fn decide(
 ) -> Result<McpSnapshot, AppError> {
     let _lease = hub.lease(context);
     let snapshot = hub.current(context);
-    let allowed = snapshot.server(server_id).is_some_and(|s| s.actions.decide);
-    let host = context.spec.host_folder.as_deref();
-    let (true, Some(host), Some(claude_path)) = (allowed, host, files::claude_json(&context.spec))
-    else {
+    if !snapshot.server(server_id).is_some_and(|s| s.actions.decide) {
+        return Err(McpErrorDetail::NotAllowed.into_error());
+    }
+    record_decision(&context.spec, server_id, decision)?;
+    Ok(hub.reopen(context))
+}
+
+/// The files' half of a decision.
+pub fn record_decision(
+    spec: &ContextSpec,
+    server_id: &str,
+    decision: McpDecision,
+) -> Result<(), AppError> {
+    let host = spec.host_folder.as_deref();
+    let (Some(host), Some(claude_path)) = (host, files::claude_json(spec)) else {
         return Err(McpErrorDetail::NotAllowed.into_error());
     };
-
     let settings_path = local_settings_path(host);
+    let _claude = super::write::lock_file(&claude_path);
+    let _settings = super::write::lock_file(&settings_path);
     // Both are read before either is written: half a decision would be worse than none.
     let mut claude = load(&claude_path)?;
     let mut settings = load(&settings_path)?;
@@ -148,7 +160,7 @@ pub fn decide(
         McpDecision::Refuse => (&[], &name),
     };
     let own = session::cli_project_key(host);
-    let main = session::trust_key(host, &context.spec.runtime);
+    let main = session::trust_key(host, &spec.runtime);
     let mut changed = session::apply_decision(&mut claude, &own, approve, refuse, false);
     // A linked worktree reads its main folder's decisions too, and a refusal there would win.
     if session::project_node(&claude, &main).is_some() {
@@ -164,7 +176,7 @@ pub fn decide(
     if settings_changed {
         save(&settings_path, &settings)?;
     }
-    Ok(hub.reopen(context))
+    Ok(())
 }
 
 /// FR-6: the key `session_trust_folder` writes, then the list goes live.
@@ -175,6 +187,7 @@ pub fn trust(hub: &Arc<Hub>, context: &Arc<Context>) -> Result<McpSnapshot, AppE
     else {
         return Err(McpErrorDetail::NotAllowed.into_error());
     };
+    let _lock = super::write::lock_file(&path);
     load(&path)?;
     session::write_trust(&path, &session::trust_key(host, &context.spec.runtime))
         .map_err(|_| not_written(&path))?;
