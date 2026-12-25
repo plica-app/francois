@@ -248,17 +248,21 @@ pub(crate) use interactive::{
     CommandCard, HelpEntry,
 };
 pub use keep_awake::start_keep_awake;
+#[cfg(test)]
+pub(crate) use mcp::mcp_engine_with;
 pub use mcp::{
-    __cmd__mcp_attach, __cmd__mcp_detach, __cmd__mcp_detail, __cmd__mcp_list, __cmd__mcp_reconnect,
-    __cmd__mcp_registry, __tauri_command_name_mcp_attach, __tauri_command_name_mcp_detach,
+    __cmd__mcp_attach, __cmd__mcp_detach, __cmd__mcp_detail, __cmd__mcp_list, __cmd__mcp_registry,
+    __tauri_command_name_mcp_attach, __tauri_command_name_mcp_detach,
     __tauri_command_name_mcp_detail, __tauri_command_name_mcp_list,
-    __tauri_command_name_mcp_reconnect, __tauri_command_name_mcp_registry, mcp_attach, mcp_detach,
-    mcp_detail, mcp_list, mcp_reconnect, mcp_registry, mcp_servers_of, norm_path, project_node,
-    read_mcp_json,
+    __tauri_command_name_mcp_registry, mcp_attach, mcp_detach, mcp_detail, mcp_list, mcp_registry,
+    mcp_server, mcp_server_info, mcp_servers_of, mcp_session, mcp_sessions, native_mcp_reconnect,
+    norm_path, path_eq, project_node, read_mcp_json, set_mcp_server, McpSessionRow,
 };
 pub use mcp_approval::{
     __cmd__mcp_approvals, __cmd__mcp_decide, __tauri_command_name_mcp_approvals,
-    __tauri_command_name_mcp_decide, approval_state, mcp_approvals, mcp_decide, McpApprovalState,
+    __tauri_command_name_mcp_decide, apply_decision, apply_settings_decision, approval_state,
+    classify, claude_json_path, cli_project_key, fold_approvals, mcp_approvals, mcp_decide,
+    string_list, trust_accepted, McpApprovalState,
 };
 pub use models::{
     __cmd__session_models, __tauri_command_name_session_models, catalog, context_limit,
@@ -270,7 +274,7 @@ pub use models::{
 pub use project_health::{
     __cmd__session_project_health, __cmd__session_trust_folder,
     __tauri_command_name_session_project_health, __tauri_command_name_session_trust_folder,
-    session_project_health, session_trust_folder,
+    session_project_health, session_trust_folder, trust_key, write_trust,
 };
 pub use teardown::{
     dispose_session_resources, register_teardown, SessionAccountObserver, SessionTeardown,

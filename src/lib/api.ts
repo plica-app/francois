@@ -270,7 +270,7 @@ export function ipc<T>(cmd: string, args?: object, options?: InvokeOptions): Pro
  * has a single seam to intercept. Unwraps Tauri's event envelope; the demo bus
  * hands the payload over directly.
  */
-function stream<T>(channel: string, cb: (payload: T) => void): Promise<UnlistenFn> {
+export function stream<T>(channel: string, cb: (payload: T) => void): Promise<UnlistenFn> {
   if (__FRANCOIS_DEMO__) return demoListen<T>(channel, cb);
   return listen<T>(channel, (e) => cb(e.payload));
 }
