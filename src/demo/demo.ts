@@ -62,6 +62,7 @@ import {
   githubStepLogFor,
 } from './github-fixtures';
 import { cohorteSnapshot } from './cohorte-fixtures';
+import { mcpManagerDemoState, routeMcpManager, type McpManagerDemoState } from './mcp-manager-fixtures';
 
 // Every guard here and at the call sites tests the `__FRANCOIS_DEMO__` literal
 // DIRECTLY, never an exported `DEMO` const. Vite's `define` substitutes the
@@ -165,6 +166,7 @@ let demoShells: Record<string, ShellInfo[]> = {};
 let demoShellSeq = 0;
 // orchestrator: the demo orchestrators' fleets and configs (orchestrator-fixtures.ts).
 let orch: OrchestratorDemoState | null = null;
+let mcpManager: McpManagerDemoState | null = null;
 
 const find = (id: string) => sessions.find((s) => s.id === id);
 
@@ -239,6 +241,10 @@ function route(cmd: string, a: Args): unknown {
       cmd,
       a,
     );
+    if (mine !== undefined) return mine;
+  }
+  if (cmd.startsWith('mcp_')) {
+    const mine = routeMcpManager((mcpManager ??= mcpManagerDemoState()), (e) => emit('francois://mcp/event', e), cmd, a);
     if (mine !== undefined) return mine;
   }
   switch (cmd) {

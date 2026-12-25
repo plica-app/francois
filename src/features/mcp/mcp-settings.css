@@ -1,18 +1,87 @@
-/* Settings / MCP servers (Figma 23 · 140:7929, light 142:16828). Tokens only. */
+/* Settings › MCP servers (mcp-manager screen 80; Figma 498:62550, light 499:64279). Tokens only. */
 
 .mcps-page {
   display: flex;
   flex-direction: column;
   gap: var(--space-24);
+}
+.mcps-page > .settings-card,
+.mcps-page > .settings-note,
+.mcps-page > [role='status'],
+.mcps-table {
   max-width: 920px;
 }
-.mcps-page > .settings-header {
-  max-width: none;
+.mcps-header__actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-16);
+}
+.mcps-loading {
+  min-height: 56px;
+  color: var(--text-muted);
+  font: var(--type-small);
 }
 
-/* Filters: the scope track, a spacer, the health summary. */
+/* ── the account picker ── */
+.mcps-account {
+  position: relative;
+}
+.mcps-account__label {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mcps-account__menu {
+  position: absolute;
+  top: calc(100% + var(--space-4));
+  right: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  max-width: 320px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding: var(--space-4);
+  border: 1px solid var(--line-default);
+  border-radius: var(--radius-6);
+  background: var(--bg-popover);
+  box-shadow: var(--shadow-popover);
+}
+.mcps-account__item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-10);
+  border: 0;
+  border-radius: var(--radius-4);
+  outline: none;
+  background: none;
+  color: var(--text-secondary);
+  font: var(--type-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.mcps-account__item--current {
+  color: var(--text-primary);
+  font: var(--type-ui-medium);
+}
+.mcps-account__item:hover {
+  background: var(--bg-raised);
+}
+.mcps-account__item:focus {
+  background: var(--bg-selected);
+}
+.mcps-account__email {
+  color: var(--text-faint);
+  font: var(--type-small);
+}
+
+/* Filters: the scope track, a spacer, the summary. */
 .mcps-filters {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-10);
 }
@@ -28,9 +97,8 @@
   white-space: nowrap;
 }
 
-/* The table: a --line-default frame, a --bg-rail head, --bg-canvas rows
-   separated by --line-subtle. Columns follow Figma's cell widths (the 44px
-   switch column is not drawn — see the page's header comment). */
+/* The table: a --line-default frame, a --bg-rail head, --bg-canvas rows separated by --line-subtle.
+   Columns follow Figma's cell widths. */
 .mcps-table {
   display: flex;
   flex-direction: column;
@@ -40,10 +108,10 @@
 }
 .mcps-row {
   display: grid;
-  grid-template-columns: minmax(0, 250px) 90px 80px 70px minmax(0, 1fr) 92px;
+  grid-template-columns: 44px minmax(0, 240px) 84px 80px 60px minmax(0, 1fr) minmax(136px, max-content);
   align-items: center;
   min-height: 56px;
-  padding: 0 var(--space-12) 0 var(--space-16);
+  padding: 0 var(--space-12);
   border-top: 1px solid var(--line-subtle);
   background: var(--bg-canvas);
 }
@@ -59,9 +127,8 @@
 .mcps-row--failed {
   background: var(--tint-danger);
 }
-.mcps-row--off .mcps-server__name,
-.mcps-row--off .mcps-server__launch {
-  color: var(--text-faint);
+.mcps-row--off .mcps-server__name {
+  color: var(--text-muted);
 }
 .mcps-server {
   display: flex;
@@ -91,13 +158,43 @@
 .mcps-mono--muted {
   color: var(--text-muted);
 }
+.mcps-row > :first-child,
+.mcps-col-scope {
+  display: flex;
+  align-items: center;
+}
+.mcps-mono--none {
+  color: var(--text-faint);
+}
 .mcps-status {
+  min-width: 0;
+  padding-right: var(--space-12);
+  color: var(--text-secondary);
+  font: var(--type-small);
+}
+.mcps-status__line,
+.mcps-status__open {
   display: flex;
   align-items: center;
   gap: var(--space-7);
-  min-width: 0;
-  color: var(--text-muted);
-  font: var(--type-small);
+  max-width: 100%;
+  color: inherit;
+  font: inherit;
+}
+.mcps-status__open {
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-3);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.mcps-status__open:hover .mcps-status__text {
+  text-decoration: underline;
+}
+.mcps-status__open:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
 }
 .mcps-status__text {
   min-width: 0;
@@ -116,7 +213,9 @@
 }
 .mcps-action {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
+  gap: var(--space-6);
 }
 .mcps-empty {
   padding: var(--space-16);
@@ -128,4 +227,41 @@
 .mcps-error {
   color: var(--state-danger-text);
   font: var(--type-small);
+}
+
+.mcps-row:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: -2px;
+}
+
+/* Read out, never seen. */
+.mcps-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The window goes down to 720px: transport and tools leave first, then the scope. */
+@media (max-width: 1160px) {
+  .mcps-row {
+    grid-template-columns: 44px minmax(0, 1fr) 84px minmax(0, 1fr) minmax(92px, max-content);
+  }
+  .mcps-col-detail {
+    display: none;
+  }
+}
+@media (max-width: 860px) {
+  .mcps-row {
+    grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1fr) minmax(76px, max-content);
+  }
+  .mcps-col-scope {
+    display: none;
+  }
+  .mcps-page > .settings-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
 }
