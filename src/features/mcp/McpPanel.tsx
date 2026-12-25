@@ -9,13 +9,17 @@ import { useDismiss } from '../../lib/hooks/useDismiss';
 import { useSessionMeta } from '../../lib/hooks/useSessionMeta';
 import { CapabilityNotice } from '../../ui/CapabilityNotice';
 import { HintBar } from '../../ui/HintBar';
+import { Icon } from '../../ui/Icon';
+import { IconButton } from '../../ui/IconButton';
 import { LoaderCaret, Orbit } from '../../ui/Loaders';
 import { StatusDot } from '../../ui/StatusDot';
 import { approvalSummary, approveAllDecision, canReconnect, canSignIn, detailText, dotColor, hasApprovalWork, isApprovable, scopeColor, scopeText, statusLabel } from './mcp';
 import { useAttachFlow } from './useAttachFlow';
+import { managesClaudeMcp } from './server-form';
 import { useApprovals, useMcpServers } from './useMcpServers';
 import { RegistryStep } from './RegistryStep';
 import { ParamsStep } from './ParamsStep';
+import SessionServerForm from './SessionServerForm';
 import './mcp.css';
 
 // design 7a: a MAIN TAB, never a collapsible right-column card.
@@ -99,16 +103,17 @@ export default function McpPanel({ sessionId }: { sessionId: string | null }) {
           <span className="mcp-header-count">{servers.length}</span>
           {/* pi-skills-capabilities FR-4: the toolbar must agree with the body
               below it — attaching a server is exactly the `mcp` capability. */}
-          <span
+          <IconButton
+            size={24}
+            title={capability.available ? 'Add an MCP server' : (capability.reason ?? 'Add an MCP server')}
+            disabled={!sessionId || !capability.available}
             onClick={(e) => {
               e.stopPropagation();
-              if (sessionId && capability.available) setAttachOpen(true);
+              setAttachOpen(true);
             }}
-            title={capability.available ? 'attach MCP server' : (capability.reason ?? 'attach MCP server')}
-            className={sessionId && capability.available ? 'mcp-attach-btn' : 'mcp-attach-btn mcp-attach-btn--disabled'}
           >
-            +
-          </span>
+            <Icon name="plus" size={14} />
+          </IconButton>
         </div>
       </div>
 
@@ -163,7 +168,11 @@ export default function McpPanel({ sessionId }: { sessionId: string | null }) {
         />
       )}
 
-      {attachOpen && sessionId && (
+      {/* mcp-manager FR-55: screen 83 for Claude Code, today's overlay for the others until MC-11. */}
+      {attachOpen && meta && managesClaudeMcp(meta) && (
+        <SessionServerForm key={meta.id} session={meta} onClose={() => setAttachOpen(false)} />
+      )}
+      {attachOpen && sessionId && meta && !managesClaudeMcp(meta) && (
         <AttachOverlay sessionId={sessionId} existing={existingNames} onClose={() => setAttachOpen(false)} />
       )}
     </section>

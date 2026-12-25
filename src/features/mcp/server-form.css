@@ -1,0 +1,259 @@
+/* Screens 83 and 82c (Figma 499:63295, 499:64224 and their light twins). Tokens only. */
+
+.mcp-form .modal-panel {
+  max-width: calc(100vw - var(--space-32));
+  border: 1px solid var(--line-default);
+  border-radius: var(--radius-8);
+  background: var(--bg-popover);
+}
+.mcp-form__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  min-height: 0;
+  padding: var(--space-20);
+  overflow-y: auto;
+}
+.mcp-form__body--tight {
+  gap: var(--space-14);
+}
+/* The window scrolls when it is too tall; its parts keep their height. */
+.mcp-form__body > * {
+  flex-shrink: 0;
+}
+.mcp-form__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+.mcp-form__head .icon-btn,
+.mcp-form__row .icon-btn {
+  color: var(--text-muted);
+}
+.mcp-form__title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--text-primary);
+  font: var(--type-title);
+  letter-spacing: var(--tracking-title);
+  overflow-wrap: anywhere;
+}
+.mcp-form__text {
+  margin: 0;
+  color: var(--text-secondary);
+  font: var(--type-ui);
+  overflow-wrap: anywhere;
+}
+/* No track here: the three tabs sit on the window (Figma "Source"). */
+.mcp-form__tabs.tab-group {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+/* ── one field ── */
+.mcp-form__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+}
+.mcp-form__label {
+  color: var(--text-muted);
+  font: var(--type-small);
+}
+.mcp-form__input.settings-input {
+  height: 36px;
+  padding: 0 var(--space-11);
+  border-radius: var(--radius-6);
+}
+.mcp-form__input::placeholder {
+  color: var(--text-faint);
+}
+.mcp-form__input[aria-invalid='true'] {
+  border-color: var(--state-danger);
+}
+.mcp-form__input:read-only {
+  color: var(--text-muted);
+}
+.mcp-form__hint {
+  color: var(--text-muted);
+  font: var(--type-small);
+  overflow-wrap: anywhere;
+}
+.mcp-form__hint--error {
+  color: var(--state-danger-text);
+}
+.mcp-form__fixed {
+  color: var(--text-primary);
+  font: var(--type-ui);
+  overflow-wrap: anywhere;
+}
+.mcp-form__code {
+  color: var(--text-secondary);
+  font: var(--type-mono);
+  user-select: text;
+}
+.mcp-form__way-out {
+  align-self: flex-start;
+}
+
+/* ── who gets it, and the catalog: rows in one box ── */
+.mcp-form__box {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-8);
+  background: var(--bg-input);
+}
+.mcp-form__option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  width: 100%;
+  padding: var(--space-9) var(--space-12);
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+.mcp-form__option + .mcp-form__option {
+  border-top: 1px solid var(--line-subtle);
+}
+.mcp-form__option:hover {
+  background: var(--bg-card);
+}
+.mcp-form__option--on,
+.mcp-form__option--on:hover {
+  background: var(--bg-selected);
+}
+.mcp-form__option:focus-visible,
+.mcp-form__option:has(:focus-visible) {
+  outline: 2px solid var(--border-focus);
+  outline-offset: -2px;
+  border-radius: var(--radius-8);
+}
+.mcp-form__option .radio {
+  width: 12px;
+  height: 12px;
+}
+.mcp-form__option .radio--on::after {
+  inset: 0;
+}
+/* Still there for the keyboard and for screen readers. */
+.mcp-form__radio {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.mcp-form__option-title {
+  flex-shrink: 0;
+  max-width: 60%;
+  font: var(--type-ui-medium);
+  overflow-wrap: anywhere;
+}
+.mcp-form__option-detail {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-muted);
+  font: var(--type-small);
+}
+
+/* ── the folded settings ── */
+.mcp-form__fold {
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--space-6);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font: var(--type-small-medium);
+  cursor: pointer;
+}
+.mcp-form__fold:hover {
+  color: var(--text-primary);
+}
+.mcp-form__fold:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 3px;
+  border-radius: var(--radius-3);
+}
+.mcp-form__advanced {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-14);
+}
+.mcp-form__rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-14);
+}
+.mcp-form__row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.mcp-form__row-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
+  align-items: end;
+  gap: var(--space-8);
+}
+.mcp-form__row-fields > .icon-btn {
+  margin-bottom: var(--space-6);
+}
+.mcp-form__row-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+.mcp-form__check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  color: var(--text-secondary);
+  font: var(--type-small);
+  cursor: pointer;
+}
+.mcp-form__check input {
+  margin: 0;
+  accent-color: var(--action-primary);
+}
+.mcp-form__add-row {
+  align-self: flex-start;
+}
+
+/* ── what comes next ── */
+.mcp-form__live:empty {
+  /* Out of the flow, not out of the page: the region must be there before its text. */
+  position: absolute;
+}
+.mcp-form__note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  padding: var(--space-10) var(--space-12);
+  border-radius: var(--radius-8);
+  background: var(--tint-attention);
+  color: var(--text-primary);
+  font: var(--type-ui);
+}
+.mcp-form__failure {
+  margin: 0;
+  color: var(--state-danger-text);
+  font: var(--type-ui);
+  overflow-wrap: anywhere;
+}
+.mcp-form__footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-8);
+}
