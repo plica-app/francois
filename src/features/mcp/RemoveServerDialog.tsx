@@ -74,9 +74,9 @@ export default function RemoveServerDialog({ target, server, projectName, onClos
           {removeText(server, projectName, inherited)}
         </p>
         {error && (
-          <p className="mcp-sign-in__hint mcp-sign-in__hint--error" role="alert">
+          <div className="mcp-sign-in__hint mcp-sign-in__hint--error" role="alert">
             {error}
-          </p>
+          </div>
         )}
         <div className="mcp-sign-in__footer">
           <span ref={cancel}>
