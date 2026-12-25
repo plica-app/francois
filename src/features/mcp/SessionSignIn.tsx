@@ -1,7 +1,7 @@
 // mcp-manager FR-63, FR-66 — signing in to a server of a session: the one button and the one window
 // that the card, the MCP tab and the Context tab share. Always on the session's own target.
 
-import { useState, type KeyboardEvent } from 'react';
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { SessionMeta } from '../../../contract/common';
 import { editorOpenTarget } from '../../lib/api';
@@ -9,16 +9,11 @@ import { showToast } from '../../lib/toast';
 import { Button } from '../../ui/Button';
 import ClientIdDialog from './ClientIdDialog';
 import { CONNECTORS_URL } from './mcp-settings';
-import { serverDisplayName, sessionTarget, signInFromSession, signInRoute, WAITING_TEXT } from './sign-in-card';
+import { keepEnter, serverDisplayName, sessionTarget, signInFromSession, signInRoute, WAITING_TEXT } from './sign-in-card';
 import { signInInProgress } from './sign-in';
 import SignInDialog from './SignInDialog';
 import { useMcpActivity } from './useMcpManager';
 import './sign-in-card.css';
-
-/** The roster opens its row on ⏎ from a window listener: a button of ours must not also do that. */
-export function keepEnter(e: KeyboardEvent) {
-  if (e.key === 'Enter') e.stopPropagation();
-}
 
 /** Window 82, or 82c when the server wants a client ID. Drawn on the body: a transcript scrolls and clips. */
 export function SessionSignInWindow({ session, serverId, onClose }: { session: SessionMeta; serverId: string; onClose: () => void }) {

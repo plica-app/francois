@@ -13,12 +13,13 @@ import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
 import { IconButton } from '../../ui/IconButton';
 import { StateIcon } from '../../ui/StateIcon';
-import { keepEnter, SessionSignInButton, SessionSignInWindow } from './SessionSignIn';
+import { SessionSignInButton, SessionSignInWindow } from './SessionSignIn';
 import {
   closeSignInCard,
   FOLD_AFTER_MS,
   foldSignInCard,
   followSignInCard,
+  keepEnter,
   serverDisplayName,
   sessionTarget,
   signInCardView,

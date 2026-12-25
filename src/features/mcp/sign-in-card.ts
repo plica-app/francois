@@ -236,3 +236,8 @@ export async function signInFromSession(sessionId: SessionId, serverId: string):
   if (snapshotOf(state, target)?.servers.find((s) => s.id === serverId)?.status !== 'connected') return;
   put(sessionId, (s) => ({ ...s, memory: moved(s.memory, [serverId], 'asked', 'connected') }));
 }
+
+/** The roster opens its row on ⏎ from a window listener: a button of ours must not also do that. */
+export function keepEnter(e: { key: string; stopPropagation: () => void }) {
+  if (e.key === 'Enter') e.stopPropagation();
+}
