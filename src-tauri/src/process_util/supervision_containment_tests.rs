@@ -77,9 +77,7 @@ fn a_pty_child_is_contained_and_still_answers() {
 fn every_pty_launch_of_an_agent_is_contained() {
     // The person's own terminal (SHELL tab): what runs there is theirs, and a Hameau started
     // there must be able to offer missions (SECURITY.md, accepted risk).
-    // Cohorte's confirm run: a confirmed decision hands what follows to a `--detach` background
-    // drive that must outlive it, which a kill-on-close job would end (spec §6, accepted risk).
-    const OUTSIDE: [&str; 2] = ["shell/commands.rs", "cohorte/confirm.rs"];
+    const OUTSIDE: [&str; 1] = ["shell/commands.rs"];
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut offenders = Vec::new();
     let mut stack = vec![src.clone()];

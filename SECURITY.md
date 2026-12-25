@@ -232,10 +232,8 @@ These remain, by design or until a later version. Read them before turning missi
   instructions after Windows creates it. What still holds: the card, labelled "by the pipe, not
   identified", a Start that only your pointer click gives, 6 cards per hour, and the lockout
   after 3 refusals. Programs you run yourself in a SHELL tab are outside every job on purpose
-  (your terminal), so a Hameau you start there can offer missions. **Cohorte's launches are
-  outside every job**: the runs Francois starts for Cohorte and the background drives they start
-  (which must outlive the run) are in no job, so an agent Cohorte drives is outside every job and
-  passes this check.
+  (your terminal), so a Hameau you start there can offer missions. The only
+  thing Francois starts for Cohorte, its read-only ticket watch, is in a job.
 
 **Out of scope.** A malicious program already running under your own Windows account. It can do
 what you can, including talk to Francois's local pipe as if it were Hameau. The confirmation card

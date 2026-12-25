@@ -169,10 +169,8 @@ Contract: `contract/mission-offer.ts`.
   created **outside** the job by a broker — WMI `Win32_Process.Create`, the Task Scheduler
   (`schtasks`), a running Explorer or shell asked to open a file, a service — and offers from
   there; a client that exits right after connecting and whose id is reused by an older process
-  (bounded by the creation-time check). **Not in a job, and so not refused — the Cohorte
-  launches**: Cohorte's confirm runs
-  and Cohorte's runs through its CLI, with the background drives they hand off to (`--detach`),
-  which must outlive the run that started them and which a kill-on-close job would end. The PTY
+  (bounded by the creation-time check). The only Cohorte
+  launch left, the read-only `cohorte watch`, is in a job. The PTY
   launches keep a window of a few instructions
   between `spawn_command` and the job (the PTY layer creates the process; the agent CLI has not
   read its arguments yet). Not in a job by design: the SHELL tab (the person's own terminal; a
@@ -536,7 +534,7 @@ session, mission or not.
   while it keeps the focus is not seen.
 - **Not under it**, as before: one click, no delay, the text shown in full — folder trust, language servers
   (banner and palette), MCP *Approve all* (names shown, each command on its own row), Remote
-  Control's *approve & start*, the rules editor. Cohorte's own approvals are typed in a terminal.
+  Control's *approve & start*, the rules editor.
 - **The core's own no.** An *Allow* of a request marked `inputTruncated` is refused and stays parked.
 
 ## 10. The closed list of tools (PLIC-31: N-3, N-B2, N-B5)
