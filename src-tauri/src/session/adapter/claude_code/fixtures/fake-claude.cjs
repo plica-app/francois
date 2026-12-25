@@ -30,6 +30,7 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
   log({ stdin: JSON.parse(line) });
   const msg = JSON.parse(line);
   if (msg.type === 'control_request' && msg.request && msg.request.subtype === 'get_context_usage') return contextUsage(msg.request_id);
+  if (msg.type === 'control_request' && msg.request && msg.request.subtype === 'stop_task') return stopTask(msg);
   if (++lines === 1) return start();
   if (scenario === 'background' && JSON.parse(line).type === 'user') return reply();
   if (JSON.parse(line).type === 'control_response' && ++answered === expected) result();
@@ -55,6 +56,20 @@ function contextUsage(request_id) {
   };
   if (kind === 'context-slow') return setTimeout(answer, 400);
   if (kind === 'context') return answer();
+}
+
+// FRAN-180: the order CLI 2.1.357 answers `stop_task` in — the notification,
+// then the aborted tool call's own lines, then the response. An id it does not
+// know gets the very same `success` and nothing else (`stop-ignored`).
+function stopTask(msg) {
+  const { task_id } = msg.request;
+  if (scenario !== 'stop-ignored') {
+    write({ type: 'system', subtype: 'task_updated', task_id, patch: { status: 'killed' } });
+    write({ type: 'system', subtype: 'task_notification', task_id, tool_use_id: 'toolu_agent', status: 'stopped', summary: 'beat' });
+    write({ type: 'system', subtype: 'background_tasks_changed', tasks: [] });
+    write({ type: 'user', parent_tool_use_id: 'toolu_agent', agent_id: task_id, message: { role: 'user', content: [{ type: 'text', text: '[Request interrupted by user for tool use]' }] } });
+  }
+  write({ type: 'control_response', response: { subtype: 'success', request_id: msg.request_id, response: {} } });
 }
 
 // The user's reply lands in the live process: answer it, stop the stack, done.
@@ -118,6 +133,11 @@ function start() {
     write({ type: 'assistant', parent_tool_use_id: 'toolu_agent_from_before', agent_id: 'task-reviewer', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_inner', name: 'Read', input: { file_path: 'README.md' } }] } });
     write({ type: 'system', subtype: 'task_notification', task_id: 'task-reviewer', tool_use_id: 'toolu_send', status: 'completed' });
     text(0, ['review done']);
+    result();
+  } else if (scenario === 'stop-agent' || scenario === 'stop-ignored') {
+    // A background agent that outlives the turn's result, waiting to be stopped.
+    write({ type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 'task-beat', task_type: 'local_agent' }] });
+    write({ type: 'system', subtype: 'task_started', task_id: 'task-beat', tool_use_id: 'toolu_agent', description: 'beat', subagent_type: 'general-purpose', is_backgrounded: true, task_type: 'local_agent' });
     result();
   } else if (scenario === 'crash-parked') {
     // Dies with an approval still parked: the card must never outlive the process.

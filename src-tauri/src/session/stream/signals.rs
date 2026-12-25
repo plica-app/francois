@@ -245,9 +245,13 @@ mod tests {
     }
 
     fn replay(lines: &[Value]) -> Recorder {
+        replay_outcome(lines).0
+    }
+
+    fn replay_outcome(lines: &[Value]) -> (Recorder, super::super::ParseOutcome) {
         let env = Recorder::default();
         let mut frames = lines.iter().map(Value::to_string);
-        super::super::parse_frames(
+        let outcome = super::super::parse_frames(
             &env,
             "s1",
             || Ok::<_, AppError>(frames.next()),
@@ -257,7 +261,7 @@ mod tests {
             &Arc::new(AtomicBool::new(false)),
             None,
         );
-        env
+        (env, outcome)
     }
 
     fn costs(env: &Recorder) -> Vec<f64> {
@@ -270,6 +274,51 @@ mod tests {
                 _ => None,
             })
             .collect()
+    }
+
+    // ---------- FRAN-120: MCP statuses off the init line ----------
+
+    #[test]
+    fn every_init_mcp_status_is_translated_and_an_unknown_one_never_fails_the_turn() {
+        let server = |name: &str, status: Value| json!({ "name": name, "status": status });
+        let (env, outcome) = replay_outcome(&[
+            json!({ "type": "system", "subtype": "init", "session_id": "native-1",
+                "tools": ["mcp__up__one", "mcp__up__two", "mcp__auth__authenticate"],
+                "mcp_servers": [
+                    server("up", json!("connected")),
+                    server("ready", json!("ready")),
+                    server("down", json!("failed")),
+                    server("broken", json!("error")),
+                    server("auth", json!("needs-auth")),
+                    server("off", json!("disabled")),
+                    server("starting", json!("pending")),
+                    server("future", json!("brand-new-status")),
+                ] }),
+            json!({ "type": "result", "subtype": "success", "result": "done" }),
+        ]);
+        let events = env.events.lock().unwrap();
+        let seen: Vec<Value> = events
+            .iter()
+            .filter_map(|e| match e {
+                RuntimeEvent::McpObserved(server) => Some(serde_json::to_value(server).unwrap()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            seen,
+            vec![
+                json!({ "name": "up", "status": "connected", "toolCount": 2 }),
+                json!({ "name": "ready", "status": "connected", "toolCount": 0 }),
+                json!({ "name": "down", "status": "error", "errorMessage": "connection failed" }),
+                json!({ "name": "broken", "status": "error", "errorMessage": "connection failed" }),
+                json!({ "name": "auth", "status": "needsAuth" }),
+                json!({ "name": "off", "status": "disabled" }),
+                json!({ "name": "starting", "status": "connecting" }),
+                json!({ "name": "future", "status": "connecting" }),
+            ]
+        );
+        assert!(outcome.got_init && outcome.got_result);
+        assert_eq!(outcome.result_error, None);
     }
 
     // ---------- R2: unknown line kinds ----------

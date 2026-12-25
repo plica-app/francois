@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { PANE_TABS, paneStatusText } from './split-pane';
+import { PANE_TABS, paneNameTitle, paneStatusText } from './split-pane';
+
+describe('paneNameTitle', () => {
+  it('says what a narrow header dropped, then the key', () => {
+    expect(paneNameTitle('billing-retry', 'orbit', 'needs approval', '74K', 1)).toBe('billing-retry · orbit · needs approval · 74K context · ⌘2');
+  });
+
+  it('skips what the session does not have', () => {
+    expect(paneNameTitle('spike', undefined, '', '0', 0)).toBe('spike · 0 context · ⌘1');
+  });
+});
 
 describe('paneStatusText', () => {
   it('shows the live clock while a turn is in flight', () => {

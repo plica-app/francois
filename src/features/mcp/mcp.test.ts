@@ -4,12 +4,6 @@ import { describe, expect, it } from 'vitest';
 import type { McpServerInfo } from '../../../contract/common';
 import type { McpApprovalState, McpRegistryEntry } from '../../../contract/mcp-panel';
 
-it('offers native OAuth connection for pending Codex servers without a Claude rule decision', () => {
-  expect(canReconnect('pending', true)).toBe(true);
-  expect(canReconnect('pending')).toBe(false);
-  expect(isApprovable('pending', true)).toBe(false);
-  expect(detailText({ name: 'docs', status: 'pending' }, true).text).toBe('sign-in required');
-});
 import {
   approvalNames,
   approvalSummary,
@@ -18,6 +12,7 @@ import {
   buildCustomAttachRequest,
   buildRegistryAttachRequest,
   canReconnect,
+  canSignIn,
   canSubmitAttach,
   detailText,
   dotColor,
@@ -26,6 +21,7 @@ import {
   isNameTaken,
   scopeColor,
   scopeText,
+  statusLabel,
   type CustomServerForm,
 } from './mcp';
 
@@ -63,6 +59,8 @@ describe('dotColor', () => {
     expect(dotColor('connected')).toBe('var(--success)');
     expect(dotColor('connecting')).toBe('var(--warn)');
     expect(dotColor('error')).toBe('var(--error)');
+    expect(dotColor('needsAuth')).toBe('var(--state-attention)');
+    expect(dotColor('disabled')).toBe('var(--text-disabled)');
   });
 });
 
@@ -110,6 +108,46 @@ describe('detailText', () => {
       text: 'starts next turn',
       color: 'var(--text-dim)',
     });
+  });
+});
+
+describe('needsAuth / disabled (FRAN-120)', () => {
+  it('reads as a sign-in and as off, never as a handshake', () => {
+    expect(detailText({ name: 's', status: 'needsAuth' })).toEqual({
+      text: 'needs sign-in',
+      color: 'var(--state-attention-text)',
+    });
+    expect(detailText({ name: 's', status: 'disabled' })).toEqual({ text: 'off', color: 'var(--text-disabled)' });
+  });
+
+  it('is never an approval verdict, on either runtime', () => {
+    for (const nativeAuth of [false, true]) {
+      expect(isApprovable('needsAuth', nativeAuth)).toBe(false);
+      expect(isApprovable('disabled', nativeAuth)).toBe(false);
+    }
+  });
+
+  it('keeps the native Codex connect action, and offers Claude no fake reconnect', () => {
+    // Codex: reconnect runs mcpServer/oauth/login, or re-enables the server.
+    expect(canReconnect('needsAuth', true)).toBe(true);
+    expect(canReconnect('disabled', true)).toBe(true);
+    // Claude: reconnect only repaints `connecting`, the stuck row this removes.
+    expect(canReconnect('needsAuth')).toBe(false);
+    expect(canReconnect('disabled')).toBe(false);
+  });
+
+  it('offers "Connect · sign in" only where the runtime can run the login', () => {
+    expect(canSignIn('needsAuth', true)).toBe(true);
+    expect(canSignIn('needsAuth', false)).toBe(false);
+    // `pending` means "to approve" and nothing else now.
+    expect(canSignIn('pending', true)).toBe(false);
+    expect(canSignIn('error', true)).toBe(false);
+  });
+
+  it('labels the popover in words, not in contract identifiers', () => {
+    expect(statusLabel('needsAuth')).toBe('needs sign-in');
+    expect(statusLabel('disabled')).toBe('off');
+    expect(statusLabel('connected')).toBe('connected');
   });
 });
 

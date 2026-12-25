@@ -1,6 +1,5 @@
-/* permission-guardrails — what an approval shows in the approval zone, its outcome line in the
-   transcript (Figma 06 "/ Allowed once" 133:2002, 07 "/ Denied" 133:2320, 08 "/ Always allowed"
-   133:2633), plus the rules editor modal below. The card itself is ui/ask-frame.css.
+/* permission-guardrails — what an approval shows in the approval zone, the quiet actions of its
+   outcome step in the transcript (FRAN-51, ui/step-row.css), plus the rules editor modal below. The card itself is ui/ask-frame.css.
 
    Every colour is a theme token, so the light "L" frames follow without a branch. Motion: none. */
 
@@ -203,103 +202,46 @@
   font: var(--type-small);
 }
 
-/* ── resolved: one outcome line (Figma 06–08) ─────────────────────────────── */
-.pdone {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-  padding: var(--space-10) var(--space-14);
-  background: var(--bg-rail);
-  border: 1px solid var(--line-subtle);
-  border-radius: var(--radius-6);
-}
-
-.pdone--cancelled {
-  opacity: 0.7;
-}
-
-.pdone__row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-10);
-  min-width: 0;
-}
-
-.pdone__label {
-  flex-shrink: 0;
-  color: var(--text-primary);
-  font: var(--type-ui-medium);
-}
-.pdone--denied .pdone__label {
-  color: var(--state-danger-text);
-}
-
-.pdone__summary {
-  flex: 1 1 auto;
-  min-width: 0;
+/* ── the outcome row's controls: its target (opens the ask) and its actions ── */
+.pdone__summary,
+.pdone__action {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--text-muted);
-  font: var(--type-mono);
-  text-align: left;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.pdone__summary {
+  display: block;
+  max-width: 100%;
   overflow: hidden;
+  text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-button.pdone__summary {
-  cursor: pointer;
-}
-button.pdone__summary:hover {
-  color: var(--text-primary);
-}
-
-.pdone__pattern {
-  color: var(--text-primary);
-  font: var(--type-mono-small);
-  overflow-wrap: anywhere;
-}
-.pdone__rule {
-  flex: 1 1 auto;
-  min-width: 0;
-  color: var(--text-muted);
-  font: var(--type-small);
-}
-
 .pdone__action {
   display: inline-flex;
   align-items: center;
   gap: var(--space-5);
-  flex-shrink: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--text-muted);
-  font: var(--type-small);
-  cursor: pointer;
 }
-.pdone__action--strong {
-  color: var(--text-primary);
-  font: var(--type-small-medium);
-}
+.pdone__summary:hover,
 .pdone__action:hover:not(:disabled) {
   color: var(--text-primary);
-  text-decoration: underline;
 }
 .pdone__action:disabled {
   cursor: default;
   opacity: 0.6;
 }
-.pdone__summary:focus-visible,
+.pcard__tier:focus-visible,
 .pdone__action:focus-visible {
   outline: 2px solid var(--border-focus);
   outline-offset: 2px;
 }
-
-.pdone__detail {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
+/* Inside: the row clips what it truncates, an outer ring included. */
+.pdone__summary:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: -2px;
 }
 
 /* PermissionsModal (spec §8.10-14). Bespoke shell:

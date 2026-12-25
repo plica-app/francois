@@ -69,7 +69,10 @@ export function orchestratorPillText(phase: OrchestratorPhase): string | null {
   }
 }
 
-/** Orchestrator sessions whose fleet holds a pending plan — they join NEEDS YOU (FR-21). */
+/**
+ * Orchestrator sessions whose fleet holds a pending plan — they join NEEDS YOU (FR-21). This is the
+ * one trigger source: the roster, the badge, the rail and the focus walk all read it.
+ */
 export function pendingOrchestratorIds(
   sessions: readonly SessionMeta[],
   fleets: Readonly<Record<SessionId, FleetState | undefined>>,

@@ -35,8 +35,7 @@ export interface McpStatusView {
 }
 
 /** The STATUS cell: a state glyph and a sentence. */
-export function mcpStatusView(server: McpServerInfo, nativeAuth = false): McpStatusView {
-  if (nativeAuth && server.status === 'pending') return { kind: 'approval', text: 'Sign-in required', tone: 'attention' };
+export function mcpStatusView(server: McpServerInfo): McpStatusView {
   switch (server.status) {
     case 'connected':
       return { kind: 'done', text: 'Healthy', tone: 'default' };
@@ -44,6 +43,10 @@ export function mcpStatusView(server: McpServerInfo, nativeAuth = false): McpSta
       return { kind: 'running', text: 'Connecting…', tone: 'default' };
     case 'error':
       return { kind: 'failed', text: server.errorMessage ?? 'Failed', tone: 'danger' };
+    case 'needsAuth':
+      return { kind: 'approval', text: 'Needs sign-in', tone: 'attention' };
+    case 'disabled':
+      return { kind: 'idle', text: 'Off', tone: 'faint' };
     case 'pending':
       return { kind: 'approval', text: 'Needs approval', tone: 'attention' };
     case 'rejected':
@@ -55,18 +58,20 @@ export function mcpStatusView(server: McpServerInfo, nativeAuth = false): McpSta
 }
 
 /** "3 healthy · 1 failing · 1 off" — only the buckets that are present. */
-export function mcpHealthSummary(servers: McpServerInfo[], nativeAuth = false): { text: string; failing: boolean } {
+export function mcpHealthSummary(servers: McpServerInfo[]): { text: string; failing: boolean } {
   const count = (pred: (s: McpServerInfo) => boolean) => servers.filter(pred).length;
   const healthy = count((s) => s.status === 'connected');
   const failing = count((s) => s.status === 'error');
   const starting = count((s) => s.status === 'connecting' || s.status === 'approved');
   const pending = count((s) => s.status === 'pending');
-  const off = count((s) => s.status === 'rejected');
+  const signIn = count((s) => s.status === 'needsAuth');
+  const off = count((s) => s.status === 'rejected' || s.status === 'disabled');
   const parts = [
     healthy ? `${healthy} healthy` : null,
     failing ? `${failing} failing` : null,
     starting ? `${starting} starting` : null,
-    pending ? `${pending} ${pending === 1 ? 'needs' : 'need'} ${nativeAuth ? 'sign-in' : 'approval'}` : null,
+    pending ? `${pending} ${pending === 1 ? 'needs' : 'need'} approval` : null,
+    signIn ? `${signIn} ${signIn === 1 ? 'needs' : 'need'} sign-in` : null,
     off ? `${off} off` : null,
   ].filter(Boolean);
   return { text: parts.join(' · '), failing: failing > 0 };

@@ -19,6 +19,7 @@ import { useInlineDeny } from '../../lib/hooks/useInlineDeny';
 import { optionsOfTicket } from '../../lib/jira-resolve';
 import { useJiraStore } from '../../lib/jiraStore';
 import { refUid } from '../../lib/ticket-uid';
+import { runningAgentsLine } from '../../lib/live-agents';
 import { askReasonLine } from '../../lib/permission-actions';
 import { othersWaiting, othersWaitingText, type RosterAsk } from '../../lib/rosterStore';
 import { useStore } from '../../lib/store';
@@ -51,12 +52,11 @@ interface BodyProps {
 
 export function RosterRow({ session, state, ctx }: { session: SessionMeta; state: SessionState; ctx: RosterRowContext }): JSX.Element {
   const parked = useStore((s) => (session.status === 'awaiting_approval' ? s.pendingAsks.get(session.id)?.[0] : undefined));
-  const cohorteAsk = ctx.cohorte.bySession.get(session.id)?.line ?? null;
   if (session.orchestrator) {
-    return <ConductorCard session={session} state={state} ctx={ctx} note={cohorteAsk} ask={parked ? <AskBody key={parked.blockId} session={session} parked={parked} /> : null} />;
+    return <ConductorCard session={session} state={state} ctx={ctx} ask={parked ? <AskBody key={parked.blockId} session={session} parked={parked} /> : null} />;
   }
   const nested = ctx.ticketNested.has(session.id);
-  const tone = state !== 'attention' ? null : session.status === 'error' && !cohorteAsk ? 'danger' : 'attention';
+  const tone = state !== 'attention' ? null : session.status === 'error' ? 'danger' : 'attention';
   const motion = ctx.motionOf(session.id);
   // A ticket row leads with its key + summary; a nested one reads as a plain row.
   const ticket: TicketLine = { keyed: session.ticket !== undefined && !nested, noTicket: ctx.ticketMode && !session.ticket };
@@ -74,7 +74,7 @@ export function RosterRow({ session, state, ctx }: { session: SessionMeta; state
         }}
       >
         {state === 'attention' ? (
-          <AttentionRow {...body} parked={parked} cohorteAsk={cohorteAsk} />
+          <AttentionRow {...body} parked={parked} />
         ) : state === 'running' ? (
           <RunningRow {...body} />
         ) : (
@@ -85,14 +85,14 @@ export function RosterRow({ session, state, ctx }: { session: SessionMeta; state
   );
 }
 
-function AttentionRow({ session, ctx, ticket, parked, cohorteAsk }: BodyProps & { parked: RosterAsk | undefined; cohorteAsk: string | null }) {
+function AttentionRow({ session, ctx, ticket, parked }: BodyProps & { parked: RosterAsk | undefined }) {
   const question = useStore((s) => s.pendingQuestions.get(session.id)?.[0]?.text ?? null);
   const ticketLine = useTicketLine(session, ticket, false, null);
   return (
     <>
       <ProjectTile
         {...ctx.tileOf(session)}
-        state={cohorteAsk && !parked ? 'approval' : stateKindForStatus(session.status)}
+        state={stateKindForStatus(session.status)}
         stateTitle={sessionStateLabel(session.status)}
       />
       <div className="roster-row__body">
@@ -103,8 +103,8 @@ function AttentionRow({ session, ctx, ticket, parked, cohorteAsk }: BodyProps & 
           <AskBody key={parked.blockId} session={session} parked={parked} />
         ) : (
           <AttentionNote
-            text={cohorteAsk ?? attentionNote(session, question)}
-            kind={cohorteAsk ? 'note' : session.status === 'error' ? 'danger' : session.status === 'awaiting_input' ? 'question' : 'note'}
+            text={attentionNote(session, question)}
+            kind={session.status === 'error' ? 'danger' : session.status === 'awaiting_input' ? 'question' : 'note'}
           />
         )}
         {!parked && <OthersWaiting id={session.id} />}
@@ -176,14 +176,13 @@ function OthersWaiting({ id }: { id: string }) {
 function RunningRow({ session, ctx, ticket }: BodyProps) {
   const since = useStore((s) => s.runningSince.get(session.id));
   const activity = useStore((s) => s.sessionActivity.get(session.id) ?? null);
-  // jira-cohorte-bridge FR-9c: a host reads `cohorte · <stage> · <drive>` — unless it runs a turn
-  // of its own, whose activity wins.
-  const live = session.status === 'running' || session.status === 'starting';
-  const hostLine = live ? null : (ctx.cohorte.hostLines.get(session.id) ?? null);
   // audit C4: a turn waiting out a provider retry is not working — say so.
   const retry = activeRetry(session);
   const retryLine = retry ? retrySubLine(retry, ctx.now) : null;
-  const ticketLine = useTicketLine(session, ticket, false, retryLine ?? activity);
+  const agents = ctx.derived.get(session.id)?.runningAgentCount ?? 0;
+  // Between tools, or once its own turn ended, the subagents are what the session is doing.
+  const agentsLine = activity === null ? runningAgentsLine(agents) : null;
+  const ticketLine = useTicketLine(session, ticket, false, retryLine ?? activity ?? agentsLine);
   const step = splitActivity(activity ?? '');
   return (
     <>
@@ -193,21 +192,19 @@ function RunningRow({ session, ctx, ticket }: BodyProps) {
           session={session}
           ctx={ctx}
           keyed={ticket.keyed}
-          agents={ctx.derived.get(session.id)?.runningAgentCount ?? 0}
+          agents={agents}
           clock={since !== undefined ? formatElapsed(ctx.now - since) : formatRelativeTime(session.lastActivityAt, ctx.now)}
           live
         />
         <ViaLine text={ctx.placement.via.get(session.id)} />
-        {hostLine ? (
-          <div className="roster-row__sub truncate">{hostLine}</div>
-        ) : retryLine ? (
+        {retryLine ? (
           <div className="roster-row__step roster-row__step--retry">
             <span className="truncate">{ticketLine ?? retryLine}</span>
           </div>
         ) : (
           <div className="roster-row__step">
-            {ticketLine ? (
-              <span className="truncate">{ticketLine}</span>
+            {ticketLine ?? agentsLine ? (
+              <span className="truncate">{ticketLine ?? agentsLine}</span>
             ) : (
               <>
                 {step.verb && <span>{step.verb}</span>}
@@ -229,7 +226,6 @@ function RunningRow({ session, ctx, ticket }: BodyProps) {
 function SettledRow({ session, ctx, ticket, motion, archived }: BodyProps & { motion: RosterMotionKind | null; archived: boolean }) {
   const work = workLine(ctx.derived.get(session.id));
   const ticketLine = useTicketLine(session, ticket, true, null);
-  const line = ctx.cohorte.hostLines.get(session.id) ?? ticketLine;
   const unseen = useStore((s) => s.unseenTurns[session.id] === true);
   return (
     <>
@@ -249,7 +245,7 @@ function SettledRow({ session, ctx, ticket, motion, archived }: BodyProps & { mo
           clock={formatRelativeTime(session.lastActivityAt, ctx.now)}
         />
         <ViaLine text={ctx.placement.via.get(session.id)} />
-        {line && <div className="roster-row__sub truncate">{line}</div>}
+        {ticketLine && <div className="roster-row__sub truncate">{ticketLine}</div>}
         {work && <DiffStat work={work} />}
       </div>
     </>

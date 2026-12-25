@@ -70,8 +70,8 @@ feature attributes those asks to the run and lets the user answer them **from th
 
 ## 3. User stories / flows
 
-1. **Watch a fan-out.** A `cohorte-cycle` card is running in pane [6]. The user clicks
-   it: a `⇉ cohorte-cycle` tab opens after SHELL. The left column lists the agents that
+1. **Watch a fan-out.** A `review-cycle` card is running in pane [6]. The user clicks
+   it: a `⇉ review-cycle` tab opens after SHELL. The left column lists the agents that
    have started, each with a bar showing its span; new agents append and bars extend as
    the run proceeds. The header counts `7 agents · 3 running` and totals the tokens.
 2. **Read one agent.** The user clicks the `frontend` row. The right column becomes that

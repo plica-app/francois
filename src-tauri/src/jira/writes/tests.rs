@@ -622,8 +622,7 @@ fn no_other_core_path_calls_a_write_method() {
             .to_string_lossy()
             .replace('\\', "/");
         // `*_tests.rs` are `#[cfg(test)] #[path]` modules: test code only.
-        // `writes/` holds the module's children (the mirror's writes). `named_client.rs` is a
-        // `JiraClient` over another one.
+        // `writes/` holds the module's tests. `named_client.rs` is a `JiraClient` over another one.
         if rel == "jira/writes.rs"
             || rel == "jira/named_client.rs"
             || rel.starts_with("jira/writes/")
@@ -646,32 +645,6 @@ fn no_other_core_path_calls_a_write_method() {
         }
     }
     assert!(offenders.is_empty(), "{offenders:?}");
-}
-
-/// jira-cohorte-bridge FR-10: a cohorte-driven ticket's writes are refused as
-/// `skipped / cohorte`, one result per requested line, and the wire says `cohorte`.
-#[test]
-fn a_cohorte_driven_ticket_skips_every_write_with_reason_cohorte() {
-    let lines = HandBackLines {
-        transition: true,
-        comment: Some("done".into()),
-        worklog_seconds: None,
-    };
-    for (why, wire) in [
-        (WriteReason::Cohorte, "cohorte"),
-        (WriteReason::Ambiguous, "ambiguous"),
-    ] {
-        let out = hand_back_skipped(&lines, why, 9);
-        assert_eq!(out.len(), 2);
-        assert!(out
-            .iter()
-            .all(|r| r.outcome == WriteOutcome::Skipped && r.reason == Some(why)));
-        assert_eq!(out[1].kind, JiraWriteKind::HandBackComment);
-        assert_eq!(
-            serde_json::to_value(start_skipped(why, 3)).unwrap(),
-            json!({"kind": "startTransition", "outcome": "skipped", "reason": wire, "at": 3})
-        );
-    }
 }
 
 // ---- which account writes (jira-multi-account FR-46, FR-47) ----

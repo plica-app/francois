@@ -3,7 +3,7 @@
 use super::*;
 use crate::ipc::ErrorCode;
 
-use crate::ipc::{err, ok, IpcResult};
+use crate::ipc::{err, ok, AppError, IpcResult};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -272,7 +272,12 @@ pub fn fill_step_meta(
 
 /// FR-11 liveness self-heal: observed inner activity outranks an inferred
 /// completion. Emitted BEFORE the steps of the line that triggered it.
+/// Not after a confirmed stop: the aborted tool call's lines land after the
+/// CLI's `stopped` notice (FRAN-180).
 pub fn revive_agent(s: &mut Session, agent_id: &str) -> Vec<AgentEmission> {
+    if s.agents_stopped.contains(agent_id) {
+        return Vec::new();
+    }
     match s.agents.get_mut(agent_id) {
         Some(a) if a.status != "running" => {
             a.status = "running".into();
@@ -322,6 +327,9 @@ pub fn apply_dispatch_result(
     let Some(background) = s.agents.get(agent_id).map(|a| a.background) else {
         return Vec::new();
     };
+    if s.agents_stopped.contains(agent_id) {
+        return Vec::new(); // FRAN-180: its `stopped` notice already closed it
+    }
     if background {
         // FR-5: remember the ack text for FR-14 matching, note it in the trail.
         let ack: String = result_text.trim().chars().take(200).collect();
@@ -608,9 +616,9 @@ pub fn finalize_agents(s: &mut Session, errored: bool, at: u64) -> Vec<AgentEmis
     out
 }
 
-/// FR-18: kill is local bookkeeping — the harness-side agent is not interrupted,
-/// so FR-11 may legitimately resurrect the card. That is the honest reading.
-pub fn apply_kill(s: &mut Session, agent_id: &str, at: u64) -> Vec<AgentEmission> {
+/// Close a row that has no agent behind it (`agents_dispatch`'s placeholder).
+/// A real subagent is stopped through its runtime instead (agent_stop.rs).
+pub fn dismiss_agent(s: &mut Session, agent_id: &str, at: u64) -> Vec<AgentEmission> {
     if !s.agents.contains_key(agent_id) {
         return Vec::new();
     }
@@ -618,8 +626,8 @@ pub fn apply_kill(s: &mut Session, agent_id: &str, at: u64) -> Vec<AgentEmission
         a.status = "error".into();
         a.ended_at = Some(at);
     }
-    let out = push_step(s, agent_id, "notice", None, "killed from the panel", at);
-    evict_old_agents(s); // FR-11: kill always completes the agent
+    let out = push_step(s, agent_id, "notice", None, "dismissed", at);
+    evict_old_agents(s); // FR-11: this completes the agent
     out
 }
 
@@ -709,8 +717,8 @@ pub fn handle_task_notification(env: &dyn SessionEnv, session_id: &str, v: &Valu
 // Claude Code subagent execution (a crafted Task turn) is a session-engine
 // enhancement the panel spec explicitly boxes as out of its scope. Real
 // subagents Claude spawns via the Task tool during a turn still appear through
-// the normal content_block_start(Task) path. `kill` marks the agent errored and
-// emits agent.update; it cannot halt an in-turn Claude subagent in v1.
+// the normal content_block_start(Task) path. `kill` stops the agent through its
+// runtime and answers once that is confirmed (agent_stop.rs, FRAN-180).
 
 #[tauri::command(async)]
 pub fn agents_list(engine: State<'_, Engine>, session_id: String) -> IpcResult<Vec<AgentInfo>> {
@@ -792,67 +800,55 @@ pub fn agents_dispatch(
     ok(DispatchOutput { agent_id })
 }
 
-#[tauri::command(async)]
-pub fn agents_kill(
-    app: AppHandle,
-    engine: State<'_, Engine>,
-    agent_id: String,
-) -> IpcResult<Option<()>> {
+/// `async fn` + `spawn_blocking`: a stop waits for the runtime's confirmation,
+/// and "Stop all" sends several at once — none may hold an async-runtime worker.
+#[tauri::command]
+pub async fn agents_kill(app: AppHandle, agent_id: String) -> IpcResult<Option<()>> {
+    let job = move || kill_agent(&app, agent_id);
+    match tauri::async_runtime::spawn_blocking(job).await {
+        Ok(result) => result.map(|_| None).into(),
+        Err(e) => err(ErrorCode::Internal, format!("stop failed: {e}")),
+    }
+}
+
+fn kill_agent(env: &dyn SessionEnv, agent_id: String) -> Result<(), AppError> {
+    let engine = env.engine();
     let session_id = {
         let map = engine.sessions.lock().unwrap_or_else(|p| p.into_inner());
         map.values()
             .find(|s| s.agents.contains_key(&agent_id))
             .map(|s| s.id.clone())
-    };
-    let Some(session_id) = session_id else {
-        return err(ErrorCode::AgentNotFound, "no such agent");
-    };
-    if let Err((code, msg)) = engine.require_capability(&session_id, "subagents") {
-        return err(code, msg);
     }
-    if adapter::session_adapter(&engine, &session_id).is_some_and(|a| a.owns_subagent_lifecycle()) {
-        let resource = engine
-            .with_session(&session_id, |s| {
-                s.session_runtime
-                    .as_ref()
-                    .map(|binding| binding.runtime.clone())
-            })
-            .flatten();
-        return match resource {
-            Some(resource) => resource
-                .resource(crate::session::application::ResourceRequest::AgentStop(
-                    agent_id,
-                ))
-                .map(|_| None::<()>)
-                .into(),
-            None => err(
+    .ok_or_else(|| AppError::new(ErrorCode::AgentNotFound, "no such agent"))?;
+    engine
+        .require_capability(&session_id, "subagents")
+        .map_err(|(code, msg)| AppError::new(code, msg))?;
+    if !adapter::session_adapter(engine, &session_id).is_some_and(|a| a.owns_subagent_lifecycle()) {
+        return super::agent_stop::stop_tracked_agent(
+            env,
+            &session_id,
+            &agent_id,
+            super::agent_stop::STOP_CONFIRM_TIMEOUT,
+        );
+    }
+    let resource = engine
+        .with_session(&session_id, |s| {
+            s.session_runtime
+                .as_ref()
+                .map(|binding| binding.runtime.clone())
+        })
+        .flatten()
+        .ok_or_else(|| {
+            AppError::new(
                 ErrorCode::RuntimeUnavailable,
                 "Reconnect this Codex session before stopping its agent",
-            ),
-        };
-    }
-    // async-agents FR-18: status 'error' + endedAt + a `killed from the panel`
-    // notice step. The harness-side background agent is NOT interrupted (v1), so
-    // FR-11 may legitimately resurrect the card if it keeps emitting.
-    let found = {
-        let mut map = engine.sessions.lock().unwrap_or_else(|p| p.into_inner());
-        let mut found = None;
-        for s in map.values_mut() {
-            if s.agents.contains_key(&agent_id) {
-                let sid = s.id.clone();
-                found = Some((sid, apply_kill(s, &agent_id, now_ms())));
-                break;
-            }
-        }
-        found
-    };
-    match found {
-        None => err(ErrorCode::AgentNotFound, "no such agent"),
-        Some((session_id, ems)) => {
-            emit_agent_emissions(&app, &session_id, ems);
-            ok(None)
-        }
-    }
+            )
+        })?;
+    resource
+        .resource(crate::session::application::ResourceRequest::AgentStop(
+            agent_id,
+        ))
+        .map(|_| ())
 }
 
 /// `francois:agents:activity` (async-agents §5) — the agent's bounded activity
@@ -1664,23 +1660,23 @@ mod tests {
     }
 
     #[test]
-    fn kill_appends_notice_step() {
-        // FR-18: kill is bookkeeping — status error, endedAt, and an honest notice.
+    fn dismiss_appends_notice_step() {
+        // status error, endedAt, and an honest notice.
         let mut s = test_session();
         mint_agent(&mut s, "a1", "explorer", "toolu_1", true);
-        let ems = apply_kill(&mut s, "a1", 9_000);
+        let ems = dismiss_agent(&mut s, "a1", 9_000);
         let a = s.agents.get("a1").unwrap();
         assert_eq!(a.status, "error");
         assert_eq!(a.ended_at, Some(9_000));
         let steps = emitted_steps(&ems);
         assert_eq!(steps.len(), 1);
-        assert_eq!(steps[0].label, "killed from the panel");
+        assert_eq!(steps[0].label, "dismissed");
         // agent.step FIRST, then its agent-tab notice block, then agent.update (FR-4).
         assert!(matches!(ems[0], AgentEmission::Step { .. }));
         assert!(matches!(ems[1], AgentEmission::Block { .. }));
         assert!(matches!(ems[2], AgentEmission::Update { .. }));
         assert_eq!(emitted_updates(&ems).len(), 1);
-        assert!(apply_kill(&mut s, "nope", 9_000).is_empty());
+        assert!(dismiss_agent(&mut s, "nope", 9_000).is_empty());
     }
 
     #[test]

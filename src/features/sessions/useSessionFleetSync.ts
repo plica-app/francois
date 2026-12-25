@@ -5,6 +5,7 @@ import { statusTransitionKind, type ActivityKind } from '../../../contract/overv
 import { diffGetSummary, getTranscript, onDiffEvent, sessionList } from '../../lib/api';
 import { captureSessionHydration, subscribeSessionEvents } from '../../lib/session-events';
 import { parkSteps, settleStep, startStep, stopSteps } from '../../lib/session-steps';
+import { workingSince } from '../../lib/live-agents';
 import { useStore } from '../../lib/store';
 import { clearDraft } from '../../lib/composer-draft';
 import { clearChips } from '../../lib/context-chips';
@@ -12,6 +13,7 @@ import { clearPending, resolvePrompt } from '../../lib/pending-queue';
 import { prunePaletteSession } from '../palette/paletteData';
 import { useShellStore } from '../../lib/shellStore';
 import { activityLabel } from './activity';
+import { rosterProbe } from './roster-probes';
 import { pendingQuestionIn, QUESTION_TAIL, questionText, retiresQuestion } from './roster-question';
 import { handleSessionEvent, type SessionEventContext } from './sessionEventHandler';
 
@@ -144,6 +146,11 @@ export function useSessionFleetSync(): SessionFleetSync {
     });
   };
 
+  const syncWorkingClock = (id: string, status: SessionStatus) => {
+    const st = useStore.getState();
+    markRunningSince(id, workingSince(status, st.derived.get(id)?.runningAgentCount ?? 0, st.runningSince.get(id), Date.now()));
+  };
+
   const updateDerived = (id: string, partial: Partial<SessionDerived>) => mergeDerived(id, partial);
 
   const dropDerived = (id: string) => {
@@ -171,7 +178,7 @@ export function useSessionFleetSync(): SessionFleetSync {
   // The full summary — file count AND the line totals design 12b's settled row
   // shows. Failure leaves all three null, which renders as "unknown", not zero.
   const readDiff = (id: string) => {
-    void diffGetSummary(id).then((res) => {
+    void rosterProbe(() => diffGetSummary(id)).then((res) => {
       if (res.ok) {
         updateDerived(id, {
           fileCount: res.data.files.length,
@@ -285,10 +292,9 @@ export function useSessionFleetSync(): SessionFleetSync {
         // went busy and keeps running ACROSS a parked approval — the process is
         // still alive and the clock is what says how long it has been waiting.
         // Settling stops it and retires the activity line with it.
-        if (isBusyStatus(status)) {
-          if (!useStore.getState().runningSince.has(sessionId)) markRunningSince(sessionId, Date.now());
-        } else {
-          markRunningSince(sessionId, null);
+        // Subagents that outlive the turn keep it going (workingSince).
+        syncWorkingClock(sessionId, status);
+        if (!isBusyStatus(status)) {
           setSessionActivity(sessionId, null);
           updateSessionSteps(sessionId, stopSteps);
           // design 12b: a SETTLED row is the only one that shows +/− line totals,
@@ -353,6 +359,7 @@ export function useSessionFleetSync(): SessionFleetSync {
         }
         m.set(agent.id, agent.status);
         updateDerived(agent.sessionId, { runningAgentCount: countRunning(m) }); // FR-5
+        if (!isBusyStatus(owner.status)) syncWorkingClock(agent.sessionId, owner.status);
         // overview: an agent SETTLING is feed-worthy; its intermediate updates
         // (every step re-emits) are not — hence the transition guard.
         if (prevStatus !== agent.status) {

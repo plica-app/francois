@@ -1,10 +1,6 @@
-/* session-questions — the question card, drawn to Graphite & Signal
-   (Figma 02 "Question / Pending" 132:857, 03 "Question / Answered" 132:1204).
-
-   Pending: a violet-tinted card (the session is blocked on YOU — attention),
-   head · title · options · "Something else" · foot. Answered: one quiet
-   rail-surface record per question. Every colour is a theme token, so the
-   light frames (142:9095 / 142:9532) follow without a branch.
+/* session-questions — what a question shows in the approval zone (PLIC-31): its
+   options and "Something else". The card is ui/ask-frame.css, the `Answered` step
+   ui/step-row.css. Every colour is a theme token, so the light theme follows.
 
    Motion: none — no @keyframes, no animation, no transition (state changes are
    instant swaps, spec §8). */
@@ -148,64 +144,4 @@
 }
 .qcard__other-input:disabled {
   cursor: default;
-}
-
-/* ── answered / cancelled record (Figma 03) ───────────────────────────────── */
-.qdone {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-10);
-  padding: var(--space-12) var(--space-14);
-  background: var(--bg-rail);
-  border: 1px solid var(--line-subtle);
-  border-radius: var(--radius-6);
-}
-
-.qdone--cancelled {
-  opacity: 0.7;
-}
-
-.qdone__item {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-}
-
-.qdone__head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-}
-
-.qdone__q {
-  flex: 1 1 auto;
-  min-width: 0;
-  color: var(--text-muted);
-  font: var(--type-ui);
-}
-
-.qdone__meta {
-  flex-shrink: 0;
-  color: var(--text-faint);
-  font: var(--type-mono-small);
-}
-
-.qdone__answer {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-8);
-  /* Under the question text, past the 14px glyph + 8px gap. */
-  padding-left: 22px;
-}
-
-.qdone__value {
-  color: var(--text-primary);
-  font: var(--type-ui-medium);
-  overflow-wrap: anywhere;
-}
-
-.qdone__note {
-  flex-shrink: 0;
-  color: var(--text-faint);
-  font: var(--type-small);
 }

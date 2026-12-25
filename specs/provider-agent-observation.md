@@ -1,7 +1,7 @@
 ---
 id: provider-agent-observation
 title: "06 · Sous-agents : suivi et conversations"
-status: superseded
+status: abandoned
 superseded_by: provider-agent-control
 branch: feat/provider-agent-observation
 created: 2026-09-17

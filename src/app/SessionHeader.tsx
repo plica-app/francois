@@ -29,14 +29,13 @@ import { RemoteControlBadge } from '../features/remote/RemoteControlBadge';
 import { activeRetry, retryLabel } from '../features/sessions/retry-status';
 import { worktreeChipLabel } from '../features/sessions/worktree';
 import { TicketKey } from '../features/jira/TicketKey';
-import { hostHeaderLine } from '../features/cohorte/host-line';
-import { useHostFeature } from '../features/cohorte/useHostFeature';
 import { formatActiveMs, ticketActiveMs } from '../features/jira/ticket-roster';
 import { useJiraStore } from '../lib/jiraStore';
 import { refUid } from '../lib/ticket-uid';
 import { agentTabLabel, tabIdFor, type AgentTabRef } from '../lib/agent-tab';
 import { orchestratorSetPaused, orchestratorStopAll, sessionInterrupt } from '../lib/api';
 import { useElapsedClock } from '../lib/hooks/useElapsedClock';
+import { shownStatus } from '../lib/live-agents';
 import { useTimedError } from '../lib/hooks/useTimedError';
 import { useOrchestratorStore } from '../lib/orchestratorStore';
 import { useWindowWidth } from '../lib/hooks/useWindowWidth';
@@ -79,6 +78,7 @@ export default function SessionHeader({
   // The clock ticks only while the focused session's turn is in flight, and only
   // here — ticking it at the tree's root re-rendered every mounted pane.
   const busy = active !== null && isBusyStatus(active.status);
+  const runningAgents = useStore((s) => (active ? (s.derived.get(active.id)?.runningAgentCount ?? 0) : 0));
   // orchestrator FR-21/FR-26: the fleet and the siblings its pill reads — only for an orchestrator.
   const isOrchestrator = active?.orchestrator !== undefined;
   const fleet = useOrchestratorStore((s) => (active && isOrchestrator ? s.fleets[active.id] : undefined));
@@ -94,8 +94,6 @@ export default function SessionHeader({
   const ticketUid = active?.ticket ? refUid(active.ticket) : undefined;
   const activeMs = ticketActiveMs(useJiraStore((s) => (ticketUid ? s.work[ticketUid] : undefined)));
   const toggleSessionPanel = useStore((s) => s.toggleSessionPanel);
-  // jira-cohorte-bridge FR-9c: a host's second line follows its cohorte feature.
-  const host = useHostFeature(active);
   // Split panes carry their own tab strips; a view control here would be a third,
   // ambiguous one, so it steps aside while split.
   const split = useStore((s) => s.extraPanes.length > 0);
@@ -124,14 +122,17 @@ export default function SessionHeader({
   }
 
   const elapsedMs = busy ? clockNow - active.startedAt : Math.max(0, active.lastActivityAt - active.startedAt);
-  const kind = stateKindForStatus(active.status);
+  // Its turn may be over while its subagents still work: the chip says so, Stop follows the turn.
+  const shown = shownStatus(active.status, runningAgents);
+  const agentsOnly = shown !== active.status;
+  const kind = stateKindForStatus(shown);
   const retry = activeRetry(active);
   const meta = active.orchestrator
     ? (() => {
         const crumb = orchestratorCrumb(active, projects);
         return { branch: crumb, text: crumb, title: crumb };
       })()
-    : sessionMetaLine(active, home, active.worktree ? worktreeChipLabel(active.worktree) : null, host ? hostHeaderLine(host.state.feature) : null);
+    : sessionMetaLine(active, home, active.worktree ? worktreeChipLabel(active.worktree) : null);
 
   return (
     <div className="session-header-box">
@@ -180,9 +181,10 @@ export default function SessionHeader({
           ) : (
             <span className={`session-header__state session-header__state--${kind}`}>
               <StateIcon kind={kind} size={11} />
-              {sessionStateLabel(active.status)}
+              {sessionStateLabel(shown)}
+              {agentsOnly && ` · ${runningAgents} ${runningAgents === 1 ? 'subagent' : 'subagents'}`}
               {busy && ` · ${formatElapsed(elapsedMs)}`}
-              {!busy && activeMs !== null && ` · ${formatActiveMs(activeMs)} active`}
+              {!busy && !agentsOnly && activeMs !== null && ` · ${formatActiveMs(activeMs)} active`}
             </span>
           )}
         </div>

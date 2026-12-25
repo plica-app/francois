@@ -5,11 +5,12 @@ import type { EditorId } from '../../../contract/open-in-vscode';
 import { filterSessionsInProject } from '../../lib/session-scope';
 import { sessionOpenInEditor, sessionRemove, sessionWorktreeStatus } from '../../lib/api';
 import { useElapsedClock } from '../../lib/hooks/useElapsedClock';
+import { withShownStatus } from '../../lib/live-agents';
 import { conductingOrchestratorIds, rosterAttentionIds } from '../../lib/orchestrator-attention';
 import { useOrchestratorStore } from '../../lib/orchestratorStore';
 import { focusedSessionId, MAX_PANES, paneCount, paneIndicesOf } from '../../lib/layoutStore';
 import { EMPTY_PANEL_COUNTS, type CountedPane } from '../../lib/panelCountsStore';
-import { abbreviate, pathKey } from '../../lib/path';
+import { abbreviate } from '../../lib/path';
 import { projectHue, projectMonogram } from '../../lib/project-tile';
 import { useStore } from '../../lib/store';
 import { AdoptCloudButton } from '../cloud-sessions/AdoptCloudButton';
@@ -21,6 +22,7 @@ import { FilterInput } from './FilterInput';
 import { loadCollapsedTiers, persistCollapsedTiers, withGroupTiers } from './group-tier';
 import { placeOrchestratorChildren } from './orchestrator-placement';
 import { placeTicketSessions } from './ticket-placement';
+import { foldTrees, loadCollapsedTrees, persistCollapsedTrees, toggleCollapsedTree } from './tree-fold';
 import { fleetPulse, type PulseSegment } from './fleet-pulse';
 import { FleetPulse } from './FleetPulse';
 import { childWorktreeOf, fleetChildren, fleetProblemsMessage, removeFleetChildren, type FleetCheck, type FleetRemovalProblem } from './fleet-removal';
@@ -31,7 +33,7 @@ import { hydrateTicketWork, listScope, useJiraStore } from '../../lib/jiraStore'
 import { pickUpCountLabel, rosterTicketMode } from '../jira/ticket-roster';
 import { requestTicketTask } from '../jira/ticket-task-request';
 import type { RosterRowContext } from './roster-context';
-import { groupKeyFor, pathLeaf, sortSessionsByProject } from './roster-groups';
+import { groupKeyFor, sortSessionsByProject } from './roster-groups';
 import { paneBadgeLabel } from './roster-row';
 import { RosterGate } from './RosterGate';
 import { SessionContextMenu, type MenuState } from './SessionContextMenu';
@@ -42,9 +44,6 @@ import {
     loadCollapsedStates,
     persistCollapsedStates,
 } from './state-groups';
-import { openFeature } from '../cohorte/actions';
-import { isCohorteTab } from '../cohorte/tab';
-import { useCohorteRoster } from '../cohorte/useCohorteRoster';
 import { StateRosterBody } from './StateRosterBody';
 import { useRosterPulls } from './useRosterPulls';
 import { useRosterMotion } from './useRosterMotion';
@@ -102,6 +101,8 @@ export default function Sidebar({ home }: { home: string }) {
   // dashboard reads the same numbers and a second subscription would double
   // every diff seed.
   const derived = useStore((s) => s.derived);
+  // As painted: a session whose turn ended reads RUNNING while its subagents work.
+  const shownSessions = useMemo(() => withShownStatus(sessions, derived), [sessions, derived]);
   // An open PR on a session's branch marks its row; archived rows are not probed.
   const liveSessions = useMemo(() => sessions.filter((s) => s.status !== 'done'), [sessions]);
   const pulls = useRosterPulls(liveSessions);
@@ -132,38 +133,37 @@ export default function Sidebar({ home }: { home: string }) {
   // On "All projects" the rows cluster by project inside each state band, so
   // one repo's sessions sit together instead of interleaving with the others.
   const inScope = useMemo(() => {
-    const visible = visibleSessions(sessions, activeProjectId, sidebarFilter);
+    const visible = visibleSessions(shownSessions, activeProjectId, sidebarFilter);
     return activeProjectId === null ? sortSessionsByProject(visible, projects) : visible;
-  }, [sessions, activeProjectId, sidebarFilter, projects]);
+  }, [shownSessions, activeProjectId, sidebarFilter, projects]);
 
   // design 12b: the roster groups by STATE and nothing else, so a blocked
   // session can never be the fourth row down behind two repos you are not
   // looking at. ARCHIVED starts collapsed (state-groups' own record).
   // A turn that finished while you were elsewhere floats to the top of IDLE.
   const unseenTurns = useStore((s) => s.unseenTurns);
-  // cohorte-native-v4 FR-35: a session linked to a waiting Cohorte feature joins WAITING ON YOU.
-  const cohorte = useCohorteRoster(inScope, projects.find((p) => p.id === activeProjectId)?.root ?? null);
-  // orchestrator FR-21 / FRAN-71: an orchestrator with a pending plan or a spent budget joins it too
+  // orchestrator FR-21 / FRAN-71: an orchestrator with a pending plan or a spent budget joins WAITING ON YOU
   // (fleets are hydrated app-wide by src/app/orchestrator-feed.ts, so this holds without opening the
   // session). FRAN-70: one that is conducting reads RUNNING between its own turns.
   const fleets = useOrchestratorStore((s) => s.fleets);
   const stateNodes = useMemo(() => {
-    const attention = new Set([...cohorte.bySession.keys(), ...rosterAttentionIds(inScope, fleets)]);
-    const running = new Set([...cohorte.driving, ...conductingOrchestratorIds(sessions, fleets)]);
+    const attention = rosterAttentionIds(inScope, fleets);
+    const running = conductingOrchestratorIds(shownSessions, fleets);
     return groupSessionsByState(inScope, unseenTurns, attention, running);
-  }, [inScope, sessions, unseenTurns, cohorte, fleets]);
+  }, [inScope, shownSessions, unseenTurns, fleets]);
   const [collapsedStates, setCollapsedStates] = useState<ReadonlySet<string>>(loadCollapsedStates);
   const [collapsedTiers, setCollapsedTiers] = useState<ReadonlySet<string>>(loadCollapsedTiers);
   const [openedFolds, setOpenedFolds] = useState<ReadonlySet<string>>(loadOpenedFolds);
+  const [collapsedTrees, setCollapsedTrees] = useState<ReadonlySet<string>>(loadCollapsedTrees);
 
   // The painted model, in order: an orchestrator's children leave the bands for its tree (FRAN-70),
   // the bands split into group tiers (roster-group-tier), a ticket's sessions nest under its lead
   // (jira-tickets FR-25). Derived per render — paint only, nothing is stored.
   const { placedNodes, placement, ticketNested } = useMemo(() => {
-    const orch = placeOrchestratorChildren(stateNodes, sessions, fleets);
-    const tickets = placeTicketSessions(withGroupTiers(orch.nodes, projects, groupRegistry), sessions);
+    const orch = placeOrchestratorChildren(stateNodes, shownSessions, fleets);
+    const tickets = placeTicketSessions(withGroupTiers(orch.nodes, projects, groupRegistry), shownSessions);
     return { placedNodes: tickets.nodes, placement: orch.placement, ticketNested: tickets.placement.nested };
-  }, [stateNodes, projects, groupRegistry, sessions, fleets]);
+  }, [stateNodes, projects, groupRegistry, shownSessions, fleets]);
   const ticketMode = useJiraStore(rosterTicketMode);
   // §6: the ticket rows' derived lines and the header read the work records — read each once.
   useEffect(() => {
@@ -176,25 +176,33 @@ export default function Sidebar({ home }: { home: string }) {
 
   // FRAN-69: IDLE past its five most recent folds into `N older` — never the open session, one a
   // pane holds, or the row the keyboard is on.
+  const opened = useMemo(() => {
+    const ids = new Set<string>();
+    if (activeSessionId !== null) ids.add(activeSessionId);
+    for (const pane of extraPanes) if (pane.kind === 'session' && pane.sessionId !== null) ids.add(pane.sessionId);
+    return ids;
+  }, [activeSessionId, extraPanes]);
   const groupedStateNodes = useMemo(() => {
-    const keep = new Set<string>();
-    if (activeSessionId !== null) keep.add(activeSessionId);
+    const keep = new Set(opened);
     if (anchoredId !== null) keep.add(anchoredId);
-    for (const pane of extraPanes) if (pane.kind === 'session' && pane.sessionId !== null) keep.add(pane.sessionId);
     for (const id of picked) keep.add(id); // a picked row never folds out of sight
     return foldIdle(placedNodes, { keep, unseen: unseenTurns, nested: ticketNested, trees: placement.trees, opened: openedFolds });
-  }, [placedNodes, activeSessionId, anchoredId, extraPanes, picked, unseenTurns, ticketNested, placement, openedFolds]);
+  }, [placedNodes, opened, anchoredId, picked, unseenTurns, ticketNested, placement, openedFolds]);
+  // A collapsed orchestrator card shows no tree, bar the lines of the sessions open in a pane or picked.
+  const paintedTrees = useMemo(
+    () => foldTrees(placement.trees, collapsedTrees, picked.size > 0 ? new Set([...opened, ...picked]) : opened),
+    [placement, collapsedTrees, opened, picked],
+  );
 
   // The FLAT painted order — what the keyboard cursor walks, so ↑/↓ always
-  // follows what is actually on screen (a collapsed group's rows are not). The
-  // Cohorte orphan rows (FR-35) lead it, as they lead the painted roster.
+  // follows what is actually on screen (a collapsed group's rows are not).
   const visible = useMemo(
-    () => rosterCursorRows(groupedStateNodes, collapsedStates, collapsedTiers, cohorte.orphans, placement.trees),
-    [groupedStateNodes, collapsedStates, collapsedTiers, cohorte.orphans, placement],
+    () => rosterCursorRows(groupedStateNodes, collapsedStates, collapsedTiers, paintedTrees),
+    [groupedStateNodes, collapsedStates, collapsedTiers, paintedTrees],
   );
 
   // FRAN-65: counted before children move into their trees, so every session in view counts once.
-  const pulse = useMemo(() => fleetPulse(stateNodes, unseenTurns, cohorte.orphans.length), [stateNodes, unseenTurns, cohorte.orphans]);
+  const pulse = useMemo(() => fleetPulse(stateNodes, unseenTurns), [stateNodes, unseenTurns]);
 
   // FRAN-72: what changed since the last paint — see roster-motion.ts.
   const motionOf = useRosterMotion(
@@ -250,6 +258,14 @@ export default function Sidebar({ home }: { home: string }) {
     });
   };
 
+  const toggleTree = (id: string) => {
+    setCollapsedTrees((prev) => {
+      const next = toggleCollapsedTree(prev, id, new Set(sessions.filter((s) => s.orchestrator).map((s) => s.id)));
+      persistCollapsedTrees(next);
+      return next;
+    });
+  };
+
   const toggleFold = (id: string) => {
     setOpenedFolds((prev) => {
       const next = new Set(prev);
@@ -288,7 +304,7 @@ export default function Sidebar({ home }: { home: string }) {
     if (focusedPaneIndex > 0) assignToFocusedPane(id);
     else setActiveSessionId(id);
     const t = useStore.getState().mainTab;
-    if (t === 'overview' || t === 'github' || isCohorteTab(t)) setMainTab('session');
+    if (t === 'overview' || t === 'github' || t === 'cohorte') setMainTab('session');
   };
 
   // FRAN-71: Review plan lands on the Conductor, so unlike a plain pick it leaves DIFF or SHELL too.
@@ -297,16 +313,15 @@ export default function Sidebar({ home }: { home: string }) {
     setMainTab('session');
   };
 
-  // Enter on the cursored row: a fold opens in place (and keeps the keyboard), a Cohorte orphan opens
-  // its feature, anything else is a session — a tree line selects the child it stands for.
+  // Enter on the cursored row: a fold opens in place (and keeps the keyboard), anything else is a
+  // session — a tree line selects the child it stands for.
   const activateRow = (id: string): boolean => {
     const row = visible.find((r) => r.id === id);
     if (row?.fold) {
       toggleFold(row.fold.id);
       return false;
     }
-    if (row?.orphan) openFeature(row.orphan.root, row.orphan.ticket);
-    else if (row?.session) selectSession(row.session.id);
+    if (row?.session) selectSession(row.session.id);
     return true;
   };
 
@@ -528,11 +543,6 @@ export default function Sidebar({ home }: { home: string }) {
       const { projectId, key, label } = projectsById.get(session.id) ?? groupKeyFor(session, projects);
       return { monogram: projectMonogram(label), hue: projectHue(projectId ?? key) };
     },
-    tileOfRoot: (root) => {
-      const project = projects.find((p) => pathKey(p.root) === pathKey(root));
-      const name = project?.name ?? pathLeaf(root);
-      return { monogram: projectMonogram(name), hue: projectHue(project?.id ?? `path:${name}`) };
-    },
     projectLabelOf: (session) => (manyProjects ? (projectsById.get(session.id)?.label ?? null) : null),
     projectAccountIdOf: (session) => projects.find((p) => p.id === session.projectId)?.defaults.accountId,
     paneOf: (session) => {
@@ -558,8 +568,10 @@ export default function Sidebar({ home }: { home: string }) {
       if (picked.size > 1 && picked.has(id)) startBulkConfirm();
       else openRowMenu(id, x, y);
     },
-    cohorte,
     placement,
+    collapsedTrees,
+    paintedTrees,
+    onToggleTree: toggleTree,
     ticketNested,
     ticketMode,
     motionOf,
@@ -614,7 +626,7 @@ export default function Sidebar({ home }: { home: string }) {
         activeProjectId={activeProjectId}
         inProjectCount={inProject.length}
         activeProject={activeProject}
-        visibleCount={stateNodes.length + cohorte.orphans.length}
+        visibleCount={stateNodes.length}
       >
         <StateRosterBody
           nodes={groupedStateNodes}

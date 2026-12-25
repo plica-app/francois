@@ -11,9 +11,9 @@ use super::*;
 use crate::ipc::{AppError, ErrorCode};
 
 use crate::diff::{git_routed, is_git_repo, repo_root, GitHost};
-use crate::ipc::{err, ok, IpcResult};
+use crate::ipc::{blocking, err, ok, IpcResult};
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use tauri::{AppHandle, Manager};
 
 // github-page: widened to pub(crate) so the github domain can call its git-shell
 // helpers directly (`crate::session::worktree::git::remote_name`, …) rather than
@@ -660,8 +660,15 @@ pub fn reverse_create(
 
 /// francois:session:worktreeProbe (FR-1/FR-2/FR-4/FR-5). A non-repo cwd
 /// resolves `ok:true` with `isRepo:false` — never an error.
-#[tauri::command(async)]
-pub fn session_worktree_probe(cwd: String, branch: Option<String>) -> IpcResult<WorktreeProbeData> {
+#[tauri::command]
+pub async fn session_worktree_probe(
+    cwd: String,
+    branch: Option<String>,
+) -> IpcResult<WorktreeProbeData> {
+    blocking(move || worktree_probe_impl(cwd, branch)).await
+}
+
+fn worktree_probe_impl(cwd: String, branch: Option<String>) -> IpcResult<WorktreeProbeData> {
     // contract/session-worktree.ts documents INVALID_INPUT as covering "cwd not
     // absolute / not a directory" — a relative native path (e.g. "..\\x") is
     // never rejected by `is_dir()` alone, since it resolves against whatever the
@@ -770,12 +777,12 @@ pub fn worktree_status_impl(engine: &Engine, session_id: &str) -> IpcResult<Work
     }
 }
 
-#[tauri::command(async)]
-pub fn session_worktree_status(
-    engine: State<'_, Engine>,
+#[tauri::command]
+pub async fn session_worktree_status(
+    app: AppHandle,
     session_id: String,
 ) -> IpcResult<WorktreeStatusData> {
-    worktree_status_impl(&engine, &session_id)
+    blocking(move || worktree_status_impl(&app.state::<Engine>(), &session_id)).await
 }
 
 /// FR-19's human reason for a blocked removal (also what the frontend renders
@@ -896,13 +903,16 @@ fn git_remove(host: &GitHost, source_repo_root: &str, args: &[&str]) -> Result<(
     }
 }
 
-#[tauri::command(async)]
-pub fn session_worktree_remove(
-    engine: State<'_, Engine>,
+#[tauri::command]
+pub async fn session_worktree_remove(
+    app: AppHandle,
     session_id: String,
     force: Option<bool>,
 ) -> IpcResult<Option<()>> {
-    worktree_remove_impl(&engine, &session_id, force.unwrap_or(false))
+    blocking(move || {
+        worktree_remove_impl(&app.state::<Engine>(), &session_id, force.unwrap_or(false))
+    })
+    .await
 }
 
 #[cfg(test)]

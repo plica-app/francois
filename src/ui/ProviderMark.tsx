@@ -4,8 +4,9 @@
 //
 // An official brand-kit file (provider-mark.ts `OFFICIAL_MARKS`) is painted as a
 // CSS mask in the neutral --text-primary, exactly as provided and never tinted;
-// every other provider draws its one-letter monogram on a neutral tile. `live`
-// is a separate cyan dot (--state-running: the live thing), so state never
+// every other provider draws its one-letter monogram on a neutral tile, or the
+// Francois mark in the transcript (`inTranscript`).
+// `live` is a separate cyan dot (--state-running: the live thing), so state never
 // recolours a vendor's mark. Size and asset URL vary at runtime, hence the two
 // inline custom properties (the same trade Icon.tsx makes).
 //
@@ -16,9 +17,11 @@
 // never fires under `display: none` (a held pane would replay it when shown).
 
 import { useEffect, useState, type CSSProperties } from 'react';
+import { Logo } from './Logo';
 import {
   initialMarkPhase,
   MARK_LAND_MS,
+  markDrawing,
   nextMarkPhase,
   providerMarkAsset,
   providerMarkClassName,
@@ -27,6 +30,7 @@ import {
   type MarkPhase,
   type ProviderKind,
 } from './provider-mark';
+import './loaders.css'; // the `fr-slab` keyframes the live Francois mark plays
 import './provider-mark.css';
 
 export type ProviderMarkSize = 12 | 16 | 24;
@@ -37,25 +41,39 @@ export interface ProviderMarkProps {
   /** The provider is writing right now: the --state-running dot plus the mark's
    *  own loop. Pass it for ONE mark per active turn — history stays still. */
   live?: boolean;
+  /** Transcript only: a provider without an official mark draws the Francois
+   *  mark, and live motion is the Francois one (never a turning vendor mark). */
+  inTranscript?: boolean;
   className?: string;
   /** Accessible label; defaults to the vendor's name. Pass '' when a visible label sits beside it. */
   title?: string;
 }
 
-export function ProviderMark({ provider, size = 16, live = false, className, title }: ProviderMarkProps): JSX.Element {
+export function ProviderMark({
+  provider,
+  size = 16,
+  live = false,
+  inTranscript = false,
+  className,
+  title,
+}: ProviderMarkProps): JSX.Element {
+  const drawing = markDrawing(provider, inTranscript);
   const asset = providerMarkAsset(provider);
   const label = title ?? providerMarkLabel(provider);
   const phase = useMarkPhase(live);
   return (
     <span
       className={providerMarkClassName(provider, size, phase, className)}
+      data-transcript={inTranscript || undefined}
       style={{ '--provider-mark-size': `${size}px` } as CSSProperties}
       role={label ? 'img' : undefined}
       aria-label={label || undefined}
       aria-hidden={label ? undefined : true}
       title={label || undefined}
     >
-      {asset ? (
+      {drawing === 'francois' ? (
+        <Logo size={size} />
+      ) : drawing === 'official' ? (
         <span
           className="provider-mark__glyph"
           style={{ '--provider-mark-src': `url("${asset}")` } as CSSProperties}

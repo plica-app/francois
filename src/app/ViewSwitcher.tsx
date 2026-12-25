@@ -29,6 +29,7 @@ import {
   nextViewSwitcherIndex,
   showsChangeDot,
   viewSwitcherIndex,
+  viewSwitcherTitle,
   type ViewSwitcherTab,
 } from './view-switcher';
 import './view-switcher.css';
@@ -133,7 +134,7 @@ export default function ViewSwitcher({ active, diffCount, onSelect }: ViewSwitch
             role="tab"
             aria-selected={selected}
             aria-label={seg.label}
-            title={`${seg.label} · ${seg.key}`}
+            title={viewSwitcherTitle(seg)}
             tabIndex={selected ? 0 : -1}
             className={selected ? 'view-switcher__segment view-switcher__segment--selected' : 'view-switcher__segment'}
             onClick={() => select(i)}

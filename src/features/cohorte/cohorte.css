@@ -1,667 +1,201 @@
-/* cohorte-native-v4 — waiting card, confirmation strip, tickets, feature view,
-   panel section, actions menu, Settings · Cohorte. "Graphite & Signal": tokens
-   only, so both themes follow. Violet (--state-attention) means "waiting on you";
-   cyan (--state-running) is the live phase. */
-
-/* ---------- waiting card (FR-31) ---------- */
-
-.cohorte-card {
+/* Cohorte screen — Figma frames 85 / 88 (505:64440, 511:67815): a 48px view header over a
+   400px ticket column. The column to its right is left for the ticket itself (FRAN-134). */
+.cohorte {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  height: 100%;
   display: flex;
   flex-direction: column;
-  gap: var(--space-8);
-  padding: var(--space-12) var(--space-14);
-  border-left: 2px solid var(--state-attention);
-  border-radius: var(--radius-lg);
-  background: var(--bg-card);
-  color: var(--text-secondary);
-  font: var(--type-ui);
-  outline: none;
+  background: var(--bg-canvas);
 }
-.cohorte-card:focus-visible {
-  box-shadow: 0 0 0 1px var(--line-default);
-}
-.cohorte-card--elsewhere,
-.cohorte-card--none {
-  border-left-color: var(--line-default);
-}
-.cohorte-card--failed {
-  border-left-color: var(--state-danger);
-}
-.cohorte-card--compact {
-  padding: var(--space-10) var(--space-12);
-  gap: var(--space-6);
-}
-.cohorte-card__head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-}
-.cohorte-card__label {
-  font: var(--type-label);
-  letter-spacing: var(--tracking-label);
-  color: var(--state-attention-text);
-}
-.cohorte-card--elsewhere .cohorte-card__label {
-  color: var(--text-faint);
-}
-.cohorte-card--failed .cohorte-card__label {
-  color: var(--state-danger-text);
-}
-.cohorte-card__text,
-.cohorte-card__driven {
-  margin: 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  color: var(--text-primary);
-}
-.cohorte-card__driven {
-  color: var(--text-muted);
-}
-.cohorte-card__reply {
-  resize: vertical;
-  min-height: 52px;
-  padding: var(--space-8) var(--space-10);
-  border: 1px solid var(--line-subtle);
-  border-radius: var(--radius-md);
-  background: var(--bg-input);
-  color: var(--text-primary);
-  font: var(--type-ui);
-}
-.cohorte-card__reply:focus {
-  outline: none;
-  border-color: var(--line-default);
-}
-.cohorte-card__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-6);
-}
-.cohorte-card__actions .btn svg {
+
+.cohorte__head {
   flex-shrink: 0;
-}
-.cohorte-card__terminal {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-}
-.cohorte-card__terminal-text {
-  margin: 0;
-  font: var(--type-small);
-  color: var(--text-muted);
-}
-.cohorte-card__command {
-  margin: 0;
-  max-height: 160px;
-  overflow: auto;
-  padding: var(--space-8);
-  border-radius: var(--radius-md);
-  background: var(--bg-input);
-  font: var(--type-mono-small);
-  color: var(--text-secondary);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.cohorte-card__terminal-row {
   display: flex;
   align-items: center;
-  gap: var(--space-8);
+  gap: var(--space-10);
+  height: 48px;
   min-width: 0;
+  padding: 0 var(--space-20);
+  border-bottom: 1px solid var(--line-subtle);
 }
-.cohorte-card__terminal-cmd {
-  flex: 1 1 auto;
-  min-width: 0;
-  padding: var(--space-4) var(--space-8);
-  border: 1px solid var(--line-subtle);
-  border-radius: var(--radius-md);
-  background: var(--bg-input);
-  font: var(--type-mono-small);
+.cohorte__heading {
+  flex-shrink: 0;
+  margin: 0;
+  font: var(--type-title);
+  letter-spacing: -0.01em;
   color: var(--text-primary);
-  overflow-wrap: anywhere;
-  user-select: text;
 }
-.cohorte-card__hint {
-  margin: 0;
-  font: var(--type-small);
-  color: var(--text-faint);
-}
-.cohorte-card__error {
-  margin: 0;
-  font: var(--type-small);
-  color: var(--state-danger-text);
-}
-
-/* ---------- FRAN-76 (CL-1): heading, title + context, the answer zone ---------- */
-
-.cohorte-card__heading {
-  font: var(--type-ui-medium);
-  color: var(--state-attention-text);
-}
-.cohorte-card--elsewhere .cohorte-card__heading,
-.cohorte-card--none .cohorte-card__heading {
+.cohorte__scope {
+  min-width: 0;
+  font: var(--type-mono);
   color: var(--text-muted);
 }
-.cohorte-card--failed .cohorte-card__heading {
-  color: var(--state-danger-text);
+.cohorte__spacer {
+  flex: 1;
 }
-.cohorte-card__phase {
-  font: var(--type-small);
-  color: var(--text-muted);
-}
-.cohorte-card__head-end {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  margin-left: auto;
-}
-.cohorte-card__age {
-  font: var(--type-mono-small);
-  color: var(--text-muted);
+.cohorte__waiting,
+.cohorte__running,
+.cohorte__sep {
+  flex-shrink: 0;
   white-space: nowrap;
 }
-.cohorte-card__title {
-  margin: 0;
-  font: var(--type-card-title);
-  white-space: pre-wrap;
-  color: var(--text-primary);
-  overflow-wrap: anywhere;
-}
-.cohorte-card--compact .cohorte-card__title {
-  font: var(--type-ui-strong);
-}
-.cohorte-card__context {
-  margin: 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  color: var(--text-muted);
-}
-.cohorte-card__answer {
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--line-subtle);
-  border-radius: var(--radius-md);
-  background: var(--bg-input);
-}
-.cohorte-card__answer:focus-within {
-  border-color: var(--line-default);
-}
-.cohorte-card__answer .cohorte-card__reply {
-  border: none;
-  background: transparent;
-}
-.cohorte-card__answer-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-8);
-  padding: var(--space-6) var(--space-8) var(--space-8) var(--space-10);
-}
-.cohorte-card__rule {
-  flex: 1 1 12em;
-  min-width: 0;
-  font: var(--type-small);
-  color: var(--text-faint);
-}
-.cohorte-card__actions--end {
-  justify-content: flex-end;
-}
-.cohorte-card__yes-hint {
-  font: var(--type-small);
-  color: var(--text-faint);
-}
-
-/* ---------- FRAN-77 (CL-2): a CP2 question's options as choices ---------- */
-
-.cohorte-choices,
-.cohorte-choices__question,
-.cohorte-choices__options {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-}
-.cohorte-choices__options {
-  gap: var(--space-4);
-}
-.cohorte-choices__title {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-8);
-}
-.cohorte-choices__tag {
-  flex-shrink: 0;
-}
-.cohorte-choice {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-10);
-  width: 100%;
-  padding: var(--space-8) var(--space-12);
-  border: 1px solid var(--line-subtle);
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--text-secondary);
-  font: var(--type-ui);
-  text-align: left;
-  cursor: pointer;
-}
-.cohorte-choice:hover:not(:disabled) {
-  border-color: var(--line-default);
-  color: var(--text-primary);
-}
-.cohorte-choice:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 1px var(--line-default);
-}
-.cohorte-choice:disabled {
-  cursor: default;
-}
-.cohorte-choice--on {
-  border-color: var(--state-attention);
-  background: var(--bg-selected);
-  color: var(--text-primary);
-}
-.cohorte-choice__radio,
-.cohorte-choice__box {
-  margin-top: 1px;
-}
-.cohorte-choice--on .cohorte-choice__radio,
-.cohorte-choice--on .cohorte-choice__box {
-  color: var(--state-attention);
-}
-.cohorte-choice__box {
-  width: 16px;
-  line-height: 16px;
-  text-align: center;
-  flex-shrink: 0;
-}
-.cohorte-choice__text {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
-}
-.cohorte-choice__label {
-  font: var(--type-ui-medium);
-  overflow-wrap: anywhere;
-}
-.cohorte-choice__desc {
-  font: var(--type-small);
-  color: var(--text-muted);
-  overflow-wrap: anywhere;
-}
-
-/* ---------- in-card confirmation strip (FR-32) ---------- */
-
-.cohorte-confirm {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-  padding: var(--space-10) var(--space-12);
-  border-radius: var(--radius-md);
-  background: var(--bg-input);
-}
-.cohorte-confirm__head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-6);
-  font: var(--type-ui-medium);
-  color: var(--text-primary);
-}
-.cohorte-confirm__cmd {
-  margin-left: auto;
-  font: var(--type-mono-small);
-  color: var(--text-faint);
-}
-.cohorte-confirm__out {
-  margin: 0;
-  max-height: 160px;
-  overflow: auto;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font: var(--type-mono);
-  color: var(--text-secondary);
-}
-.cohorte-confirm__row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-}
-.cohorte-confirm__field {
-  flex: 1;
-  min-width: 0;
-  height: 28px;
-  padding: 0 var(--space-10);
-  border: 1px solid var(--line-default);
-  border-radius: var(--radius-md);
-  background: var(--bg-canvas);
-  color: var(--text-primary);
-  font: var(--type-mono);
-}
-.cohorte-confirm__field:focus {
-  outline: none;
-  border-color: var(--state-attention);
-}
-.cohorte-confirm__note {
-  margin: 0;
-  font: var(--type-small);
-  color: var(--text-muted);
-}
-.cohorte-confirm__note--error {
-  color: var(--state-danger-text);
-}
-.cohorte-confirm__hint {
-  margin: 0;
-  font: var(--type-small);
-  color: var(--text-faint);
-}
-
-/* ---------- drive tail, Raw ---------- */
-
-.cohorte-tail {
-  margin: 0;
-  padding: var(--space-10) var(--space-12);
-  max-height: 280px;
-  overflow: auto;
-  border-radius: var(--radius-md);
-  background: var(--bg-card);
-  color: var(--text-muted);
-  font: var(--type-mono-small);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-/* ---------- tickets list + feature view (FR-33/FR-34) ---------- */
-
-.cohorte-view {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  height: 100%;
-  background: var(--bg-canvas);
-  color: var(--text-secondary);
-  font: var(--type-ui);
-}
-.cohorte-view__head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  padding: var(--space-12) var(--space-16);
-  border-bottom: 1px solid var(--line-subtle);
-}
-.cohorte-view__title {
-  margin: 0;
-  font: var(--type-title);
-  letter-spacing: var(--tracking-title);
-  color: var(--text-primary);
-}
-.cohorte-view__root {
-  font: var(--type-mono-small);
-  color: var(--text-faint);
-}
-.cohorte-view__spacer {
-  flex: 1;
-}
-.cohorte-view__cost {
-  font: var(--type-mono);
-  color: var(--text-muted);
-}
-.cohorte-view__body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-14);
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: var(--space-14) var(--space-16);
-}
-.cohorte-view__warn {
-  margin: 0;
-  padding: var(--space-8) var(--space-16);
-  font: var(--type-small);
+.cohorte__waiting {
+  font: var(--type-small-medium);
   color: var(--state-attention-text);
 }
-.cohorte-view__sub {
-  margin: 0 0 var(--space-6);
-  font: var(--type-label);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
+.cohorte__running {
+  font: var(--type-small);
+  color: var(--text-muted);
+}
+.cohorte__sep {
+  font: var(--type-small);
   color: var(--text-faint);
 }
-.cohorte-new {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-10);
-  padding: var(--space-12) var(--space-16);
-  border-bottom: 1px solid var(--line-subtle);
-  background: var(--bg-rail);
+
+/* The rows drop their detail by the column's own width, not the window's. */
+.cohorte__scroll {
+  flex: 1;
+  min-height: 0;
+  width: 400px;
+  max-width: 100%;
+  overflow-y: auto;
+  padding: var(--space-12) var(--space-8);
+  border-right: 1px solid var(--line-subtle);
+  container-type: inline-size;
+}
+.cohorte__scroll:focus-visible,
+.cohorte-lane__toggle:focus-visible {
+  outline: 1px solid var(--line-strong);
+  outline-offset: -1px;
+}
+.cohorte__unavailable {
+  margin: 0;
+  padding: var(--space-6) var(--space-12);
+  font: var(--type-small);
+  color: var(--text-muted);
 }
 
-.cohorte-group__head {
+.cohorte-lane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+.cohorte-lane__heading {
+  margin: 0;
+}
+.cohorte-lane__toggle {
   display: flex;
   align-items: center;
   gap: var(--space-8);
   width: 100%;
-  padding: var(--space-6) var(--space-4);
+  padding: var(--space-12) var(--space-12) var(--space-6);
   border: 0;
-  background: transparent;
-  font: var(--type-label);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
-  color: var(--text-faint);
-  cursor: pointer;
-  text-align: left;
-}
-.cohorte-group__count {
-  font: var(--type-mono-small);
-}
-/* ---------- actions menu (FR-37) ---------- */
-
-.cohorte-menu {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-12);
-}
-.cohorte-menu__title {
-  margin: 0 0 var(--space-6);
-  font: var(--type-title);
-  color: var(--text-primary);
-}
-.cohorte-menu__item {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-10);
-  padding: var(--space-8) var(--space-10);
-  border: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--text-secondary);
-  font: var(--type-ui);
-  text-align: left;
-  cursor: pointer;
-}
-.cohorte-menu__item:hover:not(:disabled),
-.cohorte-menu__item:focus-visible {
-  outline: none;
-  background: var(--bg-raised);
-}
-.cohorte-menu__label {
-  color: var(--text-primary);
-}
-.cohorte-menu__hint,
-.cohorte-menu__tip {
-  margin-left: auto;
-  font: var(--type-small);
-  color: var(--text-faint);
-}
-.cohorte-menu__tip {
-  margin-left: 0;
-}
-
-/* ---------- Settings · Cohorte (FR-38) ---------- */
-
-.cohorte-settings {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-20);
-  max-width: 680px;
-  font: var(--type-ui);
-  color: var(--text-secondary);
-}
-.cohorte-settings__quiet {
-  margin: 0;
-  font: var(--type-small);
-  color: var(--text-faint);
-}
-.cohorte-settings__cmd {
-  font: var(--type-mono);
-  color: var(--text-primary);
-}
-.cohorte-settings__section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-}
-.cohorte-settings__figure {
-  font: var(--type-heading);
-  letter-spacing: var(--tracking-heading);
-  color: var(--text-primary);
-}
-.cohorte-check {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-10);
-  padding: var(--space-8) var(--space-12);
-  border-radius: var(--radius-md);
-  background: var(--bg-card);
-}
-.cohorte-check .status-dot {
-  margin-top: var(--space-5);
-}
-.cohorte-check__text {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
-}
-.cohorte-check__label {
-  color: var(--text-primary);
-}
-.cohorte-check__detail {
-  font: var(--type-small);
-  color: var(--text-muted);
-}
-.cohorte-check__fix {
-  font: var(--type-mono-small);
-  color: var(--text-secondary);
-}
-
-/* ---------- composer control (FR-37) ---------- */
-
-.cohorte-composer {
-  height: 22px;
-  padding: 0 var(--space-8);
-  border: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--text-muted);
-  font: var(--type-small-medium);
-  cursor: pointer;
-}
-.cohorte-composer:hover {
-  background: var(--bg-raised);
-  color: var(--text-primary);
-}
-
-.cohorte-card__pr {
-  align-self: flex-start;
-  max-width: 100%;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--state-info);
-  font: var(--type-mono-small);
-  text-align: left;
-  overflow-wrap: anywhere;
-  cursor: pointer;
-}
-.cohorte-card__pr:hover {
-  text-decoration: underline;
-}
-.cohorte-composer {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-4);
-}
-
-/* cohorte-drive-control — Pause / Cancel… / Resume on a running autopilot */
-.cohorte-drive-controls {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-}
-.cohorte-drive-controls__buttons {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-6);
-}
-.cohorte-drive-controls__buttons .btn svg {
-  flex-shrink: 0;
-}
-.cohorte-drive-controls__notice {
-  margin: 0;
-  font: var(--type-small);
-  color: var(--text-muted);
-}
-.cohorte-drive-controls__armed {
-  font-weight: 600;
-}
-
-/* ---------- abandon outside a checkpoint (cohorte-abandon) ---------- */
-
-.cohorte-abandon {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-6);
-}
-.cohorte-abandon .btn svg {
-  flex-shrink: 0;
-}
-.cohorte-abandon__hint {
-  margin: 0;
-  font: var(--type-small);
-  color: var(--text-muted);
-}
-
-/* ---------- host pinned line (jira-cohorte-bridge FR-9c) ---------- */
-
-.cohorte-host-line {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: var(--space-6);
-  margin: var(--space-6) var(--space-8);
-  padding: var(--space-6) var(--space-11);
   border-radius: var(--radius-6);
-  background: var(--bg-card);
-  color: var(--text-muted);
-  font: var(--type-small);
-}
-.cohorte-host-line__text {
-  min-width: 0;
-}
-.cohorte-host-line__open {
-  flex-shrink: 0;
-  padding: 0;
-  border: 0;
   background: none;
-  color: var(--text-primary);
-  font: var(--type-small-medium);
+  color: var(--text-muted);
+  font: var(--type-label);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   cursor: pointer;
 }
-.cohorte-host-line__open:hover {
-  text-decoration: underline;
+.cohorte-lane__toggle:hover {
+  color: var(--text-primary);
+}
+.cohorte-lane__caret {
+  color: var(--text-faint);
+  font: var(--type-small);
+}
+.cohorte-lane__count {
+  color: var(--text-faint);
+  font: var(--type-mono-small);
+  letter-spacing: 0;
+}
+.cohorte-lane__rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cohorte-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-10);
+  padding: 9px var(--space-12);
+}
+.cohorte-row__tile {
+  display: flex;
+  flex-shrink: 0;
+}
+.cohorte-row__state {
+  flex-shrink: 0;
+  margin-top: var(--space-2);
+}
+.cohorte-row__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.cohorte-row__title {
+  font: var(--type-ui-medium);
+  color: var(--text-primary);
+}
+.cohorte-row__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font: var(--type-small);
+}
+/* The detail gives way first, then the id; what is asked stays whole. */
+.cohorte-row__id {
+  flex: 0 1 auto;
+  min-width: 6ch;
+  font: var(--type-mono-small);
+  color: var(--text-muted);
+}
+.cohorte-row__sep {
+  color: var(--text-faint);
+}
+.cohorte-row__ask {
+  flex-shrink: 0;
+}
+.cohorte-row__ask--neutral {
+  color: var(--text-muted);
+}
+.cohorte-row__ask--attention {
+  color: var(--state-attention-text);
+}
+.cohorte-row__ask--danger {
+  color: var(--state-danger-text);
+}
+.cohorte-row__ask--running {
+  color: var(--state-running);
+}
+.cohorte-row__ask--success {
+  color: var(--state-success-text);
+}
+.cohorte-row__detail {
+  flex: 1 1000 0;
+  min-width: 0;
+}
+.cohorte-row__figure {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font: var(--type-mono-small);
+}
+
+@container (max-width: 340px) {
+  .cohorte-row__detail {
+    display: none;
+  }
 }

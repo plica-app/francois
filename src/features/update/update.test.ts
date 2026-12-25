@@ -35,7 +35,7 @@ const check = (over: Partial<UpdateCheck> = {}): UpdateCheck => ({
   updateAvailable: true,
   method: 'npm',
   notes: '- fixed a thing',
-  notesUrl: 'https://github.com/antoine-gmnz/francois/releases/tag/v0.16.0',
+  notesUrl: 'https://github.com/plica-app/francois/releases/tag/v0.16.0',
   command: 'npm i -g francois@latest --allowed-scripts=francois',
   checkedAt: 1_700_000_000_000,
   ...over,
@@ -217,7 +217,7 @@ describe('updateModalView (FR-10, §7)', () => {
       current: '0.15.8',
       latest: '0.16.0',
       notes: '- fixed a thing',
-      notesUrl: 'https://github.com/antoine-gmnz/francois/releases/tag/v0.16.0',
+      notesUrl: 'https://github.com/plica-app/francois/releases/tag/v0.16.0',
       primary: { kind: 'apply', label: 'Update and restart' },
       error: null,
     });

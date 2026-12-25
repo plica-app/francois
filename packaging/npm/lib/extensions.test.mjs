@@ -446,7 +446,7 @@ describe('readManifest', () => {
 });
 
 // extension-install FR-28a — a BARE NAME resolves to the `francois-plugin-<name>`
-// convention, so `francois ext install cohorte` needs no index and no URL.
+// convention, so `francois ext install docker` needs no index and no URL.
 describe('resolveInstallSource', () => {
   it('leaves an explicit git URL alone, and takes its id from the convention name', () => {
     const r = resolveInstallSource('git@github.com:acme/francois-plugin-k8s.git', { cwd: tempDir() });
@@ -457,18 +457,18 @@ describe('resolveInstallSource', () => {
 
   it('an existing local directory WINS over the convention, so nothing silently hits the network', () => {
     const cwd = tempDir();
-    writePlugin(path.join(cwd, 'cohorte'));
-    const r = resolveInstallSource('cohorte', { cwd });
+    writePlugin(path.join(cwd, 'docker'));
+    const r = resolveInstallSource('docker', { cwd });
     expect(r.kind).toBe('dir');
-    expect(r.location).toBe(path.join(cwd, 'cohorte'));
-    expect(r.id).toBe('cohorte');
+    expect(r.location).toBe(path.join(cwd, 'docker'));
+    expect(r.id).toBe('docker');
   });
 
   it('a bare name with no local directory resolves to the default org convention', () => {
-    const r = resolveInstallSource('cohorte', { cwd: tempDir() });
+    const r = resolveInstallSource('docker', { cwd: tempDir() });
     expect(r.kind).toBe('git');
-    expect(r.location).toBe('https://github.com/antoine-gmnz/francois-plugin-cohorte.git');
-    expect(r.id).toBe('cohorte');
+    expect(r.location).toBe('https://github.com/plica-app/francois-plugin-docker.git');
+    expect(r.id).toBe('docker');
   });
 
   it('accepts `org/name` so a third party needs no central index', () => {
@@ -479,13 +479,13 @@ describe('resolveInstallSource', () => {
   });
 
   it('the id comes from the NAME, never from the repo name — that is the whole point', () => {
-    // The repo is `francois-plugin-cohorte`; the extension id must be `cohorte`,
+    // The repo is `francois-plugin-docker`; the extension id must be `docker`,
     // because FR-3 mints the id from the directory and we control that directory.
-    expect(resolveInstallSource('cohorte', { cwd: tempDir() }).id).toBe('cohorte');
+    expect(resolveInstallSource('docker', { cwd: tempDir() }).id).toBe('docker');
   });
 
   it('refuses a name that could never be a valid extension id (FR-3)', () => {
-    expect(() => resolveInstallSource('Cohorte', { cwd: tempDir() })).toThrow(/not a valid extension id/);
+    expect(() => resolveInstallSource('Docker', { cwd: tempDir() })).toThrow(/not a valid extension id/);
     expect(() => resolveInstallSource('../evil', { cwd: tempDir() })).toThrow(/not a valid extension id/);
     expect(() => resolveInstallSource('a/b/c', { cwd: tempDir() })).toThrow(/not a valid extension id/);
   });
@@ -543,10 +543,10 @@ describe('resolveInstallSource', () => {
 describe('the francois-plugin- prefix is stripped whatever the source kind', () => {
   it('a hand-cloned local directory lands on the same id as the bare name', () => {
     const cwd = tempDir();
-    writePlugin(path.join(cwd, 'francois-plugin-cohorte'));
+    writePlugin(path.join(cwd, 'francois-plugin-docker'));
     // Installing the PATH and installing the NAME must agree, or the id would
     // depend on how the user happened to fetch the plugin.
-    expect(resolveInstallSource('francois-plugin-cohorte', { cwd }).id).toBe('cohorte');
-    expect(resolveInstallSource('cohorte', { cwd }).id).toBe('cohorte');
+    expect(resolveInstallSource('francois-plugin-docker', { cwd }).id).toBe('docker');
+    expect(resolveInstallSource('docker', { cwd }).id).toBe('docker');
   });
 });

@@ -175,3 +175,132 @@ fn a_saved_orchestrator_loads_in_auto_and_its_child_is_untouched() {
     assert_eq!(mode("orch"), "auto");
     assert_eq!(mode("c1"), "acceptEdits");
 }
+
+/// FRAN-131 FR-5: what the version with Jira epics saved for an epic
+/// orchestrator, with one step active on its host session and a ticket step still queued.
+fn epic_records() -> Vec<Value> {
+    let epic = json!({
+        "id": "10400", "key": "ORB-400", "url": "https://acme.atlassian.net/browse/ORB-400",
+        "summary": "Billing", "type": "Epic", "site": "acme.atlassian.net"
+    });
+    let mut queued = serde_json::to_value(step(2, FleetStepState::Queued, None)).unwrap();
+    queued["step"]["ticket"] = json!({ "ref": epic, "cohorteId": "orb-401" });
+    queued["cohorte"] = json!({ "status": "backlog", "costUsd": 1.5, "holdsSlot": false });
+    let mut fleet = serde_json::to_value(PersistedFleet {
+        config: config(),
+        paused: false,
+        steps: vec![step(1, FleetStepState::Active, Some("host"))],
+    })
+    .unwrap();
+    fleet["steps"].as_array_mut().unwrap().push(queued);
+    fleet["config"]["epic"] =
+        json!({ "epic": epic, "site": "acme.atlassian.net", "children": [], "takenAt": 1 });
+    fleet["config"]["limits"]["costBudgetUsd"] = json!(20.0);
+    let mut o = base("epic");
+    o["name"] = json!("ORB-400 Billing");
+    o["permissionMode"] = json!("auto");
+    o["orchestrator"] = json!({ "scope": ["p1"], "epic": epic });
+    o["fleet"] = fleet;
+    let mut host = base("host");
+    host["parentId"] = json!("epic");
+    vec![o, host]
+}
+
+fn assert_ordinary(engine: &Engine, id: &str) {
+    engine
+        .with_session(id, |s| {
+            assert!(s.orchestrator.is_none(), "{id} keeps no orchestrator role");
+            assert!(s.fleet.is_none(), "{id} keeps no fleet");
+            assert!(s.parent_id.is_none(), "{id} has no parent");
+            assert_eq!(s.permission_mode, "default", "{id}");
+        })
+        .unwrap();
+}
+
+#[test]
+fn a_saved_epic_orchestrator_loads_as_an_ordinary_session() {
+    let engine = load(epic_records());
+    assert_ordinary(&engine, "epic");
+    assert_ordinary(&engine, "host");
+    engine
+        .with_session("epic", |s| {
+            assert_eq!(s.name, "ORB-400 Billing");
+            assert_eq!(s.cwd, "/repo");
+        })
+        .unwrap();
+    // And it stays one: the next save writes none of the three keys.
+    for saved in persisted_session_records(&engine) {
+        let obj = saved.as_object().unwrap();
+        for key in ["parentId", "orchestrator", "fleet"] {
+            assert!(!obj.contains_key(key), "{key}");
+        }
+    }
+}
+
+/// FR-5: the `epic` key decides, whatever it holds and wherever it is — a marker or a fleet that
+/// this version would otherwise read as a plain orchestrator's, or could not read at all.
+#[test]
+fn an_epic_key_of_any_shape_drops_the_role_and_the_fleet() {
+    let marker_only = |epic: Value| {
+        let mut r = epic_records().remove(0);
+        r["fleet"]["config"].as_object_mut().unwrap().remove("epic");
+        r["orchestrator"]["epic"] = epic;
+        r
+    };
+    let fleet_only = |epic: Value| {
+        let mut r = epic_records().remove(0);
+        r["orchestrator"].as_object_mut().unwrap().remove("epic");
+        r["fleet"]["config"]["epic"] = epic;
+        r
+    };
+    let mut unreadable = epic_records().remove(0);
+    unreadable["orchestrator"] = json!({ "epic": 7 });
+    unreadable["fleet"] = json!({ "config": { "epic": "x" }, "steps": "?" });
+    for rec in [
+        marker_only(Value::Null),
+        marker_only(json!(7)),
+        marker_only(json!({})),
+        fleet_only(Value::Null),
+        fleet_only(json!([])),
+        unreadable,
+    ] {
+        let shown = rec.to_string();
+        let engine = load(vec![rec]);
+        engine
+            .with_session("epic", |s| {
+                assert!(s.orchestrator.is_none() && s.fleet.is_none(), "{shown}");
+                assert_eq!(s.permission_mode, "default", "{shown}");
+            })
+            .unwrap_or_else(|| panic!("the session is kept: {shown}"));
+    }
+}
+
+/// FR-5 touches nothing else: a plain orchestrator beside an epic one keeps its role, its fleet,
+/// its mode and its child.
+#[test]
+fn a_plain_orchestrator_beside_an_epic_one_is_unchanged() {
+    let mut o = base("orch");
+    o["orchestrator"] = json!({ "scope": ["p1"] });
+    o["fleet"] = serde_json::to_value(PersistedFleet {
+        config: config(),
+        paused: false,
+        steps: vec![step(1, FleetStepState::Queued, None)],
+    })
+    .unwrap();
+    let mut c = base("c1");
+    c["parentId"] = json!("orch");
+    let mut records = epic_records();
+    records.extend([o, c]);
+    let engine = load(records);
+    engine
+        .with_session("orch", |s| {
+            assert!(s.orchestrator.is_some());
+            let fleet = s.fleet.as_ref().unwrap();
+            assert!(fleet.paused && fleet.steps.len() == 1);
+            assert_eq!(s.permission_mode, crate::orchestrator::PERMISSION_MODE);
+        })
+        .unwrap();
+    engine
+        .with_session("c1", |s| assert_eq!(s.parent_id.as_deref(), Some("orch")))
+        .unwrap();
+}

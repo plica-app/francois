@@ -223,8 +223,8 @@ jobs:
           - **macOS**: `Francois_*_universal.dmg` (Apple Silicon + Intel)
           - **Linux**: `Francois_*_amd64.AppImage` or `*_amd64.deb`
 
-          **Prerequisite:** the app orchestrates the Claude Code CLI, so the machine needs
-          [`claude`](https://claude.ai/code) installed and authenticated on `PATH`.
+          **Prerequisite:** an agent CLI to drive. Claude Code is the default: [`claude`](https://claude.ai/code)
+          installed and authenticated on `PATH`. Codex, Grok and Gemini sessions need their own CLI.
 
           Installers are **unsigned** — Windows SmartScreen / macOS Gatekeeper may warn on
           first launch (on macOS: right-click → Open, or `xattr -cr` the app).

@@ -1,720 +1,459 @@
-//! cohorte-native-v4 FR-1: the native Cohorte integration — detection of a
-//! Cohorte root, a poller over the `cohorte` CLI's `--json` documents, the
-//! relayed verbs, and the in-card confirmation PTY for person-only decisions.
-//!
-//! Module map (this file owns the shared data model, per the core convention):
-//!  * `cli`       — the one place a `cohorte` child is spawned (FR-2).
-//!  * `detect`    — root walk + CLI probe (FR-4, FR-5).
-//!  * `documents` — CLI JSON → contract types, tolerant of unknown fields (FR-3).
-//!  * `poller`    — per-root polling + change diffing (FR-7, FR-8).
-//!  * `schema`    — the versioned documents (drive-control capability,
-//!    pending control, control reply, error document).
-//!  * `actions`   — `CohorteAction` → argv (FR-11, FR-12).
-//!  * `confirm`   — the confirmation PTY and its single write path (FR-14…16).
-//!  * `commands`  — the Tauri command surface (contract/cohorte-native-v4.ts).
-//!
-//! Francois never opens a file under the Cohorte root or `CLAUDE_CONFIG_DIR`
-//! for writing (FR-6); everything is the CLI's.
+//! The `cohorte` domain (contract/cohorte-tickets.ts): a read-only list of the tickets Cohorte
+//! handles, fed by `cohorte watch --json` alone. Nothing of Cohorte's is opened or saved.
+//!  * folder   — which projects use Cohorte, which folder, grouping (FR-1..FR-3).
+//!  * stream   — one worker per group, its processes and retries (FR-3..FR-6).
+//!  * document — the `hello` line (FR-4).
+//!  * lane     — lanes, order, sanitizing (FR-7, FR-8, FR-11).
+//!  * commands — the Tauri surface and the app wiring.
 
-mod actions;
-mod cli;
 mod commands;
-mod confirm;
-mod detect;
-mod documents;
-mod drive_log;
-mod history;
-/// Lets another domain's tests build a `Feature` from a cohorte document (jira-cohorte-bridge).
+mod document;
+mod folder;
+mod lane;
+mod stream;
 #[cfg(test)]
-pub(crate) use documents::{parse_feature, parse_ticket};
-#[cfg(all(test, unix))] // the live checks build fake `cohorte` shell scripts
-mod live_tests;
-mod open;
-pub use open::*;
-mod poller;
-mod run_log;
-mod schema;
-mod spec_path;
-mod watch;
+mod testutil;
 
-pub use actions::{
-    argv as action_argv, check_ticket as check_ticket_id, Action, CRITERIA_MAX, NOTE_MAX_BYTES,
-};
 pub use commands::*;
 
+use document::Document;
 use serde::Serialize;
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex, MutexGuard};
-use tauri::{AppHandle, Emitter};
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, PoisonError};
+use stream::{Launch, Report, Timing, Worker};
 
-/// `francois:cohorte:event` on Tauri (conventions: `francois://<domain>/event`).
-pub const EVENT_CHANNEL: &str = "francois://cohorte/event";
-/// FR-5; mirrored literally in `CohorteDetection.supportedRange`.
-pub const SUPPORTED_RANGE: &str = ">=1.0.0 <2.0.0";
+// ---------- contract types (contract/cohorte-tickets.ts, mirrored) ----------
 
-// ---------- shared vocabulary (contract/cohorte-native-v4.ts) ----------
-
-#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
-#[serde(rename_all = "kebab-case")]
-pub enum DetectState {
-    NotDetected,
-    CliMissing,
-    CliIncompatible,
-    Detected,
-}
-
-#[derive(Serialize, Clone, Debug, PartialEq)]
-pub struct CliInfo {
-    pub version: String,
-    pub path: String,
-}
-
-#[derive(Serialize, Clone, Debug, PartialEq)]
+/// Declared in display order: FR-8 sorts on it.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "camelCase")]
-pub struct Detection {
-    pub state: DetectState,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub root: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub via_worktree: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cli: Option<CliInfo>,
-    pub supported_range: &'static str,
-}
-
-#[derive(Serialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct Ticket {
-    pub id: String,
-    pub title: String,
-    #[serde(rename = "type")]
-    pub kind: String,
-    pub status: String,
-    pub priority: String,
-    pub size: String,
-    pub requester: String,
-    pub need: String,
-    pub criteria: Vec<String>,
-    pub parent: Option<String>,
-    pub pr: Option<String>,
-    pub updated: String,
-}
-
-#[derive(Serialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct Checkpoint {
-    pub kind: String,
-    pub reason: Option<String>,
-    pub opened_at: String,
-}
-
-#[derive(Serialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct Feature {
-    pub id: String,
-    pub ticket_id: String,
-    pub title: String,
-    pub phase: String,
-    pub checkpoint: Option<Checkpoint>,
-    pub worktree: Option<String>,
-    pub branch: Option<String>,
-    pub pr: Option<String>,
-    pub rounds: u64,
-    pub cost_usd: f64,
-    pub error: Option<String>,
-    pub warning: Option<String>,
-    pub updated_at: String,
-    /// What the screen shows of the feature's history (feature-detail amendment).
-    /// Empty / `None` when the CLI did not send them.
-    pub created_at: Option<String>,
-    /// Cohorte's ids for reading the agents' run records (`cohorte_run`).
-    pub project_id: Option<String>,
-    pub lead_run_id: Option<String>,
-    pub current_run_id: Option<String>,
-    pub plan: Option<Plan>,
-    pub stages: Vec<Stage>,
-    pub decisions: Vec<Decision>,
-    /// cohorte-lisible CL-8: the feature's spec as an openable path (wire form,
-    /// `fs_util::norm_path`), set by `spec_path::fill_spec` only when it is an
-    /// existing file inside the project root or its linked worktree. Omitted otherwise.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub spec: Option<String>,
-    /// The spec path the document itself named (`spec` / `specPath`), unvalidated. Core only.
-    #[serde(skip)]
-    pub spec_declared: Option<String>,
-}
-
-#[derive(Serialize, Clone, Debug, PartialEq)]
-pub struct PlanCriterion {
-    pub id: String,
-    pub text: String,
-}
-
-#[derive(Serialize, Clone, Debug, PartialEq)]
-pub struct PlanSurface {
-    pub key: String,
-    pub tasks: Vec<String>,
-}
-
-/// The lead's plan (CP1), as far as Francois shows it.
-#[derive(Serialize, Clone, Debug, PartialEq)]
-pub struct Plan {
-    pub summary: String,
-    pub criteria: Vec<PlanCriterion>,
-    pub surfaces: Vec<PlanSurface>,
-    pub risks: Vec<String>,
-    pub assumptions: Vec<String>,
-    pub questions: Vec<String>,
-    pub size: Option<String>,
-}
-
-/// One agent run of the feature (`learn`, `build`, `review`, …).
-#[derive(Serialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct Stage {
-    pub stage: String,
-    /// the run record behind this stage (`cohorte_run`)
-    pub run_id: Option<String>,
-    pub model: Option<String>,
-    pub status: String,
-    pub cost_usd: Option<f64>,
-    pub started_at: Option<String>,
-    pub ended_at: Option<String>,
-    pub note: Option<String>,
-}
-
-/// One decision taken on the feature (a checkpoint answer, a parked question).
-#[derive(Serialize, Clone, Debug, PartialEq)]
-pub struct Decision {
-    pub stage: String,
-    pub question: String,
-    /// The choices offered (cohorte-lisible CL-7); omitted when there were none
-    /// (a checkpoint answer).
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub options: Vec<String>,
-    pub chosen: String,
-    pub by: String,
-    /// What the decider leaned on (`spec §5`, …); omitted when Cohorte sent none.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub source: Option<DecisionSource>,
-    pub rationale: Option<String>,
-    pub at: String,
-}
-
-/// `decisions[].source` — `{kind, ref, quote}` (`kind`: `spec`, `human`, …).
-#[derive(Serialize, Clone, Debug, PartialEq)]
-pub struct DecisionSource {
-    pub kind: String,
-    #[serde(rename = "ref")]
-    pub reference: Option<String>,
-    pub quote: Option<String>,
+pub enum CohorteLane {
+    NeedsYou,
+    Running,
+    ReadyToMerge,
+    Backlog,
+    Done,
+    Unknown,
 }
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum WaitingCode {
-    None,
-    Lead,
+#[serde(rename_all = "camelCase")]
+pub enum CohorteAsk {
+    Validate,
     Checkpoint,
     Question,
-    Elsewhere,
-    Person,
-    Error,
-}
-
-#[derive(Serialize, Clone, Debug, PartialEq)]
-pub struct Driver {
-    pub by: &'static str,
-    pub pid: u64,
-}
-
-#[derive(Serialize, Clone, Debug, PartialEq)]
-pub struct Waiting {
-    pub code: WaitingCode,
-    pub word: String,
-    pub reason: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub questions: Option<Vec<serde_json::Value>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub driver: Option<Driver>,
-    /// `"terminal"` when this checkpoint takes its answer only
-    /// at an interactive `cohorte autopilot <id>` (`rest.answerAt` /
-    /// `feature.checkpoint.answerAt`).
-    #[serde(rename = "answerAt", skip_serializing_if = "Option::is_none")]
-    pub answer_at: Option<String>,
+    Lead,
+    Failed,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct Drive {
-    /// 0 = the drive has ended and was read back from its log (`drive_log`)
-    pub pid: u64,
-    pub log: String,
-    pub running: bool,
-    pub tail: Vec<String>,
-    /// when the drive started (ISO), if the CLI said
-    pub started_at: Option<String>,
-}
-
-#[derive(Serialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct FeatureState {
-    pub feature: Feature,
-    pub waiting: Waiting,
-    pub drive: Option<Drive>,
-    pub account_id: Option<String>,
-    pub polled_at: u64,
-    /// cohorte-drive-control: the CLI that printed this state takes
-    /// `autopilot --pause|--cancel|--resume` (`documents::has_controls`).
-    pub controls: bool,
-    /// cohorte-drive-control: the pause / cancel the status document says is
-    /// pending (`control`).
-    /// `None` = the document did not say (a list or action
-    /// document) → omitted on the wire; `Some(None)` = nothing pending → `null`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub control: Option<Option<PendingControl>>,
-}
-
-/// `control` of `autopilot --status`: `{action: pause|cancel, at, by: ui|cli}`.
-#[derive(Serialize, Clone, Debug, PartialEq)]
-pub struct PendingControl {
-    pub action: String,
-    pub at: String,
-    pub by: String,
-}
-
-impl FeatureState {
-    /// Equality that ignores the poll stamp — a poll that found nothing new is
-    /// not a change (FR-8: emit only changes). `account_id` is ignored too: a
-    /// poll stamps the project default and an action the session's account, so
-    /// it flips between documents describing the same feature.
-    ///
-    /// `controls` IS compared: one CLI prints the same `schema` on every
-    /// document (list, status, action), so it never flips between polls; it
-    /// changes only when the CLI itself is swapped, and then the
-    /// buttons must appear or go — one event, which is a real change. So is
-    /// `control`: a pause becoming pending (or withdrawn) changes the view.
-    pub fn same_content(&self, other: &FeatureState) -> bool {
-        self.feature == other.feature
-            && self.waiting == other.waiting
-            && self.drive == other.drive
-            && self.controls == other.controls
-            && self.control == other.control
-    }
-}
-
-/// cohorte-drive-control: what `autopilot <id> --pause|--cancel|--resume`
-/// answered (`cohorte.autopilot-control/1`): `action` = pause | cancel | resume,
-/// `state` = requested | applied | withdrawn.
-#[derive(Serialize, Clone, Debug, PartialEq)]
-pub struct ControlReply {
-    pub action: String,
-    pub state: String,
-}
-
-#[derive(Serialize, Clone, Debug, PartialEq)]
-pub struct HealthCheck {
+pub struct CohorteTicketRow {
     pub id: String,
-    pub label: String,
-    pub status: String,
-    pub detail: String,
+    pub project_id: String,
+    pub title: String,
+    pub lane: CohorteLane,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub fix: Option<String>,
+    pub ask: Option<CohorteAsk>,
+    pub state: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pr: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waiting_since: Option<u64>,
 }
 
-#[derive(Serialize, Clone, Debug, PartialEq)]
-pub struct HealthSummary {
-    pub ok: u64,
-    pub warn: u64,
-    pub bad: u64,
-    pub skip: u64,
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum CohorteProjectRead {
+    Loading,
+    Ready,
+    Unavailable,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct Health {
-    pub checks: Vec<HealthCheck>,
-    pub summary: HealthSummary,
-    pub polled_at: u64,
+pub struct CohorteProjectState {
+    pub project_id: String,
+    pub read: CohorteProjectRead,
 }
 
-#[derive(Serialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct CommandCost {
-    pub command: String,
-    pub runs: u64,
-    pub cost_usd: f64,
-    pub minutes: f64,
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+pub struct CohorteSnapshot {
+    pub projects: Vec<CohorteProjectState>,
+    pub tickets: Vec<CohorteTicketRow>,
 }
 
-#[derive(Serialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct Metrics {
-    pub days: u64,
-    pub cost_usd: f64,
-    pub by_command: Vec<CommandCost>,
-}
-
-#[derive(Serialize, Clone, Debug, PartialEq)]
-pub struct PollError {
-    pub code: String,
-    pub message: String,
-}
-
-/// `CohorteEvent` — tagged by `type`, dotted names exactly as the contract.
-#[derive(Serialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Clone, Debug)]
 #[serde(tag = "type")]
-pub enum Event {
-    #[serde(rename = "detection", rename_all = "camelCase")]
-    Detection {
-        start_dir: String,
-        detection: Detection,
-    },
-    #[serde(rename = "snapshot")]
-    Snapshot {
-        root: String,
-        tickets: Vec<Ticket>,
-        features: HashMap<String, FeatureState>,
-    },
-    #[serde(rename = "ticket.changed")]
-    TicketChanged { root: String, ticket: Ticket },
-    #[serde(rename = "ticket.removed", rename_all = "camelCase")]
-    TicketRemoved { root: String, ticket_id: String },
-    #[serde(rename = "feature.changed", rename_all = "camelCase")]
-    FeatureChanged {
-        root: String,
-        state: FeatureState,
-        previous_waiting: Option<WaitingCode>,
-    },
-    #[serde(rename = "health.changed")]
-    HealthChanged { root: String, health: Health },
-    #[serde(rename = "poll.error", rename_all = "camelCase")]
-    PollError {
-        root: String,
-        error: PollError,
-        retry_in_ms: u64,
-    },
-    #[serde(rename = "confirm.output", rename_all = "camelCase")]
-    ConfirmOutput { confirm_id: String, chunk: String },
-    #[serde(rename = "confirm.exited", rename_all = "camelCase")]
-    ConfirmExited { confirm_id: String, exit_code: i64 },
+pub enum CohorteEvent {
+    #[serde(rename = "cohorte.snapshot")]
+    Snapshot { snapshot: CohorteSnapshot },
 }
 
-pub fn emit(app: &AppHandle, ev: Event) {
-    let _ = app.emit(EVENT_CHANNEL, ev);
+// ---------- groups ----------
+
+/// FR-3: what one stream serves.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct GroupKey {
+    /// `CLAUDE_CONFIG_DIR`; `None` = the built-in account's.
+    folder: Option<String>,
+    distro: Option<String>,
 }
 
-// ---------- state (in memory only — Cohorte owns persistence, §6) ----------
-
-/// What the poller keeps per root: the last documents, for diffing and for
-/// `cohorte_tickets` (which never spawns).
-#[derive(Default)]
-pub(crate) struct RootDocs {
-    /// The project's `tickets.provider`, as the last list said it.
-    pub provider: Option<String>,
-    pub tickets: Vec<Ticket>,
-    pub features: HashMap<String, FeatureState>,
-    pub health: Option<Health>,
-    pub snapshotted: bool,
-}
-
-#[derive(Default)]
-pub(crate) struct Inner {
-    /// FR-4 cache: startDir → detection. Cleared by `cohorte_refresh`.
-    pub detections: HashMap<String, Detection>,
-    /// FR-5: the CLI probes, once per process (re-run on refresh), keyed by
-    /// `detect::probe_key` — the native CLI, or one per WSL distro (§7).
-    pub cli_probes: HashMap<String, detect::CliProbe>,
-    pub docs: HashMap<String, RootDocs>,
-    /// root → the startDirs that resolved to it. A poller runs while this set
-    /// is non-empty (FR-7: "while a project with that root is open").
-    pub watchers: HashMap<String, std::collections::HashSet<String>>,
-    pub pollers: HashMap<String, poller::PollerHandle>,
-    /// cohorte-watch-stream FR-W4: probe keys (`detect::probe_key`) whose CLI
-    /// has no usable `cohorte watch`. Cleared by `cohorte_refresh`.
-    pub watch_unsupported: std::collections::HashSet<String>,
-    /// FR-2 "at most one spawn at a time per root".
-    pub spawn_locks: HashMap<String, Arc<Mutex<()>>>,
-}
-
-#[derive(Default)]
-pub struct CohorteState {
-    pub(crate) inner: Mutex<Inner>,
-    pub(crate) confirm: Arc<confirm::ConfirmSlots>,
-}
-
-impl CohorteState {
-    /// Poison-tolerant: a panicked poll must not wedge every later command.
-    pub(crate) fn lock(&self) -> MutexGuard<'_, Inner> {
-        self.inner.lock().unwrap_or_else(|p| p.into_inner())
-    }
-
-    pub(crate) fn spawn_lock(&self, root: &str) -> Arc<Mutex<()>> {
-        self.lock()
-            .spawn_locks
-            .entry(root.to_string())
-            .or_default()
-            .clone()
+impl GroupKey {
+    #[cfg(test)]
+    fn new(folder: Option<&str>, distro: Option<&str>) -> Self {
+        GroupKey {
+            folder: folder.map(String::from),
+            distro: distro.map(String::from),
+        }
     }
 }
 
-// ---------- read-only view for other domains (jira-cohorte-bridge) ----------
-
-/// What another domain may read of a detected root: the cached detection and the last kept
-/// documents. Built by [`view_for_dir`] — no spawn, no file read (FR-6 stays intact), so a caller
-/// on a command thread never waits on the CLI. `jira::bridge` reads it; `cohorte` never names
-/// `jira` (no module cycle). JI-10's mirror subscribes to the same documents.
+/// A Cohorte project inside a group.
 #[derive(Clone, Debug, PartialEq)]
-pub struct RootView {
-    pub root: String,
-    /// The detected CLI version (`1.0.1`), for UI strings (spec §10.4).
-    pub version: Option<String>,
-    /// `tickets.provider` of the project (`markdown`, `jira`): where cohorte itself mirrors the
-    /// tickets. `None` until the list was read.
-    pub provider: Option<String>,
-    pub tickets: Vec<Ticket>,
-    /// ticket id → its feature's phase, for the features the poller has seen.
-    pub phases: HashMap<String, String>,
-    /// The poller has read this root's documents at least once. Until then `tickets` is empty
-    /// for want of a read, not because nothing is filed (jira-cohorte-bridge FR-10).
-    pub snapshotted: bool,
-    /// ticket id → its feature, for the features the poller has seen (jira-cohorte-bridge
-    /// FR-15 reads `pr`, `plan` and `decisions` from it).
-    pub features: HashMap<String, Feature>,
+struct Member {
+    project_id: String,
+    name: String,
+    /// The root in comparable form, in the dialect Cohorte reports it in.
+    root: Vec<String>,
+    /// Not inside WSL: its roots can be resolved on this host.
+    local: bool,
 }
 
-fn trim_sep(p: &str) -> &str {
-    let t = p.trim_end_matches(['/', '\\']);
-    if t.is_empty() {
-        p
-    } else {
-        t
+impl Member {
+    fn new(project_id: &str, name: &str, root: &str) -> Self {
+        let linux = crate::wsl::wsl_unc_to_linux(root).map(|(_, path)| path);
+        let local = linux.is_none();
+        Member {
+            project_id: project_id.into(),
+            name: name.into(),
+            root: comparable_root(linux.as_deref().unwrap_or(root), local),
+            local,
+        }
     }
 }
 
-/// The detected root a directory resolves to, read from the detection cache only: the entry for
-/// `dir` itself, else a detection whose root is `dir`. `None` unless `detected` — a missing or
-/// incompatible CLI (the old `cohorte` package, a future major) is no root (jira-cohorte-bridge FR-1).
-pub(crate) fn detected_view(inner: &Inner, dir: &str) -> Option<RootView> {
-    let want = trim_sep(dir);
-    let d = inner
-        .detections
-        .iter()
-        .find(|(k, _)| trim_sep(k) == want)
-        .map(|(_, d)| d)
-        .filter(|d| d.state == DetectState::Detected)
-        .or_else(|| {
-            inner.detections.values().find(|d| {
-                d.state == DetectState::Detected && d.root.as_deref().map(trim_sep) == Some(want)
-            })
-        })?;
-    let root = d.root.clone()?;
-    let docs = inner.docs.get(&root);
-    Some(RootView {
-        version: d.cli.as_ref().map(|c| c.version.clone()),
-        provider: docs.and_then(|d| d.provider.clone()),
-        tickets: docs.map(|d| d.tickets.clone()).unwrap_or_default(),
-        phases: docs
-            .map(|d| {
-                d.features
-                    .values()
-                    .map(|f| (f.feature.ticket_id.clone(), f.feature.phase.clone()))
-                    .collect()
-            })
-            .unwrap_or_default(),
-        snapshotted: docs.is_some_and(|d| d.snapshotted),
-        features: docs
-            .map(|d| {
-                d.features
-                    .values()
-                    .map(|f| (f.feature.ticket_id.clone(), f.feature.clone()))
-                    .collect()
-            })
-            .unwrap_or_default(),
-        root,
-    })
+/// A local root has its symlinks resolved, as Cohorte reports it; one that cannot be resolved,
+/// or one inside a distro, is compared as written.
+fn comparable_root(root: &str, local: bool) -> Vec<String> {
+    let resolved = local.then(|| std::fs::canonicalize(root).ok()).flatten();
+    match resolved {
+        Some(path) => crate::project::root_components(&path.to_string_lossy()),
+        None => crate::project::root_components(root),
+    }
 }
 
-/// Two spellings of one root (a trailing separator aside).
-pub fn same_root(a: &str, b: &str) -> bool {
-    trim_sep(a) == trim_sep(b)
+// ---------- the state ----------
+
+type Sink = Box<dyn Fn(&CohorteSnapshot) + Send + Sync>;
+type Launcher = Box<dyn Fn(&GroupKey) -> Launch + Send + Sync>;
+
+enum Read {
+    Loading,
+    Ready(Document),
+    Unavailable,
 }
 
-/// [`detected_view`] over the app's state.
-pub fn view_for_dir(state: &CohorteState, dir: &str) -> Option<RootView> {
-    detected_view(&state.lock(), dir)
+struct Group {
+    /// Tells a replaced worker's late report from the current one's.
+    id: u64,
+    members: Vec<Member>,
+    read: Read,
+    unsupported: bool,
+    worker: Option<Worker>,
 }
 
-#[cfg(test)]
+#[derive(Default)]
+struct Groups {
+    by_key: BTreeMap<GroupKey, Group>,
+    next_id: u64,
+    closed: bool,
+}
+
+/// Every group's last state, and the workers keeping it up to date.
+struct Hub {
+    groups: Mutex<Groups>,
+    /// Held by `apply` and `stop_all` until the workers they retire are gone, so exit cannot
+    /// overtake a regrouping and orphan its processes. No worker ever takes it.
+    changing: Mutex<()>,
+    /// The last snapshot sent; held across compute and emit so an older one never lands last.
+    sent: Mutex<CohorteSnapshot>,
+    launcher: Launcher,
+    sink: Sink,
+    timing: Timing,
+}
+
+impl Hub {
+    fn new(launcher: Launcher, sink: Sink, timing: Timing) -> Arc<Hub> {
+        Arc::new(Hub {
+            groups: Mutex::new(Groups::default()),
+            changing: Mutex::new(()),
+            sent: Mutex::new(CohorteSnapshot::default()),
+            launcher,
+            sink,
+            timing,
+        })
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Groups> {
+        self.groups.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// FR-6: make the running groups match `plan`.
+    fn apply(self: &Arc<Self>, plan: BTreeMap<GroupKey, Vec<Member>>) {
+        let _changing = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut retired = Vec::new();
+        {
+            let mut groups = self.lock();
+            if groups.closed {
+                return;
+            }
+            groups.by_key.retain(|key, group| {
+                let kept = plan.contains_key(key);
+                if !kept {
+                    retired.extend(group.worker.take());
+                }
+                kept
+            });
+            for (key, members) in plan {
+                let changed = match groups.by_key.get_mut(&key) {
+                    Some(group) if group.members == members => false,
+                    // FR-5: an unsupported group is retried when it changes; the others keep
+                    // their stream, which serves every root of the folder.
+                    Some(group) if !group.unsupported => {
+                        group.members = members.clone();
+                        false
+                    }
+                    _ => true,
+                };
+                if changed {
+                    groups.next_id += 1;
+                    let id = groups.next_id;
+                    let worker = self.worker(&key, id);
+                    let group = Group {
+                        id,
+                        members,
+                        read: Read::Loading,
+                        unsupported: false,
+                        worker: Some(worker),
+                    };
+                    if let Some(old) = groups.by_key.insert(key, group) {
+                        retired.extend(old.worker);
+                    }
+                }
+            }
+        }
+        // Outside the lock: a retiring worker may be waiting on it to report.
+        retired.into_iter().for_each(Worker::stop);
+        self.publish();
+    }
+
+    fn worker(self: &Arc<Self>, key: &GroupKey, id: u64) -> Worker {
+        let hub = Arc::downgrade(self);
+        let key_of = key.clone();
+        Worker::start((self.launcher)(key), self.timing, move |report| {
+            if let Some(hub) = hub.upgrade() {
+                hub.record(&key_of, id, report);
+            }
+        })
+    }
+
+    fn record(&self, key: &GroupKey, id: u64, report: Report) {
+        {
+            let mut groups = self.lock();
+            let Some(group) = groups.by_key.get_mut(key).filter(|g| g.id == id) else {
+                return;
+            };
+            group.unsupported = matches!(report, Report::Unsupported);
+            group.read = match report {
+                Report::Ready(document) => Read::Ready(document),
+                Report::Unavailable | Report::Unsupported => Read::Unavailable,
+            };
+        }
+        self.publish();
+    }
+
+    fn publish(&self) {
+        let mut sent = self.sent.lock().unwrap_or_else(PoisonError::into_inner);
+        let snapshot = self.snapshot();
+        if *sent != snapshot {
+            (self.sink)(&snapshot);
+            *sent = snapshot;
+        }
+    }
+
+    fn snapshot(&self) -> CohorteSnapshot {
+        let groups = self.lock();
+        let mut projects = Vec::new();
+        let mut rows = Vec::new();
+        for group in groups.by_key.values() {
+            let read = match &group.read {
+                Read::Loading => CohorteProjectRead::Loading,
+                Read::Ready(document) => {
+                    rows.extend(lane::rows(document, &group.members));
+                    CohorteProjectRead::Ready
+                }
+                Read::Unavailable => CohorteProjectRead::Unavailable,
+            };
+            projects.extend(group.members.iter().map(|m| CohorteProjectState {
+                project_id: m.project_id.clone(),
+                read,
+            }));
+        }
+        projects.sort_by(|a, b| a.project_id.cmp(&b.project_id));
+        CohorteSnapshot {
+            projects,
+            tickets: lane::ordered(rows),
+        }
+    }
+
+    /// FR-6: every stream and its children stop; no group starts afterwards.
+    fn stop_all(&self) {
+        let _changing = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
+        let workers: Vec<Worker> = {
+            let mut groups = self.lock();
+            groups.closed = true;
+            groups
+                .by_key
+                .values_mut()
+                .filter_map(|g| g.worker.take())
+                .collect()
+        };
+        workers.into_iter().for_each(Worker::stop);
+    }
+}
+
+#[cfg(all(test, unix))]
 mod tests {
+    use super::testutil::*;
     use super::*;
-    use serde_json::json;
 
-    fn detection(state: DetectState, root: &str) -> Detection {
-        Detection {
-            state,
-            root: Some(root.into()),
-            via_worktree: None,
-            cli: Some(CliInfo {
-                version: "1.0.1".into(),
-                path: "/bin/cohorte".into(),
+    struct Fakes {
+        healthy: FakeCohorte,
+        broken: FakeCohorte,
+    }
+
+    fn hub(fakes: &Fakes) -> (Arc<Hub>, std::sync::mpsc::Receiver<CohorteSnapshot>) {
+        let (healthy, broken) = (fakes.healthy.launch(), fakes.broken.launch());
+        let (tx, rx) = std::sync::mpsc::channel();
+        let tx = Mutex::new(tx);
+        let hub = Hub::new(
+            Box::new(move |key| match key.folder.as_deref() {
+                Some("/broken") => broken.clone(),
+                _ => healthy.clone(),
             }),
-            supported_range: SUPPORTED_RANGE,
+            Box::new(move |s| {
+                let _ = tx.lock().unwrap().send(s.clone());
+            }),
+            fast_timing(),
+        );
+        (hub, rx)
+    }
+
+    fn fakes(tag: &str) -> Fakes {
+        let healthy = FakeCohorte::new(&format!("{tag}-ok"), SERVE_WITH_CHILD);
+        healthy.set_hello(&hello("/w/a", &["a-1"]));
+        Fakes {
+            healthy,
+            broken: FakeCohorte::new(&format!("{tag}-ko"), "exit 1"),
         }
     }
 
+    fn plan(groups: &[(&str, &[(&str, &str)])]) -> BTreeMap<GroupKey, Vec<Member>> {
+        groups
+            .iter()
+            .map(|(folder, members)| {
+                (
+                    GroupKey::new(Some(folder), None),
+                    members
+                        .iter()
+                        .map(|(id, root)| Member::new(id, id, root))
+                        .collect(),
+                )
+            })
+            .collect()
+    }
+
+    fn reads(snapshot: &CohorteSnapshot) -> Vec<(&str, CohorteProjectRead)> {
+        snapshot
+            .projects
+            .iter()
+            .map(|p| (p.project_id.as_str(), p.read))
+            .collect()
+    }
+
     #[test]
-    fn a_view_comes_from_the_caches_only_and_only_when_detected() {
-        let mut inner = Inner::default();
-        assert_eq!(detected_view(&inner, "/p"), None);
-        inner
-            .detections
-            .insert("/p/sub".into(), detection(DetectState::Detected, "/p"));
-        inner.detections.insert(
-            "/old".into(),
-            detection(DetectState::CliIncompatible, "/old"),
-        );
-        let v = detected_view(&inner, "/p/sub/").unwrap();
+    fn one_failing_group_leaves_the_healthy_one_in_place() {
+        use CohorteProjectRead::{Ready, Unavailable};
+        let fakes = fakes("beside");
+        let (hub, _rx) = hub(&fakes);
+        hub.apply(plan(&[
+            ("/ok", &[("a", "/w/a")]),
+            ("/broken", &[("b", "/w/b")]),
+        ]));
+        eventually(|| reads(&hub.snapshot()) == [("a", Ready), ("b", Unavailable)]);
+        let snapshot = hub.snapshot();
+        assert_eq!(snapshot.tickets.len(), 1);
+        assert_eq!(snapshot.tickets[0].project_id, "a");
+        hub.stop_all();
+    }
+
+    #[test]
+    fn membership_changes_refilter_without_restarting_and_removal_kills() {
+        let fakes = fakes("members");
+        let (hub, rx) = hub(&fakes);
+        hub.apply(plan(&[("/ok", &[("a", "/w/a")])]));
+        eventually(|| hub.snapshot().tickets.len() == 1);
+        hub.apply(plan(&[("/ok", &[("other", "/w/other")])]));
+        assert!(hub.snapshot().tickets.is_empty());
         assert_eq!(
-            (v.root.as_str(), v.version.as_deref()),
-            ("/p", Some("1.0.1"))
+            reads(&hub.snapshot()),
+            [("other", CohorteProjectRead::Ready)]
         );
-        assert!(v.tickets.is_empty());
-        // By its root too, and never for an incompatible CLI.
-        assert_eq!(detected_view(&inner, "/p").unwrap().root, "/p");
-        assert_eq!(detected_view(&inner, "/old"), None);
+        assert_eq!(fakes.healthy.runs(), 1);
+        let pids = fakes.healthy.pids();
+        hub.apply(BTreeMap::new());
+        for pid in pids {
+            wait_until_dead(pid);
+        }
+        assert_eq!(hub.snapshot(), CohorteSnapshot::default());
+        assert_eq!(rx.try_iter().last(), Some(CohorteSnapshot::default()));
     }
 
-    /// jira-cohorte-bridge FR-10: a detected root whose ticket list has not been read yet says
-    /// so — an empty list there means "unknown", never "no ticket is linked".
     #[test]
-    fn a_view_says_whether_the_roots_tickets_have_been_read() {
-        let mut inner = Inner::default();
-        inner
-            .detections
-            .insert("/p".into(), detection(DetectState::Detected, "/p"));
-        assert!(!detected_view(&inner, "/p").unwrap().snapshotted);
-        inner.docs.insert("/p".into(), RootDocs::default());
-        assert!(!detected_view(&inner, "/p").unwrap().snapshotted);
-        inner.docs.get_mut("/p").unwrap().snapshotted = true;
-        assert!(detected_view(&inner, "/p").unwrap().snapshotted);
+    fn nothing_starts_after_stop_all() {
+        let fakes = fakes("closed");
+        let (hub, _rx) = hub(&fakes);
+        hub.stop_all();
+        hub.apply(plan(&[("/ok", &[("a", "/w/a")])]));
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        assert_eq!(fakes.healthy.runs(), 0);
+        assert!(hub.snapshot().projects.is_empty());
     }
 
-    /// The `CohorteEvent` union: dotted `type` tags and camelCase fields,
-    /// exactly as contract/cohorte-native-v4.ts names them.
     #[test]
-    fn every_event_variant_serializes_to_its_contract_tag_and_fields() {
-        let root = "/r".to_string();
-        let health = Health {
-            checks: vec![],
-            summary: HealthSummary {
-                ok: 1,
-                warn: 0,
-                bad: 0,
-                skip: 0,
+    fn the_event_serializes_to_the_contract_shape() {
+        let event = CohorteEvent::Snapshot {
+            snapshot: CohorteSnapshot {
+                projects: vec![CohorteProjectState {
+                    project_id: "p1".into(),
+                    read: CohorteProjectRead::Loading,
+                }],
+                tickets: Vec::new(),
             },
-            polled_at: 7,
-        };
-        let detection = Detection {
-            state: DetectState::CliIncompatible,
-            root: Some(root.clone()),
-            via_worktree: Some(true),
-            cli: Some(CliInfo {
-                version: "3.0.0".into(),
-                path: "/bin/cohorte".into(),
-            }),
-            supported_range: SUPPORTED_RANGE,
-        };
-        let cases = [
-            (
-                Event::Detection {
-                    start_dir: "/s".into(),
-                    detection,
-                },
-                json!({"type": "detection", "startDir": "/s", "detection": {
-                    "state": "cli-incompatible", "root": "/r", "viaWorktree": true,
-                    "cli": {"version": "3.0.0", "path": "/bin/cohorte"},
-                    "supportedRange": ">=1.0.0 <2.0.0"}}),
-            ),
-            (
-                Event::Snapshot {
-                    root: root.clone(),
-                    tickets: vec![],
-                    features: HashMap::new(),
-                },
-                json!({"type": "snapshot", "root": "/r", "tickets": [], "features": {}}),
-            ),
-            (
-                Event::TicketRemoved {
-                    root: root.clone(),
-                    ticket_id: "T-1".into(),
-                },
-                json!({"type": "ticket.removed", "root": "/r", "ticketId": "T-1"}),
-            ),
-            (
-                Event::HealthChanged {
-                    root: root.clone(),
-                    health,
-                },
-                json!({"type": "health.changed", "root": "/r", "health": {"checks": [],
-                    "summary": {"ok": 1, "warn": 0, "bad": 0, "skip": 0}, "polledAt": 7}}),
-            ),
-            (
-                Event::PollError {
-                    root: root.clone(),
-                    error: PollError {
-                        code: "COHORTE_CLI_TIMEOUT".into(),
-                        message: "m".into(),
-                    },
-                    retry_in_ms: 6000,
-                },
-                json!({"type": "poll.error", "root": "/r",
-                    "error": {"code": "COHORTE_CLI_TIMEOUT", "message": "m"}, "retryInMs": 6000}),
-            ),
-            (
-                Event::ConfirmOutput {
-                    confirm_id: "c".into(),
-                    chunk: "Type yes".into(),
-                },
-                json!({"type": "confirm.output", "confirmId": "c", "chunk": "Type yes"}),
-            ),
-            (
-                Event::ConfirmExited {
-                    confirm_id: "c".into(),
-                    exit_code: 0,
-                },
-                json!({"type": "confirm.exited", "confirmId": "c", "exitCode": 0}),
-            ),
-        ];
-        for (ev, want) in cases {
-            assert_eq!(serde_json::to_value(&ev).unwrap(), want);
-        }
-    }
-
-    #[test]
-    fn a_detection_without_a_root_omits_the_optional_fields() {
-        let d = Detection {
-            state: DetectState::NotDetected,
-            root: None,
-            via_worktree: None,
-            cli: None,
-            supported_range: SUPPORTED_RANGE,
         };
         assert_eq!(
-            serde_json::to_value(&d).unwrap(),
-            json!({"state": "not-detected", "supportedRange": ">=1.0.0 <2.0.0"})
-        );
-    }
-
-    #[test]
-    fn previous_waiting_serializes_as_a_code_or_null() {
-        assert_eq!(
-            serde_json::to_value(Some(WaitingCode::Question)).unwrap(),
-            json!("question")
-        );
-        assert_eq!(
-            serde_json::to_value(None::<WaitingCode>).unwrap(),
-            json!(null)
+            serde_json::to_value(event).unwrap(),
+            serde_json::json!({
+                "type": "cohorte.snapshot",
+                "snapshot": {
+                    "projects": [{"projectId": "p1", "read": "loading"}],
+                    "tickets": []
+                }
+            })
         );
     }
 }

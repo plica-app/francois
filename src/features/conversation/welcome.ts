@@ -27,30 +27,30 @@ export function agoPhrase(then: number, now: number = Date.now()): string {
   return age === 'now' ? 'just now' : `${age} ago`;
 }
 
-/** "CLAUDE.md · 41 lines, edited 6d ago", or the invitation to write one. */
+/** "CLAUDE.md 41 lines, edited 6d ago", or the invitation to write one. */
 export function claudeMdSegments(md: ClaudeMdBrief | undefined, now: number = Date.now()): Segment[] {
   if (!md) {
     return [{ text: 'No CLAUDE.md yet — run ' }, { text: '/init', strong: true }, { text: ' to write one.' }];
   }
   const lines = `${md.lines} ${md.lines === 1 ? 'line' : 'lines'}`;
-  return [{ text: 'CLAUDE.md', strong: true }, { text: ` · ${lines}, edited ${agoPhrase(md.modifiedAt, now)}` }];
+  return [{ text: 'CLAUDE.md', strong: true }, { text: ` ${lines}, edited ${agoPhrase(md.modifiedAt, now)}` }];
 }
 
 /**
- * "router-adapter is 4 commits ahead of main." — or the branch alone when there
- * is nothing to count, and null when the session is not in a repo at all (the
- * card then drops the line rather than stating an absence nobody asked about).
+ * "router-adapter 4 commits ahead of main" — or just what is checked out when
+ * there is nothing to count, and null when the session is not in a repo at all
+ * (the column then drops the line rather than stating an absence nobody asked about).
  */
 export function workingOnSegments(git: GitBrief | undefined): Segment[] | null {
   if (!git) return null;
   if (git.detached) {
-    return [{ text: 'Detached at ' }, { text: git.branch, strong: true }, { text: '.' }];
+    return [{ text: git.branch, strong: true }, { text: ' detached HEAD' }];
   }
   // `ahead: 0` is the everyday case on a fresh branch; "0 commits ahead of main"
   // is noise, so it reads exactly like a repo with no trunk to compare against.
-  if (git.base === undefined || !git.ahead) return [{ text: 'On ' }, { text: git.branch, strong: true }, { text: '.' }];
+  if (git.base === undefined || !git.ahead) return [{ text: git.branch, strong: true }, { text: ' checked out' }];
   const commits = `${git.ahead} ${git.ahead === 1 ? 'commit' : 'commits'}`;
-  return [{ text: git.branch, strong: true }, { text: ` is ${commits} ahead of ${git.base}.` }];
+  return [{ text: git.branch, strong: true }, { text: ` ${commits} ahead of ${git.base}` }];
 }
 
 /** The worktree facts the subline states (a subset of SessionWorktree). */

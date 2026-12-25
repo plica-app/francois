@@ -134,4 +134,9 @@ pub(crate) trait TurnControl: Send + Sync {
     fn send_live(&self, _text: &str) -> bool {
         false
     }
+    /// FRAN-180: ask the runtime to stop ONE of its tasks. `Applied` only means
+    /// the request was delivered: the stream carries the confirmation.
+    fn stop_task(&self, _task_id: &str) -> ControlAck {
+        ControlAck::Unsupported
+    }
 }

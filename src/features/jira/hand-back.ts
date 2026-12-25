@@ -249,9 +249,6 @@ const KIND_LINE: Record<JiraWriteKind, HandBackLineId | null> = {
   handBackTransition: 'transition',
   handBackComment: 'comment',
   worklog: 'worklog',
-  // jira-cohorte-bridge JI-10: the mirror's writes are not hand-back lines
-  mirrorTransition: null,
-  mirrorComment: null,
 };
 
 export interface OutcomeContext {
@@ -273,8 +270,6 @@ function reasonText(w: JiraWriteResult, { to, key, unmapped }: OutcomeContext): 
       return 'Turned off in Settings › Jira';
     case 'notMapped':
       return unmapped ?? `${projectOf(key)} is no longer mapped — Settings › Jira`;
-    case 'ambiguous':
-      return `${projectOf(key)} is mapped from two Jira sites in this cohorte project — Settings › Jira`;
     case 'noStatus':
       return 'No status picked in Settings › Jira';
     default:

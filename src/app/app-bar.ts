@@ -3,15 +3,21 @@
 
 import type { MainTab } from '../lib/store';
 
-/** The four nav pills. Everything that is not one of the three app-scoped
- *  destinations (Overview, GitHub, Code) is "Sessions". */
-export type AppNav = 'overview' | 'github' | 'code' | 'sessions';
+/** The five nav pills. Everything that is not one of the four app-scoped
+ *  destinations (Overview, GitHub, Code, Cohorte) is "Sessions". */
+export type AppNav = 'overview' | 'github' | 'code' | 'cohorte' | 'sessions';
 
 export function activeNav(mainTab: MainTab): AppNav {
   if (mainTab === 'overview') return 'overview';
   if (mainTab === 'github') return 'github';
   if (mainTab === 'code') return 'code';
+  if (mainTab === 'cohorte') return 'cohorte';
   return 'sessions';
+}
+
+/** A nav item's accessible name: `aria-label` replaces the content, so it repeats the badge. */
+export function navAriaLabel(name: string, badge: string | null): string {
+  return badge === null ? name : `${name}, ${badge}`;
 }
 
 /**

@@ -53,7 +53,7 @@ derivation out of `notifications.ts`** so banners and sound are two sinks on one
    was needed and none was missed.
 2. **Chatty by design.** You converse with the active, visible session. Each reply settles the turn and
    plays the quiet single note. That is intended: the escape hatch is the master toggle, not a gate.
-3. **Fleet settle.** `/cohorte-build` fans out; four sessions settle inside 900ms. **One** tone plays.
+3. **Fleet settle.** An orchestrator fans out; four sessions settle inside 900ms. **One** tone plays.
 4. **Attention loses a race.** A turn settles, then 200ms later another session asks for approval. The
    approval tone is **dropped** — the coalescer is class-blind (§5). The banner still fires.
 5. **Focus mode.** macOS Focus is on. Nothing chimes. Banners still behave per `notifications`.

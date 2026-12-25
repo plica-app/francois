@@ -1,5 +1,5 @@
 // orchestrator FR-21 / §6 — the app's ONE subscriber to francois://orchestrator/event, installed
-// from App's mount effect beside initNotifications / initCohorteFeed. Every `fleet.update` goes
+// from App's mount effect beside initNotifications / initJiraFeed.Every `fleet.update` goes
 // to the orchestratorStore first, then to the notification/audio trigger source (which derives
 // "a plan became pending" itself). No component opens a listener of its own.
 //

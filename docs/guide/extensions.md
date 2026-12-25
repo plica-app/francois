@@ -1,9 +1,9 @@
 # Extensions
 
-Francois shows you sessions, diffs and agents. It does **not** know about your container runtime,
+Francois shows you sessions, changes and agents. It does **not** know about your container runtime,
 your task queue, your build cache, or whatever else you keep alt-tabbing to. Extensions close that
 gap: a small manifest on disk tells Francois **which command to run** and **how to display its
-output**, and you get a new main-pane tab beside SESSION / DIFF / SHELL.
+output**, and you get a new tab in the session header, beside Conversation, Changes and Terminal.
 
 An extension is a directory with one file — `extension.json`. It contains **no code**. It cannot
 ship a binary, cannot contribute JavaScript or CSS, and cannot name an absolute path. It declares
@@ -30,12 +30,6 @@ name always wins over the remote.
 The extension's **id is its directory name** (`my-plugin`), never something the manifest declares —
 so nothing can impersonate an id you already trust.
 
-::: info Cohorte is built in
-The `francois-plugin-cohorte` extension is **retired** (December 2026): Cohorte is integrated
-natively (see [Cohorte](/guide/cohorte)). If you installed the plugin, remove it with
-`francois ext remove cohorte`.
-:::
-
 To try the bundled example:
 
 ```sh
@@ -52,8 +46,8 @@ closed, and they never enable anything.
 A freshly installed extension arrives **disabled** and runs nothing at all — not even its own
 detection probe. To turn it on:
 
-1. Open **Extensions** — the icon in the title bar next to the project selector, or **⌘K →
-   `Extensions`**.
+1. Open **⌘K → Extensions**, or the extensions menu in the session header (after the view switcher)
+   and choose **Manage extensions…**.
 2. Find its row. Every installed extension is listed, including ones this project doesn't match and
    ones whose manifest is broken. **A row is never hidden.**
 3. Click **Review & enable**.
@@ -85,9 +79,16 @@ what changed.
 
 ## Using an extension's tab
 
-An enabled extension whose detection predicate matches the current project gets a **tab after SHELL**
-in the main pane. Click it to open, click its `×` to close. Extension tabs carry no status dot: an
-extension has no lifecycle for the chrome to report.
+The extensions menu in the session header lists everything installed. Click an enabled extension to open
+its tab. Each row also has two controls:
+
+- The **pin** keeps the extension's tab in the session header. It only shows up in projects the extension
+  detects.
+- The **switch** turns the extension on or off. If you haven't reviewed its commands yet, it takes you to
+  the dialog above instead.
+
+Close a tab with its `×`, which also ends its live streams. On a narrow window the tabs shrink to icons,
+then fold into the menu. While the window is split into panes, the session header hides these tabs.
 
 Inside, each panel is one of four shapes:
 
@@ -102,7 +103,7 @@ A table paginates with **Load more**, 100 rows at a time, and stops at 2000 with
 2000 rows"* — Francois will not let a panel grow without a ceiling. A panel may declare an
 auto-refresh, floored at 2 seconds.
 
-**Detection** decides whether a tab is offered at all, from one of three predicates: a path exists,
+**Detection** decides whether an extension applies to a project, from one of three predicates: a path exists,
 a JSON file has a given value at a given pointer, or a command exits 0. That last one is the only
 predicate that spawns anything, so before you consent it isn't run — the row reads *"not evaluated —
 enable to detect"* instead. **Re-detect** in the modal footer re-scans the directory and re-runs
@@ -123,7 +124,7 @@ francois ext remove my-plugin
 Every provider process Francois spawns runs under fixed, non-negotiable caps:
 
 - **No shell, ever.** The command is a bare binary name resolved on `PATH` plus a literal argument
-  array. `sh`, `bash`, `cmd`, `powershell`, `env` and absolute paths are refused when the manifest
+  array. Shells (`sh`, `bash`, `cmd`, `powershell`…), `env` and absolute paths are refused when the manifest
   is loaded, not filtered when it runs.
 - **Scrubbed environment**, a **10 second** timeout, **4 MiB** of output, at most **4** running at
   once, and a kill that takes the whole process group. The scrubbed `PATH` is the **login shell's**,
@@ -137,8 +138,8 @@ Every provider process Francois spawns runs under fixed, non-negotiable caps:
 ## When a panel shows an error
 
 Panels report the cause rather than a generic failure — `docker not found on PATH`, `timed out after
-10s`, `exited 128`, `output exceeded 4 MiB`, `output did not match the panel's shape`. Each offers
-**Retry**, and **disable** if you'd rather it stop asking.
+10s`, `exited 128`, `output exceeded 4 MiB` — and offer **Retry**. **disable**, at the top of the tab, turns
+the whole extension off.
 
 A broken manifest never partially loads: the whole extension is refused, and its row shows the
 failure with the JSON pointer to the offending field.
@@ -163,7 +164,7 @@ versions yet.
 Start from the worked example in the repo — `examples/extensions/plugin-example/`. It drives `git`
 (the one binary every Francois user has), and its two panels exercise the whole schema in one file:
 a detection predicate, the line-splitting output adapter, and pagination. Its
-[README](https://github.com/antoine-gmnz/francois/blob/main/examples/extensions/plugin-example/README.md)
+[README](https://github.com/plica-app/francois/blob/main/examples/extensions/plugin-example/README.md)
 walks the manifest field by field.
 
 The shape, in brief:

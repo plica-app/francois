@@ -26,8 +26,8 @@
 //!  * `route`      — a ticket → the account that reads and writes it, read again for each write
 //!    (jira-multi-account FR-24, FR-46).
 //!  * `tickets`    — one ticket's detail over any client, and the per-verb gates (FR-5, FR-17).
-//!  * `list`       — the ticket list in groups, one query per mapping, and its cache; `list_gate`
-//!    bounds it per connection (jira-multi-account FR-29–FR-34).
+//!  * `list`       — the ticket list in groups, one query per mapping; `list_gate` bounds it and
+//!    `list_cache` keeps its answers, per connection (jira-multi-account FR-29–FR-34).
 //!  * `start`      — `jira_start` (JI-4, FR-18): input validation and the create → brief → write
 //!    order, over injected steps. The session side (`session::commands::ticket`) supplies them,
 //!    so this module never reaches into `session` (no `jira <-> session` module cycle).
@@ -38,14 +38,6 @@
 //!    checks aligned by text, set only by the user; session proposals in memory.
 //!  * `work_migration` — the records saved before a ticket's site was part of its identity (its FR-18).
 //!  * `report`     — FR-27's core-authored report prompt and the pure ```francois-criteria parser.
-//!  * `link`       — jira-cohorte-bridge FR-2–FR-5 (JI-9): the key-prefix join, pure.
-//!  * `bridge_settings` — jira-cohorte-bridge JI-12: Settings › With cohorte — the model, its
-//!    validated save into `jira.json` › `cohorte`, and one accessor per concern for JI-10/JI-11.
-//!  * `roots`      — the cohorte roots the Jira projects are mapped into: whose site a key is of,
-//!    the "is this ticket driven by cohorte" query (FR-10), and the keys nobody can attribute
-//!    (jira-multi-account FR-49).
-//!  * `bridge`     — jira-cohorte-bridge JI-9: one key in one root, the `ticket create` draft (FR-8)
-//!    and the host session's checks (FR-9b).
 //!  * `commands`   — the Tauri command surface; `connection_commands` has the connections' own.
 //!
 //! Confidentiality (FR-5, FR-39): no ticket text reaches a log line, and nothing in this module
@@ -55,8 +47,6 @@
 //! `jira/<id>.token` (written by `credentials` alone, the token user-only).
 
 mod adf;
-pub mod bridge;
-pub mod bridge_settings;
 pub(crate) mod brief;
 mod client;
 mod commands;
@@ -65,21 +55,17 @@ mod connection_commands;
 mod connections;
 mod credentials;
 mod criteria;
-#[cfg(test)]
-mod epic_tests;
 mod identity;
 mod import;
 mod jql;
 mod json;
-pub mod link;
 mod list;
+mod list_cache;
 mod list_gate;
-pub mod mirror;
 pub(crate) mod mission_read;
 mod named_client;
 pub mod report;
 mod rest;
-mod roots;
 mod route;
 mod settings;
 mod settings_file;
@@ -291,10 +277,6 @@ pub enum JiraWriteKind {
     HandBackTransition,
     HandBackComment,
     Worklog,
-    /// jira-cohorte-bridge FR-14/FR-18 (JI-10): the mirror's stage → status transition.
-    MirrorTransition,
-    /// jira-cohorte-bridge FR-15: the comment a stage group also posts.
-    MirrorComment,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -313,13 +295,6 @@ pub enum WriteReason {
     Disabled,
     NotMapped,
     NoStatus,
-    /// jira-cohorte-bridge FR-10: cohorte drives the ticket, so this write is off.
-    Cohorte,
-    /// jira-cohorte-bridge (JI-10): Jira's current status already maps to a later stage group —
-    /// the mirror never moves a ticket backward.
-    Backward,
-    /// jira-multi-account FR-49: the key is of two sites in its cohorte root.
-    Ambiguous,
 }
 
 /// contract `JiraWriteResult`.
@@ -396,15 +371,6 @@ pub enum JiraEvent {
         ticket: TicketIdentity,
         reason: ReportFailedReason,
     },
-    /// jira-cohorte-bridge FR-14 (JI-10): the mirror acted on a stage-group change — each
-    /// write `done` / `skipped` / `failed`.
-    #[serde(rename = "mirror", rename_all = "camelCase")]
-    Mirror {
-        #[serde(flatten)]
-        ticket: TicketIdentity,
-        group: bridge::StageGroup,
-        writes: Vec<JiraWriteResult>,
-    },
 }
 
 // ---------- validation ----------
@@ -455,10 +421,6 @@ mod tests {
             if path.extension().and_then(|e| e.to_str()) != Some("rs") {
                 continue;
             }
-            // Compiled for tests only: it writes the files of an older version to update.
-            if path.ends_with("epic_tests.rs") {
-                continue;
-            }
             let src = std::fs::read_to_string(&path)
                 .unwrap()
                 .replace("\r\n", "\n");
@@ -472,11 +434,11 @@ mod tests {
             // `settings_file.rs` writes `jira.json` and nothing else (FR-7), `work.rs` writes
             // `jira-work.json` and nothing else (FR-20, FR-39), `credentials.rs` writes
             // `jira/connections.json` (its token files go through `write_user_only_file`,
-            // FR-3b), `mirror.rs` writes `jira-bridge.json` (jira-cohorte-bridge FR-16); all four
+            // FR-3b); all three
             // still never log.
             let is_settings = matches!(
                 path.file_name().and_then(|n| n.to_str()),
-                Some("settings_file.rs" | "work.rs" | "credentials.rs" | "mirror.rs")
+                Some("settings_file.rs" | "work.rs" | "credentials.rs")
             );
             for banned in [
                 "println!",

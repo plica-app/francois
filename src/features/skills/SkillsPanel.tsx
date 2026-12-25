@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { SkillInfo } from '../../../contract/common';
+import { usePanelFocused } from '../../app/panel-keys';
 import { skillsInstall, skillsRun } from '../../lib/api';
 import { useSessionMeta } from '../../lib/hooks/useSessionMeta';
 import { sessionCapability, sessionIsRetired } from '../../lib/runtimeCapability';
@@ -16,9 +17,8 @@ import { useSkillsKeyboard } from './useSkillsKeyboard';
 
 // design 7a: a MAIN TAB, never a collapsible right-column card.
 export default function SkillsPanel({ sessionId }: { sessionId: string | null }) {
-  const focusedPane = useStore((s) => s.focusedPane);
   const setFocusedPane = useStore((s) => s.setFocusedPane);
-  const focused = focusedPane === 'skills';
+  const focused = usePanelFocused('skills');
 
   const { skills, status, listError, refetch } = useSkillsFeed(sessionId);
   // multi-provider-openai FR-20/FR-26: skills' capability for this session's
@@ -70,7 +70,7 @@ export default function SkillsPanel({ sessionId }: { sessionId: string | null })
 
   return (
     <section onClick={() => setFocusedPane('skills')} className={focused ? 'skills-panel skills-panel--focused' : 'skills-panel'}>
-      <PanelHeader title="SKILLS" count={skills.length} paneKey={5} focused={focused} />
+      <PanelHeader title="SKILLS" count={skills.length} focused={focused} />
 
       <SkillsListBody
           capability={capability}

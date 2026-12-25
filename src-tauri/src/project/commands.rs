@@ -217,8 +217,15 @@ pub fn project_update(
     name: Option<String>,
     root: Option<String>,
     defaults: Option<ProjectDefaults>,
+    request: tauri::ipc::Request<'_>,
 ) -> IpcResult<ProjectMeta> {
-    update(&app, &state, project_id, name, root, defaults).into()
+    let cohorte_dir = match request.body() {
+        tauri::ipc::InvokeBody::Json(payload) => requested(payload.get("cohorteDir")),
+        _ => Ok(None),
+    };
+    cohorte_dir
+        .and_then(|dir| update(&app, &state, project_id, name, root, defaults, dir))
+        .into()
 }
 
 fn update(
@@ -228,6 +235,7 @@ fn update(
     name: Option<String>,
     root: Option<String>,
     defaults: Option<ProjectDefaults>,
+    cohorte_dir: CohorteDirPatch,
 ) -> Result<ProjectMeta, AppError> {
     update_with(
         state,
@@ -235,6 +243,7 @@ fn update(
         name,
         root,
         defaults,
+        cohorte_dir,
         |defaults, previous| {
             let checked = validate_defaults(app, defaults, previous)?;
             recheck_defaults_account(app, Some(defaults), checked.as_deref())
@@ -249,6 +258,7 @@ fn update_with(
     name: Option<String>,
     root: Option<String>,
     defaults: Option<ProjectDefaults>,
+    cohorte_dir: CohorteDirPatch,
     prepare: impl FnOnce(&mut ProjectDefaults, Option<&ProjectDefaults>) -> Result<(), AppError>,
     commit: impl FnOnce(&mut RegistryDocument, Vec<Project>) -> Result<(), AppError>,
 ) -> Result<ProjectMeta, AppError> {
@@ -281,13 +291,16 @@ fn update_with(
             "Project settings changed. Retry saving project defaults.",
         ));
     }
-    let (idx, patched) = patch_entry(
+    let (idx, mut patched) = patch_entry(
         &doc.projects,
         &project_id,
         name.as_deref(),
         normalized.as_deref(),
         defaults,
     )?;
+    if let Some(dir) = cohorte_dir {
+        patched.cohorte_dir = dir;
+    }
     let mut next = doc.projects.clone();
     next[idx] = patched.clone();
     commit(&mut doc, next)?;
@@ -567,6 +580,7 @@ mod catalog_mutation_tests {
             Some("renamed".into()),
             None,
             Some(cleared),
+            None,
             |defaults, previous| {
                 validate_defaults_with(
                     defaults,
@@ -589,6 +603,7 @@ mod catalog_mutation_tests {
             Some("unrelated".into()),
             None,
             None,
+            None,
             |_, _| panic!("unrelated edit must not discover"),
             |doc, next| {
                 writes += 1;
@@ -599,6 +614,34 @@ mod catalog_mutation_tests {
         .unwrap();
         assert_eq!(writes, 3);
         assert_eq!(state.doc.lock().unwrap().projects[0].defaults.effort, None);
+    }
+
+    #[test]
+    fn project_update_sets_keeps_and_clears_the_cohorte_folder() {
+        let state = ProjectRegistry::default();
+        let root = std::env::temp_dir().to_string_lossy().into_owned();
+        let project = create_entry(&[], &root, None, None, "p1".into(), 1).unwrap();
+        state.doc.lock().unwrap().projects.push(project);
+        let patch = |dir: CohorteDirPatch| {
+            update_with(
+                &state,
+                "p1".into(),
+                None,
+                None,
+                None,
+                dir,
+                |_, _| Ok(()),
+                |doc, next| {
+                    doc.projects = next;
+                    Ok(())
+                },
+            )
+            .unwrap()
+            .cohorte_dir
+        };
+        assert_eq!(patch(Some(Some("/cfg".into()))).as_deref(), Some("/cfg"));
+        assert_eq!(patch(None).as_deref(), Some("/cfg"), "omitted leaves it");
+        assert_eq!(patch(Some(None)), None);
     }
 
     #[test]
@@ -633,6 +676,7 @@ mod catalog_mutation_tests {
             Some("stale rename".into()),
             None,
             Some(ProjectDefaults::default()),
+            None,
             |_, _| {
                 state.doc.lock().unwrap().projects[0].name = "concurrent rename".into();
                 Ok(())

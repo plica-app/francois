@@ -211,20 +211,20 @@ describe('composer placeholder (FR-23)', () => {
     expect(hasPendingPermissionBlock([permBlock('allowed'), permBlock('cancelled')])).toBe(false);
     expect(hasPendingPermissionBlock([])).toBe(false);
 
-    expect(composerPlaceholder('running', undefined, false, true)).toBe(
+    expect(composerPlaceholder('running', false, true)).toBe(
       'Allow below, or type a reply…',
     );
-    expect(composerPlaceholder('running', undefined, false, false)).toBe('Send a follow-up, or type / for commands');
+    expect(composerPlaceholder('running', false, false)).toBe('Send a follow-up, or type / for commands');
   });
 
   it('lets a pending question win so the two hints never fight', () => {
-    expect(composerPlaceholder('running', undefined, true, true)).toBe(
+    expect(composerPlaceholder('running', true, true)).toBe(
       'Answer below, or type a reply…',
     );
   });
 
-  it('keeps the ended/errored placeholders', () => {
-    expect(composerPlaceholder('done', undefined, false, true)).toBe('session ended — press n for a new one');
-    expect(composerPlaceholder('error', 'boom', false, true)).toBe('boom');
+  it('never asks for an approval on an ended or failed session', () => {
+    expect(composerPlaceholder('done', false, true)).toBe('session ended — press n for a new one');
+    expect(composerPlaceholder('error', false, true)).toBe('Send a follow-up, or type / for commands');
   });
 });

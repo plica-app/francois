@@ -6,24 +6,21 @@ status: frozen
 migrations: true
 branch: feat/jira-multi-account
 created: 2026-12-13
-depends_on: [jira-tickets, jira-cohorte-bridge, cohorte-native-v4, projects, durable-sessions, sessions-sidebar]
+depends_on: [jira-tickets, projects, durable-sessions, sessions-sidebar]
 reviewed_base:
 reviewed_digest:
 design_files:
   - "https://www.figma.com/design/YEY4c6AiWq1bKYuaju9qdV/?node-id=338-32331 (light L66 343-33728) — 66 · Settings / Jira, updated by FRAN-94"
   - "https://www.figma.com/design/YEY4c6AiWq1bKYuaju9qdV/?node-id=338-32123 (light L63 343-33101) — 63 · Pick up a ticket, updated by FRAN-94"
-  - "https://www.figma.com/design/YEY4c6AiWq1bKYuaju9qdV/?node-id=349-34913 (light L70 349-35867) — 70 · Settings / Jira — with cohorte, updated by FRAN-94"
 ---
 
 # Several Jira accounts at once
 
 > **Status: frozen (2026-12-13)**, from Jira FRAN-93 (MJ-0) for epic FRAN-92. Every FR names the one
-> MJ-n ticket that builds it (§11). It amends `jira-tickets` and `jira-cohorte-bridge` (§12); where
-> this spec and one of those two disagree, **this one wins**. §7.1 says how it joins
-> `jira-epic-cohorte` (FRAN-103), written in parallel.
+> MJ-n ticket that builds it (§11). It amends `jira-tickets` (§12); where this spec and that one
+> disagree, **this one wins**.
 >
-> Below, *JT FR-n* is `jira-tickets` FR-n, *JB FR-n* is `jira-cohorte-bridge` FR-n and *JE FR-n* is
-> `jira-epic-cohorte` FR-n.
+> Below, *JT FR-n* is `jira-tickets` FR-n.
 
 ## 1. Summary
 
@@ -38,8 +35,7 @@ through another one. With one account, nothing the user sees changes.
 - **Goals**
   - A registry of connections, each with its own token file, client, probe, gates and list cache.
   - Ticket identity = site + Jira id, in sessions, work records, events and the roster.
-  - Mappings per connection, each with an optional JQL; criteria source, statuses and the cohorte stage
-    table per connection.
+  - Mappings per connection, each with an optional JQL; criteria source and statuses per connection.
   - A ticket list in groups, where one failing account never hides the others.
   - One resolver: ticket → mapping → connection. No fallback to another account, ever.
   - A migration that loses nothing, can be interrupted, and stays safe after a return to the old version.
@@ -114,11 +110,10 @@ as one list, and `/`, `⏎`, `⌘⏎` are unchanged (JT §3).
   never comes back), empties the slot and clears that connection's caches. The entry, its label, its mappings, their queries and its options **stay**. The
   state is `signed-out` without `tokenSavedAt`. A request already sent finishes; none starts.
 - **FR-8 Remove.** `jira_removeConnection { connectionId }` forgets the connection. In this order, stopping
-  with `INTERNAL` at the first failure: its mappings and options (from MJ-4, FR-22) and stage table (from MJ-9,
-  FR-52), the token file, the registry entry,
+  with `INTERNAL` at the first failure: its mappings and options (from MJ-4, FR-22), the token file, the registry entry,
   then `connection.json` if it names the same (site, email) (FR-10), with a leftover `<site>.token`. Then the slot is emptied, the caches
   dropped, and `connection.removed` emitted. An interrupted Remove leaves a connection without mappings, which
-  can be removed again. No session, no `TicketWork`, no mirror memory and nothing in Jira is touched. Adding
+  can be removed again. No session, no `TicketWork` and nothing in Jira is touched. Adding
   the same account again gives a **new id**: the mappings are to be made again, and the old sessions then find
   their tickets back, because their identity is the site (FR-13).
 - **FR-9 Errors name the account.** Every error that comes from one connection carries
@@ -136,7 +131,7 @@ as one list, and `/`, `⏎`, `⌘⏎` are unchanged (JT §3).
      that, the old file is stale: it is deleted and nothing is copied.
 
   `connection.json` is **kept** as it is. It says which site the old single-account data belongs to (FR-18,
-  FR-28, FR-50), and gives an older version its prefilled form. This build never writes it and only FR-8
+  FR-28), and gives an older version its prefilled form. This build never writes it and only FR-8
   deletes it. A version that is gone back to and reconnected writes a new `<site>.token`: the next start of this
   build imports it by the same three steps.
 
@@ -163,16 +158,15 @@ as one list, and `/`, `⏎`, `⌘⏎` are unchanged (JT §3).
   read. On every new ref the core fills it from **the connection that read the ticket**, never from the URL.
   A ref without a site makes no Jira request and no write (`notMapped`); its session, checks and links work.
 - **FR-15 Every ticket-keyed verb takes the identity.** `jira_get`, `jira_work`, `jira_ticketSessions`,
-  `jira_setCriterion`, `jira_handBack`, and the events that carry a `ticketId` (§5). `jira_start` and
-  `jira_cohorteHost` refuse a ref without `site` (`INVALID_INPUT { field: 'ticket.site' }`). `jira_handBack`
+  `jira_setCriterion`, `jira_handBack`, and the events that carry a `ticketId` (§5). `jira_start`
+  refuses a ref without `site` (`INVALID_INPUT { field: 'ticket.site' }`). `jira_handBack`
   still accepts only the session's own ticket, compared on site + id. Until MJ-4, a site that is not the first
   connection's is *not mapped*.
 - **FR-16 Work records.** `TicketWork` gains `site`, and `jira-work.json` is keyed by `ticketUid`. Two tickets
   with the same id or the same key on two sites share nothing: not a criterion, a session, or a write result.
 - **FR-17 Sessions.** On load, a `ticket` without `site` takes the host of its `url`, when it is `https` and
   `normalize_site` accepts it. Otherwise `site` stays absent: the ticket is **never dropped** for it. It is written with
-  the next save of the record. The function is `TicketRef::fill_site`, pure, and is the one any other holder
-  of old refs uses (§7.1).
+  the next save of the record. The function is `TicketRef::fill_site`, pure.
 - **FR-18 Migration of `jira-work.json`.** After the sessions are loaded, a pure function over the map, given
   `session id → (site, ticket id, key)`. A key with a `/` is already migrated. For a bare `"<id>"`:
   1. its site is the one its listed sessions' tickets with that id have. If they disagree (the old version mixed
@@ -185,9 +179,9 @@ as one list, and `/`, `⏎`, `⌘⏎` are unchanged (JT §3).
   either stays ticked (same text), session ids are joined, and for each write kind the latest result wins. FRAN-96
   asked for the old connection's site only. The sessions come first because a user who changed site in the past
   has records of both, and the session knows.
-- **FR-19 Frontend.** The store's `work`, `mirror` and `cp4`, *already worked* in the picker (JT FR-23), the
-  second-session branch (JT FR-21), the roster's ticket groups (JT FR-25), the Ticket tab's linked sessions, the
-  CP4 notice and the parked requests (`requestTicketTask`, `requestHandBack`) all match on `ticketUid`. Nothing
+- **FR-19 Frontend.** The store's `work`, *already worked* in the picker (JT FR-23), the
+  second-session branch (JT FR-21), the roster's ticket groups (JT FR-25), the Ticket tab's linked sessions
+  and the parked requests (`requestTicketTask`, `requestHandBack`) all match on `ticketUid`. Nothing
   in `src/` compares `ticket.id` or `ticket.key` alone any more.
 
 ### 4.3 Mappings and options — MJ-4 (FRAN-97)
@@ -201,8 +195,7 @@ as one list, and `/`, `⏎`, `⌘⏎` are unchanged (JT §3).
     account, change the mapping's `connectionId`;
   - a Francois project may take several Jira projects, from several accounts;
   - **the same key on two sites**: allowed for two different Francois projects, refused for one
-    (`why: 'sameKeyTwoSites'`). Inside one repository `WEB-12` would name two tickets, two branches and two
-    cohorte tickets.
+    (`why: 'sameKeyTwoSites'`). Inside one repository `WEB-12` would name two tickets and two branches.
 
   `connectionId` is absent only on a mapping from before this feature that FR-28 could not attach. Such a row is
   shown with *Choose an account*, is never queried, never resolved, and a save may keep it as it is.
@@ -225,17 +218,17 @@ as one list, and `/`, `⏎`, `⌘⏎` are unchanged (JT §3).
   Nothing is found when the mapping or the connection is gone, when the site is absent, or when the mapping has no
   connection. **There is no second try**: no other account of the same site, no first connection. A frontend
   mirror (`src/lib/jira-resolve.ts`) names the account a surface will use; it decides nothing.
-- **FR-25 Guard for paths not converted yet.** MJ-5, MJ-8 and MJ-9 convert their paths after MJ-4, in any order.
+- **FR-25 Guard for paths not converted yet.** MJ-5 and MJ-8 convert their paths after MJ-4, in any order.
   Until then each such path gets the settings **of the first connection only** (its mappings, options and
-  client), through one helper. Each of the three removes its own calls to it. So no merge order can send a ticket of B to A.
+  client), through one helper. Each of the two removes its own calls to it. So no merge order can send a ticket of B to A.
 - **FR-26 Turn off** stays global (JT FR-11b): no Jira request for any connection, no probe included. All is kept.
 - **FR-27 `jira.json` on disk.** The new data sits under new keys, `associations` (the mappings) and `connections`
   (FR-22's rows). The old keys are **still written, as a projection of the old connection alone** (FR-10):
   `mappings` (its mappings, without `connectionId` and `jql`), `criteriaSource`, `writes.startStatus`,
-  `writes.handBackStatus`; and, from MJ-9, `cohorte.stages` and `cohorte.tableSaved`. With no old connection,
-  `mappings` is `[]`. This build never reads them when `associations` is there. Reason: an older version runs its
-  cohorte mirror **without a click**. If it found the mappings of two sites, it would write to its one site
-  tickets that belong to the other. The `cohorte` key is kept by every save, as today.
+  `writes.handBackStatus`. With no old connection,
+  `mappings` is `[]`. This build never reads them when `associations` is there. Reason: an older version knows
+  one site only. If it found the mappings of two sites, it would write to its one site
+  tickets that belong to the other.
 - **FR-28 Migration of `jira.json`.** At startup, after FR-10. Trigger: `associations` is absent, which is also
   what an older version leaves behind, since its save drops the keys it does not know. Each old mapping goes to
   the old connection; if there is none, to the only connection of the registry, as the app does today; otherwise
@@ -293,9 +286,9 @@ as one list, and `/`, `⏎`, `⌘⏎` are unchanged (JT §3).
   and the write switches stay once on the page.
 - **FR-39 One account** ⇒ the page reads as it does today, plus *Add a Jira account* and *Remove*: no account
   column, menu or heading. The nav count stays the number of mappings.
-- **FR-40 The second account appears last.** *Add a Jira account* is offered only once MJ-5, MJ-7, MJ-8 and MJ-9
-  are on `main`. MJ-6 may merge earlier, with it hidden by one constant. Whichever of the five merges with the
-  other four already on `main` turns the constant on, and checks that FR-25's helper has no caller left and
+- **FR-40 The second account appears last.** *Add a Jira account* is offered only once MJ-5, MJ-7 and MJ-8
+  are on `main`. MJ-6 may merge earlier, with it hidden by one constant. Whichever of the four merges with the
+  other three already on `main` turns the constant on, and checks that FR-25's helper has no caller left and
   deletes it: each of them carries that acceptance line (§9).
 
 ### 4.6 New task — MJ-7 (FRAN-100)
@@ -329,39 +322,6 @@ as one list, and `/`, `⏎`, `⌘⏎` are unchanged (JT §3).
   *Posted as <user> · <label>*. A disconnected or refused account is named, with a link to Settings › Jira, and
   the dialog's Jira lines are disabled for that reason. No mapping: *No Jira account covers <KEY prefix> on <site>*.
   In every case the ticked criteria, linked sessions, branch and PR stay, and the PR line works.
-
-### 4.8 cohorte bridge — MJ-9 (FRAN-102)
-
-- **FR-49 The root says the site.** A cohorte root is tested only against the mappings whose Francois project
-  resolves to **that root** (JB FR-3, FR-4). The mapping then gives the site, so the link is
-  `{ site, key, root, cohorteId }`. Two roots may each have a `WEB-12`, of two sites. Two Francois projects can
-  share one cohorte root (a project on a subfolder of the other), which FR-20 cannot see. So the core checks again
-  here: **if one key comes from two sites in one root, that key is ambiguous**. Then:
-  - it links nothing: no mirror, no CP4 watch, no *Through cohorte*;
-  - if a cohorte ticket of the root carries a key of that project, Francois's own writes for it are
-    `skipped / ambiguous`, since nobody can say which ticket cohorte drives;
-  - `jira_cohorteDraft` and `jira_cohorteHost` answer `JIRA_COHORTE_AMBIGUOUS { jiraProjectKey, sites }`;
-  - Settings says it on both rows.
-
-  The frontend's link (`cohorte-jira-link.ts`, `linkage.ts`) applies the same rule, and links a session only
-  when its ticket's site is the mapping's.
-- **FR-50 Mirror memory.** `jira-bridge.json` is keyed `"<site>/<KEY>"`. On load, a bare key takes the old
-  connection's site (FR-10), and replaces an entry already there, because an older version wrote it last. With no
-  old connection it is kept and ignored. The memo itself is unchanged, so **a status already mirrored is not
-  written again**. An ignored or lost entry is a first sight, which never writes (JB FR-16).
-- **FR-51 Mirror and CP4 per connection.** Each linked ticket is read and written with its mapping's connection and
-  that connection's stage table. When a connection does not answer or refuses the token, the rest of its tickets
-  are skipped for that pass, and it is next tried after 60 s; its changes stay queued, the others' go through. CP4
-  does the same, with its own backoff per connection. An account that is down thus delays the others by one timeout
-  a minute at most. The CP4 watch, `mirror` and `cp4.proposal` carry the site.
-- **FR-52 Stage table per connection.** `JiraCohorteSettings.tables` holds one table per connection, with its own
-  `tableSaved` (JB FR-12, FR-21: preselection over **that** connection's statuses, saved only by the user). A
-  missing table mirrors nothing. The bridge switch and the three other switches stay global (JB FR-22, FR-23).
-  `jira_saveCohorteSettings` refuses a table of an unknown connection, and two tables for one. Remove deletes the
-  connection's table. Migration, at startup with FR-28's rule and timing: when `tables` is absent, the old `stages`
-  and `tableSaved` become the table of the connection FR-28 would choose.
-- **FR-53 Settings.** With one account the section is today's. With several, a table per connection that has a
-  mapping in a cohorte project, under its label.
 
 ## 5. API contract
 
@@ -499,9 +459,6 @@ export interface JiraHandBackInput extends TicketIdentity {
 }
 // JiraStartInput: unchanged. Its ticket.site is required at run time (FR-15).
 
-// ---------- MJ-9 ----------
-// JiraWriteResult.reason gains 'ambiguous' (FR-49).
-
 // ---------- events ----------
 export type JiraEvent =
   | { type: 'connection'; connection: JiraConnection }                           // MJ-2: one connection, by id
@@ -511,44 +468,15 @@ export type JiraEvent =
       proposals: { index: number; met: boolean; evidence: string }[];
       handBackDraft?: string }
   | { type: 'report.failed'; sessionId: SessionId; site?: JiraSite; ticketId: JiraIssueId; // MJ-3: site
-      reason: 'busy' | 'noBlock' | 'malformed' }
-  | { type: 'mirror'; site?: JiraSite; ticketId: JiraIssueId; group: StageGroup; writes: JiraWriteResult[] } // MJ-3: site
-  | { type: 'cp4.proposal'; proposal: Cp4Proposal | null; site?: JiraSite; ticketId: JiraIssueId; // MJ-3: site
-      key?: JiraKey; otherMove?: Cp4OtherMove };
+      reason: 'busy' | 'noBlock' | 'malformed' };
 
 // JiraErrorCode gains, and contract/error-code.ts with it (MJ-2):
 //   | 'JIRA_CONNECTION_NOT_FOUND'  // detail: { connectionId, jiraProjectKey? }
 ```
 
-### 5.3 `contract/jira-cohorte-bridge.ts`
-
-```ts
-// ---------- MJ-3 ----------
-// JiraCohorteLink, Cp4Proposal and Cp4State gain `site: JiraSite`.
-
-// ---------- MJ-9 ----------
-export interface JiraCohorteTable {
-  connectionId: JiraConnectionId;
-  stages: StageMapping[];         // exactly one per group
-  tableSaved: boolean;            // the core only ever turns it on
-}
-export interface JiraCohorteSettings {
-  enabled: boolean;               // the bridge switch, global
-  tables: JiraCohorteTable[];     // at most one per connection; none = nothing mirrored
-  todoCountsAsValidated: boolean;
-  offerCohorteFirst: boolean;
-  cp4FromJira: boolean;
-}
-export interface CohorteDraftInput { site: JiraSite; key: JiraKey; root: string; name?: string }
-// CohorteHostInput: unchanged. Its ticket.site is required (FR-15).
-
-// JiraCohorteErrorCode gains, and contract/error-code.ts with it:
-//   | 'JIRA_COHORTE_AMBIGUOUS'   // detail: { jiraProjectKey, sites: JiraSite[] }
-```
-
 ### 5.4 Commands
 
-Parameters are flat, as today, except `jira_connect { input }` and the two saves `{ settings }`. Every command
+Parameters are flat, as today, except `jira_connect { input }` and the save `{ settings }`. Every command
 can also answer `INTERNAL` when the registry cannot be read (FR-1).
 
 | Channel | Tauri command | Payload → data | Errors | MJ |
@@ -570,11 +498,6 @@ can also answer `INTERNAL` when the registry cannot be read (FR-1).
 | `francois:jira:projects` | `jira_projects` | `JiraConnectionInput` → `JiraProjectRef[]` | `JIRA_CONNECTION_NOT_FOUND`, `JIRA_NOT_CONNECTED`, `JIRA_UNREACHABLE` | 4 |
 | `francois:jira:projectStatuses` | `jira_project_statuses` | `JiraConnectionInput` → `JiraStatusesData` | the same, `JIRA_NO_MAPPING` | 4 |
 | `francois:jira:list` | `jira_list` | `JiraListInput` → `JiraListData` | `JIRA_NO_MAPPING`, `JIRA_NOT_CONNECTED { disabled }`, `JIRA_CONNECTION_NOT_FOUND`, `INVALID_INPUT { field: 'connectionId' }`; the rest is in its group | 5 |
-| `francois:jira:cohorteSettings` | `jira_cohorte_settings` | `void` → `JiraCohorteSettings` | `INTERNAL` | 9 |
-| `francois:jira:saveCohorteSettings` | `jira_save_cohorte_settings` | `JiraCohorteSettings` → `JiraCohorteSettings` | `INVALID_INPUT { field: 'tables' }`, `JIRA_CONNECTION_NOT_FOUND`, `INTERNAL` | 9 |
-| `francois:jira:cohorteDraft` | `jira_cohorte_draft` | `CohorteDraftInput` → `CohorteDraftData` | as today, `JIRA_COHORTE_AMBIGUOUS` | 9 |
-| `francois:jira:cohorteHost` | `jira_cohorte_host` | `CohorteHostInput` → `SessionMeta` | as today, `JIRA_COHORTE_AMBIGUOUS`, `INVALID_INPUT { field: 'ticket.site' }` | 3, 9 |
-| `francois:jira:cp4Proposals` | `jira_cp4_proposals` | `void` → `Cp4State[]` | — | 3 |
 
 `jira_request_report` keeps its payload (a session id names its ticket). No command returns a token.
 
@@ -585,17 +508,15 @@ can also answer `INTERNAL` when the registry cannot be read (FR-1).
 | `jira/connections.json` | app config dir | the registry (FR-1) | connection id |
 | `jira/<id>.token` | app config dir | one token, user-only | connection id |
 | `jira/connection.json` | app config dir | the old connection; read only, kept (FR-10) | — |
-| `jira.json` | app data dir | `associations`, `connections`, globals, `cohorte` (+ `tables`), and the old projection (FR-27) | connection id |
+| `jira.json` | app data dir | `associations`, `connections`, globals, and the old projection (FR-27) | connection id |
 | `jira-work.json` | app data dir | `TicketWork` | `<site>/<id>` |
-| `jira-bridge.json` | app data dir | mirror memory | `<site>/<KEY>` |
 | session record | app data dir | `ticket.site` | — |
 
-- **Startup order**: projects → FR-10 (registry) → FR-28 and FR-52 (`jira.json`) → sessions, FR-17 → FR-18
-  (`jira-work.json`) → mirror and CP4 threads, FR-50 on first use. No step calls Jira. A step that fails leaves its
+- **Startup order**: projects → FR-10 (registry) → FR-28 (`jira.json`) → sessions, FR-17 → FR-18
+  (`jira-work.json`). No step calls Jira. A step that fails leaves its
   file as it was, the app starts, and the step runs again next time.
-- **Core, memory**: per connection, the slot, client, probe, gates and list cache; the CP4 watch by
-  `<site>/<KEY>`.
-- **Frontend**: `jiraStore.connections`, by id and in registry order, replaces `connection`; `work`, `mirror`, `cp4`
+- **Core, memory**: per connection, the slot, client, probe, gates and list cache.
+- **Frontend**: `jiraStore.connections`, by id and in registry order, replaces `connection`; `work`
   by `ticketUid`. One event router, as today. *Several accounts* means more than one entry in `connections`.
 - **Derived**: the account a surface names (FR-24's mirror), the segment state (FR-43), the roster count (FR-45).
 
@@ -603,12 +524,11 @@ can also answer `INTERNAL` when the registry cannot be read (FR-1).
 
 | Case | Behaviour |
 |---|---|
-| **Account disconnected** | `signed-out`. Mappings, queries and options stay. Its sections say *<label> is disconnected* + **Reconnect**; its tickets' writes are `failed / JIRA_NOT_CONNECTED` with the label. Its mirror changes stay queued. Other accounts: no effect. |
-| **Token expired or revoked** | The first `401` signs out that connection only, `tokenSavedAt` kept, *Jira refused the saved token*. Same surfaces as above. **Replace token** resumes everything, the queued mirror changes included. |
-| **Site unreachable, 429, 5xx** | `JIRA_UNREACHABLE` in that account's groups after one timeout (FR-31). A session can still start from a ticket already read; its start write is `failed` with Retry. The mirror retries after 60 s. Other accounts: complete. |
+| **Account disconnected** | `signed-out`. Mappings, queries and options stay. Its sections say *<label> is disconnected* + **Reconnect**; its tickets' writes are `failed / JIRA_NOT_CONNECTED` with the label. Other accounts: no effect. |
+| **Token expired or revoked** | The first `401` signs out that connection only, `tokenSavedAt` kept, *Jira refused the saved token*. Same surfaces as above. **Replace token** resumes everything. |
+| **Site unreachable, 429, 5xx** | `JIRA_UNREACHABLE` in that account's groups after one timeout (FR-31). A session can still start from a ticket already read; its start write is `failed` with Retry. Other accounts: complete. |
 | **Same site, two accounts** | Two connections, two tokens. One ticket, one `TicketWork`, one roster group. A Jira project is mapped once, with one of the two; `currentUser()`, the author of the writes and the permissions are that one's. If it goes away the other does **not** take over: the user changes the row's account. |
-| **Same key on two sites** | Two Francois projects: allowed; lists, checks, sessions, writes and mirror are separate. One Francois project: refused at save. |
-| **… and the two projects share a cohorte root** | Ambiguous (FR-49): no link, no mirror, no CP4; Francois's writes are `skipped / ambiguous` if cohorte carries a key of that project. The same after a manual edit of `jira.json`. |
+| **Same key on two sites** | Two Francois projects: allowed; lists, checks, sessions and writes are separate. One Francois project: refused at save. |
 | **Connection removed with sessions running** | The sessions go on and keep their ticket, checks and links. A turn is not stopped. No request: writes `notMapped`, reads `JIRA_PROJECT_NOT_MAPPED`. A write already sent may still land. Their open Hand back dialog disables its Jira lines on `connection.removed`. |
 | **Removed, then added again** | New id, mappings to be made again. The old sessions and their checks are found by site + id. |
 | Connect with a known (site, email) | The token of that connection is replaced, no duplicate, its label kept. |
@@ -622,47 +542,16 @@ can also answer `INTERNAL` when the registry cannot be read (FR-1).
 | Mappings saved, never connected | Unattached rows. Adding the first connection attaches them, as connecting does today (FR-28). |
 | Two dozen mappings on one account | Two queries at a time; sections fill in one answer per account. |
 
-### 7.1 With the Jira epic through cohorte (FRAN-103)
-
-`specs/jira-epic-cohorte.md` is frozen on `feat/FRAN-104-spec-jira-epic-cohorte`, not merged. Nothing here
-changes one of its FRs. The preferred order is its own: EP-3 after MJ-3, EP-2 after MJ-5. The rules:
-
-- **Refs saved before MJ-3.** If EP-3 is released first, MJ-3 also fills `site` in `marker.epic`, `config.epic` (its
-  epic and its children) and `step.ticket.ref`, with the same `TicketRef::fill_site` (FR-17), on load. The host of
-  `url` comes first, `EpicSnapshot.site` is used when the url cannot be read, and an unreadable ref is kept. If
-  MJ-3 is first, EP-3 writes `site` from day one and nothing is migrated.
-- **`TicketRef.site` and `EpicSnapshot.site` hold the same canonical string** (FR-12). EP-2 takes both from the
-  connection that read the epic.
-- **Epic queries run once per connection** that has a mapping in scope, over the keys mapped to it. `jira_epics`
-  returns **one group per connection**: `JiraEpicGroup` gains `connectionId` next to `site`. Two accounts of one
-  site thus give two groups, which never hold the same epic, since a Jira project is mapped once. FR-31's isolation
-  applies, and `error` is then used.
-- **The tickets of an epic** are read with the connection that listed the epic. `projectNotMapped` is decided by
-  FR-24 on the epic's site. A child mapped with the other account of the site is takeable; its own reads and writes
-  go through its own mapping.
-- **`JiraEpicInput.site` / `JiraEpicStartInput.site`**: required in practice once two sites have mappings. Absent
-  with several sites ⇒ `INVALID_INPUT { field: 'site' }`. The connection is then FR-24's for (site, project of the
-  epic).
-- **`conductedBy` and `JIRA_EPIC_CONDUCTED`** compare `ticketUid`, never the key.
-- **The prefix link across two sites**, which its §7.1 leaves to FRAN-92, is settled by FR-49: the cohorte root
-  says the site. An ambiguous key gets no link, so EP-4 must hold such a step `notFiled` with
-  `JIRA_COHORTE_AMBIGUOUS`, and file nothing.
-- `SpawnStep.ticket` stays a bare key: an epic is on one site. `TicketStep.accountId` there is the **Claude**
-  account and has nothing to do with `connectionId`.
-- The amendment notes of the two branches touch different lines of `jira-tickets.md` and
-  `jira-cohorte-bridge.md`. Both hold together: FRAN-104 adds two fixed epic queries, this spec changes how the
-  ticket query runs.
-
 ## 8. Design brief
 
-Frames 66, 63 and 70 with their light twins, updated by FRAN-94 (MJ-1), are authoritative once it lands.
+Frames 66 and 63 with their light twins, updated by FRAN-94 (MJ-1), are authoritative once it lands.
 
 > full brief: specs/design/jira-multi-account.md (written by FRAN-94)
 
 What the frames must cover, from this spec: the account cards and the Remove confirmation (FR-36), a mapping row
 closed and open on its query with its count and its error (FR-37), an unattached row *Choose an account* (FR-20),
 options per account (FR-38), the sections with a loading, an empty and an error state (FR-41, FR-42), *Posted as …*
-(FR-48), one stage table per account (FR-53), the ambiguity line (FR-49). An account is told by its label, in
+(FR-48). An account is told by its label, in
 neutral text, never by a hue. With one account no label appears anywhere.
 
 ## 9. Acceptance criteria
@@ -674,7 +563,7 @@ neutral text, never by a hue. With one account no label appears anywhere.
 - [ ] Two tickets with the same id and key on two sites keep separate criteria, sessions and writes; two accounts of one site share one. (FR-13–FR-16) — MJ-3
 - [ ] Today's session record and `jira-work.json` load with their ticket and ticked criteria; an unresolved entry is still in the file after a save. (FR-17, FR-18) — MJ-3
 - [ ] The roster does not nest two tickets with the same id of two sites. (FR-19) — MJ-3
-- [ ] Today's `jira.json` migrates without losing `cohorte`; the old keys on disk hold the old connection's mappings only; a file rewritten by an older version migrates again. (FR-27, FR-28) — MJ-4
+- [ ] Today's `jira.json` migrates; the old keys on disk hold the old connection's mappings only; a file rewritten by an older version migrates again. (FR-27, FR-28) — MJ-4
 - [ ] Site + key is unique; the same key on two sites is refused for one Francois project and accepted for two; an unknown connection is refused; each refusal names its row. (FR-20, FR-21) — MJ-4
 - [ ] Remove deletes that connection's mappings and options and no other's; Disconnect deletes none. (FR-22) — MJ-4
 - [ ] Two mappings of two accounts each go out with their query and client; a `401`, a `429` and a timeout stay in their own groups; a dead account costs one timeout. (FR-29–FR-32) — MJ-5
@@ -682,12 +571,10 @@ neutral text, never by a hue. With one account no label appears anywhere.
 - [ ] The token field is empty after each submit; a wrong query marks its own row and saves nothing; with one account the page is today's. (FR-36–FR-39) — MJ-6
 - [ ] Filter, cursor and selection cross the sections, with two `WEB-12`; a section in error leaves the others usable. (FR-41, FR-42) — MJ-7
 - [ ] With two connections each write goes out with the client and the status of the ticket's own; a connection removed during a session gives `notMapped` and no request, and the session is intact. (FR-46, FR-47) — MJ-8
-- [ ] Two roots linked to `WEB-12` on two sites each update their own ticket; an ambiguous key writes nothing, with the mirror and with Hand back. (FR-49) — MJ-9
-- [ ] Migrating `jira-bridge.json` writes nothing in Jira; an unreachable site does not stop the other's mirror. (FR-50, FR-51) — MJ-9
-- [ ] If the other four of MJ-5 to MJ-9 are on `main`, *Add a Jira account* is on and FR-25's helper is gone; if not, both are left as they are. (FR-25, FR-40) — MJ-5, MJ-6, MJ-7, MJ-8, MJ-9, each
+- [ ] If the other three of MJ-5 to MJ-8 are on `main`, *Add a Jira account* is on and FR-25's helper is gone; if not, both are left as they are. (FR-25, FR-40) — MJ-5, MJ-6, MJ-7, MJ-8, each
 - [ ] A default query one account refuses is saved and marks that account's rows; refused by all, it is not saved. (FR-37) — MJ-6
-- [ ] Two real accounts at the same time: a ticket of each is picked up, worked and handed back; disconnecting one leaves the other working. — after MJ-6 to MJ-9 · runtime
-- [ ] A profile of the version before, updated, has its connection, mappings, query, ticked criteria and sessions with nothing to redo. — after MJ-9 · runtime
+- [ ] Two real accounts at the same time: a ticket of each is picked up, worked and handed back; disconnecting one leaves the other working. — after MJ-6 to MJ-8 · runtime
+- [ ] A profile of the version before, updated, has its connection, mappings, query, ticked criteria and sessions with nothing to redo. — after MJ-8 · runtime
 
 ## 10. Decisions (frozen 2026-12-13)
 
@@ -698,17 +585,16 @@ From the epic, confirmed against the code:
 2. **A ticket is site + Jira id**, not the connection (FR-13).
 3. **One Jira project (site + key) → one Francois project**; a Francois project takes several, from several accounts.
 4. **A query per mapping, the global one as the default**; `currentUser()` is the mapping's account.
-5. **Per connection**: criteria source, start and hand-back statuses, cohorte stage table. **Global**: default query,
-   templates, write switches, bridge switches, *Turn off*.
+5. **Per connection**: criteria source, start and hand-back statuses. **Global**: default query,
+   templates, write switches, *Turn off*.
 
 Settled here:
 
-6. **The same key on two sites** is allowed for two Francois projects and refused for one. Since two Francois
-   projects can share a cohorte root, the core checks again per root, and an ambiguous key does nothing (FR-49).
-7. **Disconnect** forgets the token and keeps the rest. **Remove** deletes the connection, its mappings, options and
-   table; sessions, checks and the mirror memory stay.
-8. **The old keys of `jira.json` stay, as a projection of the old connection** (FR-27). Otherwise an older version's
-   mirror could write to the wrong Jira with nobody clicking.
+6. **The same key on two sites** is allowed for two Francois projects and refused for one.
+7. **Disconnect** forgets the token and keeps the rest. **Remove** deletes the connection, its mappings and options;
+   sessions and checks stay.
+8. **The old keys of `jira.json` stay, as a projection of the old connection** (FR-27). Otherwise an older version
+   could write to the wrong Jira.
 9. **`connection.json` is kept after the import**, as the only record of which site the old data belongs to.
 10. **In `jira-work.json` a session's own URL comes before the old connection's site** (FR-18): a refinement of
     FRAN-96's text, for users who changed site before.
@@ -743,7 +629,7 @@ Settled here:
 | FR-22, FR-23 | 66 | MJ-4 FRAN-97 | core `removing_a_connection_keeps_the_others_mappings`, `projects_are_read_with_their_connection` |
 | FR-24 | — | MJ-4 FRAN-97 | core `resolve_never_falls_back`; front, the same vectors |
 | FR-25, FR-26 | — | MJ-4 FRAN-97 | core `unconverted_paths_see_the_first_connection`, `off_makes_no_request` |
-| FR-27, FR-28 | — | MJ-4 FRAN-97 | core `old_keys_project_the_old_connection_only`, `migrates_todays_file_and_keeps_cohorte`, `migrates_again_after_an_older_save` |
+| FR-27, FR-28 | — | MJ-4 FRAN-97 | core `old_keys_project_the_old_connection_only`, `migrates_again_after_an_older_save` |
 | FR-29, FR-30 | 63 | MJ-5 FRAN-98 | core `each_mapping_goes_out_with_its_query_and_client`, `a_project_scope_calls_nothing_else`, `order_by_is_kept_per_group` |
 | FR-31, FR-32 | 63 | MJ-5 FRAN-98 | core `an_error_stays_in_its_group`, `a_dead_account_costs_one_timeout`, `two_at_a_time_per_connection` |
 | FR-33, FR-34 | 66 | MJ-5 FRAN-98 | core `cache_is_per_mapping`, `a_dry_run_is_never_cached` |
@@ -753,25 +639,20 @@ Settled here:
 | FR-41–FR-45 | 63 | MJ-7 FRAN-100 | front `ticket-picker`: sections, order, filter and keys across them, errors, segment state, count |
 | FR-46, FR-47 | 64, 65 | MJ-8 FRAN-101 | core `each_write_uses_its_tickets_connection`, `the_hand_back_status_is_the_connections`, `a_connection_removed_mid_session_writes_nothing`, `a_moved_ticket_resolves_once` |
 | FR-48 | 64, 65 | MJ-8 FRAN-101 | front `hand-back`, `ticket-tab`: account label, error states |
-| FR-49 | 67, 68 | MJ-9 FRAN-102 | core `two_roots_two_sites_one_key`, `an_ambiguous_key_links_and_writes_nothing`; front, the same vectors |
-| FR-50, FR-51 | 68, 69 | MJ-9 FRAN-102 | core `memory_migration_writes_nothing`, `an_unreachable_site_does_not_stop_the_other`, `cp4_is_kept_per_site` |
-| FR-52, FR-53 | 70 | MJ-9 FRAN-102 | core `tables_are_per_connection_and_migrate`; front `the_table_shown_and_saved_is_the_accounts` |
 
-Order: MJ-2 → MJ-3 → MJ-4 → (MJ-5 ∥ MJ-6 ∥ MJ-8 ∥ MJ-9), and MJ-7 after MJ-5, as in the epic. The button
-*Add a Jira account* goes on with the last of MJ-5 to MJ-9, whichever it is (FR-40).
+Order: MJ-2 → MJ-3 → MJ-4 → (MJ-5 ∥ MJ-6 ∥ MJ-8), and MJ-7 after MJ-5, as in the epic. The button
+*Add a Jira account* goes on with the last of MJ-5 to MJ-8, whichever it is (FR-40).
 
 Some tickets also owe a part named in another ticket's section:
 
 | Ticket | Also owes |
 |---|---|
-| MJ-3 | the `site` fields of `jira-cohorte-bridge.ts` (§5.3); the epic refs of §7.1, if EP-3 is on `main` |
 | MJ-4 | in `jira_removeConnection`, the mappings and options (FR-8); on today's page, saving them again under the new connection (FR-11) |
-| MJ-5, MJ-8, MJ-9 | removing their own calls to FR-25's helper |
-| MJ-9 | in `jira_removeConnection`, the stage table (FR-8); the `cohorte` part of the old keys (FR-27) |
+| MJ-5, MJ-8 | removing their own calls to FR-25's helper |
 
 ## 12. Amended specs
 
-Both carry a note under their status block; their text is otherwise unchanged.
+It carries a note under its status block; its text is otherwise unchanged.
 
 | Spec | FR | Now |
 |---|---|---|
@@ -783,11 +664,6 @@ Both carry a note under their status block; their text is otherwise unchanged.
 | | FR-17 | FR-15, FR-46: site + key, read with the ticket's connection |
 | | FR-20 | FR-16, FR-18: a record per site + id |
 | | as a consequence | FR-6, 6b (FR-36 to FR-39), FR-18, 19 (FR-14, 15, 46), FR-21 to FR-25 (FR-19, FR-41 to FR-45), FR-32 to FR-36 (FR-46 to FR-48), §2 *no second query* |
-| `jira-cohorte-bridge` | FR-3, FR-4 | FR-49: tested against the mappings of the root, which says the site |
-| | FR-16 | FR-50: memory per site + key |
-| | FR-20 | FR-51: the watch runs per connection |
-| | FR-22 | FR-52: the switch stays global, the table does not |
-| | as a consequence | FR-1, 8, 9b, 10 (FR-49), FR-12 to FR-15, 21 (FR-51 to FR-53) |
 
 ## 13. Open points
 
@@ -797,18 +673,13 @@ None blocks a ticket.
    site, with its tickets, would be a feature of its own.
 2. **The token files stay readable by any process of the user** (JT *Remediation*, open). Several accounts make the
    keychain follow-up more useful, but do not change it.
-3. **FRAN-94 draws in parallel**: a frame that contradicts an FR here is settled in MJ-6, MJ-7 or MJ-9 by amending
+3. **FRAN-94 draws in parallel**: a frame that contradicts an FR here is settled in MJ-6 or MJ-7 by amending
    this spec.
 4. **FR-17 takes for granted that a ticket's URL and its connection have the same host.** That is what Jira Cloud
    returned in the captured fixtures. If a site answers under another host, its old sessions read as *notMapped*
    (never as another site's); new ones are right, since their site comes from the connection.
-5. **`_decisions.md` holds a live line this spec changes**: *one query, ≤ 50 rows* (2026-12-10, scope). It is not
-   touched here, because FRAN-104 appends at the same place. To append once that branch is merged: `- 2026-12-13 ·
-   scope · One tracker query per mapped project, ≤ 50 rows each, still on open and never on disk — because each
-   account and project has its own idea of "my tickets" · amends 2026-12-10 scope · jira-multi-account`.
-6. **A Jira project key mapped to another site while cohorte has tickets of it in progress** links them to the new site's tickets
-   of the same number (FR-49: the mapping gives the site). The first sight writes nothing; a later stage change would. Finish the
-   cohorte tickets of a key before mapping that key elsewhere, until a link remembers its site.
+5. *(Settled 2026-12-14, FRAN-106.)* The line *one query, ≤ 50 rows* of `_decisions.md` (2026-12-10, scope) is
+   amended there.
 7. **`jira-work.json` keeps the message of a failed write**, which names the account (FR-9), so possibly its email when two
    accounts share a site. Never a token. JT FR-39 does not list it.
 
@@ -816,35 +687,30 @@ None blocks a ticket.
 
 `migrations: true`: files on disk change shape. There is no database, and nothing in Jira is touched by a revert.
 
-- **Added**: `jira/connections.json`, `jira/<id>.token`; `associations`, `connections` and `cohorte.tables` in
-  `jira.json`; `site` on `ticket` and in `jira-work.json`; site-prefixed keys in `jira-work.json` and
-  `jira-bridge.json`. **Removed**: `jira/<site>.token`.
+- **Added**: `jira/connections.json`, `jira/<id>.token`; `associations` and `connections` in
+  `jira.json`; `site` on `ticket` and in `jira-work.json`; site-prefixed keys in `jira-work.json`. **Removed**: `jira/<site>.token`.
 - **What an older version sees**: Jira **signed out**, the form prefilled with the old connection, its mappings,
   default query, statuses and criteria source. It asks for the token again, and until then makes no request. It shows
   nothing of the other accounts. Sessions keep their ticket. Ticked criteria read as not ticked (other keys in the
-  file); the mirror starts from a first sight, which writes nothing. On an install that began with this version the
+  file). On an install that began with this version the
   older one finds no mapping.
 - **Before going back with several accounts**: finish or remove the sessions on tickets of the other sites, or do not
   use **Hand back** on them. An older version knows no site. If the same project key is mapped on its own site, its
   Hand back, when clicked, could reach a ticket with the same number there.
 - **Coming back to this version**: a token typed in the older one is imported (FR-10). Ticks made in either version are
   merged (FR-18). The other accounts are still there. If the older version **saved** its Jira settings, the other
-  accounts' mappings, all per-mapping queries and their options and tables are lost, because its save drops the keys it
+  accounts' mappings, all per-mapping queries and their options are lost, because its save drops the keys it
   does not know; the old connection's are migrated again (FR-28).
 - **Down step on a dev profile**: quit, delete `jira/connections.json` and the `<id>.token` files, remove
-  `associations`, `connections` and `cohorte.tables` from `jira.json`.
+  `associations` and `connections` from `jira.json`.
 
 ## Remediation
 
-**2026-12-14, integration (FRAN-92).** MJ-2 to MJ-9 are together, so the second account is on (FR-40). `SECOND_ACCOUNT_READY`,
+**2026-12-14, integration (FRAN-92).** MJ-2 to MJ-8 are together, so the second account is on (FR-40). `SECOND_ACCOUNT_READY`,
 FR-11's replace-the-first-account path, FR-25's helper and FR-35's flattening are gone, with their four tests of §11. Found in
 the review of the whole, fixed with a test each:
 
-- FR-51: a ticket Jira answers `500` for held back every later one of its account, in the mirror and in CP4. Only no answer, `401`
-  and `429` rest an account; any other failure waits alone.
-- FR-51, §7: a CP4 watch stopped for one account stayed stopped after the row moved to the other one of the site, and waited up to
-  10 min after a new token.
-- FR-22, FR-52: a save from a copy read before the migration deleted the stage table, or the options, it did not name. Both are kept.
+- FR-22: a save from a copy read before the migration deleted the options it did not name. They are kept.
 - FR-27: the old keys kept the projects of the previous old connection when an older version had gone to another account.
 - FR-37: a query typed just before its row changed account was lost without a word; a count replaced by a refused query never ended.
 - FR-47: the start line of a moved ticket used the options of the account that read it, not of the one that writes.

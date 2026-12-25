@@ -1,6 +1,7 @@
 import { useCallback, type ReactNode } from 'react';
 import type { SessionMeta } from '../../contract/common';
 import AgentView from '../features/agents/AgentView';
+import CohorteView from '../features/cohorte/CohorteView';
 import { workflowIdFromTab } from '../lib/agent-tab';
 import DiffView from '../features/diff/DiffView';
 import type { ExtensionId } from '../../contract/extensions';
@@ -9,7 +10,6 @@ import { extIdFromTab } from '../features/extensions/extensions';
 import WorkflowView from '../features/workflows/WorkflowView';
 import OverviewView from '../features/overview/OverviewView';
 import GitHubView from '../features/github/GitHubView';
-import CohorteView from '../features/cohorte/CohorteView';
 import type { MainTab } from '../lib/store';
 import { hostedTab, mainPaneBranch, type MainPaneBranch } from './appShell';
 import EmptyPaneMessage from './EmptyPaneMessage';
@@ -99,11 +99,6 @@ function MainPaneBranchBody({
     );
   }
 
-  if (branch === 'cohorte') {
-    // cohorte-native-v4: Tickets list / feature view. App-scoped — needs no session.
-    return <CohorteView tab={mainTab} />;
-  }
-
   if (branch === 'agent') {
     // agent-tab: one subagent's own conversation. Keyed by agent so
     // switching tabs remounts rather than leaking the previous state. The
@@ -129,13 +124,14 @@ function MainPaneBranchBody({
     );
   }
 
-  const renderers: Record<Exclude<MainPaneBranch, 'agent' | 'workflow' | 'ext' | 'cohorte'>, () => ReactNode> = {
+  const renderers: Record<Exclude<MainPaneBranch, 'agent' | 'workflow' | 'ext'>, () => ReactNode> = {
     // design 7a: the four dissolved panes are rendered by App.tsx's persistent
     // host, not here — they must not unmount on a tab switch (their feeds
     // publish the counts the roster rows read).
     panel: () => null,
     overview: () => <OverviewView home={home} />,
     github: () => <GitHubView />,
+    cohorte: () => <CohorteView />,
     // code-editor FR-2: App.tsx renders the Code view in place of the whole grid.
     code: () => null,
     // SESSION/SHELL: the body itself is the host's (see MainPaneBody above) —

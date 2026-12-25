@@ -1,0 +1,129 @@
+// Pure helpers for the Cohorte screen and its app-bar count. One function derives both the
+// rows and the count, so they cannot disagree (FR-9). The order inside a lane is the core's.
+
+import {
+  COHORTE_LANES,
+  type CohorteAsk,
+  type CohorteLane,
+  type CohorteSnapshot,
+  type CohorteTicketRow,
+} from '../../../contract/cohorte-tickets';
+import type { ProjectId } from '../../../contract/common';
+import { formatRelativeTime } from '../../../contract/fleet-board';
+import type { StateKind } from '../../ui/state-kind';
+
+export const LANE_LABELS: Record<CohorteLane, string> = {
+  needsYou: 'Needs you',
+  running: 'Running',
+  readyToMerge: 'Ready to merge',
+  backlog: 'Backlog',
+  done: 'Done',
+  unknown: 'Unknown',
+};
+
+const ASK_LABELS: Record<CohorteAsk, string> = {
+  validate: 'To validate',
+  checkpoint: 'Checkpoint',
+  question: 'Question',
+  lead: 'Lead waits for your reply',
+  failed: 'Failed',
+};
+
+/** `unreadable`: nothing to list and every project in view failed, so "no ticket" would be a lie. */
+export type CohorteStatus = 'loading' | 'list' | 'empty' | 'unreadable';
+
+export interface CohorteList {
+  status: CohorteStatus;
+  groups: { lane: CohorteLane; rows: CohorteTicketRow[] }[];
+  unavailable: ProjectId[];
+  waiting: number;
+  running: number;
+}
+
+/** `activeProjectId === null` is every project (FR-10). */
+export function cohorteList(snapshot: CohorteSnapshot | null, activeProjectId: ProjectId | null): CohorteList {
+  if (!snapshot) return { status: 'loading', groups: [], unavailable: [], waiting: 0, running: 0 };
+  const inScope = (id: ProjectId) => activeProjectId === null || id === activeProjectId;
+  const projects = snapshot.projects.filter((p) => inScope(p.projectId));
+  const unavailable = projects.filter((p) => p.read === 'unavailable').map((p) => p.projectId);
+  const tickets = snapshot.tickets.filter((t) => inScope(t.projectId) && !unavailable.includes(t.projectId));
+  const groups = COHORTE_LANES.map((lane) => ({ lane, rows: tickets.filter((t) => t.lane === lane) })).filter((g) => g.rows.length > 0);
+
+  let status: CohorteStatus = 'empty';
+  if (tickets.length > 0) status = 'list';
+  else if (projects.some((p) => p.read === 'loading')) status = 'loading';
+  else if (projects.length > 0 && unavailable.length === projects.length) status = 'unreadable';
+
+  const count = (lane: CohorteLane) => tickets.filter((t) => t.lane === lane).length;
+  return { status, groups, unavailable, waiting: count('needsYou'), running: count('running') };
+}
+
+export function waitingLabel(waiting: number): string {
+  return `${waiting} wait${waiting === 1 ? 's' : ''} for you`;
+}
+
+/** The header's second line (frames 85 / 88): the project's folder, or the all-projects count. */
+export function headerScope(rootPath: string | null, projectCount: number): string {
+  if (rootPath === null) return `All projects · ${projectCount} with a pipeline`;
+  return rootPath.replace(/^\/(Users|home)\/[^/]+/, '~');
+}
+
+/** The badge's text; `null` hides it (FR-9). */
+export function badgeLabel(waiting: number): string | null {
+  if (waiting <= 0) return null;
+  return waiting > 99 ? '99+' : String(waiting);
+}
+
+export function badgeTitle(waiting: number): string {
+  return `${waiting} Cohorte ticket${waiting === 1 ? '' : 's'} waiting on you`;
+}
+
+/** The coloured words of a row's second line: what is asked, the PR, else Cohorte's own word. */
+export function askLabel(row: CohorteTicketRow): string {
+  if (row.ask) return ASK_LABELS[row.ask];
+  if (row.lane === 'readyToMerge' && row.pr !== undefined) return `PR #${row.pr}`;
+  return row.state;
+}
+
+export type CohorteTone = 'attention' | 'danger' | 'running' | 'success' | 'neutral';
+
+export function rowTone(row: CohorteTicketRow): CohorteTone {
+  if (row.ask === 'failed') return 'danger';
+  if (row.lane === 'needsYou') return 'attention';
+  if (row.lane === 'readyToMerge') return 'success';
+  return row.lane === 'running' ? 'running' : 'neutral';
+}
+
+const ASK_KINDS: Record<CohorteAsk, StateKind> = {
+  validate: 'pending',
+  checkpoint: 'approval',
+  question: 'question',
+  lead: 'question',
+  failed: 'failed',
+};
+
+const LANE_KINDS: Record<CohorteLane, StateKind> = {
+  needsYou: 'approval',
+  running: 'running',
+  readyToMerge: 'done',
+  backlog: 'pending',
+  done: 'done',
+  unknown: 'idle',
+};
+
+export function rowStateKind(row: CohorteTicketRow): StateKind {
+  return row.ask ? ASK_KINDS[row.ask] : LANE_KINDS[row.lane];
+}
+
+/** The row's right-hand figure: how long it has waited, when Cohorte says. */
+export function rowFigure(row: CohorteTicketRow, now: number): string | null {
+  return row.waitingSince === undefined ? null : formatRelativeTime(row.waitingSince, now);
+}
+
+export const DEFAULT_FOLDED: ReadonlySet<CohorteLane> = new Set<CohorteLane>(['done']);
+
+export function toggleLane(folded: ReadonlySet<CohorteLane>, lane: CohorteLane): Set<CohorteLane> {
+  const next = new Set(folded);
+  if (!next.delete(lane)) next.add(lane);
+  return next;
+}

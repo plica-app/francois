@@ -1,4 +1,5 @@
-import { useCallback, useState } from 'react';
+import { Diff, MessageSquare, SquareTerminal, type LucideIcon } from 'lucide-react';
+import { useCallback, useRef, useState } from 'react';
 import type { ProjectId } from '../../contract/common';
 import type { ShellId } from '../../contract/shell-terminal';
 import { formatContextTokens, formatElapsed } from '../../contract/conversation-view';
@@ -12,19 +13,31 @@ import { projectMarker } from '../features/projects/projectMarker';
 import WorkflowView from '../features/workflows/WorkflowView';
 import { shellPaneEligibleProjects, type PaneSlot, type PaneTab } from '../lib/layoutStore';
 import { useElapsedClock } from '../lib/hooks/useElapsedClock';
+import { PaneCompactContext, useMeasuredCompact } from '../lib/pane-compact';
+import { shownStatus } from '../lib/live-agents';
 import { useStore } from '../lib/store';
 import { useSessionPanelOpen } from '../lib/hooks/useSessionPanelOpen';
 import { Button } from '../ui/Button';
 import { Icon } from '../ui/Icon';
 import { IconButton } from '../ui/IconButton';
+import { ProviderMark } from '../ui/ProviderMark';
+import { sessionProvider } from '../ui/provider-mark';
 import { StateIcon } from '../ui/StateIcon';
 import AgentTabChip from './AgentTabChip';
 import EmptyPaneMessage from './EmptyPaneMessage';
 import PaneHeaderMenu from './PaneHeaderMenu';
 import ProjectShellPane from './ProjectShellPane';
 import ShellTabView from './ShellTabView';
-import { PANE_TABS, paneStatusText } from './split-pane';
+import { PANE_TABS, paneNameTitle, paneStatusText } from './split-pane';
 import './split-pane.css';
+
+/** The view switcher's own icons (ViewSwitcher.tsx), so a view looks the same in both headers. */
+const TAB_ICONS: Partial<Record<PaneTab, LucideIcon>> = { session: MessageSquare, diff: Diff, shell: SquareTerminal };
+
+function TabIcon({ tab }: { tab: PaneTab }) {
+  const Glyph = TAB_ICONS[tab];
+  return Glyph ? <Glyph size={14} className="split-tab__icon" aria-hidden /> : null;
+}
 
 export interface SplitPaneProps {
   /** 0-based. Rendered 1-based in the grid chrome (FR-7) and named by ⌘<n>. */
@@ -121,6 +134,10 @@ function SessionPaneSection({
   const tab = slot.tab;
   const session = useStore((s) => s.sessions.find((x) => x.id === sessionId) ?? null);
   const project = useStore((s) => (session?.projectId ? s.projects.find((p) => p.id === session.projectId) : undefined));
+  const provider = useStore((s) => (session ? sessionProvider(session, s.accounts) : null));
+  // FRAN-59: a narrow pane draws the compact transcript and header.
+  const paneRef = useRef<HTMLElement>(null);
+  const compact = useMeasuredCompact(paneRef);
   // The per-session diff file count fleet-board already keeps for EVERY session
   // (seeded once, then diff.changed) — the same number MainTabStrip shows, with
   // no second subscription per pane.
@@ -142,8 +159,11 @@ function SessionPaneSection({
   // FR-11: "finished" is the footer state that offers a diff and a close — a
   // session with no turn in flight. isBusyStatus covers the two parked states
   // too, so a pane waiting on an approval keeps the `⌘<n> to focus` hint.
-  const settled = !!session && !isBusyStatus(session.status);
-  const status = session ? paneStatusText(session.status) : null;
+  // Subagents that outlive the turn count as work in flight.
+  const agents = useStore((s) => (sessionId ? (s.derived.get(sessionId)?.runningAgentCount ?? 0) : 0));
+  const shown = session ? shownStatus(session.status, agents) : null;
+  const settled = shown !== null && !isBusyStatus(shown);
+  const status = shown ? paneStatusText(shown) : null;
   // The clock ticks only while THIS pane's turn is in flight.
   const clockNow = useElapsedClock(status?.kind === 'clock');
   const showSessionPanel = useSessionPanelOpen();
@@ -158,9 +178,10 @@ function SessionPaneSection({
 
   return (
     <section
+      ref={paneRef}
       onClick={onFocus}
       style={area}
-      className={['split-pane', focused ? 'split-pane--focused' : null, dense ? 'split-pane--dense' : null]
+      className={['split-pane', focused ? 'split-pane--focused' : null, dense ? 'split-pane--dense' : null, compact ? 'split-pane--compact' : null]
         .filter(Boolean)
         .join(' ')}
       aria-current={focused || undefined}
@@ -168,7 +189,9 @@ function SessionPaneSection({
       data-pane={index}
     >
       <div className="split-pane__header">
-        {session && <StateIcon status={session.status} size={13} />}
+        {shown && <StateIcon status={shown} size={13} />}
+        {/* The glyph beside it is the live sign, so the mark itself stays still. */}
+        {provider && <ProviderMark provider={provider} size={12} />}
         {/* unbound-panes FR-14: the neutral project marker, immediately left of
             the session name — `‹repo› name`. Never accent. */}
         {project && (
@@ -176,7 +199,10 @@ function SessionPaneSection({
             {projectMarker(project.name)}
           </span>
         )}
-        <span className="split-pane__name truncate" title={session ? `${session.name} · ⌘${index + 1}` : undefined}>
+        <span
+          className="split-pane__name truncate"
+          title={session && status ? paneNameTitle(session.name, project?.name, status.text, formatContextTokens(session.contextUsedTokens), index) : undefined}
+        >
           {session?.name ?? `pane ${index + 1}`}
         </span>
         {session && status && (
@@ -193,10 +219,13 @@ function SessionPaneSection({
                 type="button"
                 role="tab"
                 aria-selected={t.id === tab}
+                title={t.label}
                 onClick={() => onTab(t.id)}
                 className={t.id === tab ? 'split-tab split-tab--on' : 'split-tab'}
               >
-                {t.label}
+                {/* FRAN-59: stands in for the label once the header is too narrow for words. */}
+                <TabIcon tab={t.id} />
+                <span className="split-tab__label">{t.label}</span>
                 {/* FR-8: the same count, scoped to THIS pane's session. */}
                 {t.id === 'diff' && diffCount > 0 && <span className="split-tab__count">{diffCount}</span>}
               </button>
@@ -223,6 +252,7 @@ function SessionPaneSection({
         {session && (
           <IconButton
             size={24}
+            className="split-pane__panel-toggle"
             on={focused && showSessionPanel}
             title={focused && showSessionPanel ? 'Hide the session panel · ]' : 'Show the session panel · ]'}
             onClick={stop(() => {
@@ -245,7 +275,7 @@ function SessionPaneSection({
             so the two irreversible-ish actions (promote, close) stay rightmost. */}
         <PaneHeaderMenu index={index} kind="session" onConvertToShell={onConvertToShell} />
         {session && (
-          <IconButton size={24} title="Expand to full width" onClick={stop(onPromote)}>
+          <IconButton size={24} className="split-pane__promote" title="Expand to full width" onClick={stop(onPromote)}>
             <Icon name="maximize" size={13} />
           </IconButton>
         )}
@@ -257,56 +287,58 @@ function SessionPaneSection({
       </div>
 
       {/* body */}
-      <div className="split-pane__body">
-        {!session ? (
-          <EmptyPaneBody index={index} onConvertToShell={onConvertToShell} />
-        ) : agentId !== null ? (
-          // fix-agent-view FR-16: the SAME AgentView the single pane renders,
-          // keyed by agent so switching tabs remounts rather than leaking the
-          // previous transcript. FR-17: "Back to session" returns THIS pane.
-          // Unreachable while `dense` — paneTabAt flattens a dynamic tab there.
-          <AgentView
-            key={agentId}
-            agentId={agentId}
-            sessionId={session.id}
-            onBack={() => onTab('session')}
-            escapeToBack={focused}
-          />
-        ) : runId !== null ? (
-          <WorkflowView key={runId} runId={runId} sessionId={session.id} />
-        ) : tab === 'session' ? (
-          <SessionConversation
-            key={session.id}
-            sessionId={session.id}
-            inert={!focused}
-            onFocusRequest={onFocus}
-            // command-inspect FR-16: THIS pane's own tab switch — the shell
-            // button's click bubbles to the section's onClick={onFocus} above,
-            // so opening the shell also focuses this pane, same as the tab strip.
-            onOpenShell={openShell}
-            inertFooter={
-              dense ? (
-                <PaneFooter
-                  index={index}
-                  settled={settled}
-                  diffCount={diffCount}
-                  onFocus={onFocus}
-                  onReviewDiff={onReviewDiff}
-                  onClose={onClose}
-                />
-              ) : undefined
-            }
-          />
-        ) : tab === 'diff' ? (
-          <DiffView key={session.id} sessionId={session.id} />
-        ) : (
-          // FR-12: the keyboard belongs to ONE pane at a time — the focused one.
-          // Otherwise ⌘T opens a shell in both sessions at once, and the
-          // unfocused pane's terminal grabs the caret at mount, landing
-          // keystrokes in the wrong session's PTY.
-          <ShellTabView key={session.id} sessionId={session.id} home={home} paneFocused={focused} />
-        )}
-      </div>
+      <PaneCompactContext.Provider value={compact}>
+        <div className="split-pane__body">
+          {!session ? (
+            <EmptyPaneBody index={index} onConvertToShell={onConvertToShell} />
+          ) : agentId !== null ? (
+            // fix-agent-view FR-16: the SAME AgentView the single pane renders,
+            // keyed by agent so switching tabs remounts rather than leaking the
+            // previous transcript. FR-17: "Back to session" returns THIS pane.
+            // Unreachable while `dense` — paneTabAt flattens a dynamic tab there.
+            <AgentView
+              key={agentId}
+              agentId={agentId}
+              sessionId={session.id}
+              onBack={() => onTab('session')}
+              escapeToBack={focused}
+            />
+          ) : runId !== null ? (
+            <WorkflowView key={runId} runId={runId} sessionId={session.id} />
+          ) : tab === 'session' ? (
+            <SessionConversation
+              key={session.id}
+              sessionId={session.id}
+              inert={!focused}
+              onFocusRequest={onFocus}
+              // command-inspect FR-16: THIS pane's own tab switch — the shell
+              // button's click bubbles to the section's onClick={onFocus} above,
+              // so opening the shell also focuses this pane, same as the tab strip.
+              onOpenShell={openShell}
+              inertFooter={
+                dense ? (
+                  <PaneFooter
+                    index={index}
+                    settled={settled}
+                    diffCount={diffCount}
+                    onFocus={onFocus}
+                    onReviewDiff={onReviewDiff}
+                    onClose={onClose}
+                  />
+                ) : undefined
+              }
+            />
+          ) : tab === 'diff' ? (
+            <DiffView key={session.id} sessionId={session.id} />
+          ) : (
+            // FR-12: the keyboard belongs to ONE pane at a time — the focused one.
+            // Otherwise ⌘T opens a shell in both sessions at once, and the
+            // unfocused pane's terminal grabs the caret at mount, landing
+            // keystrokes in the wrong session's PTY.
+            <ShellTabView key={session.id} sessionId={session.id} home={home} paneFocused={focused} />
+          )}
+        </div>
+      </PaneCompactContext.Provider>
     </section>
   );
 }

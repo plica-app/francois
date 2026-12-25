@@ -40,6 +40,7 @@ pub mod permissions;
 pub(crate) mod process_util;
 pub mod profiles;
 pub mod project;
+pub mod registry_signal;
 pub mod session;
 pub mod shell;
 pub mod update;

@@ -162,10 +162,15 @@ pub fn account_add(
         // FR-17: re-login reuses the row AND its directory; a fresh login mints
         // a uuid-v4 id and owns `<app_data>/accounts/<accountId>` (FR-6).
         let (id, config_dir, existing) = match account_id.as_deref() {
+            // The built-in row signs in on the ambient `~/.claude`: no directory
+            // is created, seeded or ever deleted for it.
+            Some(DEFAULT_ACCOUNT_ID) => (DEFAULT_ACCOUNT_ID.to_string(), None, true),
             Some(id) => match inner.records.iter().find(|r| r.id == id) {
                 // PR #142 §5: this starts the CLAUDE login PTY against the
                 // row's directory — never a kind that does not log in there.
-                Some(r) if r.kind.uses_claude_login() => (r.id.clone(), r.config_dir.clone(), true),
+                Some(r) if r.kind.uses_claude_login() => {
+                    (r.id.clone(), Some(r.config_dir.clone()), true)
+                }
                 Some(_) => return err(ErrorCode::InvalidInput, MSG_NOT_CLAUDE_KIND),
                 None => return err(ErrorCode::InvalidInput, NOT_FOUND_MSG),
             },
@@ -179,7 +184,7 @@ pub fn account_add(
                 };
                 (
                     id.clone(),
-                    dir.join(&id).to_string_lossy().into_owned(),
+                    Some(dir.join(&id).to_string_lossy().into_owned()),
                     false,
                 )
             }
@@ -188,24 +193,23 @@ pub fn account_add(
         (id, config_dir, existing)
     };
 
-    if let Err(e) = std::fs::create_dir_all(&config_dir) {
-        clear_login_pending(&state);
-        return err(
-            ErrorCode::Internal,
-            format!("could not create {config_dir}: {e}"),
-        );
+    if let Some(dir) = config_dir.as_deref() {
+        if let Err(e) = std::fs::create_dir_all(dir) {
+            clear_login_pending(&state);
+            return err(ErrorCode::Internal, format!("could not create {dir}: {e}"));
+        }
+        // Seed the fresh dir from `~/.claude` BEFORE the login PTY starts, so the
+        // `claude` process this account first meets already sees the user's
+        // commands, agents, skills and hooks (mirror.rs). Best-effort by design —
+        // an un-mirrored account still logs in fine.
+        crate::account::mirror_global(std::path::Path::new(dir));
     }
-    // Seed the fresh dir from `~/.claude` BEFORE the login PTY starts, so the
-    // `claude` process this account first meets already sees the user's
-    // commands, agents, skills and hooks (mirror.rs). Best-effort by design —
-    // an un-mirrored account still logs in fine.
-    crate::account::mirror_global(std::path::Path::new(&config_dir));
 
-    let spawn = match spawn_login(&id, &config_dir, label, existing) {
+    let spawn = match spawn_login(&id, config_dir.as_deref(), label, existing) {
         Ok(spawn) => spawn,
         Err(AppError { code, message, .. }) => {
-            if !existing {
-                let _ = std::fs::remove_dir_all(&config_dir); // no half-written dir
+            if let Some(dir) = config_dir.filter(|_| !existing) {
+                let _ = std::fs::remove_dir_all(dir); // no half-written dir
             }
             clear_login_pending(&state);
             return err(code, message);
@@ -219,10 +223,7 @@ pub fn account_add(
             // `clear_login_pending` alone is not enough cleanup here — the spawn
             // already succeeded by this point, unlike the earlier failure paths
             // above.
-            let _ = handle.killer.kill();
-            if !existing {
-                let _ = std::fs::remove_dir_all(&config_dir);
-            }
+            discard(&mut handle);
             clear_login_pending(&state);
             return err(ErrorCode::Internal, "account state is unavailable");
         };
@@ -723,8 +724,8 @@ mod tests {
 
 /// francois:account:cliTools — is each vendor CLI installed on this machine?
 ///
-/// `async` because it spawns up to three bounded `--version` probes; on the
-/// blocking pool they would hold a Tauri worker for as long as the slowest CLI
+/// On the blocking pool because it spawns a bounded `--version` probe per CLI:
+/// run inline they would hold a runtime worker for as long as the slowest CLI
 /// takes to answer.
 ///
 /// Never cached: a user who installs `codex` in a terminal while the modal is
@@ -732,9 +733,9 @@ mod tests {
 /// otherwise. `Result` rather than a bare list for parity with every other
 /// command — a probe has no failure mode of its own, so this only ever resolves
 /// `ok`.
-#[tauri::command(async)]
-pub fn account_cli_tools() -> IpcResult<Vec<CliToolStatus>> {
-    ok(probe_all())
+#[tauri::command]
+pub async fn account_cli_tools() -> IpcResult<Vec<CliToolStatus>> {
+    crate::ipc::blocking(|| ok(probe_all())).await
 }
 
 /// francois:account:installCli — `npm i -g <package>` for one catalog CLI.

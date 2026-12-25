@@ -102,7 +102,7 @@ describe('placeOrchestratorChildren', () => {
     expect(ids(placed.nodes)).toEqual(['c1', 'o1']);
   });
 
-  it('band follows node membership — a cohorte-forced row keeps its card', () => {
+  it('band follows node membership — a forced row keeps its card', () => {
     const placed = place([orch('o1'), child('c1', 'o1')], {}, new Set(['c1']));
     expect(placed.placement.via.get('c1')).toBe('via o1');
     expect(ids(placed.nodes)).toEqual(['c1', 'o1']);

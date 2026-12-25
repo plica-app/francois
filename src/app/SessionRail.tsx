@@ -2,6 +2,7 @@ import { Fragment, useMemo } from 'react';
 import type { SessionId } from '../../contract/common';
 import { usePendingOrchestratorIds } from '../lib/hooks/usePendingOrchestratorIds';
 import { focusedSessionId, paneIndicesOf, railOrder, railPinnedCount } from '../lib/layoutStore';
+import { withShownStatus } from '../lib/live-agents';
 import { sessionNeedsYou } from '../lib/orchestrator-attention';
 import { useStore } from '../lib/store';
 import { Icon } from '../ui/Icon';
@@ -23,7 +24,9 @@ export interface SessionRailProps {
  * foot reopens the full roster — the same thing `[` does.
  */
 export default function SessionRail({ onSelect }: SessionRailProps) {
-  const sessions = useStore((s) => s.sessions);
+  const rawSessions = useStore((s) => s.sessions);
+  const derived = useStore((s) => s.derived);
+  const sessions = useMemo(() => withShownStatus(rawSessions, derived), [rawSessions, derived]);
   const projects = useStore((s) => s.projects);
   const focusedId = useStore((s) => focusedSessionId(s));
   // Subscribed as PRIMITIVES, not as a derived closure: a selector returning a

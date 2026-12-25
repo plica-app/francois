@@ -1,118 +1,159 @@
 # Interface tour
 
-A single window: the native caption, **two full-bleed chrome tiers** under it, and a two-track grid
-below that — the roster on the left, the main pane on the right. Both tracks are focusable with the
-number keys or a click; the focused one gets an accent ring.
+One window, in four parts: an app bar across the top, the roster of sessions on the left, the session
+you are working in at the centre, and a panel about that session on the right.
+
+![A running session in Francois: the roster on the left, the conversation in the centre and the session panel on the right](/screenshots/session.png)
 
 ```
-┌──────────────────────────────────────────────────────────────────────┐
-│ ◤ francois   Overview │ Sessions │ Agents   +   2 waiting · ▮▮▯ plan · ⚇ · ⌘K · ☾ · vX │
-├──────────────────────────────────────────────────────────────────────┤
-│ ‹ ODO › acme-api · feat/auth    ● running · opus · 48.2K/200K   ▣ ◫ ❯ │ Stop │
-├────────────┬─────────────────────────────────────────────────────────┤
-│ ROSTER [1] │                                                          │
-│  ▾ ODO     │                                                          │
-│   acme-api │        the main pane [2] — one bare surface              │
-│    ▪ card  │        SESSION · DIFF · SHELL · OVERVIEW                 │
-│    ▪ card  │        AGENTS [3] · MCP [4] · SKILLS [5] · WORKFLOWS [6] │
-│   agents 3 │        ⇉ agent · ⚙ workflow · ⊞ ext tabs                 │
-│ + new [n]  │  › composer                                 [ Send ]     │
-└────────────┴─────────────────────────────────────────────────────────┘
+┌───────────────────────────────────────────────────────────────────────────────┐
+│ Francois  Overview Sessions GitHub Code   [ search ⌘K ]   usage · layout · …  │
+├──────────────────┬──────────────────────────────────────┬─────────────────────┤
+│ Sessions       + │ name · Running · 04:12               │ Changes · Activity  │
+│ ▬▬▬▬▬▬▬▬▬▬▬▬▬    │ branch    Conversation|Changes|Term. │ · Context           │
+│ All projects   ▾ ├──────────────────────────────────────┤                     │
+│                  │                                      │  src/               │
+│ NEEDS YOU        │  transcript                          │    auth.ts   +11 −6 │
+│   approval       │                                      │    retry.ts     +48 │
+│   [Allow] [Deny] │                                      │                     │
+│ RUNNING          │                                      │                     │
+│ IDLE             ├──────────────────────────────────────┤                     │
+│ ARCHIVED         │  composer                            │  Context            │
+│ MCP Skills Prof. │  model · effort · permissions        │  Review files       │
+└──────────────────┴──────────────────────────────────────┴─────────────────────┘
 ```
 
-::: info If you've used an older build
-Francois used to have a third column on the right holding four stacked cards (agents, MCP, skills,
-workflows), a tab strip inside the main pane's card, and a status bar along the bottom. All three
-are gone. The four panels **dissolved into the roster's own rows** and open as main-pane tabs, the
-tabs moved up into the session row, and every status-bar readout moved next to the thing it
-describes. With the right column went its two bindings, `]` and `c`.
-:::
+## The app bar
 
-## The app row
+The app bar concerns the whole app, never a single session.
 
-The outer chrome tier, and the only one never scoped to a session. It states what the *whole app*
-is doing:
+- **Left**: the four views. **Overview** is the [cross-project dashboard](/guide/overview-dashboard),
+  **Sessions** is the layout above, **GitHub** or **GitLab** is the
+  [repository page](/guide/repositories), and **Code** is the [editor](/guide/code-editor). A badge on
+  Overview counts the sessions waiting on you; click the badge to jump to the one that has waited
+  longest.
+- **Centre**: the search field, which opens the [command palette](/guide/command-palette).
+- **Right**: [plan usage](/guide/command-palette#the-usage-bar), the app version with an update button
+  when a newer one exists, the pane layout, the theme, Settings, and the account of the current
+  session. A chip appears here when you have muted notifications or sounds.
 
-- **Left** — the three-slab mark and the wordmark, three view pills (**Overview** → the whole
-  fleet, **Sessions** → the selected session, **Agents** → its subagents), and an accent `+` for a
-  new session.
-- **Right** — how many sessions are parked waiting on you, the plan-limit meters for the account
-  the selected session runs on, the account chip, the `⌘K` hint, the theme toggle (`☾`/`☀`), the
-  update chip when a new version is available, and the app version.
+## The roster
 
-Nothing in this row takes focus, appears in the pane cycle, or animates — its height is identical
-in every state, so nothing it does reflows the grid below. The meters are covered in
-[Command palette → The usage bar](/guide/command-palette#the-usage-bar).
+The left column lists your sessions, grouped by what they ask of you: **Needs you**, **Running**,
+**Idle** and **Archived**, always in that order. Archived starts collapsed.
 
-## The session row
+Above the list:
 
-The inner tier, scoped to the one session the main pane is showing: the project breadcrumb and
-**project switcher**, the session's status dot, its model, its live context usage and elapsed time,
-icons for its three views (SESSION / DIFF / SHELL), any `ext:` tabs its project matched, and
-**Stop** to interrupt a running turn. Chips appear here for a worktree branch, a cloud-adopted
-session, and an active remote control.
+- The icons beside the title filter the list, adopt a cloud session and start a new task.
+- The **fleet pulse** is a thin bar showing what share of your sessions need you, are running, have
+  finished since you last looked, or are idle. Click a part to scroll to its group.
+- The **project scope** reads *All projects* or the name of one project, and narrows the list to it.
+  When a session in another project needs you, a count appears here.
 
-## The roster `[1]`
+Rows say more the more they need you. A session waiting on an approval is a tinted card with the
+command and its **Allow** and **Deny** buttons. A running one shows its current step and a clock. An
+idle one takes a single line, plus its line counts if it has uncommitted changes. Each row carries a
+small tile with its project's initials. [Sessions & projects](/guide/sessions-and-projects#the-roster)
+covers the details.
 
-The left track, and the app's map of everything you're running. It nests three tiers:
+The strip at the bottom opens MCP servers, Skills and Profiles.
 
-- **Group** — an optional named parent over projects, for when one product spans several
-  checkouts (`ODO` → `ODO - Frontend`, `ODO - Databases`). Organising only.
-- **Project** — a registered repo, with its own defaults and standards.
-- **Session cards** — one per session: status dot (pulsing while a turn runs), name, model, live
-  context usage, an uncommitted-diff badge, a running-agent count, and a last-activity clock.
+Drag the roster's right edge to resize it, and double-click the edge to restore the default width. Drag
+it far enough to the left, or press `[`, and the roster folds to a rail with one tile per session.
+Sessions that need you stay tinted there. Press `[` again to bring the roster back.
 
-Headings collapse, and each carries its own `+`. Below the sessions sit the **quiet rows** that
-replaced the old right column — `agents`, `mcp`, `skills`, `workflows` — each showing a live count
-and opening its view as a main tab. `/` filters sessions by name and path; `n` (or **+ new
-session**) opens the new-session modal. Details in
-[Sessions & projects](/guide/sessions-and-projects).
+## The session header
 
-`[` folds the roster to a 46px rail. Folded is never *gone* — the rail keeps `[1]` and the panel
-rows one click away.
+The top of the centre column describes the session you are looking at. On the left: its name, its state
+with a running clock, and under them its folder, or its branch when it runs in a worktree. Click the
+name to open the session's settings. A session started from a Jira ticket shows the ticket's key first.
+Small chips mark a WSL session, one adopted from the cloud, and [remote control](/guide/remote-control).
 
-## The main pane `[2]`
+On the right:
 
-A bare surface, since the tabs moved into the session row. It renders whichever tab is active:
+- The **view switcher**: *Conversation*, *Changes* (`d`) and *Terminal* (`t`). A dot on Changes means
+  there are uncommitted changes.
+- The [extensions](/guide/extensions) menu, and the extension tabs you have pinned.
+- A tab for each subagent or workflow run you have opened. `w` closes the active one.
+- **Stop**, while a turn is running. An [orchestrator](/guide/orchestrator) has *Pause fleet* and
+  *Stop all* instead.
+- The button that shows or hides the session panel.
 
-- **SESSION** — the structured transcript. See
+In a narrow window, pinned extension tabs shrink to their icons and then fold into the menu.
+
+## The main column
+
+The view switcher decides what fills the centre:
+
+- **Conversation**: the transcript, with the composer under it. The model, effort and permission mode
+  sit just below the message field, and clicking them changes them. See
   [Conversation & permissions](/guide/conversation-and-permissions).
-- **DIFF** — the session's uncommitted changes, as a folder tree plus a unified diff. See
-  [Diff & shell](/guide/diff-and-shell).
-- **SHELL** — real terminals in the session's working directory, several per session. Also in
-  [Diff & shell](/guide/diff-and-shell).
-- **OVERVIEW** — the cross-project dashboard, auto-selected on "All projects". See
-  [Overview dashboard](/guide/overview-dashboard).
-- **AGENTS `[3]` · MCP `[4]` · SKILLS `[5]` · WORKFLOWS `[6]`** — the four dissolved panels. Each
-  key opens its tab and, pressed again, returns you to SESSION. See
-  [Agents, MCP & skills](/guide/agents-mcp-skills).
-- **Dynamic tabs** — an `⇉ agent:` tab for a subagent's own conversation, a `workflow:` tab for one
-  `Workflow` run, and `ext:` tabs from [extensions](/guide/extensions). `w` closes the active one.
+- **Changes**: the uncommitted diff, with staging and commit. See
+  [Changes & terminal](/guide/diff-and-shell).
+- **Terminal**: real shells in the session's folder, on the same page.
 
-Up to **four panes** fit side by side in a resizable grid, each on its own session, and each
-rendering its own tabs — a split pane's agent tab belongs to that pane's session, not to the app.
+Agents, MCP servers, Skills and Workflows open in the same place, with `3` to `6` or from the palette.
+See [Agents, MCP & skills](/guide/agents-mcp-skills).
 
-## Command palette
+## The session panel
 
-`⌘K` / `Ctrl+K` opens a fuzzy-matched command list from anywhere in the app — new session, switch
-model, run a skill, attach an MCP server, manage projects, profiles, permissions, accounts or
-extensions, toggle sound, check for updates. See [Command palette](/guide/command-palette).
+The right-hand panel keeps the facts about the session in view while you read. `]` shows or hides it.
+
+- **Ticket**: only for a session working on a [Jira ticket](/guide/jira).
+- **Changes**: the changed files as a tree. Click one to open its diff. The pull or merge request open
+  on the branch appears here too, and *Create PR* asks the agent to open one.
+- **Activity**: the session's subagents and workflow runs, running first. Click one to read its
+  transcript, stop it, or jump to the step that started it.
+- **Context**: what fills the context window, tokens and cost per model, MCP servers, skills, and the
+  project's `CLAUDE.md`.
+
+An orchestrator session starts with the panel closed, to leave room for its fleet.
+
+## The command palette
+
+`⌘K` or `Ctrl+K` lists every command from anywhere in the app, with the shortcut if it has one. It is the
+quickest way to learn what Francois can do. See [Command palette](/guide/command-palette).
+
+## Split panes
+
+In the Sessions view, the layout control in the app bar shows one, two or four panes side by side. New panes fill with your
+most recently active sessions; any pane left over is empty, ready for a new session or a terminal. You
+can also right-click a session and choose **Open in right pane**.
+
+Each pane has its own session and its own Conversation, Changes and Terminal tabs, which replace the view
+switcher in the session header. The outlined pane is
+the focused one: it receives what you type, and it is the one the session header, the session panel and
+your roster clicks apply to. `⌘1` to `⌘4` (`Ctrl` on Windows and Linux) move the focus. Drag the space
+between panes to resize them.
+
+With three or four panes, only the focused one shows its composer.
+
+A pane can also hold a terminal at a project's root, with no session at all. Use the pane's menu, or
+**Open shell pane…** in the palette.
+
+## Settings
+
+The gear opens Settings in place of the session. The project pages hold each project's name, folder,
+session defaults and standards, and its MCP servers. The app pages hold Accounts, Jira and Appearance.
+Links there also open Skills, Profiles, Permissions, Extensions and Updates.
 
 ## Visual language
 
-Two typefaces, split by role: **IBM Plex Sans** carries the interface, **JetBrains Mono** carries
-facts — paths, counts, keys, code, elapsed time. No mono headings, no sans file paths.
+The interface is deliberately grey. Colour is reserved for state, so anything coloured is telling you
+something:
 
-The accent is **acid** (`#c3f53f`) on cool greys, and it means *the live thing*: **one acid per
-view**, so two acid buttons would mean neither is the answer. Status hues each mean exactly one
-thing and are never decorative — working is the acid itself, ready is green (`#4fae86`, moved off
-the accent deliberately so status never reads as accent), error is red, measurement and context are
-blue. Subagents get their own purple, tool glyphs a teal. Panes are a hairline plus one luminance
-step, never shadowed; shadow is reserved for the composer, popovers and the window.
+| Colour | Meaning |
+|---|---|
+| Cyan | Running |
+| Violet | Waiting on you: an approval, a question, a plan |
+| Green | Success, added lines |
+| Red | Failure, removed lines, danger |
+| Blue | Modified files |
 
-The mark is three slanted slabs, each stepping right of the one below, with the bottom slab always
-dim — that's the idle session, not a shadow, so it never takes the accent.
+The one exception is the project tile, whose tint only helps you tell projects apart. The strongest
+button in a view is ivory in the dark theme and ink in the light one.
 
-Both a dark and a derived light theme ship — the `☾`/`☀` toggle lives in the app row, the choice
-persists, and the native window caption and the SHELL terminal re-theme along with it. The
-conversation reads inside a measured ~680px column rather than sprawling to the window width.
+Text is set in Geist; code, paths and figures are in Geist Mono. Dark is the default theme. The moon or
+sun in the app bar switches between dark and light, and Francois remembers your choice.
+
+![The same session in the light theme](/screenshots/session-light.png)

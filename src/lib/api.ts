@@ -1,24 +1,4 @@
 import type {
-  CohorteActData,
-  CohorteActPayload,
-  CohorteConfirmCancelPayload,
-  CohorteConfirmInputPayload,
-  CohorteConfirmStartData,
-  CohorteConfirmStartPayload,
-  CohorteDetectPayload,
-  CohorteDetection,
-  CohorteEvent,
-  CohorteHealth,
-  CohorteMetrics,
-  CohorteOpenPayload,
-  CohorteRefreshPayload,
-  CohorteRootPayload,
-  CohorteRun,
-  CohorteRunPayload,
-  CohorteTicketsData,
-  CohorteTicketsPayload,
-} from '../../contract/cohorte-native-v4';
-import type {
   JiraConnection,
   JiraConnectionId,
   JiraConnectInput,
@@ -47,7 +27,6 @@ import type {
   MissionEvent,
   MissionShownInput,
 } from '../../contract/mission-offer';
-import type { CohorteDraftData, CohorteDraftInput, CohorteHostInput, JiraCohorteSettings } from '../../contract/jira-cohorte-bridge';
 import type { OpenTargetRequest, OpenTargetResponse } from '../../contract/open-target';
 import type { SessionProjectHealthResponse, SessionTrustFolderResponse } from '../../contract/claude-project-health';
 import type { ContextBreakdownResponse } from '../../contract/token-viewer';
@@ -56,7 +35,7 @@ import type { SessionModelsInput, SessionModelsResponse, SessionRemoveData } fro
 // Typed wrappers over the Tauri session commands + the session event stream.
 // Each command resolves a Result<T> (never rejects) per the contract.
 
-import { invoke } from '@tauri-apps/api/core';
+import { invoke, type InvokeOptions } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type { AccountId, AdvisorModel, AgentInfo, AgentStep, BlockId, McpServerInfo, PermissionMode, ProjectId, ResponseMode, Result, SessionEvent, SessionId, SessionMeta, SkillInfo, SlashCommandInfo, WorkflowRun, WorkflowRunId } from '../../contract/common';
 import type {
@@ -152,6 +131,7 @@ import type {
     WorkflowScript,
 } from '../../contract/workflow-details';
 import { demoInvoke, demoListen } from '../demo/demo';
+import type { CohorteEvent, CohorteTicketsResponse } from '../../contract/cohorte-tickets';
 // pi-turn-controls §5: session_submit / session_clear_queue payload types.
 import type { AgentEvent, AgentTranscript } from '../../contract/agent-tab';
 import type { DndState } from '../../contract/audio-cues';
@@ -286,9 +266,10 @@ import type { AppEvent, UsageRefreshAck, UsageSnapshot } from '../../contract/us
 // __FRANCOIS_DEMO__ is a compile-time literal (vite.config.ts), so the demo
 // branch — and all of src/demo/ — vanishes from a normal build. It must be
 // tested inline like this rather than through an imported const; see demo.ts.
-export function ipc<T>(cmd: string, args?: object): Promise<T> {
+export function ipc<T>(cmd: string, args?: object, options?: InvokeOptions): Promise<T> {
   if (__FRANCOIS_DEMO__) return demoInvoke<T>(cmd, args);
-  return invoke<T>(cmd, args as Record<string, unknown> | undefined);
+  const payload = args as Record<string, unknown> | undefined;
+  return options ? invoke<T>(cmd, payload, options) : invoke<T>(cmd, payload);
 }
 
 /**
@@ -432,8 +413,14 @@ export const vsxContributions = () => ipc<VsxContributionsResponse>('vsx_contrib
 // transcript-scale FR-5/FR-9: `before`/`limit` page backwards; omitted ⇒ the
 // live tail the core holds in memory. `limit` is clamped by the core to
 // 1..=500 (default 200) — never an INVALID_INPUT.
+// FRAN-177: the send time travels as a header, not in the payload — the core logs how long the
+// call waited before it ran (`transcript-timing.log`).
 export const getTranscript = (sessionId: SessionId, page?: { before?: BlockId; limit?: number }) =>
-  ipc<Result<TranscriptPage>>('conversation_get_transcript', { sessionId, ...page } satisfies GetTranscriptRequest);
+  ipc<Result<TranscriptPage>>(
+    'conversation_get_transcript',
+    { sessionId, ...page } satisfies GetTranscriptRequest,
+    { headers: { 'x-francois-sent-at': String(Date.now()) } },
+  );
 // command-inspect FR-11: resolves one settled step's record by (sessionId, blockId). Never rides
 // an event — pulled lazily on first open (FR-13), and memoized by the caller for the session's life.
 export const stepDetail = (sessionId: SessionId, blockId: BlockId) =>
@@ -625,9 +612,9 @@ export const mcpDetach = (sessionId: SessionId, name: string) => ipc<Result<null
 export const mcpRegistry = () => ipc<Result<McpRegistryEntry[]>>('mcp_registry');
 export const mcpAttach = (sessionId: SessionId, entry: McpAttachRequest) =>
   ipc<Result<null>>('mcp_attach', { sessionId, entry });
-// claude-project-health: folder trust as `claude -p` reads it + Cohorte guard
-// interpreter check. `sessionTrustFolder` writes the account's .claude.json —
-// only ever from an explicit click.
+// claude-project-health: folder trust as `claude -p` reads it.
+// `sessionTrustFolder` writes the account's .claude.json — only ever from an
+// explicit click.
 export const sessionProjectHealth = (sessionId: SessionId) =>
   ipc<SessionProjectHealthResponse>('session_project_health', { sessionId });
 export const sessionTrustFolder = (sessionId: SessionId) =>
@@ -835,27 +822,6 @@ export function onSessionEvent(cb: (e: SessionEvent) => void): Promise<UnlistenF
   return stream<SessionEvent>('francois://session/event', cb);
 }
 
-// ---------- cohorte-native-v4 (francois:cohorte:*) ----------
-
-export const cohorteDetect = (p: CohorteDetectPayload) => ipc<Result<CohorteDetection>>('cohorte_detect', p);
-export const cohorteRefresh = (p: CohorteRefreshPayload = {}) => ipc<Result<void>>('cohorte_refresh', p);
-export const cohorteTickets = (p: CohorteTicketsPayload) => ipc<Result<CohorteTicketsData>>('cohorte_tickets', p);
-export const cohorteHealth = (p: CohorteRootPayload) => ipc<Result<CohorteHealth>>('cohorte_health', p);
-export const cohorteMetrics = (p: CohorteRootPayload) => ipc<Result<CohorteMetrics>>('cohorte_metrics', p);
-export const cohorteRun = (p: CohorteRunPayload) => ipc<Result<CohorteRun | null>>('cohorte_run', p);
-/** cohorte-lisible CL-8: the feature's spec or its drive's log, in the first detected IDE. */
-export const cohorteOpen = (p: CohorteOpenPayload) => ipc<Result<null>>('cohorte_open', p);
-export const cohorteAct = (p: CohorteActPayload) => ipc<Result<CohorteActData>>('cohorte_act', p);
-export const cohorteConfirmStart = (p: CohorteConfirmStartPayload) => ipc<Result<CohorteConfirmStartData>>('cohorte_confirm_start', p);
-/** FR-15/FR-16: the ONLY write path to a confirmation PTY — one caller, the card's typed-answer field. */
-export const cohorteConfirmInput = (p: CohorteConfirmInputPayload) => ipc<Result<void>>('cohorte_confirm_input', p);
-export const cohorteConfirmCancel = (p: CohorteConfirmCancelPayload) => ipc<Result<void>>('cohorte_confirm_cancel', p);
-
-/** Subscribe to francois://cohorte/event. */
-export function onCohorteEvent(cb: (e: CohorteEvent) => void): Promise<UnlistenFn> {
-  return stream<CohorteEvent>('francois://cohorte/event', cb);
-}
-
 // ---------- jira-tickets (francois:jira:*) ----------
 
 /** Every connection, at once; one still `checking` reports by a `connection` event. */
@@ -898,18 +864,19 @@ export const jiraRequestReport = (input: RequestReportInput) => ipc<Result<null>
  */
 export const jiraHandBack = (input: JiraHandBackInput) => ipc<Result<JiraHandBackData>>('jira_hand_back', input);
 
-// ---------- jira-cohorte-bridge (francois:jira:cohorte*) — JI-9 ----------
-/** FR-22/FR-23: `jira.json` › `cohorte`, defaults when absent (read only until JI-12). */
-export const jiraCohorteSettings = () => ipc<Result<JiraCohorteSettings>>('jira_cohorte_settings');
-export const jiraSaveCohorteSettings = (settings: JiraCohorteSettings) => ipc<Result<JiraCohorteSettings>>('jira_save_cohorte_settings', { settings });
-/** FR-8: the `ticket create` a Jira ticket becomes; reads the issue, writes nothing. */
-export const jiraCohorteDraft = (input: CohorteDraftInput) => ipc<Result<CohorteDraftData>>('jira_cohorte_draft', input);
-/** FR-9b: the host session of a cohorte-driven ticket — no first turn, no Jira write. */
-export const jiraCohorteHost = (input: CohorteHostInput) => ipc<Result<SessionMeta>>('jira_cohorte_host', input);
-
 /** Subscribe to francois://jira/event. */
 export function onJiraEvent(cb: (e: JiraEvent) => void): Promise<UnlistenFn> {
   return stream<JiraEvent>('francois://jira/event', cb);
+}
+
+// ---------- cohorte-tickets (francois:cohorte:*) ----------
+
+/** The last known state; the core spawns nothing for it. */
+export const cohorteTickets = () => ipc<CohorteTicketsResponse>('cohorte_tickets');
+
+/** Subscribe to francois://cohorte/event. */
+export function onCohorteEvent(cb: (e: CohorteEvent) => void): Promise<UnlistenFn> {
+  return stream<CohorteEvent>('francois://cohorte/event', cb);
 }
 
 // ---------- github-page (francois:github:*) ----------

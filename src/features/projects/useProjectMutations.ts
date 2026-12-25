@@ -19,6 +19,7 @@ import {
   sessionPickDirectory,
 } from '../../lib/api';
 import { useStore } from '../../lib/store';
+import { cohorteDirWriter } from './cohorte-folder';
 import {
   canCommitIdentity,
   nextSelectionAfterRemove,
@@ -42,6 +43,9 @@ export interface ProjectMutationsDeps {
   alive: MutableRefObject<boolean>;
   reload: (preferId?: string | null) => Promise<void>;
   syncDrafts: (p: ProjectMeta | undefined) => void;
+  cohorteDraft: string;
+  setCohorteDraft: (value: string) => void;
+  syncCohorteDraft: (projectId: string, value: string) => void;
   setStandards: (s: StandardsRead) => void;
   setNotes: (n: string) => void;
   setError: (section: ProjectSection, message: string | null) => void;
@@ -55,6 +59,9 @@ export interface ProjectMutations {
   busy: boolean;
   commitName: () => void;
   commitRoot: () => void;
+  commitCohorteDir: () => void;
+  pickCohorteDir: () => Promise<void>;
+  clearCohorteDir: () => void;
   commitDefault: (key: DefaultsKey, value: string) => void;
   commitRules: (nextRules: string[]) => void;
   commitNotes: () => void;
@@ -82,6 +89,9 @@ export function useProjectMutations(deps: ProjectMutationsDeps): ProjectMutation
     alive,
     reload,
     syncDrafts,
+    cohorteDraft,
+    setCohorteDraft,
+    syncCohorteDraft,
     setStandards,
     setNotes,
     setError,
@@ -96,6 +106,9 @@ export function useProjectMutations(deps: ProjectMutationsDeps): ProjectMutation
   // registry current for `defaultFieldDefs`'s own read of it), so this reads
   // the same store `defaultFieldDefs`'s caller does, directly.
   const accounts = useStore((s) => s.accounts);
+  const [writeDir] = useState(() =>
+    cohorteDirWriter((projectId, cohorteDir) => safeCall(projectUpdate({ projectId, cohorteDir }))),
+  );
 
   const runUpdate = async (
     patch: { name?: string; root?: string; defaults?: ProjectMeta['defaults'] },
@@ -127,6 +140,43 @@ export function useProjectMutations(deps: ProjectMutationsDeps): ProjectMutation
   const commitRoot = () => {
     if (!canCommitIdentity(draftOwner, selectedId, rootDraft, selected?.root)) return;
     void runUpdate({ root: rootDraft.trim() }, 'identity');
+  };
+
+  // A refused path (INVALID_INPUT) is left in the input beside its message.
+  const writeCohorteDir = async (draft: string) => {
+    if (!selectedId || draftOwner !== selectedId) return;
+    const write = writeDir(selectedId, draft, selected?.cohorteDir);
+    if (write === null) {
+      setError('cohorte', null);
+      return;
+    }
+    setBusy(true);
+    const done = await write;
+    if (!done || !alive.current) return; // superseded: the newer write reports
+    const res = done.result;
+    setError('cohorte', res.ok ? null : res.error.message);
+    if (res.ok) syncCohorteDraft(selectedId, res.data.cohorteDir ?? '');
+    await reload(selectedId);
+    if (alive.current) setBusy(false);
+  };
+
+  const commitCohorteDir = () => void writeCohorteDir(cohorteDraft);
+
+  const pickCohorteDir = async () => {
+    const pick = await safeCall(sessionPickDirectory());
+    if (!alive.current) return;
+    if (!pick.ok) {
+      setError('cohorte', pick.error.message);
+      return;
+    }
+    if (pick.data === null) return; // cancelled
+    setCohorteDraft(pick.data.path);
+    await writeCohorteDir(pick.data.path);
+  };
+
+  const clearCohorteDir = () => {
+    setCohorteDraft('');
+    void writeCohorteDir('');
   };
 
   const commitDefault = (key: DefaultsKey, value: string) => {
@@ -271,6 +321,9 @@ export function useProjectMutations(deps: ProjectMutationsDeps): ProjectMutation
     busy,
     commitName,
     commitRoot,
+    commitCohorteDir,
+    pickCohorteDir,
+    clearCohorteDir,
     commitDefault,
     commitRules,
     commitNotes,

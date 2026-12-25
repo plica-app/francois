@@ -19,16 +19,21 @@ export type ViewSwitcherTab = 'session' | 'diff' | 'shell';
 export interface ViewSwitcherSegment {
   tab: ViewSwitcherTab;
   label: string;
-  /** The existing single-letter shortcut (buildShortcutActions / useAppShortcuts), shown on the tooltip only. */
-  key: string;
+  /** The single-letter shortcut that opens this view (buildShortcutActions), shown on the tooltip only. Conversation has none: `2` only focuses the pane. */
+  key?: string;
 }
 
 /** Figma's fixed order: Conversation, Changes, Terminal. */
 export const VIEW_SWITCHER_SEGMENTS: readonly ViewSwitcherSegment[] = [
-  { tab: 'session', label: 'Conversation', key: '2' },
+  { tab: 'session', label: 'Conversation' },
   { tab: 'diff', label: 'Changes', key: 'd' },
   { tab: 'shell', label: 'Terminal', key: 't' },
 ] as const;
+
+/** A segment's tooltip: its name, plus its key when one opens it. */
+export function viewSwitcherTitle({ label, key }: ViewSwitcherSegment): string {
+  return key ? `${label} · ${key}` : label;
+}
 
 /**
  * The segment index for a main tab, or -1 for an agent/workflow tab

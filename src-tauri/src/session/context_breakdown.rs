@@ -24,14 +24,14 @@
 //! collide with the contract's meaning of null ("a turn is live").
 
 use super::{status, AgentRuntime, Engine, Session};
-use crate::ipc::{ok, AppError, ErrorCode, IpcResult};
+use crate::ipc::{blocking, ok, AppError, ErrorCode, IpcResult};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, Stdio};
 use std::sync::{mpsc, Arc, Condvar, Mutex};
 use std::time::Duration;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager};
 
 /// FR-6: the probe's deadline.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(20);
@@ -646,17 +646,25 @@ fn breakdown_in_engine(
 
 /// francois:session:contextBreakdown — `invoke('session_context_breakdown',
 /// { sessionId, refresh })`, flat args (`refresh` optional, default false).
-#[tauri::command(async)]
-pub fn session_context_breakdown(
+#[tauri::command]
+pub async fn session_context_breakdown(
     app: AppHandle,
-    engine: State<'_, Engine>,
     session_id: String,
     refresh: Option<bool>,
 ) -> IpcResult<ContextBreakdownResponse> {
+    blocking(move || context_breakdown(&app, session_id, refresh)).await
+}
+
+fn context_breakdown(
+    app: &AppHandle,
+    session_id: String,
+    refresh: Option<bool>,
+) -> IpcResult<ContextBreakdownResponse> {
+    let engine = app.state::<Engine>();
     let Some(account_id) = engine.with_session(&session_id, |s| s.account_id.clone()) else {
         return AppError::new(ErrorCode::SessionNotFound, "no such session").into();
     };
-    let config_dir = crate::account::claude_config_dir_of(&app, &account_id);
+    let config_dir = crate::account::claude_config_dir_of(app, &account_id);
     match breakdown_in_engine(
         &engine,
         &session_id,

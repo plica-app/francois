@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AppError, McpServerInfo } from '../../../contract/common';
 import type { McpApprovalState, McpDecision, McpRegistryEntry, McpServerDetail } from '../../../contract/mcp-panel';
 import { revealHidden } from '../../lib/ask-content';
+import { panelKeySuppressed, usePanelFocused } from '../../app/panel-keys';
 import { mcpDetach, mcpDetail, mcpReconnect } from '../../lib/api';
 import { sessionCapability, sessionUsesNativeMcpAuth } from '../../lib/runtimeCapability';
 import { useStore } from '../../lib/store';
@@ -11,7 +12,7 @@ import { CapabilityNotice } from '../../ui/CapabilityNotice';
 import { HintBar } from '../../ui/HintBar';
 import { LoaderCaret, Orbit } from '../../ui/Loaders';
 import { StatusDot } from '../../ui/StatusDot';
-import { approvalNames, approvalSummary, approveAllDecision, canReconnect, detailText, dotColor, hasApprovalWork, isApprovable, scopeColor, scopeText } from './mcp';
+import { approvalNames, approvalSummary, approveAllDecision, canReconnect, canSignIn, detailText, dotColor, hasApprovalWork, isApprovable, scopeColor, scopeText, statusLabel } from './mcp';
 import { useAttachFlow } from './useAttachFlow';
 import { useApprovals, useMcpServers } from './useMcpServers';
 import { RegistryStep } from './RegistryStep';
@@ -20,7 +21,6 @@ import './mcp.css';
 
 // design 7a: a MAIN TAB, never a collapsible right-column card.
 export default function McpPanel({ sessionId }: { sessionId: string | null }) {
-  const focusedPane = useStore((s) => s.focusedPane);
   const setFocusedPane = useStore((s) => s.setFocusedPane);
   // attach overlay lives in the store so the command palette can open it too (FR-23)
   const attachOpen = useStore((s) => s.mcpAttachOpen);
@@ -31,10 +31,9 @@ export default function McpPanel({ sessionId }: { sessionId: string | null }) {
   // multi-provider-openai FR-20: mcp's capability for this session's runtime.
   const meta = useSessionMeta(sessionId);
   const capability = sessionCapability(meta, 'mcp');
-  const nativeAuth = sessionUsesNativeMcpAuth(meta);
   const [selected, setSelected] = useState(0);
   const [popover, setPopover] = useState<{ name: string; top: number; left: number } | null>(null);
-  const focused = focusedPane === 'mcp';
+  const focused = usePanelFocused('mcp');
   const rowsRef = useRef<HTMLDivElement>(null);
   const existingNames = useMemo(() => servers.map((server) => server.name), [servers]);
 
@@ -75,8 +74,7 @@ export default function McpPanel({ sessionId }: { sessionId: string | null }) {
         return;
       }
       if (!focused) return;
-      const activeEl = document.activeElement as HTMLElement | null;
-      if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA')) return;
+      if (panelKeySuppressed(e)) return;
       if (e.key === 'ArrowDown') {
         e.preventDefault();
         setSelected((i) => Math.min(i + 1, servers.length - 1));
@@ -99,7 +97,7 @@ export default function McpPanel({ sessionId }: { sessionId: string | null }) {
       <div className="mcp-header">
         <span className={focused ? 'mcp-header-title mcp-header-title--focused' : 'mcp-header-title'}>MCP SERVERS</span>
         <div className="mcp-header-right">
-          <span className="mcp-header-count">{servers.length} · [4]</span>
+          <span className="mcp-header-count">{servers.length}</span>
           {/* pi-skills-capabilities FR-4: the toolbar must agree with the body
               below it — attaching a server is exactly the `mcp` capability. */}
           <span
@@ -136,7 +134,6 @@ export default function McpPanel({ sessionId }: { sessionId: string | null }) {
               <ServerRow
                 key={server.name}
                 server={server}
-                nativeAuth={nativeAuth}
                 selected={i === selected}
                 onClick={() => {
                   setFocusedPane('mcp');
@@ -222,8 +219,8 @@ function ApprovalBanner({
 
 // ---------- server row ----------
 
-function ServerRow({ server, nativeAuth, selected, onClick }: { server: McpServerInfo; nativeAuth: boolean; selected: boolean; onClick: () => void }) {
-  const detail = detailText(server, nativeAuth);
+function ServerRow({ server, selected, onClick }: { server: McpServerInfo; selected: boolean; onClick: () => void }) {
+  const detail = detailText(server);
   return (
     <div data-mcp-row onClick={(e) => { e.stopPropagation(); onClick(); }} className={selected ? 'mcp-row mcp-row--selected' : 'mcp-row'}>
       <span className="mcp-status-slot">
@@ -319,7 +316,7 @@ function DetailPopover({
         <StatusDot color={dotColor(status)} />
         <span className="mcp-popover-name">{name}</span>
         <span className="mcp-popover-status" style={{ color: dotColor(status) }}>
-          {status}
+          {statusLabel(status)}
         </span>
       </div>
 
@@ -335,7 +332,7 @@ function DetailPopover({
             {data.transport === 'stdio' && data.command && <Field label="COMMAND" value={revealHidden(data.command)} mono />}
             {data.transport === 'http' && data.url && <Field label="URL" value={revealHidden(data.url)} mono />}
             {data.status === 'connected' && <Field label="TOOLS" value={String(data.toolCount ?? 0)} />}
-            {nativeAuth && data.status === 'pending' && <Field label="AUTHENTICATION" value="Sign in to connect and load tools" />}
+            {data.status === 'needsAuth' && <Field label="AUTHENTICATION" value="Sign in to connect and load tools" />}
             {data.status === 'error' && data.errorMessage && <Field label="ERROR" value={data.errorMessage} color="var(--error)" />}
             {isApprovable(data.status, nativeAuth) && (
               <Field
@@ -396,7 +393,7 @@ function DetailPopover({
                   handshake-that-never-completes this feature exists to remove. */}
               {canReconnect(data.status, nativeAuth) && (
                 <span onClick={() => void reconnect()} className="mcp-action-link">
-                  {nativeAuth && data.status === 'pending' ? 'Connect · sign in' : 'Reconnect'}
+                  {canSignIn(data.status, nativeAuth) ? 'Connect · sign in' : 'Reconnect'}
                 </span>
               )}
               {(nativeAuth || !data.scope || data.scope === 'project') && (

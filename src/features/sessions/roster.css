@@ -110,11 +110,6 @@
 .roster-fold--cursor {
   box-shadow: inset 0 0 0 1px var(--line-strong);
 }
-/* A focusable row (the Cohorte orphan rows, FR-35) takes the kit's focus ring. */
-.roster-row:focus-visible {
-  outline: 2px solid var(--border-focus);
-  outline-offset: -2px;
-}
 /* A ticket's other sessions, on a 1px rail under its lead (jira-tickets FR-25). */
 .roster-row-wrap--nested {
   padding-left: 26px;

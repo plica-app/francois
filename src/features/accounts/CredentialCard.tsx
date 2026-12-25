@@ -83,7 +83,7 @@ export interface CredentialCardProps {
   onFocus: () => void;
   onSetDefault: () => void;
   onStartRename: () => void;
-  /** Re-login / Sign in. Null ⇒ this row has no login route (the built-in account). */
+  /** Re-login / Sign in. Null ⇒ this row has no login route (an endpoint key). */
   loginLabel: string | null;
   onLogin: () => void;
   /** Null ⇒ not removable (the built-in account, FR-8 ACCOUNT_NOT_REMOVABLE). */

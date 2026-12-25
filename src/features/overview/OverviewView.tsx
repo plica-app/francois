@@ -34,6 +34,7 @@ import {
 import { useDismiss } from '../../lib/hooks/useDismiss';
 import { useElapsedClock } from '../../lib/hooks/useElapsedClock';
 import { usePendingOrchestratorIds } from '../../lib/hooks/usePendingOrchestratorIds';
+import { withShownStatus } from '../../lib/live-agents';
 import { useStore } from '../../lib/store';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
@@ -70,9 +71,11 @@ function readGroupBy(): OverviewGroupBy {
 
 // `home` is accepted for MainPaneBody's call shape; the cards show no paths.
 export default function OverviewView(_props: { home: string }) {
-  const sessions = useStore((s) => s.sessions);
+  const rawSessions = useStore((s) => s.sessions);
   const projects = useStore((s) => s.projects);
   const derived = useStore((s) => s.derived);
+  // Cards, counts and clocks all read a session with working subagents as running.
+  const sessions = useMemo(() => withShownStatus(rawSessions, derived), [rawSessions, derived]);
   const activity = useStore((s) => s.activity);
   const activeProjectId = useStore((s) => s.activeProjectId);
   const setActiveSessionId = useStore((s) => s.setActiveSessionId);

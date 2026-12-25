@@ -11,6 +11,9 @@
 //! (FR-15), the PTY reader's exit path (FR-15), and an explicit cancel (FR-16).
 //! `claim` is what makes that exactly-once — it takes the handle OUT of the
 //! state, so a second finisher finds nothing.
+//!
+//! A RE-LOGIN into an existing row (the built-in account included) shares the
+//! PTY and the passthrough but not the outcome logic: see relogin.rs.
 
 use super::*;
 use crate::ipc::{AppError, ErrorCode};
@@ -19,7 +22,7 @@ use portable_pty::{native_pty_system, Child, CommandBuilder, PtySize};
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 /// The geometry the login terminal starts at; the frontend resizes it to its
 /// own once mounted (FR-12). Wide enough that the CLI's onboarding TUI is not
@@ -62,18 +65,14 @@ pub struct LoginSpawn {
 /// reserved the single-login slot (FR-16), and only then start the threads —
 /// no finisher can then race a login the state does not know about yet.
 pub struct LoginThreads {
-    login_id: String,
-    config_dir: String,
-    /// Round-5 CRITICAL: the identity file's mtime at the moment this login was
-    /// spawned — `None` if the file did not exist yet. A Re-login's `config_dir`
-    /// commonly already holds a stale-but-non-empty `.claude.json` from before
-    /// (FR-23: credentials expiring mid-turn never delete it), so "a non-empty
-    /// identity" alone cannot mean success here; only an identity that is new or
-    /// whose file has been rewritten since this baseline can.
-    baseline_mtime: Option<SystemTime>,
-    settled: Arc<AtomicBool>,
-    reader: Box<dyn Read + Send>,
-    child: Box<dyn Child + Send + Sync>,
+    pub(super) login_id: String,
+    /// `None` ⇔ the built-in account: no `CLAUDE_CONFIG_DIR` override.
+    pub(super) config_dir: Option<String>,
+    /// FR-17: a re-login, whose outcome relogin.rs decides.
+    existing: bool,
+    pub(super) settled: Arc<AtomicBool>,
+    pub(super) reader: Box<dyn Read + Send>,
+    pub(super) child: Box<dyn Child + Send + Sync>,
 }
 
 impl LoginSpawn {
@@ -88,16 +87,16 @@ impl LoginSpawn {
 /// `TERM=xterm-256color`, cwd = the user's home and the resolved claude PATH.
 /// The runtime is ALWAYS native — one Windows-side config dir serves WSL too
 /// (FR-24), so there is no `wsl.exe` wrapper here.
+///
+/// A re-login (`existing`) runs `claude auth login` instead of the onboarding
+/// TUI: it does one thing and exits, which is what makes its outcome readable
+/// (relogin.rs). `config_dir: None` is the built-in account.
 pub fn spawn_login(
     account_id: &str,
-    config_dir: &str,
+    config_dir: Option<&str>,
     label: Option<String>,
     existing: bool,
 ) -> Result<LoginSpawn, AppError> {
-    // Round-5 CRITICAL: snapshot BEFORE the child spawns, so nothing the new
-    // login itself writes can be mistaken for the pre-existing state.
-    let baseline_mtime = crate::account::identity_mtime(config_dir);
-
     let pair = native_pty_system()
         .openpty(PtySize {
             rows: LOGIN_ROWS,
@@ -108,11 +107,16 @@ pub fn spawn_login(
         .map_err(|e| AppError::new(ErrorCode::PtyError, format!("could not open a pty: {e}")))?;
 
     let mut cmd = CommandBuilder::new("claude");
+    if existing {
+        cmd.args(["auth", "login"]);
+    }
     for (k, v) in std::env::vars() {
         cmd.env(k, v);
     }
     cmd.env("TERM", "xterm-256color");
-    cmd.env("CLAUDE_CONFIG_DIR", config_dir);
+    if let Some(dir) = config_dir {
+        cmd.env("CLAUDE_CONFIG_DIR", dir);
+    }
     if let Some(path) = crate::process_util::login_shell_path_env() {
         cmd.env("PATH", path);
     }
@@ -156,7 +160,7 @@ pub fn spawn_login(
             login_id: login_id.clone(),
             account_id: account_id.to_string(),
             label,
-            config_dir: config_dir.to_string(),
+            config_dir: config_dir.map(String::from),
             existing,
             writer,
             master: pair.master,
@@ -166,8 +170,8 @@ pub fn spawn_login(
         },
         threads: LoginThreads {
             login_id,
-            config_dir: config_dir.to_string(),
-            baseline_mtime,
+            config_dir: config_dir.map(String::from),
+            existing,
             settled,
             reader,
             child,
@@ -180,88 +184,78 @@ pub fn spawn_login(
 /// and the identity poller (FR-13 success, FR-15 deadline). Called AFTER the
 /// handle is in the state, so neither can settle a login nothing knows about.
 pub fn start_login_threads(app: &AppHandle, threads: LoginThreads) {
+    // A re-login's config already holds an identity, so "one appeared" proves
+    // nothing there: it is settled on the CLI's own answer instead. The built-in
+    // account (no dir) is always a re-login.
+    let config_dir = match &threads.config_dir {
+        Some(dir) if !threads.existing => dir.clone(),
+        _ => return crate::account::relogin::start(app, threads),
+    };
     let LoginThreads {
         login_id,
-        config_dir,
-        baseline_mtime,
         settled,
         reader,
         child,
+        ..
     } = threads;
     spawn_reader_thread(
         app.clone(),
         login_id.clone(),
         config_dir.clone(),
-        baseline_mtime,
         settled.clone(),
         reader,
         child,
     );
-    spawn_identity_poller(app.clone(), login_id, config_dir, baseline_mtime, settled);
+    spawn_identity_poller(app.clone(), login_id, config_dir, settled);
 }
 
-/// Round-5 CRITICAL: an identity only this login could have produced — `None`
-/// unless the file is new (no `baseline_mtime`) or has been rewritten since
-/// (`baseline_mtime` is older than the file's current mtime). A Re-login's
-/// `config_dir` commonly already carries a stale-but-non-empty `.claude.json`
-/// from before (FR-23), so "a non-empty identity" alone is not evidence this
-/// login succeeded — it could be the pre-existing invalid credentials the user
-/// has not even had a chance to replace yet.
-fn fresh_identity(
-    config_dir: &str,
-    baseline_mtime: Option<SystemTime>,
-) -> Option<(String, Option<String>)> {
-    let (email, organization) = read_identity(config_dir);
-    let email = email?;
-    let current_mtime = crate::account::identity_mtime(config_dir);
-    let is_fresh = match (baseline_mtime, current_mtime) {
-        (None, _) => true,        // no file at all before this login started
-        (Some(_), None) => false, // the file vanished; nothing fresh to report
-        (Some(base), Some(now)) => now > base,
-    };
-    is_fresh.then_some((email, organization))
+/// FR-12: verbatim bytes until EOF or until the login settles — the frontend
+/// renders them in xterm.js.
+pub(super) fn stream_output(
+    app: &AppHandle,
+    login_id: &str,
+    settled: &AtomicBool,
+    reader: &mut dyn Read,
+) {
+    let mut buf = [0u8; 8192];
+    loop {
+        match reader.read(&mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => {
+                if settled.load(Ordering::SeqCst) {
+                    break;
+                }
+                emit(
+                    app,
+                    AccountEvent::LoginData {
+                        login_id: login_id.to_string(),
+                        data: String::from_utf8_lossy(&buf[..n]).into_owned(),
+                    },
+                );
+            }
+        }
+    }
 }
 
 fn spawn_reader_thread(
     app: AppHandle,
     login_id: String,
     config_dir: String,
-    baseline_mtime: Option<SystemTime>,
     settled: Arc<AtomicBool>,
     mut reader: Box<dyn Read + Send>,
     mut child: Box<dyn Child + Send + Sync>,
 ) {
     std::thread::spawn(move || {
-        let mut buf = [0u8; 8192];
-        loop {
-            match reader.read(&mut buf) {
-                Ok(0) | Err(_) => break,
-                Ok(n) => {
-                    if settled.load(Ordering::SeqCst) {
-                        break;
-                    }
-                    // FR-12: verbatim bytes — the frontend renders them in xterm.js.
-                    emit(
-                        &app,
-                        AccountEvent::LoginData {
-                            login_id: login_id.clone(),
-                            data: String::from_utf8_lossy(&buf[..n]).into_owned(),
-                        },
-                    );
-                }
-            }
-        }
+        stream_output(&app, &login_id, &settled, reader.as_mut());
         let _ = child.wait();
         if settled.load(Ordering::SeqCst) {
             return;
         }
         // FR-13: one last identity check on PTY exit — the CLI may write
-        // `.claude.json` and quit inside a single poll interval. Round-5
-        // CRITICAL: must still be a FRESH identity, not the stale one a
-        // Re-login's config dir may already have held.
-        match fresh_identity(&config_dir, baseline_mtime) {
-            Some((email, organization)) => settle_success(&app, &login_id, email, organization),
-            None => settle_failure(
+        // `.claude.json` and quit inside a single poll interval.
+        match read_identity(&config_dir) {
+            (Some(email), organization) => settle_success(&app, &login_id, email, organization),
+            (None, _) => settle_failure(
                 &app,
                 &login_id,
                 ErrorCode::AccountLoginFailed,
@@ -275,7 +269,6 @@ fn spawn_identity_poller(
     app: AppHandle,
     login_id: String,
     config_dir: String,
-    baseline_mtime: Option<SystemTime>,
     settled: Arc<AtomicBool>,
 ) {
     std::thread::spawn(move || {
@@ -285,7 +278,7 @@ fn spawn_identity_poller(
             if settled.load(Ordering::SeqCst) {
                 return;
             }
-            if let Some((email, organization)) = fresh_identity(&config_dir, baseline_mtime) {
+            if let (Some(email), organization) = read_identity(&config_dir) {
                 settle_success(&app, &login_id, email, organization);
                 return;
             }
@@ -307,7 +300,7 @@ fn spawn_identity_poller(
 /// Take the in-flight login OUT of the state, if it is still `login_id`'s. The
 /// removal itself is the exactly-once claim; `settled` only lets the losing
 /// threads stop early.
-fn claim(app: &AppHandle, login_id: &str) -> Option<LoginHandle> {
+pub(super) fn claim(app: &AppHandle, login_id: &str) -> Option<LoginHandle> {
     let state = app.try_state::<AccountState>()?;
     let mut inner = state.0.lock().ok()?;
     let matches = inner
@@ -323,24 +316,25 @@ fn claim(app: &AppHandle, login_id: &str) -> Option<LoginHandle> {
     Some(handle)
 }
 
-/// FR-16 / FR-15: kill the PTY and delete the half-written config dir. A
-/// re-login (FR-17) keeps its registry ROW — only the directory goes, exactly as
-/// for a fresh login, because credentials that were never completed must not be
-/// left behind for a turn to spawn against.
-///
-/// pi-provider-auth FR-8: a Pi handle's directory is the user's OWN
-/// pre-existing directory, never one Francois created — this only ever kills
-/// the process for `handle.kind == AccountKind::Pi`, and never removes
-/// anything on disk.
+/// The directory an abandoned login takes with it, if any: only one Francois
+/// created for THIS login. Never an existing row's (it holds that account's
+/// history and settings, and a cancelled re-login must cost nothing), never the
+/// built-in account's (it has none here — `~/.claude` is the user's), and never
+/// a Pi account's (pi-provider-auth FR-8).
+fn disposable_dir(existing: bool, kind: AccountKind, config_dir: Option<&str>) -> Option<&str> {
+    config_dir.filter(|_| !existing && kind != AccountKind::Pi)
+}
+
+/// FR-16 / FR-15: kill the PTY and delete the half-written config dir of a
+/// fresh login (`disposable_dir`).
 pub(crate) fn discard(handle: &mut LoginHandle) {
     let _ = handle.killer.kill();
-    if handle.kind != AccountKind::Pi {
-        let _ = std::fs::remove_dir_all(&handle.config_dir);
+    if let Some(dir) = disposable_dir(handle.existing, handle.kind, handle.config_dir.as_deref()) {
+        let _ = std::fs::remove_dir_all(dir);
     }
 }
 
-/// FR-13: an identity appeared — kill the PTY, register (or refresh, FR-17) the
-/// row, then emit `account.login.done` followed by `account.list` (FR-7).
+/// FR-13: an identity appeared — kill the PTY, register the row, then emit `account.login.done` followed by `account.list` (FR-7).
 /// FR-14: an identity that is already registered fails instead, and the dir goes.
 fn settle_success(app: &AppHandle, login_id: &str, email: String, organization: Option<String>) {
     let Some(mut handle) = claim(app, login_id) else {
@@ -372,36 +366,31 @@ fn settle_success(app: &AppHandle, login_id: &str, email: String, organization: 
         return;
     };
     let outcome = {
-        // FR-14: the isolation check. A re-login into an existing row is
-        // expected to report that row's own identity, so it skips itself.
-        let skip = handle.existing.then(|| handle.account_id.clone());
-        if duplicate_email(&inner, &email, skip.as_deref()) {
+        // FR-14: the isolation check.
+        if duplicate_email(&inner, &email, None) {
             Err(AppError::new(
                 ErrorCode::AccountDuplicate,
                 duplicate_message(&email),
             ))
         } else {
-            match register(
+            // Only the built-in account has no directory, and relogin.rs
+            // settles that one.
+            let config_dir = handle.config_dir.clone().unwrap_or_default();
+            register(
                 &mut inner,
                 &handle.account_id,
-                &handle.config_dir,
+                &config_dir,
                 handle.label.as_deref(),
                 email,
                 organization,
-                handle.existing,
-            ) {
-                Some(account) => {
-                    let persisted = persist(app, &inner);
-                    Ok((account, build_list(&inner), persisted))
-                }
-                // Round-4 CRITICAL: the re-login's target row was removed
-                // (FR-8) while this login was still in flight — refuse rather
-                // than resurrecting it; the caller discards the handle below.
-                None => Err(AppError::new(
-                    ErrorCode::AccountNotFound,
-                    "the account was removed before the login finished".to_string(),
-                )),
-            }
+            )
+            .map(|account| {
+                let persisted = persist(app, &inner);
+                (account, build_list(&inner), persisted)
+            })
+            .ok_or_else(|| {
+                AppError::new(ErrorCode::Internal, "the account could not be registered")
+            })
         }
     };
 
@@ -440,8 +429,8 @@ fn settle_success(app: &AppHandle, login_id: &str, email: String, organization: 
     }
 }
 
-/// FR-15: no identity — kill the PTY, delete the dir, report it inline.
-fn settle_failure(app: &AppHandle, login_id: &str, code: ErrorCode, message: String) {
+/// FR-15: no identity — kill the PTY, delete a fresh login's dir, report it inline.
+pub(super) fn settle_failure(app: &AppHandle, login_id: &str, code: ErrorCode, message: String) {
     let Some(mut handle) = claim(app, login_id) else {
         return;
     };
@@ -461,24 +450,10 @@ fn settle_failure(app: &AppHandle, login_id: &str, code: ErrorCode, message: Str
     );
 }
 
-/// FR-13/FR-17: insert the new row, or refresh the one a re-login targeted
-/// (keeping its label unless this login carried a new one, and clearing the
-/// FR-22/FR-23 auth flag — the credentials are good again).
+/// FR-13: insert the row a fresh login just authenticated.
 ///
 /// Takes the login's fields rather than the `LoginHandle` itself: the handle
 /// owns a live PTY, and this is the one part of the flow that is pure state.
-///
-/// `existing` is `handle.existing` (FR-17): `true` ⇔ this login was a
-/// re-login into an ALREADY-registered row. Round-4 CRITICAL: `account_add`'s
-/// reservation is released while it does its lock-free directory creation and
-/// process spawn (commands.rs), with `inner.login` still `None` — a
-/// concurrent `account_remove` of that same row during that window is not
-/// caught by `cancel_login_for_account` (nothing to cancel yet). If the login
-/// later succeeds anyway, treating the now-missing row as "insert a new one"
-/// would resurrect the just-removed account under its old id. So a re-login
-/// whose target row is gone by the time it tries to register is refused
-/// (`None`) rather than resurrected — the caller discards it like any other
-/// failed login.
 fn register(
     inner: &mut AccountInner,
     account_id: &str,
@@ -486,42 +461,23 @@ fn register(
     label: Option<&str>,
     email: String,
     organization: Option<String>,
-    existing: bool,
 ) -> Option<Account> {
-    let found = inner.records.iter().any(|r| r.id == account_id);
-    if existing && !found {
-        return None;
-    }
-    inner.auth_failed_at.remove(account_id);
-    match inner.records.iter_mut().find(|r| r.id == account_id) {
-        Some(record) => {
-            if let Some(label) = label.map(str::trim).filter(|l| !l.is_empty()) {
-                record.label = label.to_string();
-            }
-            record.email = Some(email);
-            record.organization = organization;
-        }
-        None => {
-            let label = label_fallback(label, Some(&email), inner.records.len());
-            inner.records.push(AccountRecord {
-                id: account_id.to_string(),
-                label,
-                email: Some(email),
-                organization,
-                config_dir: config_dir.to_string(),
-                created_at: crate::ids::now_ms(),
-                // multi-provider-seam FR-12: every login this module drives is
-                // the Claude Code CLI OAuth flow — the only kind reachable here.
-                kind: AccountKind::ClaudeCodeOauth,
-                endpoint: None,
-                pi: None,
-            });
-        }
-    }
-    // The row was just inserted or updated above, so this lookup is expected to
-    // always find it; still returned as an Option rather than `.expect()`ed, so
-    // a future refactor that breaks the invariant fails soft (no row) instead of
-    // panicking a background thread.
+    let label = label_fallback(label, Some(&email), inner.records.len());
+    inner.records.push(AccountRecord {
+        id: account_id.to_string(),
+        label,
+        email: Some(email),
+        organization,
+        config_dir: config_dir.to_string(),
+        created_at: crate::ids::now_ms(),
+        // multi-provider-seam FR-12: every login this module drives is
+        // the Claude Code CLI OAuth flow — the only kind reachable here.
+        kind: AccountKind::ClaudeCodeOauth,
+        endpoint: None,
+        pi: None,
+    });
+    // Expected to always find the row just pushed; an Option rather than an
+    // `.expect()`, so a broken invariant cannot panic a background thread.
     build_list(inner).into_iter().find(|a| a.id == account_id)
 }
 
@@ -645,82 +601,21 @@ pub fn cancel_all_logins(app: &AppHandle) {
 mod tests {
     use super::*;
     use crate::account::testutil::*;
-    use serde_json::json;
-
-    fn write_identity(dir: &std::path::Path, email: &str) {
-        std::fs::write(
-            dir.join(".claude.json"),
-            json!({ "oauthAccount": { "emailAddress": email } }).to_string(),
-        )
-        .unwrap();
-    }
-
-    // ---------- Round-5 CRITICAL: fresh_identity vs. a stale Re-login dir ----------
 
     #[test]
-    fn fresh_identity_is_none_without_any_email_regardless_of_baseline() {
-        let dir = tmp_account_dir("fresh-none");
-        assert_eq!(fresh_identity(&dir.to_string_lossy(), None), None);
-        std::fs::remove_dir_all(&dir).ok();
-    }
-
-    #[test]
-    fn fresh_identity_accepts_a_first_ever_identity_when_there_was_no_baseline_file() {
-        // A fresh login (FR-11): the config dir was just created, so there is no
-        // baseline file at all — any identity that appears is new by definition.
-        let dir = tmp_account_dir("fresh-first-login");
-        write_identity(&dir, "dev@acme.io");
+    fn only_a_fresh_logins_own_directory_is_disposable() {
+        let claude = AccountKind::ClaudeCodeOauth;
         assert_eq!(
-            fresh_identity(&dir.to_string_lossy(), None),
-            Some(("dev@acme.io".to_string(), None))
+            disposable_dir(false, claude, Some("/a/new")),
+            Some("/a/new")
         );
-        std::fs::remove_dir_all(&dir).ok();
-    }
-
-    #[test]
-    fn fresh_identity_rejects_the_stale_identity_a_relogin_dir_already_held() {
-        // The exact bug: a Re-login's config_dir commonly already has a
-        // non-empty (but invalid) .claude.json from before (FR-23). Without a
-        // rewrite, the poller must NOT report success on that stale content —
-        // it must keep waiting for the user to actually finish the TUI login.
-        let dir = tmp_account_dir("fresh-stale-relogin");
-        write_identity(&dir, "stale@acme.io");
-        let baseline = crate::account::identity_mtime(&dir.to_string_lossy());
-        assert!(baseline.is_some());
-
         assert_eq!(
-            fresh_identity(&dir.to_string_lossy(), baseline),
+            disposable_dir(true, claude, Some("/a/row")),
             None,
-            "the pre-existing identity must not settle the login as a success"
+            "cancelling a re-login must not delete the account's history"
         );
-        std::fs::remove_dir_all(&dir).ok();
-    }
-
-    #[test]
-    fn fresh_identity_accepts_a_relogin_identity_once_the_file_is_rewritten() {
-        // Once the real login actually completes, the CLI rewrites
-        // .claude.json — its mtime moves past the baseline, and the (possibly
-        // unchanged) email is now legitimately fresh.
-        let dir = tmp_account_dir("fresh-rewritten-relogin");
-        write_identity(&dir, "stale@acme.io");
-        let baseline = crate::account::identity_mtime(&dir.to_string_lossy());
-
-        // Force the mtime strictly forward, since some filesystem clocks are
-        // coarser than this test's runtime.
-        let advanced = baseline.unwrap() + Duration::from_secs(1);
-        write_identity(&dir, "dev@acme.io");
-        std::fs::OpenOptions::new()
-            .write(true)
-            .open(dir.join(".claude.json"))
-            .unwrap()
-            .set_modified(advanced)
-            .unwrap();
-
-        assert_eq!(
-            fresh_identity(&dir.to_string_lossy(), baseline),
-            Some(("dev@acme.io".to_string(), None))
-        );
-        std::fs::remove_dir_all(&dir).ok();
+        assert_eq!(disposable_dir(true, claude, None), None, "the built-in row");
+        assert_eq!(disposable_dir(false, AccountKind::Pi, Some("/pi")), None);
     }
 
     #[test]
@@ -748,7 +643,6 @@ mod tests {
             None,
             "dev@acme.io".into(),
             Some("Acme".into()),
-            false, // a fresh login, not a re-login
         )
         .expect("a fresh login always registers");
 
@@ -772,64 +666,7 @@ mod tests {
             Some("work"),
             "dev@acme.io".into(),
             None,
-            false,
         );
         assert_eq!(inner.records[0].label, "work");
-    }
-
-    #[test]
-    fn a_relogin_refreshes_the_existing_row_and_clears_the_auth_flag() {
-        // FR-17: re-login reuses the row AND its dir — never a second entry.
-        let mut inner = inner_fixture(&["a1"], "a1");
-        inner.records[0].email = Some("stale@acme.io".into());
-        inner.auth_failed_at.insert("a1".into(), 1_234);
-
-        let account = register(
-            &mut inner,
-            "a1",
-            "/tmp/accounts/a1",
-            None,
-            "dev@acme.io".into(),
-            None,
-            true,
-        )
-        .expect("the row still exists");
-
-        assert_eq!(inner.records.len(), 1, "no second row");
-        assert_eq!(inner.records[0].email.as_deref(), Some("dev@acme.io"));
-        assert_eq!(inner.records[0].label, "work", "the label is preserved");
-        assert!(
-            !inner.auth_failed_at.contains_key("a1"),
-            "FR-22/FR-23: good credentials clear the flag"
-        );
-        assert!(account.auth_failed_at.is_none());
-        assert!(account.is_default, "the row keeps whatever flag it had");
-    }
-
-    #[test]
-    fn a_relogin_whose_target_row_was_removed_mid_flight_does_not_resurrect_it() {
-        // Round-4 CRITICAL: `account_remove` can drop row `a1` (apply_remove)
-        // while a re-login into that same id is still reserving/spawning —
-        // `inner.login` is still `None` during that window (commands.rs
-        // `account_add`), so `cancel_login_for_account` finds nothing to
-        // cancel. When the login later succeeds, `register()`'s `existing`
-        // flag must refuse to treat the missing row as "insert a new one":
-        // that would resurrect the just-removed account under the same id,
-        // violating FR-8/FR-35's "the row and its config dir are gone".
-        let mut inner = inner_fixture(&[], "default"); // "a1" already removed
-        let account = register(
-            &mut inner,
-            "a1",
-            "/tmp/accounts/a1",
-            None,
-            "dev@acme.io".into(),
-            None,
-            true, // this was a re-login (FR-17), not a fresh one
-        );
-        assert!(
-            account.is_none(),
-            "a re-login must not resurrect a removed row"
-        );
-        assert!(inner.records.is_empty(), "no row was inserted");
     }
 }

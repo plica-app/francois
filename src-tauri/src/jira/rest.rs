@@ -13,7 +13,7 @@
 //! * The envelopes (`issues`/`isLast`, `values`, ADF) were written from the public docs and not
 //!   re-captured (research §1), so `json.rs` reads them tolerantly.
 
-use super::client::{ChangelogEntry, Comment, Issue, JiraClient, SearchPage, Transition, Whoami};
+use super::client::{Comment, Issue, JiraClient, SearchPage, Transition, Whoami};
 use super::credentials::{CredentialSlot, Credentials};
 use super::{json, JiraProjectRef, UserRef};
 use crate::ipc::{AppError, ErrorCode};
@@ -37,7 +37,7 @@ const SEARCH_FIELDS: &[&str] = &[
 ];
 /// `POST /search/jql` serves at most 100 rows a page with these fields; FR-16 asks for ≤ 50.
 const SEARCH_PAGE_MAX: u32 = 100;
-/// Projects and changelog page; ten pages is far past what a picker or a mirror needs.
+/// Projects page; ten pages is far past what a picker needs.
 const PAGE_SIZE: usize = 100;
 const MAX_PAGES: usize = 10;
 
@@ -151,7 +151,7 @@ pub enum Op {
     Whoami,
     Projects,
     Search,
-    /// Reads keyed by one issue: `issue`, `comments`, `transitions`, `changelog`.
+    /// Reads keyed by one issue: `issue`, `comments`, `transitions`.
     IssueRead,
     Write,
 }
@@ -543,60 +543,6 @@ impl JiraClient for RestClient {
             })),
         )?;
         Ok(())
-    }
-
-    fn changelog(&self, id: &str, since: i64) -> Result<Vec<ChangelogEntry>, AppError> {
-        let k = path_segment(id)?;
-        let c = self.as_ref();
-        let mut out = Vec::new();
-        for page in 0..MAX_PAGES {
-            let v = c.get(
-                Op::IssueRead,
-                &format!(
-                    "/issue/{k}/changelog?maxResults={PAGE_SIZE}&startAt={}",
-                    page * PAGE_SIZE
-                ),
-            )?;
-            let values = v
-                .get("values")
-                .and_then(Value::as_array)
-                .ok_or_else(|| json::invalid("values"))?;
-            for h in values {
-                let Some(at) = h
-                    .get("created")
-                    .and_then(Value::as_str)
-                    .and_then(json::parse_time)
-                else {
-                    continue;
-                };
-                if at < since {
-                    continue;
-                }
-                let author = json::user(h.get("author")).filter(|u| !u.account_id.is_empty());
-                for item in h
-                    .get("items")
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                {
-                    let s = |key: &str| item.get(key).and_then(Value::as_str).map(str::to_string);
-                    if let Some(field) = s("field") {
-                        out.push(ChangelogEntry {
-                            at,
-                            field,
-                            from: s("fromString"),
-                            to: s("toString"),
-                            author: author.clone(),
-                        });
-                    }
-                }
-            }
-            if values.is_empty() || is_last(&v, values.len()) {
-                break;
-            }
-        }
-        out.sort_by_key(|e| e.at);
-        Ok(out)
     }
 }
 

@@ -258,17 +258,19 @@ export function hasPendingQuestionBlock(blocks: ConversationBlock[]): boolean {
  * QUESTION wins over a pending approval so the two hints never fight; both mean
  * "the turn is parked and typed messages queue", which is the part that matters.
  */
+const FOLLOW_UP_PLACEHOLDER = 'Send a follow-up, or type / for commands';
+
 export function composerPlaceholder(
   status: SessionStatus,
-  errorMessage: string | undefined,
   pendingQuestion: boolean,
   pendingPermission = false,
 ): string {
   if (status === 'done') return 'session ended — press n for a new one';
-  if (status === 'error') return errorMessage || 'session error';
+  // A failed turn is stated by TurnFailedBanner; the composer itself is live again.
+  if (status === 'error') return FOLLOW_UP_PLACEHOLDER;
   if (pendingQuestion) return 'Answer below, or type a reply…';
   if (pendingPermission) return 'Allow below, or type a reply…';
-  return 'Send a follow-up, or type / for commands';
+  return FOLLOW_UP_PLACEHOLDER;
 }
 
 // ---------- Graphite & Signal (Figma 02–03) ----------

@@ -63,8 +63,20 @@ fn parse_field<T: for<'de> Deserialize<'de>>(rec: &Value, key: &str) -> Option<T
         .and_then(|v| serde_json::from_value(v.clone()).ok())
 }
 
+/// FRAN-131 FR-5: the record of an orchestrator that conducted a Jira epic — it
+/// has an `epic` key in its marker or in its fleet's configuration, whatever the value. Such a
+/// session ran outside the user's permission rules and its steps were tickets, so it must not come
+/// back as an orchestrator: [`parse_record`] gives it neither role nor fleet.
+pub(crate) fn conducted_an_epic(rec: &Value) -> bool {
+    let has_epic = |v: Option<&Value>| {
+        v.and_then(Value::as_object)
+            .is_some_and(|o| o.contains_key("epic"))
+    };
+    has_epic(rec.get("orchestrator")) || has_epic(rec.get("fleet").and_then(|f| f.get("config")))
+}
+
 /// `parentId`, `orchestrator`, `fleet` of a session record. Absent on every
-/// record written before this feature.
+/// record written before this feature, and on one that [`conducted_an_epic`].
 pub(crate) fn parse_record(
     rec: &Value,
 ) -> (
@@ -77,6 +89,9 @@ pub(crate) fn parse_record(
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty())
         .map(String::from);
+    if conducted_an_epic(rec) {
+        return (parent_id, None, None);
+    }
     (
         parent_id,
         parse_field(rec, "orchestrator"),

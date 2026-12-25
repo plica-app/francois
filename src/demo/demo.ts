@@ -10,7 +10,6 @@
 // agent steps, a rising context meter — so a recording started at any moment
 // catches something happening, and loops rather than settling into a still.
 
-import { demoCohorteData, demoCohorteDetection, demoCohorteHealth, demoCohorteMetrics, demoCohorteRun } from './cohorte-fixtures';
 import {
   orchestratorAgents,
   orchestratorClocks,
@@ -62,6 +61,7 @@ import {
   githubRerunDemo,
   githubStepLogFor,
 } from './github-fixtures';
+import { cohorteSnapshot } from './cohorte-fixtures';
 
 // Every guard here and at the call sites tests the `__FRANCOIS_DEMO__` literal
 // DIRECTLY, never an exported `DEMO` const. Vite's `define` substitutes the
@@ -71,7 +71,7 @@ import {
 // the "no top-level calls" notes below. Guarded by scripts/capture/no-demo.test.mjs.
 
 /** Version the demo build reports, so captures don't advertise a dev build. */
-export const DEMO_VERSION = '0.17.8';
+export const DEMO_VERSION = '0.112.0';
 
 const ok = <T>(data: T): Result<T> => ({ ok: true, data });
 
@@ -251,41 +251,14 @@ function route(cmd: string, a: Args): unknown {
       return ok({ started: false });
     case 'app_check_update':
       return ok({
-        current: '0.17.8',
-        latest: '0.17.8',
+        current: '0.112.0',
+        latest: '0.112.0',
         updateAvailable: false,
         method: 'npm',
-        notesUrl: 'https://github.com/antoine-gmnz/francois/releases/tag/v0.17.8',
+        notesUrl: 'https://github.com/plica-app/francois/releases/tag/v0.112.0',
         command: 'npm i -g francois@latest --allowed-scripts=francois',
         checkedAt: T0,
       });
-
-    // ---- cohorte-native-v4 (FR-39) ----
-    // The confirmation-input command is deliberately NOT scripted: the demo never answers a
-    // confirmation, so the strip waits for a person exactly as the real one does.
-    case 'cohorte_detect':
-      return ok(demoCohorteDetection(String(g?.startDir ?? a?.startDir ?? '')));
-    case 'cohorte_refresh':
-    case 'cohorte_confirm_cancel':
-      return ok(null);
-    case 'cohorte_tickets':
-      return ok(demoCohorteData());
-    case 'cohorte_health':
-      return ok(demoCohorteHealth());
-    case 'cohorte_metrics':
-      return ok(demoCohorteMetrics());
-    case 'cohorte_run':
-      return ok(demoCohorteRun(String(g?.runId ?? a?.runId ?? '')));
-    case 'cohorte_act':
-      return ok({ exitCode: 0, feature: null, ticket: null });
-    // The spec opens; the log answers like a machine with no IDE, so the inline error can be seen.
-    case 'cohorte_open':
-      return (g?.target ?? a?.target) === 'log' ? { ok: false, error: { code: 'EDITOR_NOT_FOUND', message: 'no supported IDE is installed' } } : ok(null);
-    case 'cohorte_confirm_start': {
-      const confirmId = `demo-confirm-${Date.now()}`;
-      setTimeout(() => emit('francois://cohorte/event', { type: 'confirm.output', confirmId, chunk: 'Ship this feature? Type yes to confirm: ' }), 50);
-      return ok({ confirmId, command: 'cohorte checkpoint T-44 approve' });
-    }
 
     // ---- accounts / projects ----
     case 'account_list':
@@ -295,6 +268,8 @@ function route(cmd: string, a: Args): unknown {
       // demo fixture has no groups of its own, so the roster's second tier
       // simply never appears here.
       return ok({ projects: PROJECTS, groups: [] });
+    case 'cohorte_tickets':
+      return ok(cohorteSnapshot());
     // The SESSION welcome header's repo facts — a plausible repo, so the capture
     // shows the header populated rather than half-empty.
     case 'project_repo_brief':
@@ -364,8 +339,14 @@ function route(cmd: string, a: Args): unknown {
       return ok(liveSteps[String(a?.agentId ?? '')] ?? []);
     case 'agents_transcript':
       return ok({ blocks: agentBlocks(String(a?.agentId ?? '')), dropped: 0 });
-    case 'agents_kill':
+    case 'agents_kill': {
+      const agent = liveAgents.find((x) => x.id === a?.agentId);
+      if (agent?.status === 'running') {
+        Object.assign(agent, { status: 'error', endedAt: Date.now(), lastActivity: 'stopped' });
+        session({ type: 'agent.update', agent: { ...agent } });
+      }
       return ok(null);
+    }
 
     // ---- mcp ----
     case 'mcp_list':
@@ -384,10 +365,7 @@ function route(cmd: string, a: Args): unknown {
     // ---- claude-project-health: a healthy fleet, nothing to show ----
     case 'session_project_health':
     case 'session_trust_folder':
-      return ok({
-        trust: { trusted: true, key: '', allowRuleCount: 0 },
-        guard: { registered: false, interpreterMissing: null },
-      });
+      return ok({ trust: { trusted: true, key: '', allowRuleCount: 0 } });
     // ---- token-viewer: measured a couple of minutes ago ----
     case 'session_context_breakdown':
       return ok({ breakdown: CONTEXT_BREAKDOWN, measuredAt: T0 - 2 * 60_000, stale: false });

@@ -6,16 +6,13 @@
 //! else in the app is affected.
 //!
 //! A ticket is read and written with the account it is mapped with, found by [`routes`]
-//! (jira-multi-account FR-46); cohorte's paths ask [`roots`] too, since a cohorte id does not say
-//! whose ticket it names (its FR-49).
+//! (jira-multi-account FR-46).
 
-use super::bridge::JiraCohorteSettings;
 use super::connection::{now_ms, should_reprobe};
 use super::connection_commands::{accounts, after, all, check_connections, find, reprobe_all};
 use super::connections::Connections;
 use super::list::{self, ListInput};
-use super::roots::{self, CohorteRoot, Drive};
-use super::route::{not_mapped, Routes};
+use super::route::Routes;
 use super::work::{ProposalInput, TicketWork, WorkStore};
 use super::work_migration::SessionTicket;
 use super::ReportFailedReason;
@@ -35,10 +32,6 @@ pub struct JiraState {
     pub(super) connections: Connections,
     /// FR-20: `jira-work.json`, loaded on first use.
     work: WorkStore,
-    /// jira-cohorte-bridge FR-16 (JI-10): `jira-bridge.json`, loaded on first use.
-    mirror: super::mirror::MemoryStore,
-    /// jira-multi-account FR-51: the connections the mirror leaves alone for now.
-    mirror_resting: std::sync::Mutex<super::mirror::Resting>,
 }
 
 pub(super) fn config_dir(app: &AppHandle) -> Result<std::path::PathBuf, AppError> {
@@ -85,27 +78,6 @@ pub(crate) fn mission_ticket(
     super::mission_read::read(&routes(app)?, key, project_id, with_comments)
 }
 
-/// jira-multi-account FR-49: the cohorte roots the projects are mapped into. Reads cohorte's kept
-/// documents only: no spawn, no Jira call.
-fn roots(app: &AppHandle, routes: &Routes) -> Vec<CohorteRoot> {
-    let Some(state) = app.try_state::<crate::cohorte::CohorteState>() else {
-        return Vec::new();
-    };
-    roots::cohorte_roots(
-        routes.settings(),
-        routes.connections(),
-        |id| crate::project::name_and_root(app, id).ok().map(|(_, r)| r),
-        |dir| crate::cohorte::view_for_dir(&state, dir),
-    )
-}
-
-/// Whether cohorte drives this ticket (jira-cohorte-bridge FR-10).
-fn drive(app: &AppHandle, routes: &Routes, ticket: &TicketRef) -> Result<Drive, AppError> {
-    let site = ticket.site.as_deref().unwrap_or_default();
-    let (bridge, found) = (cohorte_settings(app), roots(app, routes));
-    roots::drive_of(routes.settings(), &bridge, &found, site, &ticket.key)
-}
-
 /// FR-6: the account an error names is asked again who it is, when it says it refused.
 fn after_error(app: &AppHandle, e: &AppError) {
     let id = e.detail.as_ref().and_then(|d| d["connectionId"].as_str());
@@ -114,7 +86,7 @@ fn after_error(app: &AppHandle, e: &AppError) {
     }
 }
 
-/// [`after_error`] for the lines of one hand back or one mirrored ticket: they have one account.
+/// [`after_error`] for the lines of one hand back: they have one account.
 fn after_write(app: &AppHandle, results: &[super::JiraWriteResult]) {
     if let Some(e) = results.iter().find_map(|r| r.error.as_ref()) {
         after_error(app, e);
@@ -243,7 +215,7 @@ pub fn jira_save_settings(app: AppHandle, settings: JiraSettings) -> IpcResult<J
         let clean = store::validate(&settings, &before, &project_ids(&app), &accounts)?;
         settings_file::save_settings(&dir, &clean, &accounts)?;
         for c in all(&app)? {
-            c.service.cache.clear();
+            c.service.forget_lists();
         }
         if clean.enabled && !before.enabled {
             reprobe_all(&app);
@@ -282,132 +254,6 @@ pub fn jira_project_statuses(app: AppHandle, connection_id: String) -> IpcResult
     result.into()
 }
 
-/// jira-cohorte-bridge (JI-9): `jira.json` › `cohorte`, defaults when absent (FR-22/FR-23), without
-/// the table of a connection that is gone (jira-multi-account FR-52).
-fn cohorte_settings(app: &AppHandle) -> JiraCohorteSettings {
-    let mut s = data_dir(app)
-        .map(|d| super::bridge::load_cohorte_settings(&d))
-        .unwrap_or_default();
-    if let Ok(accounts) = accounts(app) {
-        let known = |id: &str| accounts.all.iter().any(|c| c.id == id);
-        s.tables.retain(|t| known(&t.connection_id));
-    }
-    s
-}
-
-/// francois:jira:cohorteSettings — `void` → `JiraCohorteSettings` (jira-cohorte-bridge FR-22/FR-23).
-/// Read from disk on every call — the next layers' accessors run on this value.
-#[tauri::command(async)]
-pub fn jira_cohorte_settings(app: AppHandle) -> IpcResult<JiraCohorteSettings> {
-    check_connections(&app)
-        .map(|()| cohorte_settings(&app))
-        .into()
-}
-
-/// francois:jira:saveCohorteSettings — `invoke('jira_save_cohorte_settings', { settings })`
-/// (jira-cohorte-bridge FR-21–FR-23, JI-12). Validates and writes `jira.json` › `cohorte` only:
-/// no Jira call, no event, no mirror memory — a new table applies from the next stage change.
-/// Returns what was saved. Errors: `INVALID_INPUT { field: 'tables' }`,
-/// `JIRA_CONNECTION_NOT_FOUND`, `INTERNAL`.
-#[tauri::command(async)]
-pub fn jira_save_cohorte_settings(
-    app: AppHandle,
-    settings: JiraCohorteSettings,
-) -> IpcResult<JiraCohorteSettings> {
-    let run = || {
-        let (accounts, dir) = (accounts(&app)?, data_dir(&app)?);
-        super::bridge_settings::save_cohorte_settings(&dir, &settings, &accounts)
-    };
-    run().into()
-}
-
-/// francois:jira:cohorteDraft — `CohorteDraftInput { site, key, root, name? }` →
-/// `CohorteDraftData` (jira-cohorte-bridge FR-7/FR-8). Reads the issue once, with the ticket's
-/// account; writes nothing anywhere. Refuses a ticket cohorte already drives
-/// (`JIRA_COHORTE_ALREADY_FILED`, FR-7), one whose key is of two sites there
-/// (`JIRA_COHORTE_AMBIGUOUS`) and a root that is not the mapped project's detected cohorte root.
-#[tauri::command(async)]
-pub fn jira_cohorte_draft(
-    app: AppHandle,
-    site: String,
-    key: String,
-    root: String,
-    name: Option<String>,
-) -> IpcResult<super::bridge::CohorteDraftData> {
-    use super::bridge;
-    let run = || {
-        let key = key.trim();
-        super::link::check_fileable(key)?;
-        let routes = routes(&app)?;
-        if !routes.settings().enabled {
-            return Err(super::tickets::not_enabled());
-        }
-        let project = super::project_of(key);
-        let route = routes
-            .of_ticket(Some(&site), key)
-            .ok_or_else(|| not_mapped(Some(&site), project))?;
-        let found = roots(&app, &routes);
-        let cohorte = roots::root_of(&found, &site, key)
-            .filter(|_| cohorte_settings(&app).bridge_enabled())
-            .ok_or_else(|| {
-                AppError::new(
-                    ErrorCode::CohorteNotDetected,
-                    "cohorte 1.x is not detected for this ticket's project.",
-                )
-            })?;
-        if let Some(sites) = cohorte.ambiguous(project) {
-            return Err(roots::ambiguous_key(project, &sites));
-        }
-        if !crate::cohorte::same_root(&cohorte.view.root, &root) {
-            return Err(AppError::with_detail(
-                ErrorCode::InvalidInput,
-                "That is not this project's cohorte root.",
-                serde_json::json!({ "field": "root" }),
-            ));
-        }
-        if let Some(link) = bridge::drive_in(key, &cohorte.view)? {
-            return Err(bridge::already_filed(&link));
-        }
-        bridge::check_provider(&cohorte.view)?;
-        let issue = route.client.issue(key)?;
-        let mut src = bridge::DraftSource::from_issue(&issue, &route.settings.criteria_source);
-        src.key = key.to_string();
-        let name = name
-            .as_deref()
-            .map(str::trim)
-            .filter(|n| !n.is_empty())
-            .unwrap_or(issue.summary.as_str());
-        bridge::draft(&src, name)
-    };
-    let result = run();
-    if let Err(e) = &result {
-        after_error(&app, e);
-    }
-    result.into()
-}
-
-/// jira-cohorte-bridge FR-9b: `CohorteHostInput`, checked against the ticket's account and its
-/// root. The session side calls this, so `session` names `jira`, never `cohorte` (no cycle:
-/// `cohorte` already names `session`).
-pub fn validate_host_in_app(
-    app: &AppHandle,
-    input: super::bridge::CohorteHostInput,
-) -> Result<super::bridge::HostPlan, AppError> {
-    let routes = routes(app)?;
-    let key = input.ticket.key.trim().to_string();
-    let site = input.ticket.site.clone().unwrap_or_default();
-    let settings = routes.settings_for(Some(&site), &key);
-    let on = settings.enabled && cohorte_settings(app).bridge_enabled();
-    let found = roots(app, &routes);
-    let root = roots::root_of(&found, &site, &key).filter(|_| on);
-    let plan = super::bridge::validate_host(input, &settings, root.map(|r| &r.view))?;
-    let project = super::project_of(&key);
-    match root.and_then(|r| r.ambiguous(project)) {
-        Some(sites) => Err(roots::ambiguous_key(project, &sites)),
-        None => Ok(plan),
-    }
-}
-
 /// JI-4 (FRAN-31): the saved settings (orphans swept) for `jira_start`, which lives on the
 /// session side (`session::commands::ticket`) so `jira` never names `session`. As they apply to
 /// the ticket `key` of `site`: those of its account, with nothing mapped when it has none
@@ -420,32 +266,13 @@ pub fn settings_for_ticket(
     Ok(routes(app)?.settings_for(site, key))
 }
 
-/// Why Francois's own writes are off for a ticket; `None` when they are on.
-fn not_ours(drive: &Drive) -> Option<super::WriteReason> {
-    match drive {
-        Drive::Undriven => None,
-        Drive::Cohorte(_) => Some(super::WriteReason::Cohorte),
-        Drive::Ambiguous => Some(super::WriteReason::Ambiguous),
-    }
-}
-
 /// FR-18 step 3 / FR-31: the start write, with the ticket's account (`writes.rs`).
-///
-/// jira-cohorte-bridge FR-10: a ticket cohorte drives gets `skipped / cohorte` instead, and one
-/// nobody can attribute `skipped / ambiguous` (jira-multi-account FR-49).
 pub fn start_write(app: &AppHandle, ticket: &TicketRef, ticked: bool) -> super::JiraWriteResult {
     // Asked again: the account may be gone since the start was validated.
     let routes = match routes(app) {
         Ok(r) => r,
         Err(e) => return super::writes::start_failed(e, now_ms()),
     };
-    if ticked {
-        match drive(app, &routes, ticket).map(|d| not_ours(&d)) {
-            Ok(Some(why)) => return super::writes::start_skipped(why, now_ms()),
-            Ok(None) => {}
-            Err(e) => return super::writes::start_failed(e, now_ms()),
-        }
-    }
     let target = super::writes::Target::of(ticket);
     let r = super::writes::start_transition(&routes, &target, ticked, now_ms());
     after_write(app, std::slice::from_ref(&r));
@@ -582,11 +409,6 @@ pub fn hand_back_writes(
     lines: &super::writes::HandBackLines,
 ) -> Result<Vec<super::JiraWriteResult>, AppError> {
     super::writes::validate(lines)?;
-    // jira-cohorte-bridge FR-10: while cohorte drives the ticket, Francois's own hand-back writes
-    // are off (the mirror, JI-10, is its only Jira writer).
-    if let Some(why) = not_ours(&drive(app, &routes(app)?, ticket)?) {
-        return Ok(super::writes::hand_back_skipped(lines, why, now_ms()));
-    }
     let target = super::writes::Target::of(ticket);
     let out = super::writes::hand_back(&|| routes(app), &target, lines, now_ms());
     after_write(app, &out);
@@ -598,65 +420,4 @@ pub fn hand_back_writes(
         }
     }
     Ok(out)
-}
-
-// ---------- jira-cohorte-bridge JI-10 (FRAN-37): the mirror's pass over one root ----------
-
-/// FR-11–FR-18 for one root, on the mirror's thread: links derived from the kept documents, one
-/// [`super::mirror::run`] pass, results into each ticket's `lastWrites` + a `mirror` event.
-/// Returns whether a change is still queued (a write failed — replayed later).
-pub(super) fn mirror_root(app: &AppHandle, root: &str) -> bool {
-    use super::mirror;
-    let Ok(routes) = routes(app) else {
-        return false;
-    };
-    let bridge = cohorte_settings(app);
-    if !routes.settings().enabled || !bridge.bridge_enabled() {
-        return false;
-    }
-    let found = roots(app, &routes);
-    let this = found
-        .iter()
-        .find(|r| crate::cohorte::same_root(&r.view.root, root));
-    let lines = this.map_or_else(Vec::new, |r| mirror::lines(&routes, r, &bridge));
-    let (Ok((state, dir)), Ok(config)) = (work_store(app), config_dir(app)) else {
-        return false;
-    };
-    if lines.is_empty() {
-        return false;
-    }
-    let old_site = super::import::old_site(&config);
-    let mut resting = state
-        .mirror_resting
-        .lock()
-        .unwrap_or_else(|p| p.into_inner());
-    let pass = state.mirror.with(&dir, old_site.as_deref(), |memory| {
-        let pass = mirror::run(&lines, memory, &mut resting, now_ms());
-        let changed = pass.changed;
-        (pass, changed)
-    });
-    drop(resting);
-    for o in pass.outcomes {
-        after_write(app, &o.writes);
-        let known = || state.work.id_for_key(&dir, &o.site, &o.key);
-        let Some(ticket_id) = o.ticket_id.or_else(known) else {
-            continue; // Jira never answered for it and no session carries it: nothing to show
-        };
-        let ticket = TicketIdentity::new(Some(&o.site), &ticket_id);
-        if let Some(work) = state
-            .work
-            .record_mirror_writes(&dir, &ticket, &o.key, &o.writes)
-        {
-            emit_work(app, work);
-        }
-        let _ = app.emit(
-            EVENT_CHANNEL,
-            JiraEvent::Mirror {
-                ticket,
-                group: o.group,
-                writes: o.writes,
-            },
-        );
-    }
-    pass.pending
 }

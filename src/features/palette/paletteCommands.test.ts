@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PaletteContext } from '../../../contract/command-palette';
 import type { SessionMeta } from '../../../contract/common';
 import { runtimeCapabilities } from '../../../contract/multi-provider-seam';
+import { commandLook } from './palette-presentation';
 
 vi.mock('../../lib/api', () => ({
   agentsKill: vi.fn(),
@@ -429,5 +430,21 @@ describe('Pick up a ticket (jira-tickets FR-25, JI-6)', () => {
     await command.run(ctx);
     expect(useStore.getState().newSessionOpen).toBe(true);
     expect(takeTicketTaskRequest()).toEqual({});
+  });
+});
+
+describe('palette sections (FRAN-182)', () => {
+  beforeEach(() => {
+    mockStorage();
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('gives every registered command an entry in the presentation table', async () => {
+    const { paletteCommands } = await freshModules();
+    const ids = paletteCommands().map((c) => c.id);
+    expect(ids).not.toEqual([]);
+    expect(ids.filter((id) => commandLook(id).section === 'other')).toEqual([]);
   });
 });

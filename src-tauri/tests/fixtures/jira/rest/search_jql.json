@@ -48,7 +48,7 @@
       "self": "https://thebidouilleagency.atlassian.net/rest/api/3/issue/10088",
       "key": "FRAN-28",
       "fields": {
-        "summary": "JI-1 · Écrire `specs/jira-tickets.md` et `specs/jira-cohorte-bridge.md` à partir de l'epic et des maquettes Figma 63–70",
+        "summary": "JI-1 · Écrire `specs/jira-tickets.md` à partir de l'epic et des maquettes Figma 63–70",
         "issuetype": {
           "self": "https://thebidouilleagency.atlassian.net/rest/api/3/issuetype/10015",
           "id": "10015",

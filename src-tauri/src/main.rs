@@ -7,7 +7,8 @@
 
 use francois::{
     account, caller_identity, cli, cohorte, diagnostics, diff, dnd, editor, extensions, github,
-    lsp, permissions, profiles, project, session, shell, update, usage, vsx, window,
+    lsp, permissions, profiles, project, registry_signal, session, shell, update, usage, vsx,
+    window,
 };
 
 use tauri::RunEvent;
@@ -59,16 +60,11 @@ fn main() {
         // log-tail streams. Another LEAF lock — nothing under extensions/ ever
         // takes Engine.sessions, and no other domain takes this one.
         .manage(extensions::ExtensionState::default())
-        // cohorte-native-v4 §6: per-root detection, documents and pollers, in
-        // memory only. NOT a leaf: `poller::reconcile_open` reads the project
-        // registry and Engine.sessions (`project_cwds`) — both taken and
-        // released BEFORE the cohorte lock, never while holding it. It runs on
-        // every detect/refresh (`resolve`, `cohorte_refresh`), and in each
-        // poller on a kick and at most every 5 s — not on every 500 ms tick.
-        .manage(cohorte::CohorteState::default())
         // jira-multi-account FR-5: the saved connections, each with its REST client, credentials,
         // probe and list cache.
         .manage(std::sync::Arc::new(francois::jira::JiraState::default()))
+        // Read-only ticket list; its streams start in `.setup()`, after the registries load.
+        .manage(cohorte::CohorteState::default())
         .setup(|app| {
             diagnostics::install_panic_log(app.handle());
             // core-architecture-wave3 FR-9: the crate root is the one place that
@@ -119,6 +115,11 @@ fn main() {
             // refuses to act on a registry that came back empty
             // (session-profiles §A2 / multi-account §A1).
             project::reconcile_defaults(app.handle());
+            // One stream per Cohorte folder, regrouped whenever a project or account
+            // registry is written — wired here so neither names `cohorte`.
+            let handle = app.handle().clone();
+            registry_signal::register(move || cohorte::refresh(&handle));
+            cohorte::start(app.handle());
             // MUST come before load_persisted: a session's context window is
             // derived from the model catalog at load time, so a cold catalog
             // gave every session the 200K placeholder (and clamped its used
@@ -129,9 +130,6 @@ fn main() {
             // jira-multi-account FR-18: the ticket work records of an older version take their
             // site — from the sessions, so after they load, and before the threads below write.
             session::migrate_ticket_work(app.handle());
-            // jira-cohorte-bridge FR-11 (JI-10): the stage → status mirror listens to cohorte's
-            // documents in-process, on its own thread (no spawn, no request until a stage moves).
-            francois::jira::mirror::start(app.handle());
             // FR-9: transcripts hydrate off the main thread, one session at a
             // time, each landing via its own `session.meta` — `.setup()`
             // itself performs no transcript read, so the window paints first.
@@ -235,6 +233,7 @@ fn main() {
             project::project_get_standards,
             project::project_set_standards,
             project::project_repo_brief,
+            cohorte::cohorte_tickets,
             profiles::profiles_list,
             profiles::profiles_create,
             profiles::profiles_update,
@@ -260,7 +259,7 @@ fn main() {
             session::mcp_attach,
             session::mcp_approvals,
             session::mcp_decide,
-            // claude-project-health: folder trust + Cohorte guard diagnostics.
+            // claude-project-health: folder trust diagnostics.
             session::session_project_health,
             session::session_context_breakdown,
             session::session_trust_folder,
@@ -354,17 +353,6 @@ fn main() {
             extensions::extensions_panel,
             extensions::extensions_open_stream,
             extensions::extensions_close_stream,
-            cohorte::cohorte_detect,
-            cohorte::cohorte_refresh,
-            cohorte::cohorte_tickets,
-            cohorte::cohorte_health,
-            cohorte::cohorte_metrics,
-            cohorte::cohorte_run,
-            cohorte::cohorte_open,
-            cohorte::cohorte_act,
-            cohorte::cohorte_confirm_start,
-            cohorte::cohorte_confirm_input,
-            cohorte::cohorte_confirm_cancel,
             francois::jira::jira_status,
             francois::jira::jira_test,
             francois::jira::jira_connect,
@@ -378,15 +366,11 @@ fn main() {
             francois::jira::jira_projects,
             francois::jira::jira_project_statuses,
             francois::jira::jira_set_criterion,
-            francois::jira::jira_cohorte_settings,
-            francois::jira::jira_save_cohorte_settings,
-            francois::jira::jira_cohorte_draft,
             session::jira_start,
             session::jira_ticket_sessions,
             session::jira_work,
             session::jira_request_report,
             session::jira_hand_back,
-            session::jira_cohorte_host,
             diff::diff_get_summary,
             diff::diff_get_file_diff,
             diff::diff_stage_all,
@@ -400,6 +384,8 @@ fn main() {
                 // code-editor-lsp FR-7: shutdown + exit, killed 2 s later.
                 lsp::stop_all(app);
                 session::kill_model_probes();
+                // Every `cohorte watch` runs in its own process group: nothing else ends it.
+                cohorte::stop_all(app);
                 session::kill_all(app);
                 // remote-control: the hosts are real interactive `claude`
                 // processes — leaking them leaves remote sessions live on the
@@ -418,9 +404,6 @@ fn main() {
                 // (`docker logs -f`) — it goes with the window, like every other
                 // process this app owns.
                 extensions::kill_all_streams(app);
-                // cohorte-native-v4: pollers stop, an open confirmation PTY dies
-                // with the app (nothing it was asked to do ran).
-                cohorte::kill_all(app);
                 // FR-10: compact every idle session's on-disk transcript to
                 // its retention bound — best-effort, skips a session mid-turn.
                 session::compact_all_transcripts(app);

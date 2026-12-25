@@ -27,7 +27,7 @@ import { SettingsCard, SettingsHeader, SettingsNote } from '../../ui/Settings';
 import { StateIcon } from '../../ui/StateIcon';
 import { Tab, TabGroup } from '../../ui/Tab';
 import { Tag } from '../../ui/Tag';
-import { approvalNames, approvalSummary, approveAllDecision, hasApprovalWork } from './mcp';
+import { approvalNames, approvalSummary, approveAllDecision, canSignIn, hasApprovalWork } from './mcp';
 import {
   mcpConfigurationNote,
   filterMcpServers,
@@ -105,7 +105,7 @@ export default function McpServersPage({ projectName, sessionId, sessionName, fe
 
   const counts = useMemo(() => mcpScopeCounts(servers), [servers]);
   const rows = filterMcpServers(servers, filter);
-  const summary = mcpHealthSummary(servers, nativeAuth);
+  const summary = mcpHealthSummary(servers);
   const checked = mcpCheckedLabel(checkedAt, now);
   const canAdd = sessionId !== null && capability.available;
 
@@ -246,11 +246,11 @@ function ServerRow({
   onRetry: () => void;
   onApprove: () => void;
 }) {
-  const status = mcpStatusView(server, nativeAuth);
+  const status = mcpStatusView(server);
   const launch = detail ? revealHidden((detail.transport === 'http' ? detail.url : detail.command) ?? '') : undefined;
   const classes = ['mcps-row'];
   if (server.status === 'error') classes.push('mcps-row--failed');
-  if (server.status === 'rejected') classes.push('mcps-row--off');
+  if (server.status === 'rejected' || server.status === 'disabled') classes.push('mcps-row--off');
   return (
     <div className={classes.join(' ')} role="row">
       <span className="mcps-server" role="cell">
@@ -278,7 +278,7 @@ function ServerRow({
             Retry
           </Button>
         )}
-        {nativeAuth && server.status === 'pending' && <Button size="sm" disabled={busy} onClick={onRetry}>Connect · sign in</Button>}
+        {canSignIn(server.status, nativeAuth) && <Button size="sm" disabled={busy} onClick={onRetry}>Connect · sign in</Button>}
         {!nativeAuth && (server.status === 'pending' || server.status === 'rejected') && (
           <Button size="sm" disabled={busy} onClick={onApprove}>
             Approve

@@ -696,7 +696,6 @@ describe('modal copy (FR-35/FR-36, §7)', () => {
   });
 
   it('turns each login failure code into the brief\'s copy (§7)', () => {
-    expect(loginErrorMessage({ code: 'ACCOUNT_LOGIN_FAILED', message: 'x' })).toBe('Login timed out');
     expect(loginErrorMessage({ code: 'ACCOUNT_DUPLICATE', message: 'x' })).toBe(
       'This Anthropic account is already registered — the credential store may be shared on ' +
         'this platform, so it cannot be isolated here.',
@@ -709,6 +708,8 @@ describe('modal copy (FR-35/FR-36, §7)', () => {
     expect(loginErrorMessage({ code: 'INVALID_INPUT', message: 'a login is already running' })).toBe(
       'a login is already running',
     );
+    // Timed out, exited or not confirmed: the core says which.
+    expect(loginErrorMessage({ code: 'ACCOUNT_LOGIN_FAILED', message: 'The login ended.' })).toBe('The login ended.');
     expect(loginErrorMessage({ code: 'INTERNAL', message: '' })).toBe('Login failed');
   });
 

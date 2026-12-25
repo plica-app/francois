@@ -1,6 +1,6 @@
-# Codex and Cohorte integration audit — 2026-09-30
+# Codex integration audit — 2026-09-30
 
-User authorized a complete Codex feature audit and fixes, followed by Cohorte qualification against ../cohorte. Preserve native account isolation, actual protocol behavior, and distinguish deterministic from live validation.
+User authorized a complete Codex feature audit and fixes. Preserve native account isolation, actual protocol behavior, and distinguish deterministic from live validation.
 
 ## frontend
 
@@ -28,10 +28,6 @@ User authorized a complete Codex feature audit and fixes, followed by Cohorte qu
 ## shared
 
 - [x] CRITICAL · contract/multi-provider-seam.ts:101 · bug · Update stale exec capability baseline and synchronized backend matrix only for features actually integrated.
-
-## Cohorte
-
-- [x] HIGH · src-tauri/src/cohorte/python_rpc.rs:1 · bug · Audit protocol/version/CLI/actions/events/questions/gates/cancel/resume against ../cohorte and fix every verified integration mismatch after Codex.
 
 ## Backlog antérieur conservé
 
@@ -236,10 +232,8 @@ Parked at the `/cohorte-review` SHIP verdict (2026-08-11, round 2). Both LOW, qu
 
 - [ ] LOW · src-tauri/src/session/status.rs, src-tauri/src/session/stream/lines.rs · quality · pure `cargo fmt` reflow unrelated to extensions rode along in this diff — split it into its own formatting commit · deferred:extensions
 - [ ] LOW · src-tauri/tauri.conf.json · quality · CSP/devCsp block appears in the extensions diff but belongs to the already-shipped webview-hardening feature (c0337ff) — no action unless it drifted · deferred:extensions
-- [ ] MEDIUM · src-tauri/src/extensions/commands.rs:725,742 · quality · `extensions_probe`/`extensions_launch` hardcode `"cohorte"` as the owning extension for the FR-46 action — have `registry::action` return the owning `ExtensionDefinition` and derive the enabled-check from it · deferred:extensions
 - [ ] LOW · src-tauri/src/extensions/commands.rs:624,679 · quality · `EXT_PANEL_NOT_FOUND` covers three distinct causes with no discriminator — add `detail: { reason }` to the two stream-shape refusals · deferred:extensions
 - [ ] LOW · src/features/extensions/ExtensionView.tsx:741 · quality · a failed `extensions_set_enabled` is swallowed by `.catch(() => {})`, so a failed disable looks successful — surface the `AppError` inline · deferred:extensions
-- [ ] LOW · src/features/extensions/DashboardAction.tsx:464-478 · spec-violation · FR-47 `occupied` state keeps the button label "Launch dashboard" and relegates the required occupied copy to a sibling note — swap the button's own label when `state === 'occupied'` or record the alternate reading · deferred:extensions
 - [ ] LOW · src/features/palette/paletteCommands.ts:3218-3233 · convention · `manage-extensions` palette command uses Unicode glyph `▤` instead of a lucide-react icon, matching ~25 other glyph entries in the registry — resolve as part of the deferred registry-wide glyph→icon migration decision · deferred:extensions
 - [ ] MEDIUM · src-tauri/src/extensions/provider.rs:2437 · quality · `run_capped` collapses every `cmd.spawn()` failure to `ProviderError::Missing` ("not found on PATH"), misnaming permission-denied and resource-exhaustion causes on the high-traffic panel/predicate path — thread the real `io::Error` out and mirror `commands.rs::spawn_error`'s `NotFound`-vs-other branching (FR-49) · deferred:extensions
 - [ ] MEDIUM · src-tauri/src/extensions/stream.rs:329,341 · quality · `follow_file` `read_to_string`s the whole unread tail with no byte cap before truncating to `EXT_LOG_MAX_LINES`, so only the emitted line count is bounded, not the allocation — seek to `len.saturating_sub(EXT_LOG_MAX_BYTES)` before reading (or use a bounded ring) to match provider stdout's 4 MiB cap (FR-22) · deferred:extensions
@@ -311,13 +305,21 @@ filtering relative PATH entries is right for extension spawns, it is right every
 - [ ] LOW · src/lib/hooks/usePaneDrag.ts · quality · Add `usePaneDrag.test.ts` covering measure/onDrag/dragging-flag transitions once a DOM component testing framework is wired for this repo. · deferred:resizable-sidebar
 
 ## frontend
+- [ ] MEDIUM · src/features/projects/useProjectMutations.ts:157 · quality · risk: a Cohorte folder save that resolves after the selection moved shows its error under the wrong project, then jumps back and clears it — keep the selection in a ref, skip `setError` and reload with no preferred id when it moved, and add that test · deferred:see-my-cohorte-tickets-and-how-many-wait-for-me
+- [ ] LOW · src/app/appShell.ts:185 · quality · the `as MainPaneBranch` cast hides a new app-scoped tab with no branch — make `isAppScopedTab` a type guard and remove the cast · deferred:see-my-cohorte-tickets-and-how-many-wait-for-me
+- [ ] LOW · src/features/cohorte/cohorte-list.ts:68 · complexity · `headerScope` re-implements `abbreviateRoot`'s home abbreviation and misses Windows homes — move `abbreviateRoot` to `src/lib/`, use it in both places and pass `home` to `CohorteView` · deferred:see-my-cohorte-tickets-and-how-many-wait-for-me
+- [ ] LOW · src/lib/projectsStore.ts:85 · quality · switching to an empty project on the Cohorte screen keeps the previous project's session active — reconcile it when leaving for Sessions · deferred:see-my-cohorte-tickets-and-how-many-wait-for-me
 - [ ] LOW · src/app/app.css:963-969 · quality · pane header ⋯ button is opacity:0 until .split-pane:hover/:focus-within — add :focus-visible on the button itself as a redundant reveal trigger · deferred:unbound-panes
 - [ ] MEDIUM · src/lib/layoutStore.ts:1012-1013,1169-1174 · quality · closePane disposes the dropped shell then unsplitPatch re-disposes s.extraPanes — pass the filtered pane list into unsplitPatch (or skip the early dispose when keep.length===1) · deferred:unbound-panes
 - [ ] LOW · src/features/sessions/useSessionFleetSync.ts:134 · quality · dropSessionExtStreams (and its extensionsStore.ts implementation) fixes a real log-tail stream leak on session removal, unrelated to any session-switch-loader FR — land it under the extensions feature's own remediation/changelog rather than riding along here. · deferred:session-switch-loader
 - [ ] LOW · src/features/conversation/TranscriptSkeleton.tsx:247 · complexity · the three .conv-skel-rail__row blocks are hand-repeated identical JSX differing only by the --1/--2/--3 name-width modifier — map over [1,2,3] to emit the rail rows, same static output in fewer lines · deferred:session-switch-loader
 
 ## core
-- [ ] LOW · src-tauri/src/cohorte/confirm.rs:142 · quality · Route `cli::run` and `confirm::start` through the wsl-filesystem runtime for WSL roots and translate paths. · deferred:cohorte-native-v4
+- [ ] HIGH · src-tauri/src/cohorte/mod.rs:296 · quality · `snapshot()` holds the `groups` lock while `lane::rows` (`lane.rs:137`) canonicalizes every reported root, so one dead share blocks `cohorte_tickets`, every publish, `apply` and `stop_all` — resolve the roots on the worker side outside the lock, store them with `Read::Ready`, and test that a snapshot does not resolve again · deferred:see-my-cohorte-tickets-and-how-many-wait-for-me
+- [ ] LOW · src-tauri/src/cohorte/lane.rs:198 · quality · risk: waits are matched on `ticketId` when a feature has one, so a wait keyed by a different feature `id` shows as Running — match against both ids and test it lands in `needsYou` · deferred:see-my-cohorte-tickets-and-how-many-wait-for-me
+- [ ] MEDIUM · src-tauri/src/cohorte/mod.rs:226 · quality · no test for the FR-5 rule that an unsupported-schema group restarts only when its members change — add a `Hub` test with a schema-2 fake for both cases · deferred:see-my-cohorte-tickets-and-how-many-wait-for-me
+- [ ] LOW · src-tauri/src/cohorte/stream.rs:86 · quality · risk: a WSL project with a Windows Cohorte folder passes it only through `WSLENV`, so a distro profile's `CLAUDE_CONFIG_DIR` overrides it (FR-2) — pass the translated path as an `env CLAUDE_CONFIG_DIR=…` argument and test the argv · deferred:see-my-cohorte-tickets-and-how-many-wait-for-me
+- [ ] LOW · src-tauri/src/cohorte/mod.rs:325 · quality · `stop_all` stops workers one after another, so exit can grow by 2 s per WSL group — send `Stop` to all first, then join · deferred:see-my-cohorte-tickets-and-how-many-wait-for-me
 - [ ] LOW · specs/reports/command-inspect.core.diff:1 · quality · Regenerate the per-surface diff against the correct base commit so it holds only command-inspect's hunks. · deferred:command-inspect
 - [ ] LOW · src-tauri/src/shell/commands.rs:536 · quality · section comment for project-owner target resolution sits above mod tests instead of above struct OwnerTarget — move or drop it · deferred:unbound-panes
 - [ ] LOW · src-tauri/src/shell/commands.rs:447-454 · complexity · shell_restart re-implements the is_wsl_unc_path runtime branch already in project_owner_target — extract a shared runtime_of_root helper · deferred:unbound-panes
@@ -397,12 +399,3 @@ filtering relative PATH entries is right for extension spawns, it is right every
 ## github linkage
 
 - [ ] HIGH · src/features/github/linkage.ts:14 · quality · Restrict session candidates to the current repository before matching branch names · deferred:gitlab-integration
-
-## deferred:cohorte-native-v4
-
-Parked during fix 2 (2026-12-03). Needs a contract change, so it waits for a later spec revision.
-
-- **[LOW]** `src/features/cohorte/confirm.ts` (`confirmOutcome`) — a confirmation timeout cannot be told
-  apart from a decline; it is inferred from elapsed time (~4m59s). Fix: add a `timedOut` flag to the
-  `confirm.exited` event (contract `contract/cohorte-native-v4.ts`) set by the core, then drop the
-  heuristic. Until then the assumption comment stays.

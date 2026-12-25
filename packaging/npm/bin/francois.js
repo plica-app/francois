@@ -24,7 +24,7 @@ const {
   supportedList,
 } = require('../lib/platform.js');
 
-const USAGE = `francois — mission control for your Claude Code fleet
+const USAGE = `francois — mission control for your coding-agent fleet
 
 Usage
   francois                     launch the app (returns to the shell immediately)
@@ -59,7 +59,7 @@ Usage
   francois ext remove <id> [--yes]
 
 A bare <name> resolves by CONVENTION to the repository
-\`github.com/antoine-gmnz/francois-plugin-<name>\`; \`<owner>/<name>\` uses that
+\`github.com/plica-app/francois-plugin-<name>\`; \`<owner>/<name>\` uses that
 owner instead. There is no index and nothing to search — the convention is a
 URL shorthand, so any plugin is still installable by its full URL. An existing
 local directory of that name always wins, so nothing reaches the network when
@@ -258,7 +258,7 @@ function main() {
     if (!assetKey()) {
       die(
         `no prebuilt app for ${process.platform}/${process.arch} (published: ${supportedList()}).\n` +
-          'Build from source: https://github.com/antoine-gmnz/francois#build-from-source',
+          'Build from source: https://github.com/plica-app/francois#build-from-source',
       );
     }
     die('the app payload is missing — reinstall with `npm i -g francois@latest --allowed-scripts=francois`.');

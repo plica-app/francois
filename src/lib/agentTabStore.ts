@@ -45,6 +45,8 @@ export type MainTab =
   // code-editor FR-1/FR-2: the app-bar "Code" destination — app-scoped like
   // 'github', and it also trades the roster for the explorer (App.tsx).
   | 'code'
+  // see-my-cohorte-tickets: the app-bar "Cohorte" destination — app-scoped like 'github'.
+  | 'cohorte'
   | 'agents'
   | 'mcp'
   | 'skills'
@@ -54,10 +56,6 @@ export type MainTab =
   // keeps it open across a session change, so `clearAgentTabs` deliberately
   // leaves it be (`mainTabAfterClose` only ever rewrites an agent/workflow tab).
   | `ext:${string}`
-  // cohorte-native-v4 FR-33/FR-34: `cohorte:<root>[/<ticket>]` — the Tickets list or one
-  // feature's view. Not a pane tab (clampToPaneTab sends it to SESSION) and not
-  // session-scoped: it survives a session switch like `ext:`.
-  | `cohorte:${string}`
   | PaneTab;
 
 export interface AgentTabSlice {

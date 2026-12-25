@@ -1,172 +1,180 @@
 # Conversation & permissions
 
-The SESSION tab is where you actually work with a session: the transcript of everything Claude Code
-has said and done, a composer for sending new messages, and a handful of inline cards that let you
-run commands, answer questions, and approve tool calls without leaving the conversation.
+The Conversation view is where you work with a session: a transcript of what the agent said and did,
+a composer for your next message, and the approvals and questions that need an answer from you.
 
 ## The transcript
 
-The transcript is an ordered list of typed blocks, hydrated from the session's event buffer on open
-and then kept live as new events arrive. Four kinds form the core of it:
+Your messages are marked by a line down the left and a small `You · 10:42` label. Each reply opens with
+who wrote it: the provider's mark, its name and the model, with the turn's figures on the right.
 
-- **User blocks** ("YOU") — what you sent, with a `queued` chip while the message is waiting to be
-  acknowledged by the engine (it clears once the corresponding event arrives).
-- **Assistant blocks** — Claude's text, streamed in place: each chunk appends to the block's text,
-  and a blinking cursor sits at the end of the text while it's still arriving. The cursor disappears
-  the instant the block finishes.
-- **Tool blocks** — a one-line summary for each tool call (`Read`, `Edit`, `Grep`, …), rendered with
-  a glyph and the call's summary; a trailing `· <meta>` suffix appears once the tool call completes.
-- **Subagent blocks** — a dispatch line (`⇉ Dispatched subagent  <name>`) for any `Task` tool call,
-  with its own completion suffix once the subagent finishes.
+What the agent does appears as a thread of one-line steps: a dot, the tool, what it touched, and the
+result, such as `176 lines` or `+11 −6`.
 
-Blocks never change position once inserted, and replaying the same underlying event twice never
-duplicates or corrupts a block — that idempotence is what lets the transcript survive a tab switch
-or an app remount without gaps or repeated text.
+- A **cyan** pulsing dot is the step in progress, with its elapsed time.
+- A **grey** dot is finished.
+- A **red** dot failed.
+- A **yellow** dot with a `blocked by hook` tag was refused by one of the project's hooks, not by the
+  agent. The hook's reason is on the line below.
 
-The transcript stays pinned to the bottom while new content arrives. Scrolling up to read history
-unpins it and shows a "jump to latest" pill; clicking the pill, or sending a new message, re-pins and
-scrolls back down. The transcript reads inside a measured ~680px column rather than sprawling to the
-window width, with prompt cards for what you sent, grouped tool blocks, and a purple banner for
-subagent dispatches.
+The rest of the thread follows the same style:
 
-The composer below it is a card with a visible **Send** button and a hint row. It accepts multi-line
-input (`Shift+Enter` for a newline, `Enter` to send), grows with the draft, lets you send while the
-assistant is still running (the message queues), and disables itself with an explanatory hint once
-the session has ended or errored.
+- **Thinking** is one quiet line, `Thought for 6s`. Click it to read the thought.
+- **Subagents** started together share one line with their names. **View →** opens their transcripts.
+- The agent's current **plan** is drawn as a checklist that updates as it works.
+- **Images** returned by a tool appear as thumbnails on the step. Click one to see it full size.
 
-## Recalling what you already sent
+The view follows new content. Scroll up to read and it stays put, with a button counting what has
+arrived since; click it to return to the end.
 
-The composer keeps this session's sent messages and walks back through them with `↑`/`↓`, the way
-the Claude Code CLI and any readline shell do. `↑` is intercepted only when it wouldn't be doing
-something more useful — no slash menu open, nothing selected, and the caret already on the first
-line of the draft — so ordinary caret movement inside a multi-line message still works. Walking
-back past the newest entry with `↓` restores whatever draft you had in the box before you started
-browsing, so recall never eats work in progress, and any edit while browsing drops you straight
-back into normal typing.
+A new session shows a short introduction instead: whether the repository has a `CLAUDE.md`, the state of
+the branch, and the sessions that worked here recently.
 
-History is per session, capped at 100 entries, and skips anything starting with `/` (slash
-commands stay out) and anything whose send failed. It lives only in memory — quitting the app
-clears it — and never leaves the frontend.
+### Focus and Detailed
 
-## Attaching files and screenshots
+The transcript has two densities. Press `v` to switch, or click the line at the foot of the transcript.
 
-Three gestures attach something to a turn: **drop** files onto the SESSION tab, **paste** an image
-from the clipboard into the composer, or use the composer's **`+`** button for a native file
-picker. All three collapse to the same two steps — get the bytes somewhere the session can read
-them, then insert an `@<path>` ref at the caret.
+- **Focus**, the default, folds what is finished. A turn's completed steps become one line, such as
+  `Worked 1m 12s · read 4 files · edited 2 files`, and earlier exchanges become one line each. Click a
+  line to open it in place. The step in progress, failures and anything waiting on you are never folded.
+- **Detailed** shows every step.
 
-- A file already under the session's working directory is referenced **in place**, never copied.
-- Anything else is copied into `<session cwd>/.francois/attachments/<session>/`, and clipboard
-  images are written there as `pasted-<date>-<time>.png`. That `.francois/` tree carries its own
-  `.gitignore` (`*`), so attachments never show up in the DIFF tab and Francois never edits your
-  own `.gitignore`. Nothing is ever overwritten — a name collision gets a `-2`, `-3` suffix.
-- Refs are always **relative and POSIX-separated**, which is what makes this work unchanged for a
-  WSL session.
-- Files over 10 MiB are refused, as are directories. A multi-file drop attaches each entry
-  independently — one refusal doesn't abort the rest.
+Your choice is remembered for each session. Set the default for the others in **Settings → Appearance**.
 
-Attaching never sends: it stages a ref and you press Enter yourself. Image attachments render as a
-thumbnail chip under the composer, derived from the text itself — delete the `@path` from the box
-and the chip goes with it; click a chip's `×` and the ref and the copied file both go. Copies whose
-ref never made it into a sent message are cleaned up on send, on app start, and when the session is
-deleted. The palette's **Clear project attachments** sweeps every session under the active project,
-worktrees included, after a confirm.
+### Finding text
 
-Because the ref goes through Claude Code's own `Read` tool, images and files are subject to the
-same permission rules as any other read — nothing multimodal is smuggled onto the stream.
+`⌘F` or `Ctrl+F` searches the loaded transcript, folded steps included, and opens whatever holds the
+match. `⏎` and `⇧⏎` step through the results.
 
-## The slash menu
+## Inspecting a step
 
-Typing `/` in the composer opens an autocomplete popup listing every command the session can
-actually run. It narrows as you type (the same fuzzy match used by the command palette), and you
-navigate it with `↑`/`↓`, run the highlighted entry with `Enter`, or complete it (leaving a trailing
-space for arguments) with `Tab`. `Esc`, or a click outside the popup, dismisses it until you edit the
-slash token again.
+A step with a small arrow opens when you click it. An edit shows its diff, a command shows the command
+line and its output, and any other tool shows its result.
 
-The list behind the popup is a merged, deduplicated **per-session command registry** built from
-three sources, in this precedence order:
+**Inspect** adds the full record: the tool, the folder it ran in, the size of the output and the raw
+input. Long output is folded, with **show all** to open it. On a command you can also copy it, or paste
+it into the session's terminal. Pasting never runs it.
 
-1. **Built-ins** Francois itself intercepts (`/usage`, `/cost`, `/model`, `/status`, `/help`).
-2. **Skills and commands** discovered on disk for the session's project.
-3. **The CLI's own commands** — whatever `slash_commands` Claude Code reports in its `init` event
-   (plugin commands, `/compact`, `/clear`, and so on), which only becomes available after the
-   session's first turn.
+## Links, files and paths
 
-Running a command from the menu sends exactly the text you'd have typed by hand — the menu is purely
-a discovery aid, never a different code path. Anything not in the intercepted set, including custom
-skills like `/spec`, still passes straight through to Claude Code as an ordinary turn.
+`⌘`-click or `Ctrl`-click a link or a path in the transcript to open it: web addresses in your browser,
+files in your external editor, at the right line when the path includes one.
 
-## Answering questions from Claude
+The file a step touched, and an inline `path:line` that exists in the project, also react to a plain
+click, which opens them in the [Code view](/guide/code-editor).
 
-Claude Code can ask a structured, multiple-choice question mid-turn via its `AskUserQuestion` tool.
-When it does, the turn **parks** — it stays `running` (the spinner and elapsed timer keep going,
-because the turn genuinely is still in flight) — and a question card appears inline in the
-transcript instead of streamed text.
+In the session panel, clicking a changed file opens its diff, and `⌘`-click or `Ctrl`-click opens it in
+your editor.
 
-The card renders one section per question: a header chip, the question text, and its options (label
-+ description). Options are single-select or checkbox-style multi-select depending on the question,
-and every section has an `other…` row for a free-text answer. The card submits automatically the
-moment every section has an answer — for a single single-select question, that's the first click.
+## The composer
 
-While a question is pending, the composer stays usable: a typed message queues and is sent only once
-the card is answered, and its placeholder changes to remind you a question is waiting. Interrupting
-the session instead cancels the pending question, leaving the card dimmed with a `— cancelled` note;
-the same happens if the turn dies (crash, app quit) with a question still parked. Switching tabs and
-back preserves whatever state the card was last in — pending, answered, or cancelled.
+`⏎` sends and `⇧⏎` adds a line. The line under the field shows the model, effort and permission mode;
+click it to [change them](/guide/sessions-and-projects#session-settings). An unsent draft is kept when
+you switch to another session.
+
+### Queueing messages
+
+You can send while the agent is working. The message waits above the composer and goes out when the turn
+ends, in order, with up to 20 waiting. The `✕` on a waiting message takes it out of the queue and puts its
+text back in the composer.
+
+A queued message does not redirect the turn in progress. To change course now, stop the turn first.
+
+### Stopping a turn
+
+Click **Stop** in the session header, or press `⌃C` in the composer with no text selected. If messages are
+queued, the next one starts.
+
+### Recalling earlier messages
+
+With the caret on the first line, `↑` brings back your previous message and `↓` returns towards the draft
+you were writing. Each session keeps its last 100 messages until you quit the app. Slash commands and
+messages that failed to send are left out.
+
+### Attaching files and images
+
+Drop files on the conversation, paste an image, or click the paperclip. Francois adds an `@path`
+reference to your message, and you send it when you are ready. Attached images appear as thumbnails you
+can remove.
+
+- A file already in the session's folder is referenced where it is. Anything else is copied to
+  `.francois/attachments/` inside that folder, which git ignores.
+- Each file can be up to 10 MiB. Folders are refused.
+- **Clear project attachments** in the palette deletes the copies for a whole project.
+
+Code sent from the [Code view](/guide/code-editor) appears above the composer and goes with your next
+message.
+
+### Slash commands
+
+Type `/` at the start of a message to list the commands the session can run: the ones Francois answers
+itself, the skills found for the project, and those the agent's CLI reports after its first turn. Keep
+typing to filter, `⏎` to run, `⇥` to complete the name and add arguments.
+
+Francois answers these itself, even while a turn is running:
+
+| Command | Result |
+|---|---|
+| `/usage`, `/cost` | Plan limits and when they reset |
+| `/model` | The model list; click one to switch |
+| `/status` | The session's current state |
+| `/help` | The commands Francois handles |
+
+`/clear` empties the conversation. The other commands go to the agent. Slash commands aren't available
+on every runtime; when they aren't, the menu says so.
+
+## Answering questions
+
+When the agent asks a question, the session moves to **Needs you** and the question appears in the
+transcript with its options. Pick one, or several when the question allows it, or type your own answer.
+Then press **Answer** or `⏎`. Options also have number keys.
+
+A set of questions is shown one at a time, with **Next** and **Back**. When the agent marks options as
+recommended, **Accept recommended** picks them for you.
+
+The turn is normally paused until you answer. A message you type in the meantime is queued. Stopping the
+turn cancels the question.
 
 ## Approving tool calls
 
-Every gated tool call Claude wants to make — `Bash`, `Edit`, anything not covered by the session's
-permission mode — arrives over the same mechanism as a question and parks the turn the same way.
-Instead of a blanket deny, it renders a **permission card**: a `PERMISSION` header with the tool
-name, a one-line summary of the call (the command, the file path, the URL — whatever's most
-relevant to that tool), the full input as a monospace JSON block, and the session's working
-directory.
+When the agent wants to do something its permissions don't cover, the turn pauses and an approval appears
+in the transcript: the command, the diff or the address, and the reason when there is one. You can open
+the full input before deciding.
 
-Four actions sit on the card:
-
-| action | effect |
+| Choice | Effect |
 |---|---|
-| Allow once | Approves this one call; nothing is remembered. |
-| Deny once | Denies this one call; Claude adapts and nothing is remembered. |
-| Always allow | Approves this call **and** writes a matching rule into Claude Code's own settings. |
-| Always deny | Denies this call **and** writes a matching deny rule the same way. |
+| Allow once | Runs this call. Nothing is remembered. |
+| Always allow | Runs it and adds a rule, so calls like it stop asking. |
+| Deny | Refuses this call. The agent carries on without it. |
+| Always deny | Refuses it and adds a rule. |
 
-A rule generated from an "always" decision is a real Claude Code permission pattern (for example
-`Bash(npm test:*)`), and the card shows you exactly what it will write — the human-readable label,
-the raw pattern, and which settings file it targets — before you commit to it. A tier control lets
-you switch that target between **this project** (`.claude/settings.local.json`, the default, so a
-trust decision in one repo never leaks into another) and **all projects**
-(`~/.claude/settings.json`). Because the rule lands in Claude Code's own settings, matching calls are
-decided by Claude itself from then on and never produce another card — the approval queue only ever
-shows calls that aren't covered by an existing rule yet.
+The number keys `1` to `4` match the buttons. Some runtimes offer fewer choices, and only those are shown.
 
-As with question cards, the composer stays usable and queues typed messages while a permission card
-is pending, and an interrupted or dead turn cancels the card rather than leaving it stuck.
+Before you choose *Always*, the approval shows the exact rule it would add, for example
+`Bash(npm test:*)`, and where: **This project**, the default, or **All projects**. Afterwards the step
+keeps an **Undo** link, which removes the rule, and an **Edit rules** link.
 
-A rules editor, opened from the command palette (**Manage permissions**), lists every rule you've
-accumulated across both tiers and lets you toggle, delete, or move each one between project and
-global scope. The full mechanics of that editor and of Claude Code's `settings.json` — how rules are
-merged in surgically, how a disabled rule is represented, tier resolution details — are documented on
-the [Configuration reference](/reference/configuration) rather than repeated here.
+You don't have to open the session. The roster shows the same approval with **Allow** and **Deny**. Those
+two are for this call only: rules can only be added from the transcript, next to the full input.
 
-## Interactive commands
+How often you are asked depends on the session's
+[permission mode](/guide/sessions-and-projects#permission-mode).
 
-A handful of Claude Code's built-in slash commands render as their own card in the transcript rather
-than as streamed assistant text, so they never just vanish:
+### The rules editor
 
-- **`/usage` and `/cost`** run as a background lookup that doesn't touch the session's status at all
-  — even mid-turn. A loading card (`▦ USAGE`, pulsing) appears immediately and fills in place, a
-  moment later, with plan-limit meters and reset times.
-- **`/context`** runs as a normal turn and renders a context card once it completes: a used/limit
-  meter plus the full breakdown.
-- **`/model`**, **`/status`**, and **`/help`** answer instantly with no process spawned at all: a
-  clickable model-catalog card (clicking a row switches the session's model), a snapshot of the
-  session's current state, or a list of the commands Francois handles.
-- Anything Claude Code itself answers locally that doesn't fit a richer card — an unknown command, or
-  one that says it isn't available in this environment — renders as a plain dim notice line instead
-  of disappearing silently.
+**Manage permissions** in the palette lists the rules in your project and global Claude settings. Filter
+them, turn one off, move it between *project* and *global*, or delete it.
 
-Every one of these follows the same loading-card-to-result-card pattern: a pending block appears the
-moment the command is recognized, and it's replaced in place once the answer arrives — never left
-hanging, and never surfaced as a session-level error just because a background lookup failed.
+The rules are stored in Claude Code's own settings files, so they also apply when you run `claude` in a
+terminal, and Claude enforces them itself. This editor is only available for Claude Code sessions.
+[Configuration](/reference/configuration) has the details.
+
+## Messages above the transcript
+
+- **Trust this folder**. Claude Code ignores a project's `permissions.allow` rules until its folder is
+  trusted, so commands they cover keep asking. The banner says how many rules are affected and lets you
+  trust the folder in one click. It can be dismissed for the session.
+- **Usage limit reached**. The turn ended because the plan's limit is spent. The session stays open, and
+  the banner says when you can send again if the reset time is known.
+- **Previous thread unavailable**. The saved conversation can't be resumed. Start a new session to
+  continue; this transcript stays readable.

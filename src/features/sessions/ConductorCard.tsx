@@ -30,6 +30,7 @@ import { stepProgress, type TreeLine, type TreeLineKind } from './orchestrator-p
 import { rowClassNames, type RosterRowContext } from './roster-context';
 import { attentionNote, rowTitle } from './roster-row';
 import { RowHead } from './RowHead';
+import { foldedSummary } from './tree-fold';
 import type { SessionState } from './state-groups';
 import './conductor-card.css';
 
@@ -39,14 +40,12 @@ export interface ConductorCardProps {
   ctx: RosterRowContext;
   /** Its own parked approval, already laid out. */
   ask: ReactNode;
-  /** A Cohorte ask on it. */
-  note: string | null;
 }
 
 const NO_LINES: readonly TreeLine[] = [];
 const BUDGET_LINE = 'Budget reached — new spawns paused';
 
-export function ConductorCard({ session, state, ctx, ask, note }: ConductorCardProps): JSX.Element {
+export function ConductorCard({ session, state, ctx, ask }: ConductorCardProps): JSX.Element {
   const fleet = useOrchestratorStore((s) => s.fleets[session.id]);
   const sessions = useStore((s) => s.sessions);
   const since = useStore((s) => s.runningSince.get(session.id));
@@ -54,12 +53,14 @@ export function ConductorCard({ session, state, ctx, ask, note }: ConductorCardP
   const unseen = useStore((s) => s.unseenTurns[session.id] === true);
 
   const lines = ctx.placement.trees.get(session.id) ?? NO_LINES;
+  const painted = ctx.paintedTrees.get(session.id) ?? NO_LINES;
+  const folded = ctx.collapsedTrees.has(session.id);
   const line = orchestratorRosterLine(orchestratorPhase(fleet, sessions));
   const plan = fleet?.pending;
   const budget = !plan && budgetHolds(fleet);
   const attention = state === 'attention';
   const live = state === 'running';
-  const failed = attention && session.status === 'error' && note === null && !plan && !budget;
+  const failed = attention && session.status === 'error' && !plan && !budget;
   const { steps, done } = stepProgress(lines);
   const working = !plan && !budget && steps.some((s) => s.kind !== 'done' && s.kind !== 'failed');
 
@@ -84,7 +85,7 @@ export function ConductorCard({ session, state, ctx, ask, note }: ConductorCardP
               live={live}
               clock={live && since !== undefined ? formatElapsed(ctx.now - since) : formatRelativeTime(session.lastActivityAt, ctx.now)}
             />
-            {ask ?? <OwnNote session={session} note={note} />}
+            {ask ?? <OwnNote session={session} />}
             {plan ? (
               <>
                 <div className="conductor__line truncate">{line?.text}</div>
@@ -124,7 +125,8 @@ export function ConductorCard({ session, state, ctx, ask, note }: ConductorCardP
         </div>
         {lines.length > 0 && (
           <div className="conductor__tree">
-            {lines.map((l) => (
+            <TreeToggle lines={lines} folded={folded} onToggle={() => ctx.onToggleTree(session.id)} />
+            {painted.map((l) => (
               <TreeRow key={l.id} line={l} ctx={ctx} />
             ))}
           </div>
@@ -134,10 +136,9 @@ export function ConductorCard({ session, state, ctx, ask, note }: ConductorCardP
   );
 }
 
-/** The conductor's own question, failure or Cohorte ask — the words any NEEDS YOU row uses. */
-function OwnNote({ session, note }: { session: SessionMeta; note: string | null }) {
+/** The conductor's own question or failure — the words any NEEDS YOU row uses. */
+function OwnNote({ session }: { session: SessionMeta }) {
   const question = useStore((s) => s.pendingQuestions.get(session.id)?.[0]?.text ?? null);
-  if (note !== null) return <AttentionNote text={note} kind="note" />;
   if (session.status === 'error') return <AttentionNote text={attentionNote(session)} kind="danger" />;
   if (session.status === 'awaiting_input') return <AttentionNote text={attentionNote(session, question)} kind="question" />;
   if (session.status === 'awaiting_approval') return <AttentionNote text={attentionNote(session)} kind="note" />;
@@ -164,6 +165,25 @@ function TokenLine({ meters, full = false }: { meters: FleetMeters; full?: boole
     <div className="conductor__meterline" title={tokens.title ?? undefined}>
       <Meter className="conductor__tokens" fraction={tokens.fraction} tone={full ? 'attention' : 'default'} />
       <span className="conductor__figure truncate">{tokens.text} tokens</span>
+    </div>
+  );
+}
+
+/** The tree's head: folds the fleet away behind a count, or opens it again. */
+function TreeToggle({ lines, folded, onToggle }: { lines: readonly TreeLine[]; folded: boolean; onToggle: () => void }) {
+  return (
+    <div
+      className="conductor__toggle"
+      role="button"
+      aria-expanded={!folded}
+      title={folded ? 'Show the sessions of this orchestrator' : 'Hide the sessions of this orchestrator'}
+      onClick={(e) => {
+        e.stopPropagation();
+        onToggle();
+      }}
+    >
+      <span className="roster-state__caret">{folded ? '▸' : '▾'}</span>
+      <span className="truncate">{folded ? foldedSummary(lines) : `${lines.length} ${lines.length === 1 ? 'session' : 'sessions'}`}</span>
     </div>
   );
 }

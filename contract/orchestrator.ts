@@ -78,7 +78,7 @@ export interface FleetStep {
 }
 
 export interface FleetMeters {
-  active: number;
+  active: number; // slots in use
   maxParallel: number;
   sessions: number; // live steps (FR-7 limit)
   maxSessions: number;

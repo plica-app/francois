@@ -150,12 +150,6 @@ fn dispatch_target(
     launch_file(&path, position.as_deref(), editors, launch_editor)
 }
 
-/// cohorte-lisible CL-8: open an existing file the core itself resolved (never a
-/// webview-supplied path) in the first detected IDE — `cohorte_open`'s launcher.
-pub(crate) fn open_file_in_ide(path: &str) -> IpcResult<Option<()>> {
-    launch_file(path, None, cached_editors, spawn_editor)
-}
-
 fn launch_file(
     path: &str,
     position: Option<&str>,

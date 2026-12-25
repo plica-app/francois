@@ -150,8 +150,8 @@ html[data-hidden='1'] .fr-orbit i {
   --type-body: 400 14px/22.4px var(--font-ui);
   /* FRAN-41: transcript prose (Figma T1 · 360:36195) — a prompt and a reply's text. */
   --type-prose: 400 15px/24px var(--font-ui);
-  /* FRAN-76: a cohorte waiting card's title — the question or the first sentence (Figma C1 · 421:44610). */
-  --type-card-title: 500 16px/22px var(--font-ui);
+  /* FRAN-51: the question an approval or a question block puts to you (Figma T1 · 373:37476). */
+  --type-ask-title: 500 14px/20px var(--font-ui);
   --type-ui: 400 13px/18px var(--font-ui);
   --type-ui-medium: 500 13px/18px var(--font-ui);
   --type-ui-strong: 600 13px/18px var(--font-ui);
@@ -1026,7 +1026,7 @@ a {
    the focus-accent recolor, has to be expressed structurally here rather
    than via a __title class). */
 /* design-refresh: the mock's panel header — uppercase 11.5px/600 at .09em in
-   --text-hint, count/hotkey readout in --font-mono. */
+   --text-hint, count readout in --font-mono. */
 /* 9a: no bottom rule. The header is separated from the list under it by its
    own padding and the weight of its label — which is what the mock's roster
    header does, and the pane headers now match it. */

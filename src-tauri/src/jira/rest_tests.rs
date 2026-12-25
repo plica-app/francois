@@ -331,31 +331,6 @@ fn projects_page_until_is_last() {
     );
 }
 
-/// Hand-written: no changelog was captured by JI-0 (see the fixtures README).
-#[test]
-fn changelog_keeps_items_since_the_cutoff() {
-    let body = j!({
-        "isLast": true,
-        "values": [
-            { "created": "2026-12-10T10:00:00.000+0000", "items": [{ "field": "status", "fromString": "À faire", "toString": "En cours" }] },
-            { "created": "2026-12-10T12:00:00.000+0000",
-              "author": { "accountId": "acc-lea", "displayName": "Léa M." },
-              "items": [{ "field": "status", "fromString": "En cours", "toString": "Terminé" }] }
-        ]
-    });
-    let (c, _) = client(vec![ok(200, serde_json::to_vec(&body).unwrap())]);
-    let since = json::parse_time("2026-12-10T11:00:00.000+0000").unwrap();
-    let got = c.changelog("10087", since).unwrap();
-    assert_eq!(got.len(), 1);
-    assert_eq!(got[0].to.as_deref(), Some("Terminé"));
-    // The history's author is who moved it.
-    let author = got[0].author.as_ref().unwrap();
-    assert_eq!(
-        (author.account_id.as_str(), author.display_name.as_str()),
-        ("acc-lea", "Léa M.")
-    );
-}
-
 #[test]
 fn statuses_map_to_the_contract_codes() {
     let site = "acme.atlassian.net";

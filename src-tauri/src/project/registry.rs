@@ -190,6 +190,7 @@ pub fn meta_of(p: &Project) -> ProjectMeta {
         // FR-2: derived on every read, never persisted.
         root_exists: root_exists(&p.root),
         group_id: p.group_id.clone(),
+        cohorte_dir: p.cohorte_dir.clone(),
     }
 }
 
@@ -350,6 +351,7 @@ pub fn create_entry(
         created_at: now,
         last_used_at: now, // FR-4: set on creation, then only FR-20 touches it
         group_id: None,    // FR-6: a new project is always created ungrouped
+        cohorte_dir: None,
     })
 }
 
@@ -498,7 +500,9 @@ pub fn persist(
             "could not resolve the app data directory",
         )
     })?;
-    save_to(&path, projects, groups)
+    save_to(&path, projects, groups)?;
+    crate::registry_signal::changed();
+    Ok(())
 }
 
 /// FR-10: the shared "swap the slot for `next`, persist, roll back on failure"
@@ -825,26 +829,6 @@ pub fn project_roots(app: &AppHandle) -> Vec<(String, String)> {
     app.try_state::<ProjectRegistry>()
         .map(|s| roots_of(&s.doc.lock().unwrap().projects))
         .unwrap_or_default()
-}
-
-/// cohorte-native-v4 FR-9: the default account of the project whose root is
-/// `root` (same normalized path), when it names one. `None` falls through to
-/// the app's default account at the call site.
-pub fn default_account_of_root(app: &AppHandle, root: &str) -> Option<String> {
-    let state = app.try_state::<ProjectRegistry>()?;
-    let doc = state.doc.lock().ok()?;
-    let want: PathBuf = Path::new(root).components().collect();
-    doc.projects
-        .iter()
-        .find(|p| {
-            let have: PathBuf = Path::new(&p.root).components().collect();
-            have == want
-                || (cfg!(windows)
-                    && have
-                        .to_string_lossy()
-                        .eq_ignore_ascii_case(&want.to_string_lossy()))
-        })
-        .and_then(|p| p.defaults.account_id.clone())
 }
 
 /// FR-19: validate a `session_create` link against the live registry.

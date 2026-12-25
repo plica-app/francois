@@ -5,14 +5,10 @@ import { agentIdFromTab, tabsForSession } from '../lib/agent-tab';
 import AdoptCloudSessionModal from '../features/cloud-sessions/AdoptCloudSessionModal';
 import CodeBackground from '../features/code/CodeBackground';
 import CodeView from '../features/code/CodeView';
-import CohorteActionsMenu from '../features/cohorte/CohorteActionsMenu';
-import { initCohorteFeed } from '../features/cohorte/cohorteFeed';
+import { initCohorteFeed } from '../lib/cohorteStore';
 import { initJiraFeed } from '../lib/jiraStore';
 import HandBackHost from '../features/jira/HandBackDialog';
 import MissionCardHost from '../features/missions/MissionCardHost';
-import { registerCohortePaletteCommands } from '../features/cohorte/cohortePaletteCommands';
-import { useCohorteActionsShortcut } from '../features/cohorte/useCohorteActionsShortcut';
-import { useCohorteWatch } from '../features/cohorte/useCohorteWatch';
 import ExtensionsModal from '../features/extensions/ExtensionsModal';
 import { detectionRoot, initExtensionEvents, refreshExtensions } from '../features/extensions/extensionsFeed';
 import McpPanel from '../features/mcp/McpPanel';
@@ -42,7 +38,7 @@ import { useStore } from '../lib/store';
 import { useSessionPanelOpen } from '../lib/hooks/useSessionPanelOpen';
 import './app.css';
 import AppBar from './AppBar';
-import { dividerGridArea, isAppScopedTab, isPanelTab, PANEL_TABS, paneGridArea, shellColumns, showsPanes } from './appShell';
+import { dividerGridArea, isAppScopedTab, isPanelTab, PANEL_TABS, paneGridArea, shellColumns, showsPanes, tabAfterScopeWidened } from './appShell';
 import MainPaneBody from './MainPaneBody';
 import RosterDivider from './RosterDivider';
 import SessionRail from './SessionRail';
@@ -60,8 +56,6 @@ import { useDiffBadge } from './useDiffBadge';
 
 // Register the built-in palette commands once, before first paint (FR-6).
 registerBuiltinCommands();
-// cohorte-native-v4 FR-37: registered after the built-ins, so they list last.
-registerCohortePaletteCommands();
 
 /** design 7a: the four dissolved right-column panes, in roster-row order. */
 const PANELS = {
@@ -206,18 +200,14 @@ function AppShell() {
     // same shared trigger source (trigger.ts) — no gesture needed to init,
     // only to actually hear the first tone (FR-10).
     initAudioCues();
-    // cohorte-native-v4 FR-20: ONE app-wide subscription to francois://cohorte/event.
-    initCohorteFeed();
     initJiraFeed();
+    // see-my-cohorte-tickets: one app-wide subscription, so the app bar's count is right
+    // before the screen is ever opened.
+    initCohorteFeed();
     // orchestrator FR-21: ONE app-wide subscription to francois://orchestrator/event — feeds the
     // orchestratorStore and the trigger source above (after the sinks, so none misses a plan).
     initOrchestratorFeed();
   }, []);
-
-  // cohorte-native-v4 FR-22: detection for every open project root and session cwd.
-  useCohorteWatch();
-  // cohorte-native-v4 FR-37: Ctrl/Cmd+Shift+C.
-  useCohorteActionsShortcut();
 
   // multi-account §6: ONE app-wide registry feed — account_list at boot, then
   // francois://account/event. Everything that shows an account (the ACCOUNT
@@ -316,7 +306,7 @@ function AppShell() {
       // unbound-panes FR-1 (supersedes split-by-4 FR-21, deleted): widening to
       // All projects no longer leaves split — the panes, their focus and their
       // tabs are untouched; only the roster and OVERVIEW re-filter.
-      setMainTab('overview'); // wins over clearAgentTabs' own fallback
+      setMainTab(tabAfterScopeWidened(useStore.getState().mainTab)); // wins over clearAgentTabs' own fallback
     }
   }, [activeProjectId, setMainTab, clearAgentTabs]);
 
@@ -596,9 +586,6 @@ function AppShell() {
           NO session — every registry entry is listed either way, undetected ones
           included; only `Re-detect` requires a root. */}
       {extensionsOpen && <ExtensionsModal root={extRoot} projectName={activeProjectName} />}
-
-      {/* cohorte-native-v4 FR-37: the Cohorte actions menu; renders nothing while closed. */}
-      <CohorteActionsMenu />
 
       {/* self-update FR-10: opened by the app row's version chip and by the
           palette's `Check for updates`. Needs no session. */}

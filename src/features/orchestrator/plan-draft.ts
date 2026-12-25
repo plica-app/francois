@@ -16,6 +16,9 @@ import { CHILD_PERMISSION_OPTIONS, formatTokenBudget } from './orchestrator-form
 
 // ---------- the draft ----------
 
+/** EditPlanInput.steps is 1..16 (cli-companion FR-22). */
+export const MAX_PLAN_STEPS = 16;
+
 export interface DraftStep extends PlanStep {
   /** Local identity — React keys, drag, refocus after a keyboard move. Never sent. */
   key: string;

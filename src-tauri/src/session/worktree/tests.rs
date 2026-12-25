@@ -935,7 +935,7 @@ fn session_worktree_probe_reports_branch_existence_and_worktree_path() {
 
     // A branch that does not exist yet: not checked out anywhere, but a
     // worktree path is still previewed for it.
-    match session_worktree_probe(cwd.clone(), Some("feat/new".into())) {
+    match worktree_probe_impl(cwd.clone(), Some("feat/new".into())) {
         IpcResult::Ok { data, .. } => {
             assert!(data.is_repo);
             assert!(!data.branch_exists);
@@ -954,7 +954,7 @@ fn session_worktree_probe_reports_branch_existence_and_worktree_path() {
     };
     let (worktree_path, _, _) = resolve_worktree(&cwd, &opts).expect("create ok");
 
-    match session_worktree_probe(cwd, Some("feat/probed".into())) {
+    match worktree_probe_impl(cwd, Some("feat/probed".into())) {
         IpcResult::Ok { data, .. } => {
             assert!(data.branch_exists);
             assert_eq!(
@@ -979,7 +979,7 @@ fn session_worktree_probe_reports_branch_existence_and_worktree_path() {
 
 #[test]
 fn session_worktree_probe_rejects_a_relative_cwd() {
-    match session_worktree_probe("relative/path".into(), None) {
+    match worktree_probe_impl("relative/path".into(), None) {
         IpcResult::Err { error, .. } => assert_eq!(error.code, ErrorCode::InvalidInput),
         IpcResult::Ok { .. } => panic!("expected a relative cwd to be rejected"),
     }
@@ -994,7 +994,7 @@ fn probe_worktrees_is_empty_on_a_repo_with_no_linked_worktrees() {
     let repo = tmp_dir("probe-worktrees-none");
     init_repo(&repo);
     let cwd = repo.to_string_lossy().to_string();
-    match session_worktree_probe(cwd, None) {
+    match worktree_probe_impl(cwd, None) {
         IpcResult::Ok { data, .. } => {
             assert!(data.is_repo);
             assert!(data.worktrees.is_empty());
@@ -1007,7 +1007,7 @@ fn probe_worktrees_is_empty_on_a_repo_with_no_linked_worktrees() {
 fn probe_worktrees_is_empty_on_a_non_repo_cwd() {
     let dir = tmp_dir("probe-worktrees-non-repo");
     let cwd = dir.to_string_lossy().to_string();
-    match session_worktree_probe(cwd, None) {
+    match worktree_probe_impl(cwd, None) {
         IpcResult::Ok { data, .. } => {
             assert!(!data.is_repo);
             assert!(data.worktrees.is_empty());
@@ -1043,7 +1043,7 @@ fn probe_worktrees_excludes_the_main_checkout_and_lists_linked_trees_in_gits_ord
     .expect("create ok")
     .0;
 
-    match session_worktree_probe(cwd, None) {
+    match worktree_probe_impl(cwd, None) {
         IpcResult::Ok { data, .. } => {
             assert_eq!(data.worktrees.len(), 2);
             // Neither entry is the main checkout.
@@ -1075,7 +1075,7 @@ fn probe_worktrees_reports_a_detached_head_entry() {
     )
     .expect("add ok");
 
-    match session_worktree_probe(cwd, None) {
+    match worktree_probe_impl(cwd, None) {
         IpcResult::Ok { data, .. } => {
             assert_eq!(data.worktrees.len(), 1);
             assert_eq!(data.worktrees[0].branch, None);
@@ -1099,7 +1099,7 @@ fn probe_worktrees_reports_a_prunable_entry_whose_directory_is_gone() {
     let (worktree_path, _, _) = resolve_worktree(&cwd, &opts).expect("create ok");
     std::fs::remove_dir_all(&worktree_path).unwrap();
 
-    match session_worktree_probe(cwd, None) {
+    match worktree_probe_impl(cwd, None) {
         IpcResult::Ok { data, .. } => {
             assert_eq!(data.worktrees.len(), 1);
             assert!(data.worktrees[0].prunable);
@@ -1135,7 +1135,7 @@ fn probe_worktrees_reports_a_locked_entry() {
         lock_out.stderr
     );
 
-    match session_worktree_probe(cwd, None) {
+    match worktree_probe_impl(cwd, None) {
         IpcResult::Ok { data, .. } => {
             assert_eq!(data.worktrees.len(), 1);
             assert!(data.worktrees[0].locked);
@@ -1176,7 +1176,7 @@ fn probe_worktrees_excludes_a_bare_main_repo_entry() {
     // report `is-inside-work-tree: false`) — probe from the LINKED worktree
     // instead, whose repo root resolves back to itself, but whose full
     // `git worktree list` still includes the bare main entry.
-    match session_worktree_probe(target.clone(), None) {
+    match worktree_probe_impl(target.clone(), None) {
         IpcResult::Ok { data, .. } => {
             assert!(data.is_repo);
             assert_eq!(data.worktrees.len(), 1);

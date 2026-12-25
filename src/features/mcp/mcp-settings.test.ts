@@ -20,12 +20,6 @@ it('describes the active runtime configuration source without sending Codex user
   expect(mcpConfigurationNote(false)).toContain('.mcp.json');
 });
 
-it('presents native MCP authentication separately from Claude consent', () => {
-  const native = { name: 'docs', status: 'pending' as const };
-  expect(mcpStatusView(native, true).text).toBe('Sign-in required');
-  expect(mcpHealthSummary([native], true).text).toBe('1 needs sign-in');
-});
-
 const s = (name: string, status: McpServerInfo['status'], extra: Partial<McpServerInfo> = {}): McpServerInfo => ({
   name,
   status,
@@ -70,6 +64,10 @@ describe('mcpStatusView', () => {
     expect(mcpStatusView(s('a', 'rejected'))).toEqual({ kind: 'idle', text: 'Not approved', tone: 'faint' });
     expect(mcpStatusView(s('a', 'approved'))).toEqual({ kind: 'pending', text: 'Starts next turn', tone: 'default' });
   });
+  it('a server owed a sign-in or switched off never reads as connecting', () => {
+    expect(mcpStatusView(s('a', 'needsAuth'))).toEqual({ kind: 'approval', text: 'Needs sign-in', tone: 'attention' });
+    expect(mcpStatusView(s('a', 'disabled'))).toEqual({ kind: 'idle', text: 'Off', tone: 'faint' });
+  });
 });
 
 describe('mcpHealthSummary', () => {
@@ -77,6 +75,12 @@ describe('mcpHealthSummary', () => {
     expect(
       mcpHealthSummary([s('a', 'connected'), s('b', 'connected'), s('c', 'error'), s('d', 'pending'), s('e', 'rejected')]),
     ).toEqual({ text: '2 healthy · 1 failing · 1 needs approval · 1 off', failing: true });
+  });
+  it('counts sign-ins apart from approvals, and disabled servers as off', () => {
+    expect(
+      mcpHealthSummary([s('a', 'needsAuth'), s('b', 'pending'), s('c', 'disabled'), s('d', 'rejected')]),
+    ).toEqual({ text: '1 needs approval · 1 needs sign-in · 2 off', failing: false });
+    expect(mcpHealthSummary([s('a', 'needsAuth'), s('b', 'needsAuth')]).text).toBe('2 need sign-in');
   });
   it('is empty for no servers', () => {
     expect(mcpHealthSummary([])).toEqual({ text: '', failing: false });

@@ -15,7 +15,7 @@ import { useModelCatalog } from '../../lib/hooks/useModelCatalog';
 import { useStore } from '../../lib/store';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
-import { dropInsertion, isApproveChord, planHeadline } from './plan-draft';
+import { dropInsertion, isApproveChord, MAX_PLAN_STEPS, planHeadline } from './plan-draft';
 import { PlanStepCard } from './PlanStepCard';
 import type { PlanReview } from './usePlanReview';
 import './orchestrator-plan.css';
@@ -31,8 +31,6 @@ interface Drag {
 
 /** Past this many px of travel a press becomes a drag (a click stays a click). */
 const DRAG_SLOP = 4;
-/** EditPlanInput.steps is 1..16. */
-const MAX_STEPS = 16;
 
 export function ProposedPlanPane({ review, accountId }: { review: PlanReview; accountId: string }) {
   const { steps, editing, dirty, saving, stepErrors, config } = review;
@@ -128,7 +126,7 @@ export function ProposedPlanPane({ review, accountId }: { review: PlanReview; ac
         <span className="plan-pane__label">Proposed plan</span>
         <span className="plan-pane__count">{planHeadline(steps)}</span>
         <span className="plan-pane__gap" />
-        {editing && <span className="plan-pane__hint">Drag to reorder · ⌫ drops a step</span>}
+        {editing && <span className="plan-pane__hint">Drag to reorder · Alt+↑/↓ moves · ⌫ drops a step</span>}
       </header>
 
       <div className="plan-pane__body scz">
@@ -162,7 +160,7 @@ export function ProposedPlanPane({ review, accountId }: { review: PlanReview; ac
         })}
 
         {editing && (
-          <button type="button" className="plan-pane__add" disabled={saving || steps.length >= MAX_STEPS} onClick={review.add}>
+          <button type="button" className="plan-pane__add" disabled={saving || steps.length >= MAX_PLAN_STEPS} onClick={review.add}>
             <Icon name="plus" size={13} />
             <span>Add a session to the plan</span>
           </button>

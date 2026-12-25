@@ -35,6 +35,21 @@
 .pj-form-grid {
   row-gap: 18px;
 }
+/* Cohorte folder: the path field, with its picker and clear beside it. */
+.pj-folder-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+.pj-folder-row > .settings-field {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.pj-folder-row__actions {
+  display: flex;
+  gap: var(--space-4);
+}
 .pj-readonly {
   display: flex;
   align-items: center;

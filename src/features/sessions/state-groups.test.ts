@@ -5,7 +5,6 @@ import {
   COLLAPSED_STATES_KEY,
   DEFAULT_COLLAPSED_STATES,
   flattenStateGroups,
-  orphanRowId,
   rosterCursorRows,
   groupSessionsByState,
   parseCollapsedStates,
@@ -194,7 +193,7 @@ describe('groupSessionsByState — finished, unseen turns', () => {
   });
 });
 
-describe('groupSessionsByState · forceAttention (cohorte-native-v4 FR-35)', () => {
+describe('groupSessionsByState · forceAttention', () => {
   it('moves a linked session under WAITING ON YOU whatever its own status', () => {
     const nodes = groupSessionsByState(
       [session({ id: 'a', status: 'idle' }), session({ id: 'b', status: 'running' }), session({ id: 'c', status: 'idle' })],
@@ -213,8 +212,8 @@ describe('groupSessionsByState · forceAttention (cohorte-native-v4 FR-35)', () 
   });
 });
 
-describe('groupSessionsByState · forceRunning (jira-cohorte-bridge FR-9c)', () => {
-  it("puts an idle host under RUNNING while cohorte drives its feature, but its own waiting state wins", () => {
+describe('groupSessionsByState · forceRunning', () => {
+  it("puts an idle session under RUNNING while what it runs goes on, but its own waiting state wins", () => {
     const nodes = groupSessionsByState(
       [session({ id: 'h', status: 'idle' }), session({ id: 'w', status: 'awaiting_input' }), session({ id: 'x', status: 'archived' as never })],
       undefined,
@@ -224,40 +223,6 @@ describe('groupSessionsByState · forceRunning (jira-cohorte-bridge FR-9c)', () 
     const at = (id: string) => nodes.find((n) => n.sessions.some((s) => s.id === id))?.state;
     expect(at('h')).toBe('running');
     expect(at('w')).toBe('attention');
-  });
-});
-
-describe('rosterCursorRows · Cohorte orphan rows (cohorte-native-v4 FR-35)', () => {
-  const orphans = [
-    { root: '/repo/orbit', ticket: 'T-1' },
-    { root: '/repo/orbit', ticket: 'T-2' },
-  ];
-
-  it('puts the orphan rows first, ahead of WAITING ON YOU — their painted place', () => {
-    const nodes = groupSessionsByState([session({ id: 'a', status: 'awaiting_input' }), session({ id: 'b', status: 'idle' })]);
-    const rows = rosterCursorRows(nodes, new Set(), undefined, orphans);
-    expect(rows.map((r) => r.id)).toEqual([orphanRowId(orphans[0]), orphanRowId(orphans[1]), 'a', 'b']);
-    expect(rows[0].orphan).toEqual(orphans[0]);
-    expect(rows[2].orphan).toBeNull();
-  });
-
-  it('keeps them when no session waits (they get a heading of their own)', () => {
-    const nodes = groupSessionsByState([session({ id: 'b', status: 'idle' })]);
-    expect(rosterCursorRows(nodes, new Set([stateGroupKey('attention')]), undefined, orphans).map((r) => r.id)).toEqual([
-      orphanRowId(orphans[0]),
-      orphanRowId(orphans[1]),
-      'b',
-    ]);
-  });
-
-  it('drops them with a collapsed WAITING ON YOU, since they are not painted', () => {
-    const nodes = groupSessionsByState([session({ id: 'a', status: 'awaiting_input' }), session({ id: 'b', status: 'idle' })]);
-    expect(rosterCursorRows(nodes, new Set([stateGroupKey('attention')]), undefined, orphans).map((r) => r.id)).toEqual(['b']);
-  });
-
-  it('gives orphan rows ids no session id can take', () => {
-    expect(orphanRowId(orphans[0])).not.toMatch(/^[0-9a-f-]{36}$/);
-    expect(orphanRowId(orphans[0])).not.toBe(orphanRowId(orphans[1]));
   });
 });
 
@@ -274,7 +239,7 @@ describe('rosterCursorRows · a conductor and its tree (FRAN-70)', () => {
   const waiting = session({ id: 'c1', status: 'awaiting_approval' });
   const nodes = groupSessionsByState([waiting, session({ id: 'o', status: 'running' }), session({ id: 'z', status: 'running' })]);
   const trees = new Map([['o', [line('1', waiting), line('2', null), line('3', session({ id: 'c3', status: 'running' }))]]]);
-  const rows = rosterCursorRows(nodes, new Set(), undefined, [], trees);
+  const rows = rosterCursorRows(nodes, new Set(), undefined, trees);
 
   it('walks the started steps right after their conductor, and skips a queued one', () => {
     expect(rows.map((r) => r.id)).toEqual(['c1', 'o', 'step:o:1', 'step:o:3', 'z']);

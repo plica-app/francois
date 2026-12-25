@@ -164,7 +164,7 @@ export function causeText(error: AppError): string {
 }
 
 /**
- * FR-26/FR-49: `needs cohorte ≥ 2.4.0 · exited 1`. `minVersionLabel` is
+ * FR-26/FR-49: `needs acmectl ≥ 2.4.0 · exited 1`. `minVersionLabel` is
  * composition only — Francois probes no version and parses no `--version`.
  */
 export function errorHeadline(error: AppError, minVersionLabel: string | null): string {

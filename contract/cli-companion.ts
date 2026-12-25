@@ -61,7 +61,7 @@ export interface VersionResult {
 
 // ---- sessions.list ----
 export interface SessionsListParams {
-  parentId?: SessionId; // empty result until orchestrator adds SessionMeta.parentId
+  parentId?: SessionId; // only the sessions with this parentId; unknown id → SESSION_NOT_FOUND
 }
 export interface SessionsListResult {
   sessions: SessionMeta[];
@@ -83,7 +83,7 @@ export interface SessionStatusParams {
 }
 export interface SessionStatusResult {
   session: SessionMeta;
-  waitingOnUser: boolean; // a pending approval or question
+  waitingOnUser: boolean; // a pending approval or question — of the session itself
   agentsRunning: number;
 }
 

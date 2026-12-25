@@ -5,8 +5,8 @@ demands your attention:
 
 | Class | Fires when |
 | --- | --- |
-| **attention** | A session is blocked on you — a permission approval, or an `AskUserQuestion` card. |
-| **turn-done** | A session's turn settled — it finished, or it errored. |
+| **attention** | A session is blocked on you: a permission approval, a question, or an [orchestrator](/guide/orchestrator) plan to approve. |
+| **turn finished** | A session's turn settled — it finished, or it failed. |
 
 Both classes have two sinks: a **desktop banner** and a **tone**. They read the same trigger stream,
 so a banner and a tone never disagree about what happened; they differ only in when they're allowed
@@ -14,37 +14,40 @@ to fire.
 
 ## Desktop banners
 
-A banner is an ordinary OS notification, delivered through the platform's own notification centre.
-Clicking one focuses Francois and selects the session it came from, so a banner is a way back into
-the work rather than just a nudge.
+A banner is an ordinary OS notification, delivered through the platform's own notification centre. It
+names the session and the reason, for example `api-refactor · needs approval: Bash`. The command itself
+is left out, so it never ends up in the OS notification history. Where the platform reports the click,
+clicking a banner focuses Francois and opens that session.
 
-Turn-done banners are **focus-gated**: if Francois is already the foreground window when the turn
-lands, you were watching it, and the banner is suppressed. Attention banners are not gated the same
-way — being blocked matters whether or not you're looking.
-
-Each class can be muted independently from the command palette (**Toggle attention notifications**,
-**Toggle turn-done notifications**), and a muted chip appears in the app row so a silenced app never
-looks like an idle one.
+Turn-finished banners are suppressed when you were already watching: the session is on screen, in any
+pane, **and** Francois is the foreground window. Attention banners are not gated that way — being
+blocked matters whether or not you're looking.
 
 ## Tones
 
-Banners only help when you're looking where banners appear. The common Francois posture — several
-sessions running, Francois in the foreground, your eyes on an editor on the same screen — gets no
-useful cue from a banner in a corner, and the focus gate suppresses the turn-done one exactly then.
-
-So the same two classes also play a **short synthesized tone**:
+Banners only help when you're looking where banners appear. So the same two classes also play a **short
+synthesized tone**:
 
 - **No focus gate.** The tone plays whether or not Francois is in front — that's the whole point.
-- **Synthesized, not sampled.** Web Audio oscillators, no asset file, nothing to download or ship.
-  Two tones only, one per class.
-- **One master toggle** — `⌘K` → **Toggle sound**. There is no per-class sound switch; the banner
-  toggles above already give you per-class control.
+- **Synthesized, not sampled.** There is no audio file. Two tones only, one per class.
 - **Throttled** to at most one tone every 1.5 seconds, so four sessions settling together give you
   one cue rather than a chord.
-- **Silent under Do Not Disturb.** Francois probes the OS's own DND / Focus / Quiet Hours state and
-  drops the tone while it's on. The probe is permissive by design: on a platform where it can't
-  read the state, or if the read fails, the tone plays rather than being silently swallowed.
+- **Silent under Do Not Disturb.** On macOS and Windows, Francois reads the OS's own Do Not Disturb
+  state and drops the tone while it's on. If the state can't be read, the tone plays. Linux has no such
+  check, so tones always play there.
 
-Everything about the sound path is a convenience cue — it can suppress a tone, never gate anything
-that matters. If audio is unavailable entirely (no output device, a webview that refuses to start an
-audio context), the banners carry on unaffected.
+If audio is unavailable, the banners carry on unaffected.
+
+## Muting
+
+Everything is on by default. Three entries in the command palette (`⌘K`) turn each part on or off, and
+show its current state:
+
+| Palette entry | Mutes |
+| --- | --- |
+| **Notifications: approvals & questions** | attention banners |
+| **Notifications: turn finished** | turn-finished banners |
+| **Sound: audio cues** | both tones |
+
+While any of them is off, a **muted** chip appears in the app bar, so a silenced app never looks like an
+idle one. Hover it to see what is silenced; click it to open the palette.

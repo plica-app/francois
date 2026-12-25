@@ -358,6 +358,9 @@ pub fn emit_mcp_from_init(env: &dyn StreamEnvironment, _session_id: &str, init: 
         let status = match raw_status {
             "connected" | "ready" => "connected",
             "failed" | "error" => "error",
+            "needs-auth" => "needsAuth",
+            "disabled" => "disabled",
+            // `pending` (the CLI's own handshake) and any status a newer CLI adds.
             _ => "connecting",
         };
         let prefix = format!("mcp__{name}__");

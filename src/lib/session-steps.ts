@@ -82,7 +82,7 @@ export function stopSteps(steps: SessionSteps): SessionSteps {
 const PLAIN_END = /^(done|\d+ lines?)$/;
 
 function stepResult(tool: string, meta: string, tone: ToolResultTone | undefined, ranMs: number): ToolChip[] {
-  if (tone === 'hookRefusal') return [{ tone: 'error', text: 'refused by hook', title: meta }];
+  if (tone === 'hookRefusal') return [{ tone: 'error', text: 'blocked by hook', title: meta }];
   if (tone === 'error' || isFailedMeta(meta)) return [{ tone: 'error', text: meta || 'failed' }];
   if (isShellTool(tool) && PLAIN_END.test(meta) && ranMs >= 1000) return [{ tone: 'plain', text: formatStepElapsed(ranMs) }];
   return meta === 'done' ? [] : toolResultChips(meta);

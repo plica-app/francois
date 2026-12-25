@@ -45,12 +45,12 @@ describe('agoPhrase', () => {
 describe('claudeMdSegments', () => {
   it('states the line count and the edit age, with the filename as the strong run', () => {
     const segs = claudeMdSegments({ lines: 41, modifiedAt: NOW - 6 * DAY }, NOW);
-    expect(text(segs)).toBe('CLAUDE.md · 41 lines, edited 6d ago');
+    expect(text(segs)).toBe('CLAUDE.md 41 lines, edited 6d ago');
     expect(segs[0]).toEqual({ text: 'CLAUDE.md', strong: true });
   });
 
   it('singularises a one-line file', () => {
-    expect(text(claudeMdSegments({ lines: 1, modifiedAt: NOW }, NOW))).toBe('CLAUDE.md · 1 line, edited just now');
+    expect(text(claudeMdSegments({ lines: 1, modifiedAt: NOW }, NOW))).toBe('CLAUDE.md 1 line, edited just now');
   });
 
   it('invites /init when the repo has none', () => {
@@ -63,22 +63,22 @@ describe('claudeMdSegments', () => {
 describe('workingOnSegments', () => {
   it('states the branch and how far ahead of the trunk it is', () => {
     const segs = workingOnSegments({ branch: 'router-adapter', detached: false, base: 'main', ahead: 4 });
-    expect(text(segs!)).toBe('router-adapter is 4 commits ahead of main.');
+    expect(text(segs!)).toBe('router-adapter 4 commits ahead of main');
     expect(segs![0]).toEqual({ text: 'router-adapter', strong: true });
   });
 
   it('singularises a single commit', () => {
     const segs = workingOnSegments({ branch: 'fix', detached: false, base: 'main', ahead: 1 });
-    expect(text(segs!)).toBe('fix is 1 commit ahead of main.');
+    expect(text(segs!)).toBe('fix 1 commit ahead of main');
   });
 
   it('drops the clause when there is no trunk, or nothing ahead of it', () => {
-    expect(text(workingOnSegments({ branch: 'main', detached: false })!)).toBe('On main.');
-    expect(text(workingOnSegments({ branch: 'main', detached: false, base: 'master', ahead: 0 })!)).toBe('On main.');
+    expect(text(workingOnSegments({ branch: 'main', detached: false })!)).toBe('main checked out');
+    expect(text(workingOnSegments({ branch: 'main', detached: false, base: 'master', ahead: 0 })!)).toBe('main checked out');
   });
 
   it('states a detached HEAD as the sha it is parked on', () => {
-    expect(text(workingOnSegments({ branch: '9f1c2ab', detached: true })!)).toBe('Detached at 9f1c2ab.');
+    expect(text(workingOnSegments({ branch: '9f1c2ab', detached: true })!)).toBe('9f1c2ab detached HEAD');
   });
 
   it('is null outside a repo, so the header renders no line at all', () => {

@@ -22,9 +22,9 @@ const KEYCHAIN_SERVICE: &str = "Claude Code-credentials";
 
 pub const AUTH_REQUIRED_MSG: &str =
     "Cloud sessions need a claude.ai login — API key auth is not sufficient. \
-     Run `claude` in a terminal and sign in with /login.";
+     Sign in from Settings › Accounts.";
 pub const AUTH_EXPIRED_MSG: &str =
-    "Your claude.ai login has expired. Run a turn in Claude Code, or `/login`, to refresh it.";
+    "Your claude.ai login has expired. Run a turn, or sign in again from Settings › Accounts.";
 const THIRD_PARTY_MSG: &str =
     "Cloud sessions need a claude.ai login. This account is configured against a \
      non-Anthropic endpoint (Bedrock/Vertex/Foundry or a custom ANTHROPIC_BASE_URL).";
@@ -209,7 +209,10 @@ mod tests {
         let AppError { code, message, .. } =
             token_state(Some(("t".into(), Some(1_000))), 1_001).unwrap_err();
         assert_eq!(code, ErrorCode::CloudAuthExpired);
-        assert!(message.contains("/login"), "actionable: {message}");
+        assert!(
+            message.contains("Settings › Accounts"),
+            "actionable: {message}"
+        );
         // Exactly at the expiry instant is expired too — the API would refuse it.
         assert!(token_state(Some(("t".into(), Some(1_000))), 1_000).is_err());
     }

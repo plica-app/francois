@@ -35,6 +35,7 @@ pub(crate) fn project_fixture(id: &str, name: &str, root: &str, last_used: u64) 
         created_at: 1_000,
         last_used_at: last_used,
         group_id: None,
+        cohorte_dir: None,
     }
 }
 

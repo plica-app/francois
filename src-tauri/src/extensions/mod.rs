@@ -74,8 +74,7 @@ pub const EXT_PAGE_SIZE: u32 = 100;
 pub const EXT_LOG_MAX_LINES: usize = 2_000;
 pub const EXT_FIELD_MAX_CHARS: usize = 512;
 /// Mirrors the contract constant of the same name. `extensions_probe`/
-/// `extensions_launch` are GONE (FR-24 — the dashboard action left with
-/// cohorte), so nothing in the core reads this any more; it stays only so
+/// `extensions_launch` are GONE (FR-24), so nothing in the core reads this any more; it stays only so
 /// the two sides do not silently drift on a constant the frontend still
 /// exports.
 #[allow(dead_code)]

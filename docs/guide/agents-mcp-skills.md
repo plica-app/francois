@@ -1,204 +1,126 @@
 # Agents, MCP & skills
 
-Four views describe what the active session's Claude Code process is doing and what it can reach:
-**AGENTS** (`[3]`), **MCP SERVERS** (`[4]`), **SKILLS** (`[5]`), and **WORKFLOWS** (`[6]`). All four
-are scoped to whichever session is currently active — switching sessions clears and re-hydrates all
-of them.
+A session is more than its conversation: it starts subagents, runs workflows, and can use MCP servers and
+skills. Each has a compact view beside the transcript and a full one in the main pane.
 
-They used to be four stacked cards in a right-hand column. They are **main-pane tabs** now: each has
-a quiet row in the roster carrying its live count, and clicking that row — or pressing `3`–`6`, or
-running its palette entry — opens it over the main pane. Pressing the same key again returns you to
-SESSION, so a panel row is never a one-way door. Their feeds stay mounted whichever tab is showing,
-which is what keeps those roster counts live. (With the column went `]` and the per-card `c`
-collapse.)
+| | Beside the transcript | Full view |
+| --- | --- | --- |
+| **Subagents** | session panel, **Activity** tab | `3`, or **⌘K → Agents** |
+| **MCP servers** | session panel, **Context** tab | `4`, **MCP** in the roster footer, or **⌘K → MCP servers** |
+| **Skills** | session panel, **Context** tab | `5`, **Skills** in the roster footer, or **⌘K → Skills** |
+| **Workflows** | session panel, **Activity** tab | `6`, or **⌘K → Workflows** |
 
-## AGENTS `[3]`
+`]` shows or hides the session panel. In a full view, press the same key again to return to the
+conversation. All of them follow the focused session. While the window is split, use the roster footer or the
+palette: the `3`–`6` keys do nothing there.
 
-The AGENTS panel lists the active session's subagents as a scrollable stack of cards. Each card
-shows a status dot, the agent's name, a right-aligned status label, a one-line task description,
-and a progress-style meta row. The header reads `AGENTS · N · [3]`, where `N` counts every agent
-the session has ever spawned — cards are never dropped once an agent finishes.
+The keys inside a full view (`↑`/`↓`, `⏎`, `/`) work as soon as you open it with its number key, or click in it.
 
-Cards are grouped, not just listed: all `running` agents first, then `idle` (queued), then
-`done`/`error` interleaved by the order they were first seen. Updates re-bucket a card in place
-without disturbing where it sits within its new bucket.
+::: info What each agent supports
+Claude Code sessions have all four. Codex sessions have subagents, MCP servers and skills, but no
+workflows. OpenAI-compatible sessions have the installed skills only. Grok and Gemini sessions have none
+of these yet; the view says so instead of showing an empty list.
+:::
 
-From this pane you can:
+## Subagents
 
-- **Dispatch a new agent** — press `a` (or run "New agent" from `⌘K`) to open a small prompt modal,
-  type a task description, and submit. The card appears once the engine's own `agent.update` event
-  arrives; the panel never synthesizes a placeholder.
-- **Kill a running agent** — hover a running card's status label to reveal a `✕`, press `x` with it
-  selected, or use `⌘K`'s "Kill agent" entry, which lists only the session's currently running
-  agents. Killing is bookkeeping, not a hard interrupt (see below); the card is left alone until the
-  next `agent.update` reports the outcome.
-- **Expand a card** — select it with `↑`/`↓` and press `⏎` to see the full task text and an explicit
-  progress percentage, plus (for agents with recorded activity) a scrollable trail — see below.
+The **Activity** tab lists the session's subagents and workflow runs together: **Running** first, the
+longest-running on top, then **Finished**. Each row shows a live clock and what the agent is doing now, or
+how it ended. From a row you can:
 
-A session with no subagents yet shows `no agents yet · press a` instead of a card list.
+- **Click** it to read the agent's own conversation.
+- **Jump to step** to find where the transcript started it.
+- **Stop** it while it runs. **Stop all** at the bottom stops every running subagent.
 
-### Async subagents: real elapsed time, not instant completion
+Stopping a subagent interrupts that subagent only; the session carries on. Its row settles once the agent's
+own runtime confirms the stop. If it can't be confirmed, Francois says so and the row stays as running. To stop
+everything, use **Stop** in the session header.
 
-Claude Code's subagent tool (`Agent`) runs **in the background by default** — its immediate
-`tool_result` is only a spawn acknowledgement, not the agent's actual result. Francois classifies
-every dispatch as synchronous or background and treats them differently:
+In the transcript, a group of subagents is one line with a count; **View →** opens their conversations.
 
-- A **synchronous** dispatch (the stock `Task` tool, or an explicit `run_in_background: false`)
-  completes exactly on its `tool_result`: the card flips to `done` (or `error`), and `endedAt` is
-  stamped then.
-- A **background** dispatch (`Agent`, or an explicit `run_in_background: true`) is *not* completed
-  by that `tool_result`. The card stays `running` and its elapsed timer keeps counting real
-  wall-clock time until one of: a background-completion notice arrives in the stream, the turn
-  itself ends (whatever the agent's state, it is finalized as `done`/`error` when the turn
-  finishes — a card can never be stuck on `running` forever), or the agent is killed. This is what
-  lets a four-minute subagent report roughly four minutes of elapsed time instead of `0s`.
+### Reading an agent's conversation
 
-Background agents show an `async` marker on their card. If Francois observes further activity from
-an agent it had already marked finished, it restores the card to `running` — observed activity
-always outranks an inferred completion.
+A subagent opens as a tab in the session header, after Conversation, Changes and Terminal. Its chip also
+appears there by itself when the agent starts. The view reads like the main transcript: the task it was
+given, then its messages and tool calls, live. Subagents take no input; they report back to the session.
 
-**Activity trail.** Every line the stream attributes to a subagent (via `parent_tool_use_id`) is
-turned into a step — text the agent said, a tool it called, or a lifecycle notice (dispatched,
-completed, killed, ended with the turn) — and kept as a bounded, ordered trail per agent (windowed
-at 200 steps; a truncation counter says how many earlier steps were dropped). The collapsed card
-shows the newest step as a one-line "what it's doing right now" suffix on the meta row
-(`◷ 31s · ⧉ Grep is_subagent_tool`); the expanded card shows the whole trail, auto-scrolling to the
-newest entry unless you've scrolled up inside it. These inner lines never appear in the SESSION
-tab's own transcript — they belong to the agent, not the parent turn.
+- `Esc` or the back button returns to the conversation; `w` closes the tab.
+- A session keeps up to **6** of these tabs, workflow runs included. Opening another closes the oldest
+  one that isn't on screen.
+- The view keeps the last 400 blocks and says how many earlier ones it left out.
+- **Stop turn** in this view interrupts the **parent session's whole turn**, not just this subagent.
 
-### Opening an agent's own conversation as a tab
+### The full view
 
-Clicking a card (as opposed to selecting it with the keyboard) does more than select it: it opens —
-or, if already open, focuses — a dedicated tab for that agent in the session row, after SHELL. A
-subagent also gets its chip there on its first update, without you opening anything. The tab shows `⇉ {name}`, a status dot, and a `✕` on hover to close it.
+`3` shows one card per subagent with its status, task and elapsed time. Press `a` to dispatch a new one:
+describe the task and press `⏎`. `↑`/`↓` select a card, `⏎` unfolds its last 200 steps, and `x` stops it.
+**⌘K → Kill agent** does the same for any running agent.
 
-That tab renders the subagent's **own transcript**: the same assistant text and tool cards the
-SESSION tab uses for the parent turn, but built from the very lines the activity trail summarizes —
-full text and full tool bodies, not the trail's 120-character labels. The tab header repeats the
-agent's name, its `async` marker if applicable, status, live elapsed time, and task line. New blocks
-append and auto-scroll the same way the trail does; a truncation row appears if the transcript
-window (400 blocks) has dropped older content.
+Many subagents run **in the background**: the session gets an acknowledgement at once while the agent
+keeps working. Francois doesn't mistake that for the end. The clock runs until the agent completes, is
+stopped, or the turn ends, and the card is marked `async`.
 
-A few rules govern these tabs:
+## MCP servers
 
-- Up to **6** agent tabs can be open at once; opening a 7th closes the oldest tab that isn't the one
-  being activated.
-- Closing the active agent tab falls back to SESSION; closing an inactive one leaves the current tab
-  alone. The `w` key closes the active agent tab the same way.
-- Agent tabs are **keyed to their session**, so each pane of a split renders its own session's
-  tabs; switching a pane's session swaps which set is shown.
-- `↑`/`↓` and `⏎` in the AGENTS tab still drive the in-place trail expansion — only a *click* opens
-  a tab of its own.
-  A subagent that itself dispatches a subagent gets no tab of its own; that nested call shows up as
-  one tool card inside its parent's tab.
+The **Context** tab lists the session's servers with their state and tool count. A server that is down
+gets a banner with the reason, **Retry** and **Detach**. **Attach a server to this session** starts the
+attach flow. The same tab shows what fills the context window, and the skills and `CLAUDE.md` the session
+runs with.
 
-## MCP SERVERS `[4]`
+The full view (`4`) adds each server's scope: `project` (the repository's `.mcp.json`), `local`, or `user`
+(your global configuration). Click a server for its transport, command or URL, tool count and full error
+text, and to **Reconnect** or **Detach** it. For Claude Code, attaching and detaching only change the
+project's `.mcp.json`, so servers from other scopes can't be detached here.
 
-The MCP panel reflects the active session's configured MCP servers as status rows: a colored dot,
-the server name, and a right-aligned detail — a tool count when `connected`, `handshake…` while
-`connecting` (the only state that pulses), or the error message when `error`. The header reads
-`<N> · [4]` plus a `+` affordance for attaching a new server.
+**Settings → MCP servers** shows the same servers as a table for a whole project, read from one of its
+sessions.
 
-Rows come from every scope the Claude Code CLI itself sees for the session's working directory,
-merged with precedence **local > project > user**, and each row carries a scope badge. Writes,
-though, stay project-scoped: attach and detach only ever touch the session's project `.mcp.json`.
-Detaching a server that lives in a non-project scope is refused (the panel hides the Detach action
-for those rows) with guidance to remove it via `claude mcp remove` instead.
+### Approving a project's servers
 
-Selecting a row (`↑`/`↓` or click) and pressing `⏎` (or just clicking) opens a detail popover:
-transport, the resolved command or URL, and either the tool count or the **full**, untruncated error
-text. From there:
+Claude Code asks before it runs a server declared by a repository, or before it works in a folder it
+hasn't seen. Those servers read **needs approval**, and a banner offers **approve all**. To decide one by
+one, open a server and choose **Approve** or **Reject**. The decision takes effect on the session's next
+turn.
 
-- **Reconnect** restarts the connection; on success the row optimistically flips to `connecting`
-  pending the next update.
-- **Detach** requires an inline confirm before it removes the server from `.mcp.json` and asks the
-  session to disconnect it.
+### Attaching a server
 
-**Attaching a new server** is a two-step flow, opened from `⌘K`'s "Attach MCP server" or the panel's
-`+`:
+Use the `+` in the full view, **⌘K → Attach MCP server**, or **Add server** in Settings:
 
-1. **Registry** — a list of curated entries (e.g. `linear`, `sentry`, `notion`) sourced from a
-   static, app-bundled catalog, plus a trailing `custom…` row that stays available even if the
-   registry fetch itself fails.
-2. **Parameters** — picking a registry entry generates one form field per parameter (masked when
-   marked secret); picking `custom…` asks for a name, a transport (`stdio` or `http`), and the
-   matching command or URL. Submit is disabled until required fields are filled, and a client-side
-   check rejects a name already in the row list before it ever reaches the core.
+1. **Pick a server** from the built-in list, or choose **custom…**.
+2. **Fill in its parameters.** Secret fields are masked. A custom server needs a name, a transport
+   (`stdio` or `http`), and a command or URL.
 
-On submit, non-secret parameter values are substituted into the entry's command/URL template;
-secret values are collected separately and applied as env vars or headers, never written into the
-command/URL text itself. A successful attach closes the flow — the new server typically appears
-moments later via a `connecting` row as the connection comes up.
+The new server appears as connecting, then connected.
 
-## SKILLS `[5]`
+## Skills
 
-The SKILLS panel lists everything the active session's Claude Code process can actually invoke —
-not a static catalog. **Installed** rows (`✦`) are the union of SKILL.md skills and slash-command
-files discovered from the project (`<cwd>/.claude/{skills,commands}`), the user
-(`~/.claude/{skills,commands}`), and every enabled plugin, deduped by name with precedence
-**project > user > plugin** (and skill over command within a scope). **Available** rows (`◇`) are
-SKILL.md skills from marketplace plugins that are *not* currently enabled, listed alphabetically
-after the installed rows. Each row carries a scope badge; command rows additionally show a `/`
-prefix and a `cmd` badge. The header reads `N · [5]`, unaffected by the in-panel filter.
+The **Context** tab lists the first installed skills; the full view (`5`) lists them all, slash commands
+included:
 
-Selecting a row and pressing `⏎` (or clicking it) does one of two things depending on its state:
+- **Installed** entries come from the project (`.claude/skills` and `.claude/commands`), from your user
+  folder (`~/.claude`) and from enabled plugins. When a name exists twice, the project wins over the user,
+  and the user over the plugin.
+- **Available** entries belong to plugins you have but haven't enabled. They carry an **enable** label.
 
-- **Installed** — opens a run modal: the skill name in the header, an optional single-line
-  arguments field, `⏎ run` / `esc cancel`. Submitting composes `/<name>` (or `/<name> <args>` when
-  arguments were given) and sends it as a user message into the session, exactly as if it had been
-  typed into the SESSION composer.
-- **Available** — opens an install-confirm modal (name, description, "Install"/"Cancel", "Install"
-  selected by default). Confirming **enables the owning plugin** — it writes
-  `enabledPlugins[<plugin>] = true` into `~/.claude/settings.json` (global, effective on the next
-  turn), not a per-project file copy — and the confirm dialog discloses that this also turns on the
-  plugin's hooks and MCP servers. The list refreshes automatically afterward.
+Click an installed skill, or press `⏎` on it, to run it with optional arguments. This sends
+`/<name> <arguments>` to the session, as if you had typed it. **⌘K → Run a skill** runs one directly.
 
-The list also refreshes on its own whenever the core's filesystem watcher sees a change under
-either skills directory. Pressing `/` opens a one-line filter that matches name and description
-case-insensitively without re-ordering the installed/available split or re-fetching from the core;
-`esc` clears it. `⌘K`'s "Run skill" entry reuses the same in-memory data, filtered to installed
-entries only, and runs one with no arguments.
+Choosing an available skill offers to **Enable plugin**. This turns on the whole plugin, including its
+hooks and MCP servers, for every Claude Code session on your machine, from the next turn.
 
-If the discovery scan itself cannot complete — an unreadable or unparseable settings file, for
-example — the panel shows a single dim, error-colored row with the failure message instead of the
-normal list; pressing `⏎` on it retries. A clean scan that simply finds nothing shows
-`no skills or commands found`, not an error.
+Press `/` to filter by name or description, and `Esc` to clear.
 
-## WORKFLOWS `[6]`
+## Workflows
 
-Claude Code's harness ships a `Workflow` tool: the assistant hands it a script that orchestrates
-many subagents deterministically — phases, fan-out, pipelines — and the tool returns immediately
-while the run proceeds in the background. Without this pane that dispatch is one anonymous tool
-block in the transcript and then silence. Pane `[6]` gives workflow runs the standing subagents
-already have in AGENTS `[3]`.
+Claude Code's `Workflow` tool runs a script that coordinates many subagents in phases, in the background.
+Each run appears in the **Activity** tab and in the full view (`6`) with its name, elapsed time, last
+activity and the phases its script declares.
 
-Cards list the session's runs in first-seen order with running ones on top, and each shows a
-status dot (pulsing while running), the run's **name** from the script's `meta`, a phase-count
-badge, the status, a **live elapsed clock** anchored to the dispatch, and the last thing observed
-about the run. Selecting with `↑`/`↓` and pressing `⏎` — or clicking the card — expands it to the
-harness run id and the **phases the script declared**.
+Click a run to open it as a tab in the session header:
 
-Two things the panel deliberately does not do:
+- On the left, the run and its agents, each with its status and time.
+- On the right, the selected agent's conversation and the result it returned, or the script itself.
+- At the top, any approval or question that blocks the run, which you can answer there.
 
-- **It never implies per-phase progress.** A workflow's own agents don't surface in the parent
-  session's stream, so the panel reports which phases were declared and says so on the expanded
-  card. Watching a run tick phase by phase is still `/workflows` in the CLI.
-- **It never dispatches or stops a run.** A run starts because the assistant called the tool
-  during a turn, so unlike AGENTS there is no `+` affordance and no kill action. A session
-  with no runs shows an empty label rather than a card list.
-
-### Opening a run as its own tab
-
-Like an agent card, a workflow run opens a dedicated main-pane tab — its agents, the phase
-timeline, and the per-agent transcripts the run produced, rather than the card's one-line summary.
-`w` closes it, exactly like an agent tab.
-
-## How the four views relate
-
-All four are read-only reflections of state the core (session-engine) owns — none of them
-run an agent, an MCP client, a skill loader, or a workflow themselves. They share a common shape:
-hydrate once via an IPC snapshot when a session becomes active, then stay live off the same
-session event stream, discard everything on session switch, and persist nothing to disk . Two of them have a second, deeper surface: an
-agent's own conversation opens as its own tab, and so does a single workflow run — because a
-subagent's transcript and a run's phase timeline are worth reading in full, not just summarized as a
-card.
+Francois shows the declared phases but not live progress through them; the agent list tells you where the
+run really is. Runs are started by the agent, and you can't start or stop one from these views.

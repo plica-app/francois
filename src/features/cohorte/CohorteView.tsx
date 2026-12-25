@@ -1,26 +1,83 @@
-// cohorte-native-v4 FR-33/FR-34 — the main-pane body for a `cohorte:` tab: the
-// Tickets list or a feature view, resolved against the detected roots.
+// The Cohorte screen: the tickets in scope, lane by lane, ordered by what they ask.
 
-import { useCohorteStore, detectedRoots } from '../../lib/cohorteStore';
-import { Button } from '../../ui/Button';
+import { useState } from 'react';
+import { useCohorteStore } from '../../lib/cohorteStore';
+import { useElapsedClock } from '../../lib/hooks/useElapsedClock';
+import { useStore } from '../../lib/store';
 import { EmptyPane } from '../../ui/EmptyPane';
-import { closeCohorteTab } from './actions';
-import FeatureView from './FeatureView';
-import { parseCohorteTab } from './tab';
-import TicketsView from './TicketsView';
+import { LoaderPane } from '../../ui/Loaders';
+import { cohorteList, DEFAULT_FOLDED, headerScope, LANE_LABELS, toggleLane, waitingLabel } from './cohorte-list';
+import CohorteRow from './CohorteRow';
+import './cohorte.css';
 
-export default function CohorteView({ tab }: { tab: string }): JSX.Element {
-  const detections = useCohorteStore((s) => s.detections);
-  const ref = parseCohorteTab(tab, detectedRoots({ detections }));
-  if (!ref) {
-    return (
-      <EmptyPane>
-        <span>This Cohorte project is not available.</span>
-        <Button size="sm" variant="ghost" onClick={closeCohorteTab}>
-          Back to the session
-        </Button>
-      </EmptyPane>
-    );
-  }
-  return ref.ticket ? <FeatureView key={`${ref.root}/${ref.ticket}`} root={ref.root} ticketId={ref.ticket} /> : <TicketsView key={ref.root} root={ref.root} />;
+export default function CohorteView() {
+  const snapshot = useCohorteStore((s) => s.snapshot);
+  const error = useCohorteStore((s) => s.error);
+  const activeProjectId = useStore((s) => s.activeProjectId);
+  const projects = useStore((s) => s.projects);
+  const [folded, setFolded] = useState(DEFAULT_FOLDED);
+  const now = useElapsedClock(true, 30_000);
+
+  const { status, groups, unavailable, waiting, running } = cohorteList(snapshot, activeProjectId);
+  const projectName = (id: string) => projects.find((p) => p.id === id)?.name ?? id;
+  const activeRoot = activeProjectId === null ? null : (projects.find((p) => p.id === activeProjectId)?.root ?? null);
+  const scope = headerScope(activeRoot, snapshot?.projects.length ?? 0);
+
+  return (
+    <div className="cohorte">
+      <header className="cohorte__head">
+        <h1 className="cohorte__heading">Cohorte</h1>
+        {snapshot !== null && (
+          <span className="cohorte__scope truncate" title={activeRoot ?? undefined}>
+            {scope}
+          </span>
+        )}
+        <span className="cohorte__spacer" />
+        {waiting > 0 && <span className="cohorte__waiting">{waitingLabel(waiting)}</span>}
+        {waiting > 0 && running > 0 && (
+          <span className="cohorte__sep" aria-hidden>
+            ·
+          </span>
+        )}
+        {running > 0 && <span className="cohorte__running">{running} running</span>}
+      </header>
+      <div className="cohorte__scroll" tabIndex={0} role="region" aria-label="Cohorte tickets">
+        {unavailable.map((id) => (
+          <p key={id} className="cohorte__unavailable">
+            Could not read Cohorte for {projectName(id)}
+          </p>
+        ))}
+        {status === 'loading' && (error !== null ? <p className="cohorte__unavailable">{error}</p> : <LoaderPane label="Reading Cohorte" />)}
+        {status === 'empty' && <EmptyPane>No Cohorte tickets</EmptyPane>}
+        {groups.map(({ lane, rows }) => {
+          const open = !folded.has(lane);
+          return (
+            <section key={lane} className="cohorte-lane">
+              <h2 className="cohorte-lane__heading">
+                <button type="button" className="cohorte-lane__toggle" aria-expanded={open} onClick={() => setFolded(toggleLane(folded, lane))}>
+                  <span className="cohorte-lane__caret" aria-hidden>
+                    {open ? '▾' : '▸'}
+                  </span>
+                  {LANE_LABELS[lane]}
+                  <span className="cohorte-lane__count">{rows.length}</span>
+                </button>
+              </h2>
+              {open && (
+                <ul className="cohorte-lane__rows">
+                  {rows.map((row) => (
+                    <CohorteRow
+                      key={`${row.projectId}/${row.id}`}
+                      row={row}
+                      projectName={activeProjectId === null ? projectName(row.projectId) : null}
+                      now={now}
+                    />
+                  ))}
+                </ul>
+              )}
+            </section>
+          );
+        })}
+      </div>
+    </div>
+  );
 }

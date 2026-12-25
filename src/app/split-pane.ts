@@ -38,6 +38,14 @@ export function paneStatusText(status: SessionStatus): PaneStatusText {
   }
 }
 
+/**
+ * The pane name's tooltip: everything a narrow header may have dropped from the row (the project,
+ * the state word, the tokens), then the key that focuses the pane.
+ */
+export function paneNameTitle(name: string, project: string | undefined, stateWord: string, tokens: string, index: number): string {
+  return [name, project, stateWord, `${tokens} context`, `⌘${index + 1}`].filter(Boolean).join(' · ');
+}
+
 /** The three built-in pane tabs, as the design names them. */
 export const PANE_TABS: readonly { id: PaneTab; label: string }[] = [
   { id: 'session', label: 'Conversation' },

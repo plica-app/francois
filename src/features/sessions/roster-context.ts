@@ -5,8 +5,7 @@ import type { SessionId, SessionMeta } from '../../../contract/common';
 import type { SessionDerived } from '../../../contract/fleet-board';
 import type { PullSummary } from '../../../contract/github-page';
 import type { ProjectHue } from '../../lib/project-tile';
-import type { CohorteRosterModel } from '../cohorte/linkage';
-import type { RosterPlacement } from './orchestrator-placement';
+import type { RosterPlacement, TreeLine } from './orchestrator-placement';
 import type { RosterMotionKind } from './roster-motion';
 
 export interface TileIdentity {
@@ -29,8 +28,6 @@ export interface RosterRowContext {
   cursorId: string | null;
   activeSessionId: string | null;
   tileOf: (session: SessionMeta) => TileIdentity;
-  /** The same tile for a folder — a Cohorte feature with no session. */
-  tileOfRoot: (root: string) => TileIdentity;
   /** The repo label for a session — a tag only when the roster holds more than one project (12b). */
   projectLabelOf: (session: SessionMeta) => string | null;
   /** FRAN-57: the account this session's PROJECT defaults to, or undefined —
@@ -46,10 +43,12 @@ export interface RosterRowContext {
   /** Opens an orchestrator's Conductor, whatever tab the pane was on. */
   onReviewPlan: (id: SessionId) => void;
   onContext: (id: SessionId, x: number, y: number) => void;
-  /** cohorte-native-v4 FR-35. */
-  cohorte: CohorteRosterModel;
   /** orchestrator FR-20 as amended by FRAN-70: the trees and the `via` lines. */
   placement: RosterPlacement;
+  /** The orchestrator cards folded shut (tree-fold.ts), and their trees as painted. */
+  collapsedTrees: ReadonlySet<SessionId>;
+  paintedTrees: ReadonlyMap<SessionId, readonly TreeLine[]>;
+  onToggleTree: (id: SessionId) => void;
   /** jira-tickets FR-25: rows nested under their ticket's lead (they read as plain rows). */
   ticketNested: ReadonlySet<string>;
   /** jira-tickets FR-25: Jira is set up — a row without a ticket says *No ticket*. */

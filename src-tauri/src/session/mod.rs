@@ -18,6 +18,7 @@ mod hameau_declarations;
 //    matching FR-19's lazy-error path rather than failing `create`.
 
 mod adapter;
+mod agent_stop;
 mod agent_tasks;
 mod agent_transcript;
 mod agents;
@@ -56,7 +57,7 @@ pub use orchestrator_gate::install_orchestrator_gate;
 #[cfg(test)]
 mod orchestrator_tests;
 mod persistence;
-// claude-project-health: folder trust as `-p` reads it + Cohorte guard checks.
+// claude-project-health: folder trust as `-p` reads it.
 mod project_health;
 mod remote;
 mod remote_discovery;
@@ -98,6 +99,7 @@ mod tools;
 /// ~1000-line ceiling. A CHILD of this module on purpose, same rationale as
 /// `cloud` above: it reads `BufBlock`'s private `streaming` field directly.
 mod transcript_cap;
+mod transcript_hydration;
 mod turn;
 mod usage_probe;
 mod workflow_details;
@@ -176,47 +178,45 @@ pub(crate) use commands::create_session_impl;
 pub(crate) use commands::switch_permission_mode_in_engine;
 pub(crate) use commands::validate_catalog_selection;
 pub use commands::{
-    __cmd__conversation_get_transcript, __cmd__jira_cohorte_host, __cmd__jira_hand_back,
-    __cmd__jira_request_report, __cmd__jira_start, __cmd__jira_ticket_sessions, __cmd__jira_work,
-    __cmd__orchestrator_config, __cmd__orchestrator_create, __cmd__orchestrator_decide,
-    __cmd__orchestrator_drop_step, __cmd__orchestrator_edit_plan, __cmd__orchestrator_fleet,
-    __cmd__orchestrator_set_limits, __cmd__orchestrator_set_paused, __cmd__orchestrator_start_now,
-    __cmd__orchestrator_stop_all, __cmd__permissions_decide, __cmd__session_answer_question,
-    __cmd__session_clear, __cmd__session_compact, __cmd__session_create, __cmd__session_interrupt,
-    __cmd__session_list, __cmd__session_open_request_url, __cmd__session_pick_directory,
-    __cmd__session_remove, __cmd__session_rename, __cmd__session_send,
-    __cmd__session_switch_advisor, __cmd__session_switch_effort, __cmd__session_switch_model,
+    __cmd__conversation_get_transcript, __cmd__jira_hand_back, __cmd__jira_request_report,
+    __cmd__jira_start, __cmd__jira_ticket_sessions, __cmd__jira_work, __cmd__orchestrator_config,
+    __cmd__orchestrator_create, __cmd__orchestrator_decide, __cmd__orchestrator_drop_step,
+    __cmd__orchestrator_edit_plan, __cmd__orchestrator_fleet, __cmd__orchestrator_set_limits,
+    __cmd__orchestrator_set_paused, __cmd__orchestrator_start_now, __cmd__orchestrator_stop_all,
+    __cmd__permissions_decide, __cmd__session_answer_question, __cmd__session_clear,
+    __cmd__session_compact, __cmd__session_create, __cmd__session_interrupt, __cmd__session_list,
+    __cmd__session_open_request_url, __cmd__session_pick_directory, __cmd__session_remove,
+    __cmd__session_rename, __cmd__session_send, __cmd__session_switch_advisor,
+    __cmd__session_switch_effort, __cmd__session_switch_model,
     __cmd__session_switch_permission_mode, __cmd__session_switch_response_mode,
     __cmd__session_unqueue, __cmd__session_update_settings,
-    __tauri_command_name_conversation_get_transcript, __tauri_command_name_jira_cohorte_host,
-    __tauri_command_name_jira_hand_back, __tauri_command_name_jira_request_report,
-    __tauri_command_name_jira_start, __tauri_command_name_jira_ticket_sessions,
-    __tauri_command_name_jira_work, __tauri_command_name_orchestrator_config,
-    __tauri_command_name_orchestrator_create, __tauri_command_name_orchestrator_decide,
-    __tauri_command_name_orchestrator_drop_step, __tauri_command_name_orchestrator_edit_plan,
-    __tauri_command_name_orchestrator_fleet, __tauri_command_name_orchestrator_set_limits,
-    __tauri_command_name_orchestrator_set_paused, __tauri_command_name_orchestrator_start_now,
-    __tauri_command_name_orchestrator_stop_all, __tauri_command_name_permissions_decide,
-    __tauri_command_name_session_answer_question, __tauri_command_name_session_clear,
-    __tauri_command_name_session_compact, __tauri_command_name_session_create,
-    __tauri_command_name_session_interrupt, __tauri_command_name_session_list,
-    __tauri_command_name_session_open_request_url, __tauri_command_name_session_pick_directory,
-    __tauri_command_name_session_remove, __tauri_command_name_session_rename,
-    __tauri_command_name_session_send, __tauri_command_name_session_switch_advisor,
-    __tauri_command_name_session_switch_effort, __tauri_command_name_session_switch_model,
-    __tauri_command_name_session_switch_permission_mode,
+    __tauri_command_name_conversation_get_transcript, __tauri_command_name_jira_hand_back,
+    __tauri_command_name_jira_request_report, __tauri_command_name_jira_start,
+    __tauri_command_name_jira_ticket_sessions, __tauri_command_name_jira_work,
+    __tauri_command_name_orchestrator_config, __tauri_command_name_orchestrator_create,
+    __tauri_command_name_orchestrator_decide, __tauri_command_name_orchestrator_drop_step,
+    __tauri_command_name_orchestrator_edit_plan, __tauri_command_name_orchestrator_fleet,
+    __tauri_command_name_orchestrator_set_limits, __tauri_command_name_orchestrator_set_paused,
+    __tauri_command_name_orchestrator_start_now, __tauri_command_name_orchestrator_stop_all,
+    __tauri_command_name_permissions_decide, __tauri_command_name_session_answer_question,
+    __tauri_command_name_session_clear, __tauri_command_name_session_compact,
+    __tauri_command_name_session_create, __tauri_command_name_session_interrupt,
+    __tauri_command_name_session_list, __tauri_command_name_session_open_request_url,
+    __tauri_command_name_session_pick_directory, __tauri_command_name_session_remove,
+    __tauri_command_name_session_rename, __tauri_command_name_session_send,
+    __tauri_command_name_session_switch_advisor, __tauri_command_name_session_switch_effort,
+    __tauri_command_name_session_switch_model, __tauri_command_name_session_switch_permission_mode,
     __tauri_command_name_session_switch_response_mode, __tauri_command_name_session_unqueue,
     __tauri_command_name_session_update_settings, apply_model_switch, conversation_get_transcript,
-    do_send, jira_cohorte_host, jira_hand_back, jira_request_report, jira_start,
-    jira_ticket_sessions, jira_work, migrate_ticket_work, orchestrator_config, orchestrator_create,
-    orchestrator_decide, orchestrator_drop_step, orchestrator_edit_plan, orchestrator_fleet,
-    orchestrator_set_limits, orchestrator_set_paused, orchestrator_start_now,
-    orchestrator_stop_all, permissions_decide, session_answer_question, session_clear,
-    session_compact, session_create, session_interrupt, session_list, session_open_request_url,
-    session_pick_directory, session_remove, session_rename, session_send, session_switch_advisor,
-    session_switch_effort, session_switch_model, session_switch_permission_mode,
-    session_switch_response_mode, session_unqueue, session_update_settings, SendSource,
-    SessionSettingsPatch,
+    do_send, jira_hand_back, jira_request_report, jira_start, jira_ticket_sessions, jira_work,
+    migrate_ticket_work, orchestrator_config, orchestrator_create, orchestrator_decide,
+    orchestrator_drop_step, orchestrator_edit_plan, orchestrator_fleet, orchestrator_set_limits,
+    orchestrator_set_paused, orchestrator_start_now, orchestrator_stop_all, permissions_decide,
+    session_answer_question, session_clear, session_compact, session_create, session_interrupt,
+    session_list, session_open_request_url, session_pick_directory, session_remove, session_rename,
+    session_send, session_switch_advisor, session_switch_effort, session_switch_model,
+    session_switch_permission_mode, session_switch_response_mode, session_unqueue,
+    session_update_settings, SendSource, SessionSettingsPatch,
 };
 /// FRAN-7: the ACP question extension parses its cards with the same lenient
 /// reader `AskUserQuestion` uses.
@@ -225,7 +225,7 @@ pub(crate) use control::parse_questions;
 pub(crate) use control::QuestionOption;
 pub use control::{
     allow_response, allow_tool_response, decide_control_request, decide_control_request_for,
-    decide_control_request_in, deny_response, ControlDecision, SessionQuestion,
+    decide_control_request_in, deny_response, stop_task_request, ControlDecision, SessionQuestion,
     PERMISSION_DENY_MSG,
 };
 // core-architecture-wave3 FR-3: `pub`, not `pub(crate)` — `parse_stream` takes
@@ -285,8 +285,8 @@ pub use tool_images::grant_scope as grant_tool_images_scope;
 pub use persistence::parse_transcript;
 pub use persistence::{
     append_transcript, clear_transcript, compact_all_transcripts, load_persisted, persist,
-    read_transcript, reassign_account_sessions, spawn_transcript_hydration, transcript_path,
-    unlink_project_sessions, valid_session_id,
+    read_transcript, reassign_account_sessions, transcript_path, unlink_project_sessions,
+    valid_session_id,
 };
 pub use remote::{
     __cmd__remote_get, __cmd__remote_start, __cmd__remote_stop, __tauri_command_name_remote_get,
@@ -323,6 +323,7 @@ pub(crate) use step_detail::{
     append_step_detail, build_step_detail, remove_step_detail_sidecar,
     sweep_orphaned_step_detail_sidecars,
 };
+pub use transcript_hydration::spawn_transcript_hydration;
 // FR-10 counterpart for the sidecar — called from main.rs alongside
 // `compact_all_transcripts` on a clean shutdown.
 pub use step_detail::compact_all_step_details;
@@ -674,7 +675,9 @@ pub struct WorkflowPhaseInfo {
 #[derive(Serialize, Deserialize, Clone)]
 pub struct McpServerInfo {
     name: String,
-    status: String, // connected | connecting | error
+    // contract McpStatus: connected | connecting | error | needsAuth | disabled
+    // | pending | rejected | approved
+    status: String,
     #[serde(rename = "toolCount", skip_serializing_if = "Option::is_none")]
     tool_count: Option<u32>,
     #[serde(rename = "errorMessage", skip_serializing_if = "Option::is_none")]
@@ -995,6 +998,9 @@ pub struct Session {
     /// `agent_id`) → agentId. Survives `SendMessage` resumes, whose lines keep
     /// the original dispatch's `parent_tool_use_id` (see agent_tasks.rs).
     agent_by_task: HashMap<String, String>,
+    /// FRAN-180: agents whose task the CLI reported `stopped`. Lines of theirs
+    /// still arrive after that notice; only a new `task_started` is life again.
+    agents_stopped: std::collections::HashSet<String>,
     /// FR-12: the ≤200-step trail per agent.
     agent_steps: HashMap<String, VecDeque<AgentStep>>,
     /// FR-12: next `seq` per agent (1-based).
@@ -1021,6 +1027,9 @@ pub struct Session {
     /// in the persisted transcript" (`getTranscript`'s `hasMore` with no
     /// `before`), computed without re-reading the file.
     transcript_truncated: bool,
+    /// FRAN-177: restored from disk and `block_buffer` not loaded yet — an empty buffer means
+    /// "unknown", not "empty". Cleared by `transcript_hydration`, or by `/clear`.
+    transcript_pending: bool,
     /// plan-view: the running task list `TaskCreate`/`TaskUpdate` calls fold
     /// into. `None` until first touched, then seeded from the newest block
     /// that carries a plan — so a reopened session keeps counting from where
@@ -1239,6 +1248,7 @@ impl Session {
             agent_order: Vec::new(),
             agent_by_tool: HashMap::new(),
             agent_by_task: HashMap::new(),
+            agents_stopped: Default::default(),
             agent_steps: HashMap::new(),
             agent_step_seq: HashMap::new(),
             agent_inner_tools: HashMap::new(),
@@ -1251,6 +1261,7 @@ impl Session {
             // `Session::new` callers (session_create, cloud adoption) pass an
             // empty or freshly-hydrated buffer that has never been trimmed.
             transcript_truncated: false,
+            transcript_pending: false,
             plan: None,
             attachments: Vec::new(),
             mcp: HashMap::new(),
@@ -1749,15 +1760,6 @@ impl Engine {
     /// The working directory of a session (used by the `diff` domain, FR-1). None if unknown.
     pub fn cwd_of(&self, session_id: &str) -> Option<String> {
         self.with_session(session_id, |s| s.cwd.clone())
-    }
-
-    /// cohorte-native-v4 FR-7: `(project_id, cwd)` of every session — a Cohorte
-    /// poller stays alive while a session of an open project sits in its root.
-    pub fn project_cwds(&self) -> Vec<(Option<String>, String)> {
-        self.sessions_guard()
-            .values()
-            .map(|s| (s.project_id.clone(), s.cwd.clone()))
-            .collect()
     }
 
     /// The display name of a session (code-editor FR-3: the root picker's label). None if unknown.

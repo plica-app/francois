@@ -1,7 +1,7 @@
 ---
 id: pi-migration-rollout
 title: Pi profiles, migration and release acceptance
-status: superseded
+status: abandoned
 superseded_by: process-runtime-decisions
 branch: feat/pi-migration-rollout
 created: 2026-09-18

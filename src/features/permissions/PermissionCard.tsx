@@ -1,7 +1,8 @@
 // permission-guardrails — an approval in the SESSION transcript, Graphite & Signal. Pending, it is a
 // one-line reminder that leads to the approval zone (./PermissionZone — PLIC-31: nothing is granted
-// from the conversation, which the agent writes in). Resolved, it is the one-line outcome of Figma
-// 06 "Allowed once", 07 "Denied", 08 "Always allowed". Classes live in ./permissions.css (no motion).
+// from the conversation, which the agent writes in). Resolved, it is one settled step
+// of the calm transcript (FRAN-51, ui/StepRow): `Allowed once`, `Denied`, `Always allowed`. Classes live
+// in ./permissions.css (no motion).
 
 import { useState } from 'react';
 import type { PermissionConversationBlock } from '../../../contract/permission-guardrails';
@@ -11,11 +12,13 @@ import { askLine } from '../../lib/ask-line';
 import { useAskZone } from '../../lib/askZoneStore';
 import { useParkedBlock } from '../../lib/hooks/useParkedBlock';
 import { useTimedError } from '../../lib/hooks/useTimedError';
+import { usePaneCompact } from '../../lib/pane-compact';
 import { useStore } from '../../lib/store';
+import { compactTarget } from '../../lib/tool-step';
 import { AskReminder } from '../../ui/AskReminder';
 import { LoaderCaret } from '../../ui/Loaders';
-import { StateIcon } from '../../ui/StateIcon';
-import { hasDetail, outcomeLabel, outcomeStateKind, tierLabel } from './permission-card';
+import { StepIndent, StepRow, StepThread, type StepRowTone } from '../../ui/StepRow';
+import { hasDetail, outcomeLabel, tierLabel } from './permission-card';
 import './permissions.css';
 
 export default function PermissionCard({ b: block, sessionId }: { b: PermissionConversationBlock; sessionId: string }) {
@@ -55,6 +58,13 @@ function AskDetail({ block }: { block: PermissionConversationBlock }) {
 
 // ---------- resolved (Figma 06 / 07 / 08) ----------
 
+const OUTCOME_TONE: Record<PermissionConversationBlock['state'], StepRowTone> = {
+  pending: 'attention',
+  allowed: 'allowed',
+  denied: 'denied',
+  cancelled: 'cancelled',
+};
+
 function PermissionOutcome({ block, sessionId }: { block: PermissionConversationBlock; sessionId: string }) {
   const [open, setOpen] = useState(false);
   const [undo, setUndo] = useState<'idle' | 'busy' | 'done'>('idle');
@@ -63,6 +73,8 @@ function PermissionOutcome({ block, sessionId }: { block: PermissionConversation
   const detail = hasDetail(block.ask, false);
   const rule = block.rule;
   const summary = revealHidden(block.ask.summary || block.ask.toolName || 'tool call');
+  const shown = usePaneCompact() ? compactTarget(block.ask.toolName, summary) : summary;
+  const pattern = revealHidden(rule?.pattern ?? '');
 
   // Figma 08 "Undo": remove the rule the `always` decision wrote. The decision
   // itself already happened — undo only stops it applying to the NEXT ask.
@@ -84,48 +96,50 @@ function PermissionOutcome({ block, sessionId }: { block: PermissionConversation
   };
 
   return (
-    <div className={`pdone pdone--${block.state}`}>
-      <div className="pdone__row">
-        <StateIcon kind={outcomeStateKind(block.state)} size={14} />
-        <span className="pdone__label">{outcomeLabel(block.state, rule)}</span>
+    <StepThread>
+      <StepRow
+        tone={OUTCOME_TONE[block.state]}
+        verb={outcomeLabel(block.state, rule)}
+        title={rule !== undefined ? pattern : summary}
+        figure={rule !== undefined ? <RuleActions undo={undo} onUndo={() => void onUndo()} onEdit={() => setPermissionsOpen(true)} /> : undefined}
+      >
         {rule !== undefined ? (
-          <span className="pdone__rule">
-            {undo === 'done' ? 'Rule removed from ' : 'Rule added to '}
-            {tierLabel(rule.tier)}: <code className="pdone__pattern">{revealHidden(rule.pattern)}</code>
-          </span>
+          `${pattern} ${undo === 'done' ? 'removed from' : 'added to'} ${tierLabel(rule.tier)}`
         ) : detail ? (
-          <button type="button" className="pdone__summary" onClick={() => setOpen((v) => !v)} aria-expanded={open} title={summary}>
-            {summary}
+          <button type="button" className="pdone__summary" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+            {shown}
           </button>
         ) : (
-          <span className="pdone__summary" title={summary}>
-            {summary}
-          </span>
+          shown
         )}
-        {rule !== undefined && undo !== 'done' && (
-          <button
-            type="button"
-            className="pdone__action pdone__action--strong"
-            disabled={undo === 'busy'}
-            aria-busy={undo === 'busy' || undefined}
-            onClick={() => void onUndo()}
-          >
-            {undo === 'busy' && <LoaderCaret />}
+      </StepRow>
+      {(open || error !== null) && (
+        <StepIndent>
+          {open && <AskDetail block={block} />}
+          {error !== null && <div className="pcard__error">{error}</div>}
+        </StepIndent>
+      )}
+    </StepThread>
+  );
+}
+
+/** Figma 08: `Undo · Edit rules` at the row's right edge. */
+function RuleActions({ undo, onUndo, onEdit }: { undo: 'idle' | 'busy' | 'done'; onUndo: () => void; onEdit: () => void }) {
+  const busy = undo === 'busy';
+  return (
+    <>
+      {undo !== 'done' && (
+        <>
+          <button type="button" className="pdone__action" disabled={busy} aria-busy={busy || undefined} onClick={onUndo}>
+            {busy && <LoaderCaret />}
             Undo
           </button>
-        )}
-        {rule !== undefined && (
-          <button type="button" className="pdone__action" onClick={() => setPermissionsOpen(true)}>
-            Edit rules
-          </button>
-        )}
-      </div>
-      {open && (
-        <div className="pdone__detail">
-          <AskDetail block={block} />
-        </div>
+          <span aria-hidden="true">·</span>
+        </>
       )}
-      {error !== null && <div className="pcard__error">{error}</div>}
-    </div>
+      <button type="button" className="pdone__action" onClick={onEdit}>
+        Edit rules
+      </button>
+    </>
   );
 }

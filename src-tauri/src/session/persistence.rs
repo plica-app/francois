@@ -628,8 +628,11 @@ pub fn parse_session_record(rec: &Value, now: u64) -> Option<PersistedMeta> {
             .map(String::from),
         // An orchestrator's mode is the core's (FR-27): one saved before the
         // 2026-12-13 amendment as `default` loads as `auto`.
+        // FRAN-131 FR-5: a former epic orchestrator is an ordinary session, and
+        // asks before it acts: the mode it was saved with was the core's, never the user's choice.
         permission_mode: match &orch.1 {
             Some(_) => crate::orchestrator::PERMISSION_MODE,
+            None if crate::orchestrator::persist::conducted_an_epic(rec) => "default",
             None => rec
                 .get("permissionMode")
                 .and_then(|v| v.as_str())
@@ -881,52 +884,6 @@ pub fn load_persisted(app: &AppHandle) {
     for (id, cwd) in &watched {
         crate::diff::watch_session(app, id, cwd);
     }
-}
-
-/// core-architecture-fixes FR-9: hydrate every session's transcript on a
-/// background thread, one session at a time, emitting `session.meta` as each
-/// buffer lands. `Engine.sessions` is taken PER SESSION — never held across
-/// the loop — so a live session is never blocked waiting on this thread.
-///
-/// Edge case #6: a session interacted with before its transcript lands must
-/// not lose the buffer a live turn is building. If the session has left
-/// `idle` (a turn started) by the time this reaches it, hydration for that
-/// session is ABANDONED rather than merged — overwriting `block_buffer` here
-/// would clobber blocks the live turn already appended.
-pub fn spawn_transcript_hydration(app: AppHandle) {
-    std::thread::spawn(move || {
-        let engine = app.state::<Engine>();
-        let ids: Vec<String> = engine
-            .sessions
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .keys()
-            .cloned()
-            .collect();
-        for id in ids {
-            // The read itself needs no lock — it is a filesystem read keyed by
-            // session id, same as the old inline call.
-            let mut block_buffer = read_transcript(&app, &id); // FR-5/FR-8
-            let transcript_truncated = trim_transcript(&mut block_buffer, TRANSCRIPT_BUFFER_CAP);
-
-            let meta = {
-                let mut map = engine.sessions.lock().unwrap_or_else(|p| p.into_inner());
-                let Some(s) = map.get_mut(&id) else {
-                    continue; // removed before hydration reached it
-                };
-                if status::is_busy(&s.status) {
-                    // Edge case #6: abandon — a turn already started on this
-                    // session since boot (every persisted session loads as
-                    // `idle`, so leaving it means a real turn began).
-                    continue;
-                }
-                s.block_buffer = block_buffer;
-                s.transcript_truncated = transcript_truncated;
-                s.meta(&app)
-            };
-            emit(&app, SessionEvent::Meta { meta });
-        }
-    });
 }
 
 /// core-architecture-fixes FR-10: the on-disk transcript retention bound —
@@ -2864,7 +2821,7 @@ fn persisted_session_records(engine: &Engine) -> Vec<Value> {
     list
 }
 
-fn load_session_records(
+pub(super) fn load_session_records(
     engine: &Engine,
     list: Vec<Value>,
     known: &HashSet<String>,
@@ -2872,6 +2829,12 @@ fn load_session_records(
 ) -> Vec<(String, String)> {
     let mut watched: Vec<(String, String)> = Vec::new();
     let mut map = engine.sessions.lock().unwrap_or_else(|p| p.into_inner());
+    // FRAN-131 FR-5: the sessions that conducted an epic, by id.
+    let former_epics: HashSet<String> = list
+        .iter()
+        .filter(|rec| crate::orchestrator::persist::conducted_an_epic(rec))
+        .filter_map(|rec| rec.get("id").and_then(Value::as_str).map(String::from))
+        .collect();
     for rec in list {
         let now = now_ms();
         let retired = rec.get("agentRuntime").and_then(Value::as_str) == Some("pi");
@@ -3016,6 +2979,7 @@ fn load_session_records(
                 agent_order: Vec::new(),
                 agent_by_tool: HashMap::new(),
                 agent_by_task: HashMap::new(),
+                agents_stopped: Default::default(),
                 agent_steps: HashMap::new(),
                 agent_step_seq: HashMap::new(),
                 agent_inner_tools: HashMap::new(),
@@ -3025,6 +2989,7 @@ fn load_session_records(
                 agent_blocks_dropped: HashMap::new(),
                 block_buffer,
                 transcript_truncated,
+                transcript_pending: true,
                 plan: None,
                 // session-attachments FR-17: the file of every attachment still
                 // 'staged' is deleted right here, and the record dropped —
@@ -3088,6 +3053,13 @@ fn load_session_records(
     // orchestrator FR-24: no turn survives a restart, so every `active` step
     // fails and a fleet with queued steps loads paused.
     for s in map.values_mut() {
+        // FR-5: the child of a former epic orchestrator has no orchestrator any more.
+        if s.parent_id
+            .as_ref()
+            .is_some_and(|p| former_epics.contains(p))
+        {
+            s.parent_id = None;
+        }
         if let Some(f) = s.fleet.take() {
             s.fleet = Some(crate::orchestrator::persist::normalize_on_load(
                 f,

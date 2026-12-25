@@ -77,12 +77,30 @@ pub fn wsl_base_args(cwd: &str) -> Vec<String> {
     }
 }
 
+macro_rules! nvm_prelude {
+    () => {
+        r#"nvm_sh="${NVM_DIR:-$HOME/.nvm}/nvm.sh"; [ -s "$nvm_sh" ] && . "$nvm_sh" >/dev/null 2>&1; "#
+    };
+}
+
 /// The script for `wsl.exe --exec bash -lc <WSL_EXEC> _ <program> <args…>`:
 /// the distro's login-shell PATH, plus nvm when present (a login shell alone
 /// does not source it), then execs the positional args — never re-parsed by a
 /// shell, so user text stays one argv element. (Moved from `lsp/servers.rs`,
-/// code-editor-lsp FR-8, so cohorte's WSL spawns share it.)
-pub(crate) const WSL_EXEC: &str = r#"nvm_sh="${NVM_DIR:-$HOME/.nvm}/nvm.sh"; [ -s "$nvm_sh" ] && . "$nvm_sh" >/dev/null 2>&1; exec "$@""#;
+/// code-editor-lsp FR-8: every WSL spawn can share it.)
+pub(crate) const WSL_EXEC: &str = concat!(nvm_prelude!(), r#"exec "$@""#);
+
+/// `WSL_EXEC` for a long-running program the host must be able to end: killing `wsl.exe`
+/// does not reliably kill what it started in the distro, but it does close the piped stdin.
+/// The program (stdin closed) runs in its own process group, which is killed when the
+/// script's stdin reaches EOF; when the program exits first, the script exits with its
+/// status. The host must pipe stdin and keep it open for as long as the program should run.
+pub(crate) const WSL_EXEC_UNTIL_EOF: &str = concat!(
+    nvm_prelude!(),
+    r#"set -m; exec 3<&0; "$@" </dev/null 3<&- & child=$!; "#,
+    r#"(while read -r _; do :; done; kill -KILL -- "-$child") <&3 >/dev/null 2>&1 & watcher=$!; "#,
+    r#"exec 3<&-; wait "$child"; status=$?; kill -KILL -- "$watcher" "-$child" 2>/dev/null; exit "$status""#
+);
 
 /// Merge `entries` into an existing `WSLENV` value. A variable set on the
 /// Windows side does NOT cross `wsl.exe`'s boundary on its own; `WSLENV` is

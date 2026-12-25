@@ -59,8 +59,8 @@ would otherwise make exploitable.
 
 ## 3. User stories / flows
 
-1. A user installs `cohorte` via nvm and enables the `cohorte` extension. **Before:** all three
-   panels show `Need cohorte 2.5+ — cohorte not found in PATH`, though `cohorte 2.6.0` runs fine in
+1. A user installs `docker` via Homebrew and enables the `docker` extension. **Before:** all three
+   panels show `Need docker 20.10+ — docker not found in PATH`, though `docker 27.3.1` runs fine in
    a terminal. **After:** the panels render their rows, and the extension is detected for the
    project.
 2. A user configures a `log-tail` panel whose `process` source is a Homebrew-installed binary.
@@ -68,7 +68,7 @@ would otherwise make exploitable.
 3. A user opens a project with several extensions enabled. Detection fans out; the first provider
    call pays the one-time `$SHELL -ilc` cost (1–3s with a heavy `.zshrc`) **without** holding one of
    the four concurrency slots, and every later call reads the memoized value.
-4. A user clones a hostile repo containing `./cohorte` or `node_modules/.bin/cohorte`, and their
+4. A user clones a hostile repo containing `./docker` or `node_modules/.bin/docker`, and their
    login shell's `PATH` carries `.` or a relative entry. **After:** the relative entry is dropped
    from the override, so the bare `argv0` never resolves against the repo.
 
@@ -162,8 +162,8 @@ and `design_files` is omitted from the front-matter.
 - [x] FR-9 — non-regression: the child's environment stays limited to `ENV_ALLOWLIST`, overridden
       `PATH` included; no extra variable leaks through this path.
 - [x] FR-7 — the resolution call precedes `acquire_slot` in `run_capped` (readable in the diff).
-- [ ] Manual: with the `cohorte` extension enabled and `cohorte` installed under nvm, all three
-      panels render rows instead of `Need cohorte 2.5+ — cohorte not found in PATH`.
+- [ ] Manual: with the `docker` extension enabled and `docker` installed under Homebrew, all three
+      panels render rows instead of `Need docker 20.10+ — docker not found in PATH`.
 - [x] `specs/refactor-backlog.md` carries the `deferred:ext-path-resolution` item for generalizing
       the filter to the `claude` spawns.
 

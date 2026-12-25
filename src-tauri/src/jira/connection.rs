@@ -201,7 +201,7 @@ impl Connection {
         live.saved.token_saved_at = Some(saved_at);
         live.revision += 1;
         live.record(Ok(whoami));
-        self.service.cache.clear();
+        self.service.forget_lists();
     }
 
     /// The token file is gone (disconnect, remove): no request starts from here on.
@@ -211,7 +211,7 @@ impl Connection {
         live.saved.token_saved_at = None;
         live.revision += 1;
         live.record(Err(signed_out()));
-        self.service.cache.clear();
+        self.service.forget_lists();
     }
 
     /// Out of the registry: a probe still running has nobody to tell.
@@ -456,7 +456,6 @@ mod tests {
             client.transition("1", "2").unwrap_err(),
             client.add_comment("1", "x").unwrap_err(),
             client.add_worklog("1", 60, 0).unwrap_err(),
-            client.changelog("1", 0).unwrap_err(),
         ] {
             assert!(e.message.starts_with("acme: "), "{}", e.message);
             assert_eq!(e.detail.unwrap()["connectionId"], "c1");

@@ -128,8 +128,8 @@ describe('visibleExtensions', () => {
   });
 
   it('preserves registry order (FR-2/FR-10)', () => {
-    const list = [ext({ id: 'cohorte' }), ext({ id: 'git' }), ext({ id: 'docker' })];
-    expect(visibleExtensions(list, []).map((e) => e.id)).toEqual(['cohorte', 'git', 'docker']);
+    const list = [ext({ id: 'plugin' }), ext({ id: 'git' }), ext({ id: 'docker' })];
+    expect(visibleExtensions(list, []).map((e) => e.id)).toEqual(['plugin', 'git', 'docker']);
   });
 });
 
@@ -182,7 +182,7 @@ describe('error composition', () => {
   const err = (code: AppError['code'], detail?: unknown): AppError => ({ code, message: 'boom', detail });
 
   it('names each cause', () => {
-    expect(causeText(err('EXT_PROVIDER_MISSING', { argv0: 'cohorte' }))).toBe('cohorte not found on PATH');
+    expect(causeText(err('EXT_PROVIDER_MISSING', { argv0: 'acmectl' }))).toBe('acmectl not found on PATH');
     expect(causeText(err('EXT_PROVIDER_EXIT', { code: 1, stderr: 'nope' }))).toBe('exited 1');
     expect(causeText(err('EXT_PROVIDER_TIMEOUT'))).toBe('timed out after 10s');
     expect(causeText(err('EXT_OUTPUT_CAPPED'))).toBe('output exceeded 4 MiB');
@@ -197,28 +197,28 @@ describe('error composition', () => {
   });
 
   it('prefixes the declared minimum version when one exists (FR-26/FR-49)', () => {
-    expect(errorHeadline(err('EXT_PROVIDER_EXIT', { code: 1 }), 'cohorte ≥ 2.4.0')).toBe('needs cohorte ≥ 2.4.0 · exited 1');
+    expect(errorHeadline(err('EXT_PROVIDER_EXIT', { code: 1 }), 'acmectl ≥ 2.4.0')).toBe('needs acmectl ≥ 2.4.0 · exited 1');
     expect(errorHeadline(err('EXT_PROVIDER_EXIT', { code: 1 }), null)).toBe('exited 1');
   });
 
   it('sanitizes a hostile manifest-declared minVersionLabel before composing the headline', () => {
     // minVersionLabel is manifest free text — a tab or an embedded newline
     // must not survive into the rendered headline.
-    expect(errorHeadline(err('EXT_PROVIDER_EXIT', { code: 1 }), 'coh\torte\n≥ 2.4.0')).toBe('needs cohorte≥ 2.4.0 · exited 1');
+    expect(errorHeadline(err('EXT_PROVIDER_EXIT', { code: 1 }), 'acm\tectl\n≥ 2.4.0')).toBe('needs acmectl≥ 2.4.0 · exited 1');
   });
 
   it('surfaces the resolved command when the core sent one', () => {
-    expect(errorCommand(err('EXT_PROVIDER_EXIT', { command: 'cohorte panels health --json' }))).toBe(
-      'cohorte panels health --json',
+    expect(errorCommand(err('EXT_PROVIDER_EXIT', { command: 'acmectl panels health --json' }))).toBe(
+      'acmectl panels health --json',
     );
     expect(errorCommand(err('EXT_PROVIDER_EXIT', { command: 'git log' }))).toBe('git log');
     expect(errorCommand(err('EXT_PROVIDER_EXIT', { code: 1 }))).toBeNull();
   });
 
   it('falls back to argv0 for EXT_PROVIDER_MISSING when the core has no resolved command', () => {
-    expect(errorCommand(err('EXT_PROVIDER_MISSING', { argv0: 'cohorte' }))).toBe('cohorte');
-    expect(errorCommand(err('EXT_PROVIDER_MISSING', { argv0: 'cohorte', command: 'cohorte panels health' }))).toBe(
-      'cohorte panels health',
+    expect(errorCommand(err('EXT_PROVIDER_MISSING', { argv0: 'acmectl' }))).toBe('acmectl');
+    expect(errorCommand(err('EXT_PROVIDER_MISSING', { argv0: 'acmectl', command: 'acmectl panels health' }))).toBe(
+      'acmectl panels health',
     );
   });
 
@@ -227,8 +227,8 @@ describe('error composition', () => {
     // override or control character must not survive into what
     // ExtSectionError renders verbatim.
     expect(errorCommand(err('EXT_PROVIDER_EXIT', { command: 'git log‮evil.exe' }))).toBe('git logevil.exe');
-    expect(errorCommand(err('EXT_PROVIDER_MISSING', { argv0: 'coh‮orte' }))).toBe('cohorte');
-    expect(errorCommand(err('EXT_PROVIDER_TIMEOUT', { command: 'coh\torte\nrun' }))).toBe('cohorterun');
+    expect(errorCommand(err('EXT_PROVIDER_MISSING', { argv0: 'acm‮ectl' }))).toBe('acmectl');
+    expect(errorCommand(err('EXT_PROVIDER_TIMEOUT', { command: 'acm\tectl\nrun' }))).toBe('acmectlrun');
   });
 
   it('surfaces the truncated stderr of a non-zero exit (FR-24)', () => {
@@ -353,7 +353,7 @@ describe('panel fetch state', () => {
   it('carries key-value and stat-row payloads whole (FR-25)', () => {
     const kv = receivePanel(startPanelFetch(CLOSED_PANEL, 1, 'replace'), 1, {
       ok: true,
-      data: { primitive: 'key-value', rows: [{ key: 'pipeline', value: 'cohorte', tone: 'ok' }] },
+      data: { primitive: 'key-value', rows: [{ key: 'pipeline', value: 'acmectl', tone: 'ok' }] },
     });
     expect(kv.keyValue).toHaveLength(1);
     const st = receivePanel(startPanelFetch(CLOSED_PANEL, 1, 'replace'), 1, {

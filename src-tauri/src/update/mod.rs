@@ -42,7 +42,7 @@ use std::sync::Mutex;
 /// The npm package this app is published as.
 pub const PACKAGE: &str = "francois";
 /// `owner/repo` the release notes are read from (FR-3).
-pub const REPO: &str = "antoine-gmnz/francois";
+pub const REPO: &str = "plica-app/francois";
 /// FR-2: the npm registry — not GitHub — is the source of truth for the version,
 /// because it is exactly what `npm i -g francois@latest` will install.
 pub const REGISTRY_LATEST_URL: &str = "https://registry.npmjs.org/francois/latest";
@@ -193,7 +193,7 @@ mod tests {
                 "updateAvailable": true,
                 "method": "npm",
                 "notes": "### Fixes\n- a thing",
-                "notesUrl": "https://github.com/antoine-gmnz/francois/releases/tag/v0.16.0",
+                "notesUrl": "https://github.com/plica-app/francois/releases/tag/v0.16.0",
                 "command": "npm i -g francois@latest --allowed-scripts=francois",
                 "checkedAt": 1_700_000_000_000u64,
             })
