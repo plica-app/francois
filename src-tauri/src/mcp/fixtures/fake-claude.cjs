@@ -4,7 +4,8 @@
 // `<dir>/fake.json` says how to behave and is read again for every request (all keys optional):
 //   version      what `--version` prints, or "silent"
 //   servers      what `mcp_status` lists, as the CLI writes it; `.mcp.json` servers it started are added
-//   replies      { <subtype>: { after: ms } | { error, error_code } | "silent" | "exit" | { response } }
+//   replies      { <subtype>: { after: ms } | { error, error_code } | "silent" | "exit" }
+//                or { response }, in place of the usual one (the `after…` changes still apply)
 //   afterReconnect, afterAuthenticate, afterCallback, afterClearAuth
 //                { <server>: { status, … } }: what `mcp_status` says of a server from then on
 //   writeDelay   ms between the answer to `mcp_toggle` and its write, as the real CLI does
@@ -80,9 +81,8 @@ function run() {
     const now = scenario();
     const name = request.serverName;
     const change = (table) => Object.assign((changes[name] ??= {}), table?.[name]);
-    const success = (response) => answer(id, { subtype: 'success', response });
     const planned = now.replies?.[request.subtype];
-    if (planned?.response) return success(planned.response);
+    const success = (response) => answer(id, { subtype: 'success', response: planned?.response ?? response });
     if (name !== undefined && !list().some((s) => s.name === name)) {
       return answer(id, { subtype: 'error', error: `Server not found: ${name}` });
     }

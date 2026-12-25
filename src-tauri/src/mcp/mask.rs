@@ -223,8 +223,19 @@ pub fn launch_of(config: &Value) -> Option<String> {
     Some(command_line(command, &args_of(config)))
 }
 
-/// Every value of an entry that must not come back in an error the CLI words.
-fn secrets_of(config: &Value) -> Vec<String> {
+/// Every value of these entries that must not come back in an error the CLI words. All of them at
+/// once: one server's sentence may quote what belongs to another.
+pub fn secrets_of<'a>(configs: impl Iterator<Item = &'a Value>) -> Vec<String> {
+    let mut out: Vec<String> = configs.flat_map(entry_secrets).collect();
+    // Shorter ones would cut ordinary words out of the sentence.
+    out.retain(|s| s.chars().count() >= 4);
+    // The longest first: a shorter one may be a part of it.
+    out.sort_by_key(|s| std::cmp::Reverse(s.len()));
+    out.dedup();
+    out
+}
+
+fn entry_secrets(config: &Value) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for key in ["headers", "env"] {
         for v in config
@@ -259,17 +270,14 @@ fn secrets_of(config: &Value) -> Vec<String> {
         }
         state = next;
     }
-    // Shorter ones would cut ordinary words out of the sentence.
-    out.retain(|s| s.chars().count() >= 4);
-    out.sort_by_key(|s| std::cmp::Reverse(s.len()));
     out
 }
 
-/// FR-14: the CLI's own sentence as one line of plain text, without anything `config` keeps secret.
-pub fn error_text(text: &str, config: Option<&Value>) -> Option<String> {
+/// FR-14: the CLI's own sentence as one line of plain text, without any of `secrets`.
+pub fn error_text(text: &str, secrets: &[String]) -> Option<String> {
     let mut text = text.to_string();
-    for secret in config.map(secrets_of).unwrap_or_default() {
-        text = text.replace(&secret, MASK);
+    for secret in secrets {
+        text = text.replace(secret, MASK);
     }
     let plain: String = text
         .chars()
@@ -426,21 +434,21 @@ mod tests {
         });
         let raw = "bad canary-header,\ncanary-bearer canary-env (canary-client) canary-arg \
                    canary-joined at https://h.io/cb?code=canary\u{202e} <b>x</b>";
-        let line = error_text(raw, Some(&config)).unwrap();
+        let line = error_text(raw, &secrets_of([&config].into_iter())).unwrap();
         assert!(!line.contains("canary"), "{line}");
         assert!(!line.contains('\n') && !line.contains('\u{202e}'));
         assert!(line.contains("https://h.io/cb?code=") && line.contains("<b>x</b>"));
 
         assert_eq!(
-            error_text("x ".repeat(400).as_str(), None)
+            error_text("x ".repeat(400).as_str(), &[])
                 .unwrap()
                 .chars()
                 .count(),
             300
         );
-        assert_eq!(error_text(" \n", None), None);
+        assert_eq!(error_text(" \n", &[]), None);
         assert_eq!(
-            error_text("connection refused by the key server", None).as_deref(),
+            error_text("connection refused by the key server", &[]).as_deref(),
             Some("connection refused by the key server")
         );
     }

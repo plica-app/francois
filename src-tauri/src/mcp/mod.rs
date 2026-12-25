@@ -41,6 +41,8 @@ pub mod remove;
 pub mod rights;
 pub mod sign_in;
 pub mod sign_in_record;
+#[cfg(test)]
+mod sign_in_tests;
 pub mod sign_out;
 pub mod snapshot;
 #[cfg(test)]
@@ -640,7 +642,7 @@ fn json_of(detail: &impl Serialize) -> Value {
 }
 
 /// What a stub answers until its ticket lands.
-pub(crate) fn not_built(ticket: &str) -> AppError {
+pub fn not_built(ticket: &str) -> AppError {
     AppError::new(
         ErrorCode::McpError,
         format!("Not available yet ({ticket})."),

@@ -99,6 +99,7 @@ fn tools_of(server: &Value) -> Vec<McpTool> {
 /// `None` when the answer has no server list at all. A missing field never fails the read (FR-8).
 pub fn parse_status(response: &Value) -> Option<Vec<CliServer>> {
     let servers = response.get("mcpServers")?.as_array()?;
+    let secrets = mask::secrets_of(servers.iter().filter_map(|s| s.get("config")));
     let mut out: Vec<CliServer> = Vec::new();
     for server in servers {
         let Some(id) = text(server, "name") else {
@@ -114,7 +115,7 @@ pub fn parse_status(response: &Value) -> Option<Vec<CliServer>> {
             scope: scope_of(server, id),
             status: text(server, "status").unwrap_or_default().to_string(),
             error_code: text(server, "error_code").map(str::to_string),
-            error: text(server, "error").and_then(|e| mask::error_text(e, config)),
+            error: text(server, "error").and_then(|e| mask::error_text(e, &secrets)),
             transport: transport_of(text(server, "transport"), config),
             launch: url.map(mask::address).or_else(|| {
                 config

@@ -257,6 +257,7 @@ impl Hub {
         for context in all.iter().filter(|c| c.spec.account_id == account_id) {
             let process = lock(&context.state).process.take();
             if let Some(process) = process {
+                self.publish_files(context, None, McpNotice::NoAnswer);
                 process.close();
             }
         }

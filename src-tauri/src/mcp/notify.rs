@@ -50,7 +50,8 @@ fn reaches(
     everywhere || files::main_root(from) == files::main_root(other)
 }
 
-/// The sessions' half: their new state, and the events to send. A turn in progress is left alone.
+/// The sessions' half: their new state, and the events to send. A turn in
+/// progress is not interrupted: its row changes, its process does not.
 pub fn update_sessions(
     engine: &session::Engine,
     from: &ContextSpec,

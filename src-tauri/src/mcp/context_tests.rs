@@ -567,6 +567,25 @@ fn a_sign_in_is_reported_and_listed_until_it_ends() {
     assert_eq!(phases, 2);
 }
 
+#[test]
+fn removing_an_account_ends_its_process_and_whoever_waits_for_it() {
+    let w = World::new();
+    w.fake(json!({ "servers": [{ "name": "a", "status": "pending", "scope": "user" }] }));
+    let hub = w.hub();
+    let context = hub.context(w.spec());
+    let waiting = {
+        let (hub, context) = (hub.hub.clone(), context.clone());
+        std::thread::spawn(move || hub.reconnect(&context, "a"))
+    };
+    eventually(|| w.requests("mcp_status") >= 2);
+    hub.close_account("acc");
+    let started = Instant::now();
+    assert_eq!(reason(&waiting.join().unwrap().unwrap_err()), "unavailable");
+    assert!(started.elapsed() < Duration::from_secs(5));
+    eventually(|| all_ended(&w));
+    assert_eq!(context.snapshot().unwrap().source, McpSource::Files);
+}
+
 /// FR-17: secrets everywhere the CLI puts them, and in every file.
 #[test]
 fn no_secret_leaves_the_core() {
@@ -584,17 +603,10 @@ fn no_secret_leaves_the_core() {
         "repo/.mcp.json",
         &json!({ "mcpServers": { "p": http, "q": stdio } }),
     );
-    let http_echo = "canary-header canary-key canary-client at https://h.io/?key=canary-query";
-    let stdio_echo = "canary-arg canary-eq canary-env";
-    let echo = format!("{http_echo} {stdio_echo}");
-    let row = |name: &str, scope: &str, config: &Value| {
-        let error = if config == &http {
-            http_echo
-        } else {
-            stdio_echo
-        };
-        json!({ "name": name, "status": "failed", "scope": scope, "error": error, "config": config })
-    };
+    // One sentence that quotes everybody's values, whichever server it is about.
+    let echo = "canary-header canary-key canary-client canary-arg canary-eq canary-env at \
+                https://h.io/?key=canary-query";
+    let row = |name: &str, scope: &str, config: &Value| json!({ "name": name, "status": "failed", "scope": scope, "error": echo, "config": config });
     w.fake(json!({ "servers": [
         row("h", "user", &http), row("l", "local", &http),
         row("plugin:x:y", "dynamic", &http), row("s", "user", &stdio),
