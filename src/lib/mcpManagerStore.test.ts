@@ -223,6 +223,20 @@ describe('cancelling', () => {
     expect(calls[calls.length - 1]).toEqual({ cmd: 'mcp_sign_in_cancel', input: { signInId: 's-linear', reason: 'accountChanged' } });
   });
 
+  it('still learns why it ended once the page watches the other account', async () => {
+    const stop = await watching();
+    emit({ type: 'signIn', signIn: signIn('linear', 'waiting') });
+    const cancelled = m.cancelMcpSignIn(target, 'linear', 'accountChanged');
+    stop();
+    replies.mcp_watch = ok({ watchId: 'w2', snapshot: snapshot(1, undefined, { contextId: 'c2' }) });
+    m.watchMcp(other, () => {});
+    await cancelled;
+    await flush();
+    emit({ type: 'signIn', signIn: signIn('linear', 'ended', { reason: 'accountChanged' }) });
+    expect(mine('linear')).toMatchObject({ phase: 'ended', reason: 'accountChanged' });
+    expect(m.signInsOf(state(), other)).toEqual({});
+  });
+
   it('does nothing to one that is over', async () => {
     await watching();
     emit({ type: 'signIn', signIn: signIn('linear', 'connected') });

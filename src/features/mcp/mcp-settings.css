@@ -264,4 +264,15 @@
     flex-direction: column;
     align-items: flex-start;
   }
+  .mcps-account__menu {
+    right: auto;
+    left: 0;
+  }
+  .mcps-filters .tab-group {
+    flex-flow: wrap;
+    flex-shrink: 1;
+  }
+  .mcps-summary {
+    white-space: normal;
+  }
 }

@@ -15,6 +15,7 @@ import {
   cancelMcpSignIn,
   decideMcpServer,
   reconnectMcpServer,
+  serverKey,
   setMcpServerEnabled,
   startMcpSignIn,
   targetKey,
@@ -63,6 +64,9 @@ type McpWindow =
   | { kind: 'clientId'; serverId: string; serverName: string }
   | { kind: 'form'; mode: McpServerFormMode };
 
+/** The sign-ins begun on this page, by `serverKey`: changing account stops them (FR-40), even after a visit elsewhere. */
+const started = new Set<string>();
+
 const NOTHING_CARRIED = { target: null, servers: [] as string[] };
 
 export default function McpServersPage({ project, accounts, account, target, onPickAccount }: McpServersPageProps): JSX.Element {
@@ -72,9 +76,7 @@ export default function McpServersPage({ project, accounts, account, target, onP
   const [open, setOpen] = useState<McpWindow | null>(null);
   const [details, setDetails] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  /** The sign-ins this page started for the account shown: changing account stops them (FR-40). */
-  const started = useRef(new Set<string>());
-  /** Those it stopped, still explained by 82d on the rows of the account shown now. */
+  /** The sign-ins a change of account stopped, still explained by 82d on the rows of the account shown now. */
   const [carried, setCarried] = useState<{ target: McpTarget | null; servers: string[] }>(NOTHING_CARRIED);
   const carriedActivity = useMcpActivity(carried.target);
   const page = useRef<HTMLDivElement>(null);
@@ -88,7 +90,6 @@ export default function McpServersPage({ project, accounts, account, target, onP
     setActionError(null);
   }, [key]);
   useEffect(() => {
-    started.current.clear();
     setCarried(NOTHING_CARRIED);
     setOpen(null);
   }, [project?.id]);
@@ -119,10 +120,18 @@ export default function McpServersPage({ project, accounts, account, target, onP
   // The button that was pressed is often gone once it has worked, at once or with a later list: the
   // focus then stays on its row, or goes to the filter when the row has left too.
   const lastRow = useRef<string | null>(null);
-  const noteFocus = (e: { target: EventTarget }) => {
-    const el = e.target as Element;
-    if (!el.closest('[role="dialog"]')) lastRow.current = el.closest<HTMLElement>('[data-server]')?.dataset.server ?? null;
-  };
+  useEffect(() => {
+    const note = (e: Event) => {
+      const el = e.target instanceof Element ? e.target : null;
+      if (!el?.closest('[role="dialog"]')) lastRow.current = el?.closest<HTMLElement>('[data-server]')?.dataset.server ?? null;
+    };
+    document.addEventListener('focusin', note);
+    document.addEventListener('mousedown', note);
+    return () => {
+      document.removeEventListener('focusin', note);
+      document.removeEventListener('mousedown', note);
+    };
+  }, []);
   useEffect(() => {
     const serverId = lastRow.current;
     if (serverId === null || open || details !== null) return;
@@ -151,12 +160,12 @@ export default function McpServersPage({ project, accounts, account, target, onP
 
   const signIn = (serverId: string, serverName: string) => {
     if (!target) return;
-    signInStarted(serverId);
+    signInStarted(target, serverId);
     void startMcpSignIn(target, serverId);
     setOpen({ kind: 'signIn', target, serverId, serverName });
   };
-  const signInStarted = (serverId: string) => {
-    started.current.add(serverId);
+  const signInStarted = (on: McpTarget, serverId: string) => {
+    started.add(serverKey(on, serverId));
     setCarried((c) => ({ ...c, servers: c.servers.filter((id) => id !== serverId) }));
   };
 
@@ -184,14 +193,10 @@ export default function McpServersPage({ project, accounts, account, target, onP
 
   const pickAccount = (id: AccountId) => {
     if (target) {
-      const stopping = [...started.current].filter((serverId) => {
-        const { signIn: mine, request } = activity(serverId);
-        return signInInProgress(mine, request);
-      });
+      const stopping = [...waiting].filter((serverId) => started.has(serverKey(target, serverId)));
       for (const serverId of stopping) void cancelMcpSignIn(target, serverId, 'accountChanged');
       setCarried({ target, servers: stopping });
     }
-    started.current.clear();
     onPickAccount(id);
   };
 
@@ -235,7 +240,7 @@ export default function McpServersPage({ project, accounts, account, target, onP
   }
 
   return (
-    <div ref={page} className="mcps-page" onFocus={noteFocus} onMouseDown={noteFocus}>
+    <div ref={page} className="mcps-page">
       <SettingsHeader
         crumbs={[project?.name ?? 'Project', 'MCP servers']}
         title="MCP servers"
@@ -366,7 +371,7 @@ export default function McpServersPage({ project, accounts, account, target, onP
         wsl={project?.defaults.runtime === 'wsl'}
         restartTarget={actions?.signIn ? target : null}
         onRestart={(next) => {
-          signInStarted(serverId);
+          signInStarted(next, serverId);
           setOpen({ kind: 'signIn', target: next, serverId, serverName });
         }}
         onNeedsClientId={actions?.edit ? () => setOpen({ kind: 'clientId', serverId, serverName }) : undefined}
