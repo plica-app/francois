@@ -748,6 +748,8 @@ fn the_real_claude_signs_in_the_same_way() {
                 .scrubbed_env(None)
                 .env("HOME", &home)
                 .env("USERPROFILE", &home)
+                .env("HOMEDRIVE", "")
+                .env("HOMEPATH", &home)
                 .env("APPDATA", &home)
                 .env("LOCALAPPDATA", &home)
                 .env("DISABLE_AUTOUPDATER", "1")
@@ -763,6 +765,8 @@ fn the_real_claude_signs_in_the_same_way() {
 
     let sign_in = rig.sign_in("linear", Browser::Approves);
     rig.connects(&sign_in.id);
+    // The token went to the disposable config. Only its presence is checked.
+    assert!(rig.w.path("config/.credentials.json").is_file());
     let turn = rig.next_turn("linear");
     assert_eq!((turn.status.as_str(), turn.tools.len()), ("connected", 1));
     eventually(|| rig.status("linear") == (McpManagerStatus::Connected, McpAuth::SignedIn));
