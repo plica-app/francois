@@ -7,7 +7,7 @@
 
 use francois::{
     account, caller_identity, cli, cohorte, diagnostics, diff, dnd, editor, extensions, github,
-    lsp, permissions, profiles, project, registry_signal, session, shell, update, usage, vsx,
+    lsp, mcp, permissions, profiles, project, registry_signal, session, shell, update, usage, vsx,
     window,
 };
 
@@ -65,6 +65,8 @@ fn main() {
         .manage(std::sync::Arc::new(francois::jira::JiraState::default()))
         // Read-only ticket list; its streams start in `.setup()`, after the registries load.
         .manage(cohorte::CohorteState::default())
+        // mcp-manager: one `claude` per open list, started by the page and never at boot.
+        .manage(mcp::app::McpState::default())
         .setup(|app| {
             diagnostics::install_panic_log(app.handle());
             // core-architecture-wave3 FR-9: the crate root is the one place that
@@ -83,7 +85,11 @@ fn main() {
             // Same wiring, the other direction: removing an account repoints the
             // sessions bound to it, and `account` no longer names `session` to
             // say so.
-            account::register_removal_observers(vec![Box::new(session::SessionAccountObserver)]);
+            mcp::app::start(app.handle());
+            account::register_removal_observers(vec![
+                Box::new(session::SessionAccountObserver),
+                Box::new(mcp::notify::AccountObserver::new(app.handle())),
+            ]);
             // pr-142 §9: the same inversion once more — removing a profile
             // clears the project defaults naming it, and `profiles` no longer
             // names `project` to say so.
@@ -247,11 +253,31 @@ fn main() {
             session::mcp_registry,
             session::mcp_list,
             session::mcp_detail,
-            session::mcp_reconnect,
-            session::mcp_detach,
-            session::mcp_attach,
+            mcp::commands::mcp_reconnect,
+            mcp::remove::mcp_detach,
+            mcp::edit::mcp_attach,
             session::mcp_approvals,
             session::mcp_decide,
+            // mcp-manager: a project's servers with no session open.
+            mcp::commands::mcp_watch,
+            mcp::commands::mcp_unwatch,
+            mcp::commands::mcp_refresh,
+            mcp::commands::mcp_server_page,
+            mcp::commands::mcp_reconnect_server,
+            mcp::commands::mcp_decide_server,
+            mcp::commands::mcp_trust_folder,
+            mcp::toggle::mcp_set_enabled,
+            mcp::sign_in::mcp_sign_in,
+            mcp::sign_in::mcp_sign_in_open,
+            mcp::sign_in::mcp_sign_in_copy_link,
+            mcp::sign_in::mcp_sign_in_finish,
+            mcp::sign_in::mcp_sign_in_cancel,
+            mcp::sign_out::mcp_sign_out,
+            mcp::probe::mcp_probe_address,
+            mcp::edit::mcp_add_server,
+            mcp::edit::mcp_edit_form,
+            mcp::edit::mcp_update_server,
+            mcp::remove::mcp_remove_server,
             // claude-project-health: folder trust diagnostics.
             session::session_project_health,
             session::session_context_breakdown,
@@ -379,6 +405,7 @@ fn main() {
                 session::kill_model_probes();
                 // Every `cohorte watch` runs in its own process group: nothing else ends it.
                 cohorte::stop_all(app);
+                mcp::app::stop_all(app); // the list and sign-in processes, each given 2 s
                 session::kill_all(app);
                 // remote-control: the hosts are real interactive `claude`
                 // processes — leaking them leaves remote sessions live on the

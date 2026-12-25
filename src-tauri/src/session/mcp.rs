@@ -12,7 +12,7 @@ use tauri::{AppHandle, Manager, State};
 //
 // v1 note: Claude Code connects MCP servers when it runs a turn in the project
 // cwd (reported via system.init → mcp.update). `attach`/`detach` write the
-// project-scope `.mcp.json`; `reconnect` re-flags `connecting`. The real
+// project-scope `.mcp.json`; `reconnect` lives in the `mcp` domain. The real
 // connection state resolves on the session's next turn. The panel shows
 // project-scope servers merged with the last runtime status.
 
@@ -364,45 +364,116 @@ pub fn mcp_detail(
     ok(o)
 }
 
-#[tauri::command(async)]
-pub fn mcp_reconnect(
-    app: AppHandle,
-    engine: State<'_, Engine>,
-    session_id: String,
-    name: String,
-) -> IpcResult<Option<()>> {
-    if let Some(native) = adapter::session_adapter(&engine, &session_id).and_then(|a| {
-        a.resource(
-            &app,
-            &engine,
-            &session_id,
-            ResourceRequest::McpReconnect(name.clone()),
-        )
-    }) {
-        return match native {
-            Ok(_) => ok(None),
-            Err(error) => error.into(),
-        };
-    }
+// ---------- what the `mcp` domain may see and change of a session (mcp-manager FR-11, FR-19) ----------
 
-    if let Err((code, msg)) = engine.require_capability(&session_id, "mcp") {
-        return err(code, msg);
+/// Where a session runs, and the servers it has heard of.
+pub struct McpSessionRow {
+    pub id: String,
+    pub cwd: String,
+    pub account_id: String,
+    pub runtime: String,
+    pub distro: Option<String>,
+    /// Driven by Claude Code itself.
+    pub claude: bool,
+    pub servers: Vec<String>,
+}
+
+fn mcp_row(s: &Session) -> McpSessionRow {
+    McpSessionRow {
+        id: s.id.clone(),
+        cwd: s.cwd.clone(),
+        account_id: s.account_id.clone(),
+        runtime: s.runtime.clone(),
+        distro: s.worktree_distro.clone(),
+        claude: s.agent_runtime == AgentRuntime::ClaudeCode,
+        servers: s.mcp.keys().cloned().collect(),
     }
-    let Some(info) = engine.with_session_mut(&session_id, |s| {
-        let info = connecting_info(&name);
-        s.mcp.insert(name.clone(), info.clone());
-        info
-    }) else {
-        return err(ErrorCode::SessionNotFound, "no such session");
-    };
-    emit(
-        &app,
-        SessionEvent::McpUpdate {
+}
+
+pub fn mcp_session(engine: &Engine, session_id: &str) -> Option<McpSessionRow> {
+    engine.with_session(session_id, mcp_row)
+}
+
+pub fn mcp_sessions(engine: &Engine) -> Vec<McpSessionRow> {
+    engine.sessions_guard().values().map(mcp_row).collect()
+}
+
+pub fn mcp_server(engine: &Engine, session_id: &str, name: &str) -> Option<McpServerInfo> {
+    engine.with_session(session_id, |s| s.mcp.get(name).cloned())?
+}
+
+pub fn mcp_server_info(
+    name: &str,
+    status: &str,
+    tool_count: Option<u32>,
+    error_message: Option<String>,
+) -> McpServerInfo {
+    McpServerInfo {
+        name: name.to_string(),
+        status: status.into(),
+        tool_count,
+        error_message,
+        scope: None,
+    }
+}
+
+/// Record a server's state and return the event to send. `None`: the session is gone.
+pub fn set_mcp_server(
+    engine: &Engine,
+    session_id: &str,
+    info: McpServerInfo,
+) -> Option<SessionEvent> {
+    engine.with_session_mut(session_id, |s| {
+        // Read from the files each time (`approval_status`): kept here, it would outlive a decision.
+        if matches!(info.status.as_str(), "pending" | "rejected") {
+            s.mcp.remove(&info.name);
+        } else {
+            s.mcp.insert(info.name.clone(), info.clone());
+        }
+    })?;
+    Some(SessionEvent::McpUpdate {
+        session_id: session_id.to_string(),
+        server: info,
+    })
+}
+
+/// `mcp_reconnect` for a runtime with its own inventory. `None`: the `mcp` domain answers.
+pub fn native_mcp_reconnect(
+    app: &AppHandle,
+    engine: &Engine,
+    session_id: &str,
+    name: &str,
+) -> Option<Result<(), AppError>> {
+    let native = adapter::session_adapter(engine, session_id).and_then(|a| {
+        a.resource(
+            app,
+            engine,
             session_id,
-            server: info,
-        },
-    );
-    ok(None)
+            ResourceRequest::McpReconnect(name.to_string()),
+        )
+    });
+    if let Some(native) = native {
+        return Some(native.map(|_| ()));
+    }
+    let refused = engine.require_capability(session_id, "mcp").err();
+    refused.map(|(code, msg)| Err(AppError::new(code, msg)))
+}
+
+/// Sessions as (id, cwd, account, servers heard of).
+#[cfg(test)]
+pub fn mcp_engine_with(rows: &[(&str, &str, &str, &[&str])]) -> Engine {
+    let engine = Engine::default();
+    for (id, cwd, account_id, servers) in rows {
+        let mut session = testutil::test_session();
+        session.id = id.to_string();
+        session.cwd = cwd.to_string();
+        session.account_id = account_id.to_string();
+        for name in *servers {
+            session.mcp.insert(name.to_string(), connecting_info(name));
+        }
+        engine.sessions_guard().insert(id.to_string(), session);
+    }
+    engine
 }
 
 #[tauri::command(async)]
