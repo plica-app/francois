@@ -96,7 +96,7 @@ pub fn launch_settings(held: &[String]) -> String {
 }
 
 /// Missing or blank → `None`. A leading BOM is accepted, as the CLI does.
-fn read_object(path: &Path) -> Result<Option<Value>, ()> {
+pub(super) fn read_object(path: &Path) -> Result<Option<Value>, ()> {
     let bytes = match std::fs::read(path) {
         Ok(bytes) => bytes,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),

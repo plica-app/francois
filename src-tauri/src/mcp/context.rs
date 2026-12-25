@@ -20,6 +20,7 @@ use super::{
     McpTool, McpWatch,
 };
 use crate::ipc::AppError;
+use crate::process_util::CommandBuilder;
 use std::collections::HashMap;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant};
@@ -261,6 +262,11 @@ impl Hub {
                 process.close();
             }
         }
+    }
+
+    /// A `claude` for this folder and account that is not a control process.
+    pub fn command(&self, spec: &ContextSpec, launch: &Launch) -> CommandBuilder {
+        (self.launcher)(spec, launch)
     }
 
     pub fn emit(&self, event: McpEvent) {
