@@ -113,41 +113,145 @@ fn has_variable(text: &str) -> bool {
     })
 }
 
-/// Stricter than the launch line's mask, which hides every query value: `?project=abc` may be shared.
+/// Words that say what a value is about, not that it is a secret: `--auth-mode`, `--key-file`.
+const DESCRIBES: [&str; 18] = [
+    "mode", "type", "url", "uri", "file", "path", "dir", "method", "provider", "host", "port",
+    "server", "name", "ttl", "timeout", "limit", "scheme", "endpoint",
+];
+
+/// The mask looks for `key` or `auth` anywhere in a name, which costs nothing. A refusal reads whole
+/// words: `--keyspace`, `--author` and `--max-tokens` hold no secret.
+fn names_a_secret(name: &str) -> bool {
+    if !mask::is_secret_name(name) {
+        return false;
+    }
+    let mut spaced = String::new();
+    let mut lower = false;
+    for c in name.chars() {
+        if c.is_ascii_uppercase() && lower {
+            spaced.push('-');
+        }
+        lower = c.is_ascii_lowercase();
+        spaced.push(c.to_ascii_lowercase());
+    }
+    let words: Vec<&str> = spaced
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    if matches!(words.first(), Some(&("no" | "max" | "min")))
+        || words.last().is_some_and(|w| DESCRIBES.contains(w))
+    {
+        return false;
+    }
+    let ends = [
+        "key",
+        "keys",
+        "token",
+        "tokens",
+        "secret",
+        "secrets",
+        "password",
+        "passwd",
+        "passphrase",
+        "credential",
+        "credentials",
+    ];
+    words.iter().any(|word| {
+        matches!(*word, "pass" | "auth" | "authorization") || ends.iter().any(|e| word.ends_with(e))
+    })
+}
+
+/// A long run of mixed letters and digits, as tokens have. `mcp-server-postgres16-extended` has none.
+fn looks_random(text: &str) -> bool {
+    text.split(|c: char| !c.is_alphanumeric()).any(|run| {
+        let word = run.trim_end_matches(|c: char| c.is_ascii_digit());
+        run.chars().count() > 8
+            && run.chars().any(|c| c.is_ascii_digit())
+            && word.chars().any(char::is_alphabetic)
+            // A word and its version or year, `postgres16`, is still a word.
+            && (run.len() - word.len() > 4 || !word.chars().all(char::is_alphabetic))
+    })
+}
+
+/// Text the mask would hide for its length alone, put out of its sight.
+fn without_long_names(text: &str) -> &str {
+    if text.is_empty() || text.contains(['@', ':']) || looks_random(text) {
+        text
+    } else {
+        "x"
+    }
+}
+
+/// Narrower than the launch line's mask, which hides every query value: `?project=abc` may be shared.
 fn address_has_secret(url: &str) -> bool {
     let (rest, fragment) = url.split_once('#').unwrap_or((url, ""));
     let (rest, query) = rest.split_once('?').unwrap_or((rest, ""));
-    let opaque = |value: &str| mask::address(&format!("https://h/{value}")).contains(mask::MASK);
-    let path: Vec<&str> = rest.split('/').filter(|s| !has_variable(s)).collect();
+    let opaque = |value: &str| {
+        let value = without_long_names(value);
+        mask::address(&format!("https://h/{value}")).contains(mask::MASK)
+    };
+    let path: Vec<&str> = rest
+        .split('/')
+        .filter(|s| !has_variable(s))
+        .map(without_long_names)
+        .collect();
     mask::address(&path.join("/")).contains(mask::MASK)
         || opaque(fragment)
         || query.split('&').any(|pair| {
             let (name, value) = pair.split_once('=').unwrap_or(("", pair));
-            !value.is_empty()
-                && !has_variable(value)
-                && (mask::is_secret_name(name) || opaque(value))
+            !value.is_empty() && !has_variable(value) && (names_a_secret(name) || opaque(value))
         })
 }
 
+fn is_shareable_address(text: &str) -> bool {
+    (text.starts_with("http://") || text.starts_with("https://")) && !address_has_secret(text)
+}
+
+/// One word of the line, with what may be shared put out of the mask's sight.
+fn shareable(word: &str) -> String {
+    let Some(at) = word
+        .find(['=', ':'])
+        .filter(|_| !is_shareable_address(word))
+    else {
+        return match word {
+            _ if is_shareable_address(word) => "x".into(),
+            _ if word.starts_with('-') && mask::is_secret_name(word) && !names_a_secret(word) => {
+                "--x".into()
+            }
+            _ if word.starts_with('-') => word.into(),
+            _ => without_long_names(word).into(),
+        };
+    };
+    let (name, rest) = (&word[..at], &word[at + 1..]);
+    let name = match names_a_secret(name) || !mask::is_secret_name(name) {
+        true => name,
+        false => "x",
+    };
+    let value = match is_shareable_address(rest) && !names_a_secret(name) {
+        true => "x",
+        false => without_long_names(rest),
+    };
+    format!("{name}{}{value}", &word[at..=at])
+}
+
 fn command_has_secret(program: &str, args: &[String]) -> bool {
-    let mut shown: Vec<&str> = Vec::new();
+    let simple = |arg: &str| {
+        let words: Vec<String> = arg.split_whitespace().map(shareable).collect();
+        words.join(" ")
+    };
+    let mut shown: Vec<String> = Vec::new();
     for arg in args {
         if has_variable(arg) {
             // `--token ${TOKEN}`: the flag has nothing left to hide.
             if shown.last().is_some_and(|flag| flag.starts_with('-')) {
                 shown.pop();
             }
-        } else if (arg.starts_with("http://") || arg.starts_with("https://"))
-            && !arg.contains(char::is_whitespace)
-            && !address_has_secret(arg)
-            && !shown.last().is_some_and(|flag| mask::is_secret_name(flag))
-        {
-            // An ordinary address: its query is not a reason to refuse it.
         } else {
-            shown.push(arg);
+            shown.push(simple(arg));
         }
     }
-    mask::command_line(program, &shown).contains(mask::MASK)
+    let shown: Vec<&str> = shown.iter().map(String::as_str).collect();
+    mask::command_line(&simple(program), &shown).contains(mask::MASK)
 }
 
 /// Would this definition put a secret in the address or the command line? `mcp_attach` has no scope
@@ -648,6 +752,39 @@ mod tests {
                 true,
             ),
             ("command", "npx srv postgresql://u:canary@h/db", true),
+            // A name that only looks like one is no reason to refuse.
+            ("command", "srv --auth-mode oauth --keyspace main", false),
+            ("command", "srv --max-tokens 4096 --author me", false),
+            ("command", "srv --key-file=/etc/id.pem --no-auth", false),
+            (
+                "command",
+                "npx mcp-server-postgres16-extended-edition",
+                false,
+            ),
+            ("command", "srv --url=https://h.io/mcp?project=abc", false),
+            (
+                "command",
+                "npx mcp-remote https://h.io/mcp?author=me",
+                false,
+            ),
+            (
+                "url",
+                "https://h.io/mcp-server-for-the-2026-roadmap/mcp?author=me",
+                false,
+            ),
+            ("command", "srv --apiKey canary", true),
+            ("command", "srv --auth-token canary", true),
+            ("command", "SECRET_KEY_BASE=canary srv", true),
+            ("command", "sh -c \"API_KEY=canary srv\"", true),
+            (
+                "command",
+                "srv --auth-mode sk-canary-0a1b2c3d4e5f6a7b8c9d",
+                true,
+            ),
+            ("command", "srv 3f2b8c1e-9d4a-4c7b-8e6f-1a2b3c4d5e6f", true),
+            ("command", "srv --url=https://u:canary@h.io", true),
+            ("command", "srv --token https://h.io/canary", true),
+            ("url", "https://h.io/mcp?accessToken=canary", true),
         ] {
             let d = if key == "url" {
                 define(json!({ "transport": "http", "url": value, "headers": [] }))

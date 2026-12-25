@@ -321,11 +321,15 @@ pub fn update(
     ];
     let mut done = Updated {
         changed: None,
-        sign_in_lost: definition::identity_changed(&entry.config, &next),
+        // Storing a secret goes through `claude mcp remove`, which erases the token.
+        sign_in_lost: secret.is_some() || definition::identity_changed(&entry.config, &next),
         starts: !off.contains(&server.status),
     };
     if next == entry.config && secret.is_none() {
         return Ok(done);
+    }
+    if secret.is_some() {
+        client_secret::account_file_reads(spec)?;
     }
 
     end_sign_ins(context, server_id, cancel);

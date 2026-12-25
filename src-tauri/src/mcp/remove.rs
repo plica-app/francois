@@ -92,8 +92,8 @@ pub fn remove(
     let declared = files::read(spec);
     let (server, entry) = locate(&snapshot, &declared, server_id, |a| a.remove)?;
     let place = Place::of(spec, entry);
-    // Claude Code replaces a file it cannot read; Francois does not let it.
     read(&place.file)?;
+    client_secret::account_file_reads(spec)?;
 
     end_sign_ins(context, server_id, cancel);
     sign_out_first(hub, context, &server);
@@ -328,6 +328,26 @@ mod tests {
             "{ nope"
         );
         assert_eq!(w.recorded("mcp").len(), 1);
+    }
+
+    #[test]
+    fn a_shared_server_waits_for_the_accounts_file_to_be_readable() {
+        let w = World::new();
+        let shared = json!({ "mcpServers": { "x": { "command": "x" } } });
+        w.write("repo/.mcp.json", &shared);
+        w.fake(json!({ "servers": [{ "name": "x", "status": "connected", "scope": "project" }] }));
+        let hub = w.hub();
+        let context = hub.context(w.spec());
+        hub.watch(&context);
+        w.write_text("config/.claude.json", "{ nope");
+        assert_eq!(
+            reason(remove(&hub, &context, "x", &|_| {}).unwrap_err()),
+            "unreadableFile"
+        );
+        let account = std::fs::read_to_string(w.path("config/.claude.json")).unwrap();
+        assert_eq!(account, "{ nope");
+        assert_eq!(w.read("repo/.mcp.json"), shared);
+        assert!(w.recorded("mcp").is_empty());
     }
 
     #[test]

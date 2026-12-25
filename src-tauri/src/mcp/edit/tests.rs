@@ -286,7 +286,8 @@ fn a_client_secret_is_handed_over_and_never_written() {
     let done = update(&hub, &context, "crm", &again, &|_| {}).unwrap();
     assert_eq!(
         (done.changed, done.sign_in_lost),
-        (Some(McpScope::User), false)
+        (Some(McpScope::User), true),
+        "`claude mcp remove` erased the token"
     );
     assert_eq!(w.read("config/.claude.json")["mcpServers"]["crm"], entry);
     assert_eq!(w.recorded("clientSecret").len(), 2);

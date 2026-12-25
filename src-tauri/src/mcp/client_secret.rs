@@ -5,8 +5,8 @@
 
 use super::context::{ContextSpec, Hub};
 use super::launch::Launch;
-use super::write::Locked;
-use super::{mask, McpErrorDetail, McpScope};
+use super::write::{read, Locked};
+use super::{files, mask, McpErrorDetail, McpScope};
 use crate::ipc::AppError;
 use crate::process_util::CommandBuilder;
 use serde_json::{Map, Value};
@@ -79,6 +79,12 @@ pub fn scope_word(scope: McpScope) -> &'static str {
     }
 }
 
+/// Every `claude mcp` loads the account's file, whatever the scope, and replaces it when it cannot read
+/// it. To be asked before any of them runs.
+pub fn account_file_reads(spec: &ContextSpec) -> Result<(), AppError> {
+    files::claude_json(spec).map_or(Ok(()), |path| read(&path).map(|_| ()))
+}
+
 /// `claude mcp remove`: the entry, the token and the client secret.
 pub fn remove(hub: &Hub, spec: &ContextSpec, scope: McpScope, name: &str) -> Ran {
     let mut args = vec!["remove", "-s", scope_word(scope)];
@@ -135,7 +141,7 @@ pub fn store(
 ) -> Result<(), AppError> {
     let scope = file.place.scope;
     let folder = file.place.folder_spec(spec);
-    // Claude Code replaces a file it cannot read; Francois does not let it.
+    account_file_reads(spec)?;
     if file.get(name)?.is_some() != original.is_some() {
         return Err(McpErrorDetail::CliFailed.into_error());
     }
@@ -235,6 +241,19 @@ mod tests {
             let text = std::fs::read_to_string(&place.file).unwrap();
             assert!(!text.contains("canary-secret"));
         }
+    }
+
+    #[test]
+    fn no_command_runs_while_the_accounts_file_is_unreadable() {
+        let w = World::new();
+        w.fake(json!({}));
+        w.write_text("config/.claude.json", "{ nope");
+        let entry = json!({ "type": "http", "url": "https://h.io", "oauth": { "clientId": "id" } });
+        let error = store_in(&w, McpScope::Project, None, &entry).unwrap_err();
+        assert_eq!(error.detail.unwrap()["reason"], "unreadableFile");
+        let account = std::fs::read_to_string(w.path("config/.claude.json")).unwrap();
+        assert_eq!(account, "{ nope");
+        assert!(w.recorded("mcp").is_empty());
     }
 
     #[test]
