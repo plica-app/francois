@@ -3,7 +3,7 @@ import { cohorteDetail, cohorteSnapshot } from './cohorte-fixtures';
 
 const STEPS = ['ticket', 'plan', 'build', 'review', 'verify', 'ship', 'merge'];
 /** The one ticket whose read fails in the demo. */
-const UNREADABLE = 'ORB-433';
+const UNREADABLE = 'newer-cohorte';
 
 describe('demo ticket details', () => {
   it('has one per ticket of the list, with the seven steps in order and an ask where one is listed', () => {

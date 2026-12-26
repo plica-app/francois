@@ -2,12 +2,15 @@ import { describe, expect, it } from 'vitest';
 import type { CohorteSnapshot, CohorteTicketRow } from '../../../contract/cohorte-tickets';
 import {
   askLabel,
+  askTooltip,
   badgeLabel,
   badgeTitle,
   cohorteList,
   headerScope,
   isTicket,
+  rowDetail,
   rowFigure,
+  rowName,
   rowStateKind,
   rowTone,
   toggleLane,
@@ -171,6 +174,77 @@ describe('row', () => {
       'done',
       'idle',
     ]);
+  });
+});
+
+const checkpoint = (over: Partial<CohorteTicketRow> = {}) => need('a', { ask: 'checkpoint', state: 'autopilot', ...over });
+
+describe('checkpoint wording', () => {
+  it('says checkpoint 1 and 3 in fixed words, with no detail after them', () => {
+    const one = checkpoint({ checkpoint: 1, detail: 'Plan written' });
+    const three = checkpoint({ checkpoint: 3, detail: 'All checks green' });
+    expect(askLabel(one)).toBe('Checkpoint 1 · the plan is ready');
+    expect(askLabel(three)).toBe('Checkpoint 3 · ready to ship');
+    expect(rowDetail(one)).toBeNull();
+    expect(rowDetail(three)).toBeNull();
+  });
+
+  it('keeps the fixed words’ reason as their tooltip', () => {
+    expect(askTooltip(checkpoint({ checkpoint: 1, detail: 'Plan written' }))).toBe('Plan written');
+    expect(askTooltip(checkpoint({ checkpoint: 3, detail: 'All checks green' }))).toBe('All checks green');
+    expect(askTooltip(checkpoint({ checkpoint: 2, detail: 'Does not converge' }))).toBeUndefined();
+    expect(askTooltip(checkpoint({ detail: 'Stopped' }))).toBeUndefined();
+    expect(askTooltip(need('a', { detail: 'x' }))).toBeUndefined();
+  });
+
+  it('quotes Cohorte at checkpoint 2, when there is a reason', () => {
+    const two = checkpoint({ checkpoint: 2, detail: 'Does not converge' });
+    expect(askLabel(two)).toBe('Checkpoint 2');
+    expect(rowDetail(two)).toBe('Does not converge');
+    expect(rowDetail(checkpoint({ checkpoint: 2 }))).toBeNull();
+  });
+
+  it('guesses no number when Cohorte gives none', () => {
+    expect(askLabel(checkpoint({ detail: 'Stopped' }))).toBe('Checkpoint');
+    expect(rowDetail(checkpoint({ detail: 'Stopped' }))).toBe('Stopped');
+    expect(rowDetail(checkpoint())).toBeNull();
+  });
+
+  it('stays violet at every checkpoint', () => {
+    expect(([1, 2, 3] as const).map((n) => rowTone(checkpoint({ checkpoint: n })))).toEqual(['attention', 'attention', 'attention']);
+  });
+
+  it('draws the detail of the other waits as before, and of no other row', () => {
+    expect(rowDetail(need('a', { ask: 'question', detail: 'Which mode?' }))).toBe('Which mode?');
+    expect(rowDetail(row('c', { detail: 'ignored' }))).toBeNull();
+  });
+});
+
+describe('row name', () => {
+  it('is the tracker key when there is one, else the id', () => {
+    expect(rowName(row('retry-webhooks', { key: 'FRAN-133' }))).toBe('FRAN-133');
+    expect(rowName(row('retry-webhooks'))).toBe('retry-webhooks');
+  });
+});
+
+describe('state word', () => {
+  it('is not drawn when it repeats the group’s name, whatever its case', () => {
+    expect(askLabel(row('a', { lane: 'backlog', state: 'backlog' }))).toBeNull();
+    expect(askLabel(row('a', { lane: 'done', state: 'Done' }))).toBeNull();
+    expect(askLabel(row('a', { lane: 'done', state: 'done', pr: 4 }))).toBeNull();
+    expect(askLabel(row('a', { lane: 'running', state: 'RUNNING' }))).toBeNull();
+  });
+
+  it('is not drawn when blank', () => {
+    expect(askLabel(row('a', { state: '  ' }))).toBeNull();
+    expect(askLabel(row('a', { state: '' }))).toBeNull();
+  });
+
+  it('stays when it adds something', () => {
+    expect(askLabel(row('a', { lane: 'backlog', state: 'discussion' }))).toBe('discussion');
+    expect(askLabel(row('a', { lane: 'done', state: 'rejected' }))).toBe('rejected');
+    expect(askLabel(row('a', { lane: 'done', state: 'abandoned' }))).toBe('abandoned');
+    expect(askLabel(row('a', { state: 'autopilot' }))).toBe('autopilot');
   });
 });
 

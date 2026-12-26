@@ -1,7 +1,7 @@
 ---
 feature_id: see-where-a-ticket-stands-and-what-it-asks-of-me
 title: See where a ticket stands and what it asks of me
-status: shipped
+status: in-review
 branch: feat/see-where-a-ticket-stands-and-what-it-asks-of-me
 created: 2026-12-25
 migrations: false
@@ -316,3 +316,7 @@ this spec wins on content and scope.
 - **Migration down:** none.
 
 ## Remediation
+
+### 2026-12-26 · merge of origin/main
+
+- 2026-12-26 — 1 finding (merge conflicts, and demo ticket details still keyed by the old sample ids), all fixed

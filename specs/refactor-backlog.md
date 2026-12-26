@@ -3,6 +3,7 @@
 User authorized a complete Codex feature audit and fixes. Preserve native account isolation, actual protocol behavior, and distinguish deterministic from live validation.
 
 ## frontend
+- [ ] LOW · src/features/cohorte/cohorte.css:190 · quality · check a *Lead waits for your reply* row with a detail, all projects, 400px column; if the key is cut or the detail's ellipsis clipped, add `flex-shrink: 0` to a keyed `.cohorte-row__id` and keep the detail's `12ch` minimum for checkpoint details only · deferred:read-at-a-glance-what-each-cohorte-ticket-asks-o
 
 - [x] CRITICAL · src/lib/runtimeCapability.ts:69 · bug · Reconcile Codex capabilities with the native supported ceiling and add tests for enabled native features and disconnected requests.
 - [x] CRITICAL · src/features/permissions/PermissionsModal.tsx:41 · bug · Separate native approval replies from Claude persistent rules editing; gate the palette and Git auto-approval setting on actual support.

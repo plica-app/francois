@@ -188,7 +188,8 @@
   white-space: nowrap;
   font: var(--type-small);
 }
-/* The detail gives way first, then the id; what is asked stays whole. */
+/* What is asked stays whole. The detail gives way first down to its minimum width, then the name:
+   a long name cannot hide why a ticket waits. */
 .cohorte-row__id {
   flex: 0 1 auto;
   min-width: 6ch;
@@ -218,7 +219,7 @@
 }
 .cohorte-row__detail {
   flex: 1 1000 0;
-  min-width: 0;
+  min-width: 12ch;
 }
 .cohorte-row__figure {
   flex-shrink: 0;
