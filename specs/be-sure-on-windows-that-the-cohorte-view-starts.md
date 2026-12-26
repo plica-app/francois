@@ -1,12 +1,12 @@
 ---
 feature_id: be-sure-on-windows-that-the-cohorte-view-starts
 title: Be sure on Windows that the Cohorte view starts, stops and leaves nothing running
-status: frozen
+status: shipped
 branch: feat/be-sure-on-windows-that-the-cohorte-view-starts
 created: 2026-12-26
 migrations: false
-reviewed_base:
-reviewed_digest:
+reviewed_base: e294b9a391324f273f7e7583c26d9bbf86c7490b
+reviewed_digest: c669e064382ac958
 design_files: []
 ---
 
@@ -147,16 +147,16 @@ No new screen, and no design file. The header keeps its layout, style and toolti
 
 ## 9. Acceptance criteria / DoD
 
-- [ ] C1 — On Windows, a check starts the stand-in through `cohorte.cmd`, reads tickets from it, and fails if the list or the number waiting is wrong
-- [ ] C2 — On Windows, quitting (`stop_all`) and removing the last Cohorte project each leave no process of the stand-in, and the check fails when one is left
-- [ ] C2 — On Windows, a supervised child runs nothing before it is in its job object
-- [ ] C3 — For a WSL project, the folder in the project's settings is the one Cohorte receives, whatever the login profile exports; checked on both systems
-- [ ] C4 — The header shows `~\code\clinic` for `C:\Users\ada\code\clinic`, and macOS and Linux paths under the home are shortened as before
-- [ ] C5 — The Windows jobs of `ci.yml` run these checks and are green, with the run's URL in §10; only the four tests named in §2 stay Unix-only in `src-tauri/src/cohorte/`
-- [ ] No file under `contract/` changes
-- [ ] Each surface's tests (TDD) green
-- [ ] `npm run quality`, `npm test` and `cargo test` green
-- [ ] User-facing copy in English
+- [x] C1 — On Windows, a check starts the stand-in through `cohorte.cmd`, reads tickets from it, and fails if the list or the number waiting is wrong
+- [x] C2 — On Windows, quitting (`stop_all`) and removing the last Cohorte project each leave no process of the stand-in, and the check fails when one is left
+- [x] C2 — On Windows, a supervised child runs nothing before it is in its job object
+- [x] C3 — For a WSL project, the folder in the project's settings is the one Cohorte receives, whatever the login profile exports; checked on both systems
+- [x] C4 — The header shows `~\code\clinic` for `C:\Users\ada\code\clinic`, and macOS and Linux paths under the home are shortened as before
+- [x] C5 — The Windows jobs of `ci.yml` run these checks and are green, with the run's URL in §10; only the four tests named in §2 stay Unix-only in `src-tauri/src/cohorte/`
+- [x] No file under `contract/` changes
+- [x] Each surface's tests (TDD) green
+- [x] `npm run quality`, `npm test` and `cargo test` green
+- [x] User-facing copy in English
 
 ## 10. Assumptions & open questions
 
@@ -176,9 +176,10 @@ No new screen, and no design file. The header keeps its layout, style and toolti
 - A Cohorte folder in one distribution for a project in another is not handled, as today.
 - The home comparison is case-sensitive, as on the other screens.
 
-**Windows run:** not done (2026-12-26). The gate denied `git add` in the background build run, so nothing was
-committed or pushed and `ci.yml` was not started. The Windows-only code has not been compiled or run; C1, C2 and
-C5 are unproven. §6 (lead) steps 1–4 remain. Expected `cohorte::` tests on Windows: 41.
+**Windows run:** done (2026-12-26), green on the four `ci.yml` jobs, on commit `70ff2d4e`:
+https://github.com/plica-app/francois/actions/runs/51949098987. 42 `cohorte::` tests passed on Windows
+(read from the `rust (windows-latest)` log). `origin/main` was merged afterwards (`95a32b3b`, #320, which also
+touches `cohorte/`); that merge commit has no Windows run of its own.
 
 ## Rollback
 
