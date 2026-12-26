@@ -1,6 +1,7 @@
-//! The `cohorte` domain (contract/cohorte-tickets.ts): a read-only list of the tickets Cohorte
-//! handles, fed by `cohorte watch --json` alone, and one ticket read on demand. Nothing of
-//! Cohorte's is opened or saved.
+//! The `cohorte` domain (contract/cohorte-tickets.ts): the list of the tickets Cohorte handles,
+//! fed by `cohorte watch --json` alone, one ticket read on demand, and what the user asks of it.
+//! Nothing of Cohorte's is opened or saved.
+//!  * act      — take, pause, resume, stop.
 //!  * read     — the one short command for the chosen ticket.
 //!  * detail   — its answer, as the contract's types.
 //!  * flow     — the steps and where the ticket stands.
@@ -13,6 +14,7 @@
 //!  * elsewhere — the other account that keeps a project's tickets.
 //!  * commands — the Tauri surface and the app wiring.
 
+mod act;
 mod command;
 mod commands;
 mod detail;

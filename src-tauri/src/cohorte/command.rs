@@ -16,47 +16,41 @@ const PRIVATE_DIR: &str = "FRANCOIS_COHORTE_DIR";
 /// read another one.
 const WINDOWS_FOLDER: &str = r#"export CLAUDE_CONFIG_DIR="${FRANCOIS_COHORTE_DIR:?}"; unset FRANCOIS_COHORTE_DIR; exec "$@""#;
 
+/// A read is ended when Francois stops wanting it; an action is the ticket's work and is not
+/// (FR-4). Only a read removes an inherited `COHORTE_RUN_ID` (SEC-4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Kind {
+    Read,
+    Action,
+}
+
 pub(super) fn watch_command(key: &GroupKey) -> CommandBuilder {
-    cohorte_command(key, &WATCH.map(String::from))
+    command(Kind::Read, key, &WATCH.map(String::from))
 }
 
 /// [`watch_command`], given the command that starts the resolved `cohorte` on this host.
 #[cfg(test)]
 pub(super) fn watch_command_with(key: &GroupKey, native: CommandBuilder) -> CommandBuilder {
-    cohorte_command_with(key, &WATCH.map(String::from), native)
+    command_with(Kind::Read, key, &WATCH.map(String::from), native)
 }
 
-/// Any `cohorte` run of a group. FR-3: argv only, `cohorte`'s stdin closed, `COHORTE_RUN_ID`
-/// removed; FR-2 for `CLAUDE_CONFIG_DIR`.
-pub(super) fn cohorte_command(key: &GroupKey, args: &[String]) -> CommandBuilder {
-    cohorte_command_with(key, args, spawn(program()))
+/// Any `cohorte` run of a group. FR-3: argv only, `cohorte`'s stdin closed; FR-2 for
+/// `CLAUDE_CONFIG_DIR`.
+pub(super) fn command(kind: Kind, key: &GroupKey, args: &[String]) -> CommandBuilder {
+    command_with(kind, key, args, spawn(program()))
 }
 
-/// [`cohorte_command`], given the command that starts the resolved `cohorte` on this host. A WSL
-/// run does not use it: the distro finds its own.
-fn cohorte_command_with(key: &GroupKey, args: &[String], native: CommandBuilder) -> CommandBuilder {
+/// [`command`], given the command that starts the resolved `cohorte` on this host. A WSL run does
+/// not use it: the distro finds its own.
+pub(super) fn command_with(
+    kind: Kind,
+    key: &GroupKey,
+    args: &[String],
+    native: CommandBuilder,
+) -> CommandBuilder {
     let folder = key.folder.as_deref();
     let command = match key.distro.as_deref() {
-        Some(distro) => {
-            // Piped and held open: its EOF is what ends the program inside the distro.
-            let command = spawn("wsl.exe")
-                .args(wsl_args(distro, folder, args))
-                .stdin(Stdio::piped());
-            let command = command.configure(|c| {
-                c.env_remove(CONFIG_DIR);
-            });
-            // A Windows folder crosses the boundary through WSLENV (`/p` translates it).
-            match windows_folder(folder) {
-                Some(dir) => command.env(PRIVATE_DIR, dir).env(
-                    "WSLENV",
-                    crate::wsl::merge_wsl_env(
-                        std::env::var("WSLENV").ok().as_deref(),
-                        &[&format!("{PRIVATE_DIR}/up")],
-                    ),
-                ),
-                None => command,
-            }
-        }
+        Some(distro) => wsl_command(kind, distro, folder, args),
         None => {
             let command = native.args(args);
             match folder {
@@ -67,9 +61,50 @@ fn cohorte_command_with(key: &GroupKey, args: &[String], native: CommandBuilder)
             }
         }
     };
-    command.configure(|c| {
-        c.env_remove(RUN_ID);
+    command.configure(|c| match kind {
+        Kind::Read => {
+            c.env_remove(RUN_ID);
+        }
+        // A group of its own, which nothing of Francois's ever signals.
+        Kind::Action => {
+            #[cfg(unix)]
+            std::os::unix::process::CommandExt::process_group(c, 0);
+        }
     })
+}
+
+fn wsl_command(kind: Kind, distro: &str, folder: Option<&str>, args: &[String]) -> CommandBuilder {
+    let command = spawn("wsl.exe")
+        .args(wsl_args(kind, distro, folder, args))
+        .configure(|c| {
+            c.env_remove(CONFIG_DIR);
+        });
+    // What crosses into the distro is named in WSLENV (`/p` translates a path).
+    let mut crossing = Vec::new();
+    let command = match kind {
+        // Piped and held open: its EOF is what ends the program inside the distro.
+        Kind::Read => command.stdin(Stdio::piped()),
+        Kind::Action => {
+            crossing.push(format!("{RUN_ID}/u"));
+            command
+        }
+    };
+    let command = match windows_folder(folder) {
+        Some(dir) => {
+            crossing.push(format!("{PRIVATE_DIR}/up"));
+            command.env(PRIVATE_DIR, dir)
+        }
+        None => command,
+    };
+    if crossing.is_empty() {
+        return command;
+    }
+    let crossing: Vec<&str> = crossing.iter().map(String::as_str).collect();
+    let inherited = std::env::var("WSLENV").ok();
+    command.env(
+        "WSLENV",
+        crate::wsl::merge_wsl_env(inherited.as_deref(), &crossing),
+    )
 }
 
 /// On Windows an npm CLI is a `.cmd` shim, which a bare name does not find. Resolved on every
@@ -89,21 +124,22 @@ fn windows_folder(folder: Option<&str>) -> Option<&str> {
 }
 
 /// The `wsl.exe` argv running `cohorte <command>` inside `distro`.
-pub(super) fn wsl_args(distro: &str, folder: Option<&str>, command: &[String]) -> Vec<String> {
-    let mut args: Vec<String> = [
-        "-d",
-        distro,
-        "--exec",
-        "bash",
-        "-lc",
-        crate::wsl::WSL_EXEC_UNTIL_EOF,
-        "_",
-        "env",
-        "-u",
-        RUN_ID,
-    ]
-    .map(String::from)
-    .to_vec();
+pub(super) fn wsl_args(
+    kind: Kind,
+    distro: &str,
+    folder: Option<&str>,
+    command: &[String],
+) -> Vec<String> {
+    let script = match kind {
+        Kind::Read => crate::wsl::WSL_EXEC_UNTIL_EOF,
+        Kind::Action => crate::wsl::WSL_EXEC,
+    };
+    let mut args: Vec<String> = ["-d", distro, "--exec", "bash", "-lc", script, "_", "env"]
+        .map(String::from)
+        .to_vec();
+    if kind == Kind::Read {
+        args.extend(["-u", RUN_ID].map(String::from));
+    }
     match folder {
         None => args.extend(["-u".into(), CONFIG_DIR.into()]),
         // A folder inside a distro, in that distro's own dialect.
@@ -145,7 +181,55 @@ mod tests {
     }
 
     fn wsl_watch_args(distro: &str, folder: Option<&str>) -> Vec<String> {
-        wsl_args(distro, folder, &WATCH.map(String::from))
+        wsl_args(Kind::Read, distro, folder, &WATCH.map(String::from))
+    }
+
+    fn action(key: &GroupKey) -> CommandBuilder {
+        command(Kind::Action, key, &["take".to_string()])
+    }
+
+    #[test]
+    fn an_action_keeps_an_inherited_run_id() {
+        let env = action(&GroupKey::new(Some("/cfg"), None)).env_overrides();
+        assert_eq!(value(&env, "CLAUDE_CONFIG_DIR"), Some(&Some("/cfg".into())));
+        assert_eq!(value(&env, "COHORTE_RUN_ID"), None);
+        let env = action(&GroupKey::new(None, None)).env_overrides();
+        assert_eq!(value(&env, "CLAUDE_CONFIG_DIR"), Some(&None));
+        assert_eq!(value(&env, "COHORTE_RUN_ID"), None);
+    }
+
+    #[test]
+    fn an_action_inside_wsl_is_not_tied_to_francois() {
+        let args = |folder| wsl_args(Kind::Action, "Ubuntu", folder, &["take".to_string()]);
+        assert_eq!(
+            args(None)[..],
+            [
+                "-d",
+                "Ubuntu",
+                "--exec",
+                "bash",
+                "-lc",
+                crate::wsl::WSL_EXEC,
+                "_",
+                "env",
+                "-u",
+                "CLAUDE_CONFIG_DIR",
+                "cohorte",
+                "take"
+            ]
+        );
+        assert!(!args(Some("C:\\cfg")).contains(&"COHORTE_RUN_ID".to_string()));
+        // An inherited run id has to be named to cross into the distro.
+        for folder in [None, Some("C:\\cfg")] {
+            let env = action(&GroupKey::new(folder, Some("Ubuntu"))).env_overrides();
+            assert_eq!(value(&env, "COHORTE_RUN_ID"), None);
+            let wslenv = value(&env, "WSLENV").cloned().flatten().unwrap();
+            assert!(wslenv.split(':').any(|e| e == "COHORTE_RUN_ID/u"));
+            assert_eq!(
+                wslenv.split(':').any(|e| e == "FRANCOIS_COHORTE_DIR/up"),
+                folder.is_some()
+            );
+        }
     }
 
     #[test]

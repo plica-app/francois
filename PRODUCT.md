@@ -86,6 +86,10 @@ There are no accounts, roles or permissions inside Francois: it is a single-pers
 - See which project's Cohorte tickets cannot be read and why, while the other projects' tickets stay.
 - Read a project's Cohorte tickets with the account that keeps them, in one click.
 - See, among the tickets that need you, that a Cohorte ticket is lost because the process driving it is gone.
+- Take a Cohorte ticket from the backlog, and see which tickets it depends on are not finished.
+- Pause a running Cohorte ticket when its current stage ends, and change your mind while the pause is pending.
+- Stop a running Cohorte ticket at once, after a confirmation.
+- Read why a Cohorte ticket cannot be taken, paused or stopped.
 
 
 ### Accounts and usage

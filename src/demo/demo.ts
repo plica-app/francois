@@ -61,7 +61,8 @@ import {
   githubRerunDemo,
   githubStepLogFor,
 } from './github-fixtures';
-import { cohorteDetail, cohorteSnapshot } from './cohorte-fixtures';
+import type { CohorteActRequest } from '../../contract/cohorte-tickets';
+import { cohorteAct, cohorteDemoState, cohorteDetail, cohorteSnapshot, type CohorteDemoState } from './cohorte-fixtures';
 
 // Every guard here and at the call sites tests the `__FRANCOIS_DEMO__` literal
 // DIRECTLY, never an exported `DEMO` const. Vite's `define` substitutes the
@@ -165,6 +166,9 @@ let demoShells: Record<string, ShellInfo[]> = {};
 let demoShellSeq = 0;
 // orchestrator: the demo orchestrators' fleets and configs (orchestrator-fixtures.ts).
 let orch: OrchestratorDemoState | null = null;
+// cohorte: where the demo's actions have left its tickets; made on first use, like the rest.
+let acted: CohorteDemoState | null = null;
+const cohorteState = () => (acted ??= cohorteDemoState());
 
 const find = (id: string) => sessions.find((s) => s.id === id);
 
@@ -269,9 +273,15 @@ function route(cmd: string, a: Args): unknown {
       // simply never appears here.
       return ok({ projects: PROJECTS, groups: [] });
     case 'cohorte_tickets':
-      return ok(cohorteSnapshot());
+      return ok(cohorteSnapshot(cohorteState()));
     case 'cohorte_ticket':
-      return cohorteDetail(String(a?.projectId), String(a?.id));
+      return cohorteDetail(String(a?.projectId), String(a?.id), cohorteState());
+    case 'cohorte_act': {
+      const state = cohorteState();
+      const response = cohorteAct(state, a as unknown as CohorteActRequest);
+      if (response.ok) emit('francois://cohorte/event', { type: 'cohorte.snapshot', snapshot: cohorteSnapshot(state) });
+      return response;
+    }
     // The SESSION welcome header's repo facts — a plausible repo, so the capture
     // shows the header populated rather than half-empty.
     case 'project_repo_brief':
