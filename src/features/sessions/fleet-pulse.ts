@@ -19,12 +19,17 @@ export interface PulseSegment {
   band: SessionState;
 }
 
-export function fleetPulse(nodes: readonly RosterStateNode[], unseen: UnseenTurns): PulseSegment[] {
+export function fleetPulse(
+  nodes: readonly RosterStateNode[],
+  unseen: UnseenTurns,
+  /** The waiting Cohorte tickets in view: they need you too. */
+  tickets: readonly unknown[] = [],
+): PulseSegment[] {
   const of = (state: SessionState) => nodes.find((n) => n.state === state)?.sessions ?? [];
   const idle = of('idle');
   const fresh = idle.filter((s) => unseen[s.id]).length;
   return [
-    { key: 'attention', count: of('attention').length, label: 'needs you', band: 'attention' },
+    { key: 'attention', count: of('attention').length + tickets.length, label: 'needs you', band: 'attention' },
     { key: 'running', count: of('running').length, label: 'running', band: 'running' },
     { key: 'fresh', count: fresh, label: 'new', band: 'idle' },
     { key: 'idle', count: idle.length - fresh, label: 'idle', band: 'idle' },
