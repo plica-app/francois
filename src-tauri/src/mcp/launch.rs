@@ -8,6 +8,8 @@ pub enum Launch<'a> {
     Version,
     /// A control process, with this `--settings` (FR-5).
     Control(&'a str),
+    /// `claude mcp …`: it edits Claude Code's own files and ends. No secret goes in these arguments.
+    Mcp(&'a [&'a str]),
 }
 
 impl Launch<'_> {
@@ -24,6 +26,10 @@ impl Launch<'_> {
                 "--settings",
                 settings,
             ],
+            Launch::Mcp(args) => {
+                let args = std::iter::once(&"mcp").chain(*args);
+                return args.map(|a| a.to_string()).collect();
+            }
         };
         args.iter().map(|a| a.to_string()).collect()
     }
@@ -53,7 +59,7 @@ pub fn claude_command(spec: &ContextSpec, launch: &Launch) -> CommandBuilder {
         .envs(env);
     match launch {
         Launch::Version => command,
-        Launch::Control(_) => command.current_dir(&spec.folder),
+        Launch::Control(_) | Launch::Mcp(_) => command.current_dir(&spec.folder),
     }
 }
 

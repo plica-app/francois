@@ -201,7 +201,7 @@ impl World {
                 );
                 match launch {
                     Launch::Version => command,
-                    Launch::Control(_) => command.current_dir(&spec.folder),
+                    Launch::Control(_) | Launch::Mcp(_) => command.current_dir(&spec.folder),
                 }
             }),
             Box::new(move |event| {
