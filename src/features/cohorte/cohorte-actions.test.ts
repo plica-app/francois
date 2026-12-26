@@ -16,7 +16,7 @@ const detail = (over: Partial<CohorteTicketDetail> = {}): CohorteTicketDetail =>
   ...over,
 });
 const row = (id: string, over: Partial<CohorteTicketRow> = {}): CohorteTicketRow => ({ id, projectId: 'p', title: id, lane: 'running', state: 'x', ...over });
-const snapshot = (...tickets: CohorteTicketRow[]): CohorteSnapshot => ({ planned: true, projects: [], tickets });
+const snapshot = (...tickets: CohorteTicketRow[]): CohorteSnapshot => ({ planned: true, projects: [], tickets, talks: [] });
 const running = snapshot(row('t'));
 
 describe('the block of §8', () => {

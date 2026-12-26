@@ -61,7 +61,15 @@ import {
   githubRerunDemo,
   githubStepLogFor,
 } from './github-fixtures';
-import type { CohorteActRequest, CohorteAnswerRequest, CohorteDecision } from '../../contract/cohorte-tickets';
+import type {
+  CohorteActRequest,
+  CohorteAnswerRequest,
+  CohorteDecision,
+  CohorteDropTalkRequest,
+  CohorteReplyTalkRequest,
+  CohorteStartTalkRequest,
+} from '../../contract/cohorte-tickets';
+import { cohorteDemoAdvance, cohorteDemoDrop, cohorteDemoReply, cohorteDemoStart } from './cohorte-talk-fixtures';
 import { cohorteAct, cohorteAnswer, cohorteDemoState, cohorteDetail, cohorteSnapshot, type CohorteDemoState } from './cohorte-fixtures';
 import { cohorteDemoDecide, cohorteDemoShell, cohorteDemoTerminal } from './cohorte-terminal-demo';
 
@@ -172,6 +180,27 @@ let orch: OrchestratorDemoState | null = null;
 // cohorte: where the demo's actions have left its tickets; made on first use, like the rest.
 let acted: CohorteDemoState | null = null;
 const cohorteState = () => (acted ??= cohorteDemoState());
+
+const emitCohorte = () => emit('francois://cohorte/event', { type: 'cohorte.snapshot', snapshot: cohorteSnapshot(cohorteState()) });
+
+/** A conversation command, then the product owner's next move a moment later. */
+function cohorteDemoTalk(cmd: string, a: Args): unknown {
+  const state = cohorteState();
+  const response =
+    cmd === 'cohorte_start_talk'
+      ? cohorteDemoStart(state, a as unknown as CohorteStartTalkRequest)
+      : cmd === 'cohorte_reply_talk'
+        ? cohorteDemoReply(state, a as unknown as CohorteReplyTalkRequest)
+        : cohorteDemoDrop(state, a as unknown as CohorteDropTalkRequest);
+  if (!response.ok) return response;
+  emitCohorte();
+  const runId = response.data?.runId ?? String(a?.runId);
+  setTimeout(() => {
+    cohorteDemoAdvance(state, runId);
+    emitCohorte();
+  }, 2500);
+  return response;
+}
 
 const find = (id: string) => sessions.find((s) => s.id === id);
 
@@ -292,6 +321,10 @@ function route(cmd: string, a: Args): unknown {
       if (response.ok) emit('francois://cohorte/event', { type: 'cohorte.snapshot', snapshot: cohorteSnapshot(state) });
       return response;
     }
+    case 'cohorte_start_talk':
+    case 'cohorte_reply_talk':
+    case 'cohorte_drop_talk':
+      return cohorteDemoTalk(cmd, a);
     case 'cohorte_decide':
       return cohorteDemoDecide(String(a?.projectId), String(a?.id), a?.decision as CohorteDecision);
     // The SESSION welcome header's repo facts — a plausible repo, so the capture

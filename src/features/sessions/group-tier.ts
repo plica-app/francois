@@ -10,7 +10,7 @@
 // groups — this feature restores it, nested inside every state band rather
 // than replacing it.
 
-import type { CohorteTicketRow } from '../../../contract/cohorte-tickets';
+import type { CohorteRowItem } from '../../lib/cohorte-rows';
 import type { ProjectId, SessionMeta } from '../../../contract/common';
 import type { ProjectGroup, ProjectMeta } from '../../../contract/projects';
 import type { RosterFold } from './idle-fold';
@@ -53,7 +53,7 @@ export interface RosterGroupTier {
   /** FRAN-69: this tier's `N older` row (IDLE only). */
   fold?: RosterFold | null;
   /** The waiting Cohorte tickets of this group's projects, after its sessions. */
-  tickets?: CohorteTicketRow[];
+  tickets?: CohorteRowItem[];
 }
 
 /**

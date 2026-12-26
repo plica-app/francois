@@ -1,8 +1,9 @@
-//! `francois:cohorte:tickets`, `check`, `ticket`, `act`, `answer`, `decide`, the event, and the app
-//! wiring (start, refresh, stop).
+//! `francois:cohorte:tickets`, `check`, `ticket`, `act`, `answer`, `decide`, `startTalk`,
+//! `replyTalk`, `dropTalk`, the event, and the app wiring (start, refresh, stop).
 
 use super::act::{self, Acting, CohorteAction};
 use super::answer::{self, CohorteAnswer};
+use super::ask;
 use super::command::Host;
 use super::decide::{CohorteDecision, CohorteTerminal, Found, Offer, Shells};
 use super::elsewhere::Candidate;
@@ -13,6 +14,7 @@ use super::{
 };
 use crate::ipc::{err, ok, AppError, ErrorCode, IpcResult};
 use crate::shell::ShellOwner;
+use serde::Serialize;
 use std::collections::BTreeMap;
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, OnceLock};
@@ -107,9 +109,7 @@ pub async fn cohorte_act(
     id: String,
     action: CohorteAction,
 ) -> IpcResult<()> {
-    let found = app
-        .try_state::<CohorteState>()
-        .and_then(|s| Some((s.0.get()?.hub.clone(), s.1.clone())));
+    let found = running_of(&app);
     crate::ipc::blocking(move || match found {
         Some((hub, acting)) => act::act(&hub, &acting, &project_id, &id, action).into(),
         None => err(ErrorCode::InvalidInput, "no such Cohorte ticket"),
@@ -186,15 +186,81 @@ pub async fn cohorte_answer(
     words: String,
     asked_at: Option<u64>,
 ) -> IpcResult<()> {
-    let found = app
-        .try_state::<CohorteState>()
-        .and_then(|s| Some((s.0.get()?.hub.clone(), s.1.clone())));
+    let found = running_of(&app);
     crate::ipc::blocking(move || match found {
         Some((hub, acting)) => {
             let ticket = (project_id.as_str(), id.as_str());
             answer::answer(&hub, &acting, ticket, answer, &words, asked_at).into()
         }
         None => err(ErrorCode::InvalidInput, "no such Cohorte ticket"),
+    })
+    .await
+}
+
+/// The hub and the turns, once the domain is running.
+fn running_of(app: &AppHandle) -> Option<(Arc<Hub>, Acting)> {
+    app.try_state::<CohorteState>()
+        .and_then(|s| Some((s.0.get()?.hub.clone(), s.1.clone())))
+}
+
+/// `francois:cohorte:startTalk`'s answer.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct StartedTalk {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub run_id: Option<String>,
+}
+
+/// francois:cohorte:startTalk — sends a need to the product owner; answers when Cohorte has.
+#[tauri::command]
+pub async fn cohorte_start_talk(
+    app: AppHandle,
+    project_id: String,
+    need: String,
+) -> IpcResult<StartedTalk> {
+    let found = running_of(&app);
+    crate::ipc::blocking(move || match found {
+        Some((hub, acting)) => ask::start(&hub, &acting, &project_id, &need)
+            .map(|run_id| StartedTalk { run_id })
+            .into(),
+        None => err(ErrorCode::InvalidInput, "no such Cohorte project"),
+    })
+    .await
+}
+
+/// francois:cohorte:replyTalk — one reply in the user's words.
+#[tauri::command]
+pub async fn cohorte_reply_talk(
+    app: AppHandle,
+    project_id: String,
+    run_id: String,
+    words: String,
+    asked_at: Option<u64>,
+) -> IpcResult<()> {
+    let found = running_of(&app);
+    crate::ipc::blocking(move || match found {
+        Some((hub, acting)) => {
+            let talk = (project_id.as_str(), run_id.as_str());
+            ask::reply(&hub, &acting, talk, &words, asked_at).into()
+        }
+        None => err(ErrorCode::InvalidInput, "no such Cohorte conversation"),
+    })
+    .await
+}
+
+/// francois:cohorte:dropTalk.
+#[tauri::command]
+pub async fn cohorte_drop_talk(
+    app: AppHandle,
+    project_id: String,
+    run_id: String,
+) -> IpcResult<()> {
+    let found = running_of(&app);
+    crate::ipc::blocking(move || match found {
+        Some((hub, acting)) => {
+            ask::drop_talk(&hub, &acting, (project_id.as_str(), run_id.as_str())).into()
+        }
+        None => err(ErrorCode::InvalidInput, "no such Cohorte conversation"),
     })
     .await
 }
@@ -303,6 +369,16 @@ mod tests {
     use super::super::testutil::*;
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[test]
+    fn a_started_talk_serializes_to_the_contract_shape() {
+        let json = |run_id: Option<&str>| {
+            let run_id = run_id.map(String::from);
+            serde_json::to_value(StartedTalk { run_id }).unwrap()
+        };
+        assert_eq!(json(Some("r-1")), serde_json::json!({"runId": "r-1"}));
+        assert_eq!(json(None), serde_json::json!({}));
+    }
 
     #[test]
     fn a_project_that_gains_cohortes_files_appears_after_a_check() {

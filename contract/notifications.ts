@@ -3,7 +3,7 @@
 // boundary to mirror, NO IPC channel of our own. Imports the shared vocabulary
 // from common.ts and never redefines it.
 
-import type { CohorteAsk, CohorteCheckpoint } from './cohorte-tickets';
+import type { CohorteAsk, CohorteCheckpoint, CohorteTalkState } from './cohorte-tickets';
 import type { ProjectId, SessionId, SessionStatus } from './common';
 
 /** The two independently-toggleable notification classes (FR-7/FR-8/FR-17). */
@@ -24,6 +24,14 @@ export type NotifyTrigger =
       title: string;
       ask: CohorteAsk;
       checkpoint?: CohorteCheckpoint;
+    }
+  | {
+      class: 'attention';
+      kind: 'talk';
+      projectId: ProjectId;
+      runId: string;
+      title: string;
+      state: Extract<CohorteTalkState, 'asks' | 'waits' | 'failed' | 'lost'>;
     }
   | { class: 'turnDone'; kind: 'settle'; sessionId: SessionId; status: SettleStatus };
 
@@ -49,6 +57,18 @@ const TICKET_CHECKPOINT_REASON: Record<CohorteCheckpoint, string> = {
 export function ticketReason(ask: CohorteAsk, checkpoint?: CohorteCheckpoint): string {
   if (ask !== 'checkpoint') return TICKET_ASK_REASON[ask];
   return checkpoint === undefined ? 'waits at a checkpoint' : TICKET_CHECKPOINT_REASON[checkpoint];
+}
+
+const TALK_REASON: Record<Extract<NotifyTrigger, { kind: 'talk' }>['state'], string> = {
+  asks: 'the product owner has questions',
+  waits: 'the product owner waits for your reply',
+  failed: 'the product owner stopped on an error',
+  lost: 'lost, nobody is driving it',
+};
+
+/** What a waiting conversation with the product owner asks, in a banner. Its texts are never included. */
+export function talkReason(state: Extract<NotifyTrigger, { kind: 'talk' }>['state']): string {
+  return TALK_REASON[state];
 }
 
 /** Counted in code points, so that a cut never splits a surrogate pair. */
@@ -77,10 +97,13 @@ export const SETTLE_REASON: Record<SettleStatus, string> = {
  * tool input are deliberately NOT included — they would leak command text and
  * paths into the OS notification history.
  *
- * `name`: the session's name, or the ticket's title, which this function cuts.
+ *  talk     → "Block a slot for a break · the product owner has questions"
+ *
+ * `name`: the session's name, or the ticket's or conversation's title, which this function cuts.
  */
 export function notificationBody(name: string, t: NotifyTrigger): string {
   if (t.kind === 'ticket') return `${cutTicketTitle(name)} · ${ticketReason(t.ask, t.checkpoint)}`;
+  if (t.kind === 'talk') return `${cutTicketTitle(name)} · ${talkReason(t.state)}`;
   const reason =
     t.kind === 'approval' ? `needs approval: ${t.toolName}`
     : t.kind === 'question' ? 'needs an answer'

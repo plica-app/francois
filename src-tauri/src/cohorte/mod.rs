@@ -4,6 +4,8 @@
 //!  * act      — the one runner of what moves a ticket; take, pause, resume, stop.
 //!  * answer   — reply, approve, correct, continue, in the user's words.
 //!  * lead_ask — what a waiting lead asks.
+//!  * talk     — the conversations with the product owner.
+//!  * ask      — start, reply to and drop one.
 //!  * decide   — what can be decided, its command, and the one terminal per ticket.
 //!  * read     — the one short command for the chosen ticket.
 //!  * detail   — its answer, as the contract's types.
@@ -19,6 +21,7 @@
 
 mod act;
 mod answer;
+mod ask;
 mod command;
 mod commands;
 mod decide;
@@ -32,6 +35,7 @@ mod lead_ask;
 mod problem;
 mod read;
 mod stream;
+mod talk;
 #[cfg(test)]
 mod testutil;
 
@@ -41,6 +45,7 @@ pub use decide::{CohorteDecision, CohorteTerminal};
 pub use detail::*;
 pub use lead_ask::{CohorteLeadAsk, CohorteLeadOption, CohorteLeadQuestion};
 pub use problem::CohorteProblem;
+pub use talk::CohorteTalk;
 
 use document::Document;
 use elsewhere::{Candidate, Looks};
@@ -122,6 +127,9 @@ pub struct CohorteProjectState {
     pub problem: Option<CohorteProblem>,
     /// Which stream the project is read from: its group's id. Only its change has a meaning.
     pub source: u64,
+    /// Only on a `ready` project: `false` when this Cohorte publishes no conversation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub talks: Option<bool>,
 }
 
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
@@ -130,6 +138,8 @@ pub struct CohorteSnapshot {
     pub planned: bool,
     pub projects: Vec<CohorteProjectState>,
     pub tickets: Vec<CohorteTicketRow>,
+    /// Newest first.
+    pub talks: Vec<CohorteTalk>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -439,9 +449,15 @@ impl Hub {
         let groups = self.lock();
         let mut projects = Vec::new();
         let mut rows = Vec::new();
+        let mut talks = Vec::new();
         for (key, group) in &groups.by_key {
-            if let Read::Ready(document) = &group.read {
+            let document = match &group.read {
+                Read::Ready(document) => Some(document),
+                Read::Loading | Read::Failed(_) => None,
+            };
+            if let Some(document) = document {
                 rows.extend(lane::rows(document, &group.members));
+                talks.extend(talk::talks(document, &group.members));
             }
             projects.extend(group.members.iter().map(|m| {
                 let (read, problem) = match &group.read {
@@ -457,14 +473,20 @@ impl Hub {
                     revision: group.revision,
                     problem,
                     source: group.id,
+                    talks: document
+                        .filter(|_| read == CohorteProjectRead::Ready)
+                        .map(|d| d.talks.is_some()),
                 }
             }));
         }
         projects.sort_by(|a, b| a.project_id.cmp(&b.project_id));
+        // Stable: each document keeps Cohorte's order among the ones it dates alike.
+        talks.sort_by_key(|talk| std::cmp::Reverse(talk.at));
         CohorteSnapshot {
             planned: groups.planned,
             projects,
             tickets: lane::ordered(rows),
+            talks,
         }
     }
 
@@ -860,6 +882,27 @@ mod tests {
     }
 
     #[test]
+    fn the_snapshot_carries_the_conversations_and_says_who_publishes_them() {
+        let fakes = fakes("talks");
+        fakes
+            .healthy
+            .set_hello(include_str!("fixtures/v1.12.0/hello-talks.synthetic.ndjson").trim());
+        let (hub, _rx) = hub(&fakes);
+        hub.apply(plan(&[("/ok", &[("a", "/w/a")])]), Vec::new());
+        eventually(|| !hub.snapshot().talks.is_empty());
+        let snapshot = hub.snapshot();
+        assert_eq!(snapshot.talks.len(), 8);
+        assert_eq!(snapshot.talks[0].run_id, "2b71f397");
+        assert_eq!(snapshot.projects[0].talks, Some(true));
+        assert_eq!(
+            hub.project_of("a").map(|(_, root)| root),
+            Some("/w/a".into())
+        );
+        assert!(hub.project_of("zz").is_none());
+        hub.stop_all();
+    }
+
+    #[test]
     fn nothing_starts_after_stop_all() {
         let fakes = fakes("closed");
         let (hub, _rx) = hub(&fakes);
@@ -882,6 +925,7 @@ mod tests {
                         revision: 3,
                         problem: None,
                         source: 1,
+                        talks: None,
                     },
                     CohorteProjectState {
                         project_id: "p2".into(),
@@ -889,9 +933,11 @@ mod tests {
                         revision: 0,
                         problem: Some(CohorteProblem::NoAnswer),
                         source: 2,
+                        talks: Some(false),
                     },
                 ],
                 tickets: Vec::new(),
+                talks: Vec::new(),
             },
         };
         assert_eq!(
@@ -903,9 +949,10 @@ mod tests {
                     "projects": [
                         {"projectId": "p1", "read": "loading", "revision": 3, "source": 1},
                         {"projectId": "p2", "read": "unavailable", "revision": 0,
-                         "problem": {"kind": "noAnswer"}, "source": 2}
+                         "problem": {"kind": "noAnswer"}, "source": 2, "talks": false}
                     ],
-                    "tickets": []
+                    "tickets": [],
+                    "talks": []
                 }
             })
         );

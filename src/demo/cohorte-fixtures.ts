@@ -12,10 +12,12 @@ import type {
   CohorteLeadAsk,
   CohorteLineId,
   CohorteSnapshot,
+  CohorteTalk,
   CohorteTicketDetail,
   CohorteTicketResponse,
   CohorteTicketRow,
 } from '../../contract/cohorte-tickets';
+import { demoTalks } from './cohorte-talk-fixtures';
 import { PROJECT_INFRA, PROJECT_LEDGER, PROJECT_ORBIT, T0 } from './fixtures';
 
 const HOUR = 3_600_000;
@@ -28,9 +30,13 @@ export interface CohorteDemoState {
   /** Bumped by every action, as a project's revision is. */
   revision: number;
   tickets: Record<string, Acted>;
+  talks: CohorteTalk[];
+  /** The conversations already answered, and the tickets they wrote. */
+  replied: string[];
+  written: CohorteTicketRow[];
 }
 
-export const cohorteDemoState = (): CohorteDemoState => ({ revision: 0, tickets: {} });
+export const cohorteDemoState = (): CohorteDemoState => ({ revision: 0, tickets: {}, talks: demoTalks(), replied: [], written: [] });
 
 /** What an action leaves behind: the ticket's row in the list. */
 function actedRow(row: CohorteTicketRow, acted: Acted | undefined): CohorteTicketRow {
@@ -48,16 +54,18 @@ export function cohorteSnapshot(state: CohorteDemoState = cohorteDemoState()): C
   return {
     ...base,
     projects: base.projects.map((p) => (p.read === 'ready' ? { ...p, revision: p.revision + state.revision } : p)),
-    tickets: base.tickets.map((t) => actedRow(t, state.tickets[t.id])),
+    tickets: [...state.written, ...base.tickets].map((t) => actedRow(t, state.tickets[t.id])),
+    talks: state.talks,
   };
 }
 
-function demoSnapshot(): CohorteSnapshot {
+function demoSnapshot(): Omit<CohorteSnapshot, 'talks'> {
   return {
     planned: true,
     projects: [
-      { projectId: PROJECT_ORBIT, read: 'ready', revision: 1, source: 1 },
-      { projectId: PROJECT_LEDGER, read: 'ready', revision: 1, source: 2 },
+      { projectId: PROJECT_ORBIT, read: 'ready', revision: 1, source: 1, talks: true },
+      // An older Cohorte: its tickets are read, but it holds no conversation.
+      { projectId: PROJECT_LEDGER, read: 'ready', revision: 1, source: 2, talks: false },
       { projectId: PROJECT_INFRA, read: 'unavailable', revision: 0, source: 3, problem: { kind: 'stopped', detail: 'Error: the ticket store is locked' } },
     ],
     tickets: [
@@ -312,10 +320,13 @@ function actedTicket(ticket: Ticket, acted: Acted | undefined): Ticket {
 export function cohorteDetail(projectId: string, id: string, state: CohorteDemoState = cohorteDemoState()): CohorteTicketResponse {
   const row = cohorteSnapshot(state).tickets.find((t) => t.projectId === projectId && t.id === id);
   if (!row) return { ok: false, error: { code: 'INVALID_INPUT', message: 'No such ticket.' } };
-  const ticket = tickets()[id];
+  const written = state.written.some((t) => t.id === id);
+  const ticket = written
+    ? base(row.title, [], { flow: flow({ id: 'ticket', state: 'waiting' }), current: 'ticket', ask: { kind: 'validate', line: 'ticket', questions: [], answers: [] } })
+    : tickets()[id];
   if (!ticket) return { ok: false, error: { code: 'COHORTE_READ_FAILED', message: 'Cohorte answered with another schema.' } };
   const acted = state.tickets[id];
-  const decisions = acted === 'answered' ? [] : (DECISIONS[id] ?? []);
+  const decisions = acted === 'answered' ? [] : (written ? (['validate', 'reject'] satisfies CohorteDecision[]) : (DECISIONS[id] ?? []));
   return {
     ok: true,
     data: { id, projectId, title: row.title, state: row.state, key: row.key, decisions, ...actedTicket(ticket, acted), ...offered(row, acted) },

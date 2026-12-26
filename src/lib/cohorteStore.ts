@@ -24,6 +24,7 @@ import {
 } from './api';
 import { askId, canSend, SETTLE_MS, settledDraft, type CohorteAnswerFailure, type CohorteDraft } from './cohorte-answers';
 import { lateResume } from './cohorte-late-resume';
+import type { NewTicketDraft, TalkDraft } from './cohorte-talks';
 
 /** Why the last action on a ticket did not go through, as the core said it. */
 export interface CohorteFailure {
@@ -68,6 +69,13 @@ interface CohorteState {
   /** Why the first read failed; cleared by the next event. */
   error: string | null;
   chosen: CohorteTicketRequest | null;
+  /** The chosen conversation. A ticket, a conversation and the new ticket form exclude each other. */
+  talk: { projectId: string; runId: string } | null;
+  /** The new ticket form is open. */
+  composing: boolean;
+  /** What is being written to each conversation, and for the new ticket (FR-10). In memory only. */
+  talkDrafts: Record<string, TalkDraft>;
+  newTicket: NewTicketDraft;
   /** The last read of `chosen`; `null` until it lands. A failed refresh keeps it. */
   detail: CohorteTicketDetail | null;
   /** The last read of `chosen` failed. */
@@ -95,6 +103,10 @@ export const useCohorteStore = create<CohorteState>(() => ({
   snapshot: null,
   error: null,
   chosen: null,
+  talk: null,
+  composing: false,
+  talkDrafts: {},
+  newTicket: { projectId: null, need: '', status: 'editing' },
   detail: null,
   failed: false,
   atList: false,
@@ -318,20 +330,19 @@ useCohorteStore.subscribe((s, prev) => {
   if (s.snapshot !== prev.snapshot) sync();
 });
 
-export function chooseTicket({ projectId, id }: CohorteTicketRequest): void {
+/** Leaves what was on screen, ticket, conversation or form, for what `next` chooses. */
+function replaceChoice(next: Partial<CohorteState>): void {
   const { chosen, failures } = useCohorteStore.getState();
-  if (sameTicket(chosen, { projectId, id })) {
-    useCohorteStore.setState({ atList: false, reveal: true });
-    return;
-  }
   disposeEnded();
   readAt = null;
   useCohorteStore.setState({
-    chosen: { projectId, id },
+    chosen: null,
+    talk: null,
+    composing: false,
     detail: null,
     failed: false,
     atList: false,
-    reveal: true,
+    reveal: false,
     confirming: false,
     // A failure leaves with the ticket it was shown on (FR-9).
     failures: chosen ? without(failures, ticketKey(chosen)) : failures,
@@ -339,9 +350,32 @@ export function chooseTicket({ projectId, id }: CohorteTicketRequest): void {
     decideError: null,
     focusShell: null,
     refocus: false,
+    ...next,
   });
   giveUp();
+}
+
+export function chooseTicket({ projectId, id }: CohorteTicketRequest): void {
+  if (sameTicket(useCohorteStore.getState().chosen, { projectId, id })) {
+    useCohorteStore.setState({ atList: false, reveal: true });
+    return;
+  }
+  replaceChoice({ chosen: { projectId, id }, reveal: true });
   sync();
+}
+
+export function chooseTalk({ projectId, runId }: { projectId: string; runId: string }): void {
+  const { talk } = useCohorteStore.getState();
+  if (talk?.projectId === projectId && talk.runId === runId) {
+    useCohorteStore.setState({ atList: false });
+    return;
+  }
+  replaceChoice({ talk: { projectId, runId } });
+}
+
+export function openNewTicket(): void {
+  if (useCohorteStore.getState().composing) useCohorteStore.setState({ atList: false });
+  else replaceChoice({ composing: true });
 }
 
 // ---------- the ticket's terminal (FR-6 to FR-10) ----------

@@ -62,6 +62,9 @@ function subject(trigger: NotifyTrigger): { name: string; extra: Record<string, 
   if (trigger.kind === 'ticket') {
     return { name: trigger.title, extra: { projectId: trigger.projectId, ticketId: trigger.ticketId } };
   }
+  if (trigger.kind === 'talk') {
+    return { name: trigger.title, extra: { projectId: trigger.projectId, runId: trigger.runId } };
+  }
   lastNotifiedSessionId = trigger.sessionId; // FR-13 click-fallback
   const name = useStore.getState().sessions.find((s) => s.id === trigger.sessionId)?.name ?? 'session'; // FR-12
   return { name, extra: { sessionId: trigger.sessionId } };

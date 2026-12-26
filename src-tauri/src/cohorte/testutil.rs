@@ -259,6 +259,72 @@ pub(super) fn eventually(done: impl Fn() -> bool) {
     within(WAIT, done);
 }
 
+// ---------- an install of Cohorte ----------
+
+/// Writes what it received and prints `answer.json`.
+const CLI_JS: &str = r#"
+const fs = require('fs'), path = require('path')
+const here = (name) => path.join(__dirname, name)
+fs.writeFileSync(here('argv.json'), JSON.stringify(process.argv.slice(2)))
+fs.appendFileSync(here('runs'), 'x\n')
+process.stdout.write(fs.readFileSync(here('answer.json')))
+"#;
+
+const ENTRY: &str = "node_modules/@plica/cohorte/bin";
+
+/// An install laid out as npm does on Windows, whose `.cmd` records that it ran.
+pub(super) struct Install {
+    dir: TempDir,
+    node: PathBuf,
+}
+
+impl Install {
+    pub(super) fn new(answer: &str) -> Self {
+        let dir = TempDir::new("install");
+        dir.write(
+            "cohorte.cmd",
+            "@echo off\r\necho ran> \"%~dp0shim-ran\"\r\n",
+        );
+        dir.write(&format!("{ENTRY}/cli.js"), CLI_JS);
+        dir.write(&format!("{ENTRY}/answer.json"), answer);
+        Install {
+            dir,
+            // Missing, it fails these tests: they are never skipped.
+            node: crate::process_util::resolve_program("node")
+                .expect("these tests need `node` on PATH"),
+        }
+    }
+
+    pub(super) fn shim(&self) -> PathBuf {
+        self.dir.path("cohorte.cmd").into()
+    }
+
+    pub(super) fn node(&self) -> PathBuf {
+        self.node.clone()
+    }
+
+    pub(super) fn answers(&self, out: &str) {
+        self.dir.write(&format!("{ENTRY}/answer.json"), out);
+    }
+
+    fn file(&self, name: &str) -> String {
+        std::fs::read_to_string(self.dir.path(&format!("{ENTRY}/{name}"))).unwrap_or_default()
+    }
+
+    /// The argv of the last run.
+    pub(super) fn argv(&self) -> Vec<String> {
+        serde_json::from_str(&self.file("argv.json")).expect("something was sent")
+    }
+
+    pub(super) fn sent(&self) -> usize {
+        self.file("runs").lines().count()
+    }
+
+    pub(super) fn went_through_cmd(&self) -> bool {
+        std::path::Path::new(&self.dir.path("shim-ran")).exists()
+    }
+}
+
 // ---------- processes ----------
 
 #[cfg(not(windows))]

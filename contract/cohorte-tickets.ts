@@ -1,12 +1,14 @@
 // contract/cohorte-tickets.ts — the tickets Cohorte handles: reading them and acting on them.
 // Authored from specs/see-my-cohorte-tickets-and-how-many-wait-for-me.md §5 and the specs
 // that amend it, up to approve-a-plan-reply-to-the-lead-and-answer-chec and
-// type-my-own-decisions-in-a-terminal-inside-the-v.
+// type-my-own-decisions-in-a-terminal-inside-the-v and write-a-new-ticket-with-the-product-owner-from-t.
 // Imports shared vocabulary from common.ts; never redefines it.
 //
 // Physical Tauri binding: francois:cohorte:tickets → command cohorte_tickets;
 // francois:cohorte:act → command cohorte_act; francois:cohorte:answer → command cohorte_answer;
-// francois:cohorte:decide → command cohorte_decide;
+// francois:cohorte:decide → command cohorte_decide; francois:cohorte:startTalk → command
+// cohorte_start_talk; francois:cohorte:replyTalk → command cohorte_reply_talk;
+// francois:cohorte:dropTalk → command cohorte_drop_talk;
 // francois:cohorte:event → event francois://cohorte/event.
 
 import type { AccountId, ProjectId, Result } from './common';
@@ -90,6 +92,8 @@ export interface CohorteProjectState {
    * (specs/notify-me-when-a-cohorte-ticket-starts-waiting-f.md §5).
    */
   source: number;
+  /** Only with read 'ready'. False: this Cohorte is older than 1.12 and publishes no conversation. */
+  talks?: boolean;
 }
 
 /** Only projects that use Cohorte appear in `projects`. The whole state, every time. */
@@ -99,7 +103,69 @@ export interface CohorteSnapshot {
   projects: CohorteProjectState[];
   /** Sorted: lane order, then FR-8. */
   tickets: CohorteTicketRow[];
+  /** In Cohorte's order, newest first. Of the `filed` ones, the 20 newest per project, without questions or message. */
+  talks: CohorteTalk[];
 }
+
+// ---------- conversations with the product owner (specs/write-a-new-ticket-with-the-product-owner-from-t.md §5) ----------
+
+/** Cohorte's word. `unknown`: a word this build does not know. */
+export type CohorteTalkState = 'writing' | 'asks' | 'waits' | 'filed' | 'failed' | 'lost' | 'unknown';
+
+/** A conversation with the product owner. Texts are sanitized plain text, line breaks kept. */
+export interface CohorteTalk {
+  runId: string;
+  projectId: ProjectId;
+  title: string; // the first line of `need` that is not blank, one line, ≤ 200; else runId
+  need: string; // the user's first words, ≤ 6000
+  state: CohorteTalkState;
+  /** Where its row goes. Absent: it has no row. Decided by the core. */
+  lane?: CohorteLane;
+  at?: number; // epoch ms, when it was opened
+  since?: number; // epoch ms, when `state` began
+  questions: CohorteLeadQuestion[]; // every question asked, in order, ≤ 20; [] unless state is 'asks'
+  message?: string; // the product owner's last words, ≤ 8000
+  error?: string; // why the turn failed, ≤ 1000
+  tickets: string[]; // ids of the tickets it wrote
+  /** Something was left out or shortened to fit these limits. */
+  cut?: true;
+}
+
+// francois:cohorte:startTalk — sends a need to the product owner. invoke('cohorte_start_talk', payload), ≤ 60 s
+export interface CohorteStartTalkRequest {
+  projectId: ProjectId;
+  need: string; // sent as it is; the limits of COHORTE_WORDS_MAX
+}
+
+/*
+ * ok: Cohorte took it; what is shown is read from Cohorte, never from this answer. ok:false codes, for startTalk,
+ * replyTalk and dropTalk:
+ * 'INVALID_INPUT' (no such project or conversation; words blank, too long, or holding a hidden control character) ·
+ * 'COHORTE_REFUSED' (Cohorte's words, sanitized, ≤ 1000) · 'COHORTE_ACTION_FAILED' (message: one sentence of spec §8) ·
+ * 'COHORTE_READ_FAILED' (nothing was sent) · 'INTERNAL'. No message ever repeats the user's words.
+ */
+
+/** runId: the new conversation, absent when Cohorte does not name it. */
+export type CohorteStartTalkResponse = Result<{ runId?: string }>;
+
+// francois:cohorte:replyTalk — one reply. invoke('cohorte_reply_talk', payload), ≤ 60 s
+export interface CohorteReplyTalkRequest {
+  projectId: ProjectId;
+  runId: string;
+  words: string; // sent as they are
+  /** `since` of the conversation on screen, absent when it has none. Another value in the fresh read: nothing is sent. */
+  askedAt?: number;
+}
+
+export type CohorteReplyTalkResponse = Result<null>;
+
+// francois:cohorte:dropTalk — drops it. invoke('cohorte_drop_talk', payload), ≤ 60 s
+export interface CohorteDropTalkRequest {
+  projectId: ProjectId;
+  runId: string;
+}
+
+export type CohorteDropTalkResponse = Result<null>;
 
 // ---------- francois:cohorte:tickets — frontend -> core ----------
 

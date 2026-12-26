@@ -14,6 +14,7 @@ import type { OrchestratorEvent } from '../../../contract/orchestrator';
 import { spawnPlanLabel } from '../../lib/orchestrator-attention';
 import { subscribeSessionEvents } from '../../lib/session-events';
 import { deriveTicketTriggers, type TicketDeriveState } from './ticket-trigger';
+import { deriveTalkTriggers, type TalkDeriveState } from './talk-trigger';
 
 export interface DeriveState {
   lastStatus: Map<SessionId, SessionStatus>;
@@ -99,6 +100,7 @@ export function derivePlanTrigger(e: OrchestratorEvent, state: PlanDeriveState):
 const deriveState: DeriveState = { lastStatus: new Map(), seenAsks: new Set() };
 const planState: PlanDeriveState = { lastRequest: new Map(), notified: new Map() };
 const ticketState: TicketDeriveState = new Map();
+const talkState: TalkDeriveState = new Map();
 const sinks: Array<(t: NotifyTrigger) => void> = [];
 let subscribed = false;
 
@@ -132,6 +134,7 @@ export function consumeOrchestratorEvent(e: OrchestratorEvent): void {
  */
 export function consumeCohorteSnapshot(snapshot: CohorteSnapshot): void {
   for (const trigger of deriveTicketTriggers(snapshot, ticketState)) dispatch(trigger);
+  for (const trigger of deriveTalkTriggers(snapshot, talkState)) dispatch(trigger);
 }
 
 /** The orchestrator left the session list: drop what was remembered for it. */

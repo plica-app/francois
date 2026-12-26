@@ -5,7 +5,7 @@
 use super::document::Document;
 use super::problem::CohorteProblem;
 use super::stream::{Report, Source, Worker};
-use super::{lane, CohorteProjectRead, GroupKey, Hub, Member, Read};
+use super::{lane, talk, CohorteProjectRead, GroupKey, Hub, Member, Read};
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::mpsc::Sender;
@@ -155,11 +155,12 @@ impl Looks {
     }
 }
 
-/// A ticket or a feature under the member's root; epics and finished tickets count.
+/// A ticket, a feature or a conversation under the member's root; epics and finished tickets count.
 fn has_tickets(document: &Document, member: &Member) -> bool {
     !lane::entries(document, std::slice::from_ref(member))
         .1
         .is_empty()
+        || talk::has_talks(document, member)
 }
 
 fn same_folder(a: Option<&str>, b: Option<&str>) -> bool {
@@ -317,6 +318,19 @@ mod tests {
         assert_eq!(folder(&work, Some("Ubuntu")), Some("/cfg/work".into()));
         assert_eq!(folder(&built_in, None), Some("/home/u/.claude".into()));
         assert_eq!(folder(&built_in, Some("Ubuntu")), None);
+    }
+
+    #[test]
+    fn a_project_with_only_a_conversation_has_something_in_its_folder() {
+        let line = r#"{"schema":"cohorte.watch-event/1","type":"hello",
+            "talks":[{"project":{"root":"/w/a"},"runId":"r-1","state":"writing"}]}"#;
+        let super::super::document::Hello::Read(document) =
+            super::super::document::parse_hello(line)
+        else {
+            panic!("not a hello");
+        };
+        assert!(has_tickets(&document, &Member::new("a", "a", "/w/a")));
+        assert!(!has_tickets(&document, &Member::new("b", "b", "/w/b")));
     }
 
     #[test]

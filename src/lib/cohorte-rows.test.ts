@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { CohorteAsk, CohorteLane, CohorteSnapshot, CohorteTicketRow } from '../../contract/cohorte-tickets';
 import { cohorteList } from '../features/cohorte/cohorte-list';
-import { isTicket, rowName, rowStateKind, rowTone, ticketCursorId, ticketsInScope, waitingTickets } from './cohorte-rows';
+import { isTalk, isTicket, rowName, rowsInScope, rowStateKind, rowTone, ticketCursorId, waitingRows, type CohorteRowItem } from './cohorte-rows';
+
+const names = (rows: CohorteRowItem[]) => rows.map((r) => (isTalk(r) ? r.runId : r.id));
 
 const row = (id: string, over: Partial<CohorteTicketRow> = {}): CohorteTicketRow => ({
   id,
@@ -16,47 +18,47 @@ const need = (id: string, over: Partial<CohorteTicketRow> = {}) => row(id, { lan
 
 const project = (projectId: string, read: CohorteSnapshot['projects'][number]['read'] = 'ready') => ({ projectId, read, revision: 1, source: 1 });
 
-const snapshot = (tickets: CohorteTicketRow[], projects: CohorteSnapshot['projects'] = [project('p1'), project('p2')]): CohorteSnapshot => ({ planned: true, projects, tickets });
+const snapshot = (tickets: CohorteTicketRow[], projects: CohorteSnapshot['projects'] = [project('p1'), project('p2')]): CohorteSnapshot => ({ planned: true, projects, tickets, talks: [] });
 
 const SNAP = snapshot([need('a'), need('b', { projectId: 'p2' }), row('c'), row('d', { lane: 'readyToMerge' })]);
 
-describe('ticketsInScope', () => {
+describe('rowsInScope', () => {
   it('gives every project with none selected, and only the selected one’s', () => {
-    expect(ticketsInScope(SNAP, null).map((t) => t.id)).toEqual(['a', 'b', 'c', 'd']);
-    expect(ticketsInScope(SNAP, 'p2').map((t) => t.id)).toEqual(['b']);
+    expect(names(rowsInScope(SNAP, null))).toEqual(['a', 'b', 'c', 'd']);
+    expect(names(rowsInScope(SNAP, 'p2'))).toEqual(['b']);
   });
 
   it('leaves out a project whose read is unavailable', () => {
     const snap = snapshot([need('a'), need('b', { projectId: 'p2' })], [project('p1'), project('p2', 'unavailable')]);
-    expect(ticketsInScope(snap, null).map((t) => t.id)).toEqual(['a']);
-    expect(ticketsInScope(snap, 'p2')).toEqual([]);
+    expect(names(rowsInScope(snap, null))).toEqual(['a']);
+    expect(rowsInScope(snap, 'p2')).toEqual([]);
   });
 
   it('gives none for a missing or unplanned snapshot', () => {
-    expect(ticketsInScope(null, null)).toEqual([]);
-    expect(ticketsInScope({ ...SNAP, planned: false }, null)).toEqual([]);
+    expect(rowsInScope(null, null)).toEqual([]);
+    expect(rowsInScope({ ...SNAP, planned: false }, null)).toEqual([]);
   });
 });
 
-describe('waitingTickets', () => {
+describe('waitingRows', () => {
   it('keeps the core’s order and only the needsYou tickets', () => {
-    expect(waitingTickets(SNAP, null).map((t) => t.id)).toEqual(['a', 'b']);
+    expect(names(waitingRows(SNAP, null))).toEqual(['a', 'b']);
   });
 
   it.each<CohorteLane>(['running', 'readyToMerge', 'backlog', 'done', 'unknown'])('gives no row for the %s lane', (lane) => {
-    expect(waitingTickets(snapshot([row('x', { lane })]), null)).toEqual([]);
+    expect(waitingRows(snapshot([row('x', { lane })]), null)).toEqual([]);
   });
 
   it('counts exactly what the app bar counts, for each scope', () => {
     const snap = snapshot([need('a'), need('b', { projectId: 'p2' }), row('c')], [project('p1'), project('p2', 'unavailable')]);
     for (const scope of [null, 'p1', 'p2']) {
-      expect(waitingTickets(snap, scope).length).toBe(cohorteList(snap, scope).waiting);
+      expect(waitingRows(snap, scope).length).toBe(cohorteList(snap, scope).waiting);
     }
   });
 
   it('drops a ticket the next snapshot no longer has waiting', () => {
-    expect(waitingTickets(snapshot([row('a', { lane: 'done' })]), null)).toEqual([]);
-    expect(waitingTickets(snapshot([]), null)).toEqual([]);
+    expect(waitingRows(snapshot([row('a', { lane: 'done' })]), null)).toEqual([]);
+    expect(waitingRows(snapshot([]), null)).toEqual([]);
   });
 });
 

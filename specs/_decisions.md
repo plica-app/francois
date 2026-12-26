@@ -125,6 +125,9 @@
 - 2026-12-26 · security · User text and paths never go into a `cohorte.cmd` argv, and a decision's terminal carries neither — because on Windows `cmd.exe` reads the arguments again · type-my-own-decisions-in-a-terminal-inside-the-v
 - 2026-12-26 · scope · An answer sent to Cohorte holds only the words the user typed, unchanged; Francois never writes, completes, repeats or sends one by itself — because Cohorte records them as the user's decision · approve-a-plan-reply-to-the-lead-and-answer-chec
 - 2026-12-26 · security · Text typed by the user never goes through a Windows `.cmd` shim: start the program behind it, or refuse — because `cmd.exe` reads the arguments again · approve-a-plan-reply-to-the-lead-and-answer-chec
+- 2026-12-26 · scope · In a product owner conversation only, a reply may also hold its questions and the labels the user chose — because it decides nothing: the ticket is still validated in the terminal · amends 2026-12-26 scope · write-a-new-ticket-with-the-product-owner-from-t
+- 2026-12-26 · ui · `N` opens *New ticket* in the Cohorte view and *New task* elsewhere, never while typing — because the approved mockup draws it · amends 2026-08-04 ui · write-a-new-ticket-with-the-product-owner-from-t
+- 2026-12-26 · ui · A send shortcut (⌘⏎) exists only where there is one answer button — because habit would send the wrong one of two · write-a-new-ticket-with-the-product-owner-from-t
 
 ## Superseded
 

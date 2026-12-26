@@ -1,15 +1,13 @@
 // The field and buttons that answer a ticket in the user's words (Figma 85, 90), and what became
 // of the last send. Choosing a ticket never moves the focus here.
 
-import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { type KeyboardEvent, type ReactNode } from 'react';
 import type { CohorteTicketDetail } from '../../../contract/cohorte-tickets';
 import { answerTicket, ticketKey, useCohorteStore, writeAnswer } from '../../lib/cohorteStore';
 import { Button } from '../../ui/Button';
 import { ANSWER_WORDS, answerView, chordToSend, isSendChord, relayLine } from './cohorte-answer';
+import { useGrowingField } from './useGrowingField';
 import './cohorte-answer.css';
-
-/** The field grows with its text, up to the CSS `max-height`. */
-const BORDERS = 2;
 
 /** `decisions` (the ask block) sit between the field and the answers, so Tab follows the screen;
     the box is then the ask's foot, kept even when empty so a mounted terminal never moves. */
@@ -21,14 +19,7 @@ export default function CohorteAnswer({ detail, decisions }: { detail: CohorteTi
   const answers = detail.ask?.answers ?? [];
   const relay = relayLine(detail.id, answers);
   const words = draft?.words ?? '';
-  const field = useRef<HTMLTextAreaElement>(null);
-
-  useLayoutEffect(() => {
-    const el = field.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight + BORDERS}px`;
-  }, [words, key]);
+  const field = useGrowingField(words, key);
 
   if (!decisions && !view.terminalOnly && !view.field && !view.failure) return null;
 
