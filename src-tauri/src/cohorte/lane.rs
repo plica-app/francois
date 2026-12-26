@@ -18,6 +18,8 @@ pub(super) struct Facts<'a> {
     pub(super) checkpoint: bool,
     pub(super) waits: Vec<&'a str>,
     pub(super) driver: bool,
+    /// Cohorte's `lost` flag; a `lost` wait says the same.
+    pub(super) lost: bool,
 }
 
 /// A row with what FR-8 sorts it by beyond its own fields.
@@ -77,6 +79,14 @@ pub(super) fn classify(facts: &Facts) -> Option<(CohorteLane, Option<CohorteAsk>
 
     if facts.phase == Some("failed") {
         return needs(Ask::Failed);
+    }
+    let gone = facts.lost || facts.waits.contains(&"lost");
+    if gone
+        && facts
+            .phase
+            .is_some_and(|p| !matches!(p, "done" | "abandoned"))
+    {
+        return needs(Ask::Lost);
     }
     if facts.waits.contains(&"question") {
         return needs(Ask::Question);
@@ -234,6 +244,24 @@ pub(super) fn entries<'a>(
 /// The document's roots, as written → comparable.
 pub(super) type Roots<'a> = HashMap<&'a str, Vec<String>>;
 
+/// The waits about ticket `id` of `member`'s project.
+fn waits_of<'a>(document: &'a Document, roots: &Roots, member: &Member, id: &str) -> Vec<&'a Wait> {
+    document
+        .waiting
+        .iter()
+        .filter(|w| w.feature.as_deref().or(w.reference.as_deref()) == Some(id))
+        .filter(|w| roots.get(w.project.root.as_str()) == Some(&member.root))
+        .collect()
+}
+
+/// FR-7: what the last known state says about a lost ticket.
+pub(super) fn is_lost(document: &Document, roots: &Roots, entry: &Entry) -> bool {
+    entry.feature.is_some_and(Feature::is_lost)
+        || waits_of(document, roots, entry.member, entry.id)
+            .iter()
+            .any(|w| w.kind.as_deref() == Some("lost"))
+}
+
 fn ranked(document: &Document, roots: &Roots, position: usize, entry: &Entry) -> Option<Ranked> {
     let Entry {
         member,
@@ -241,12 +269,7 @@ fn ranked(document: &Document, roots: &Roots, position: usize, entry: &Entry) ->
         ticket,
         feature,
     } = *entry;
-    let waits: Vec<&Wait> = document
-        .waiting
-        .iter()
-        .filter(|w| w.feature.as_deref().or(w.reference.as_deref()) == Some(id))
-        .filter(|w| roots.get(w.project.root.as_str()) == Some(&member.root))
-        .collect();
+    let waits: Vec<&Wait> = waits_of(document, roots, member, id);
     let phase = feature.and_then(|f| f.phase.as_deref());
     let status = ticket.and_then(|t| t.status.as_deref());
     let (lane, ask) = classify(&Facts {
@@ -259,12 +282,15 @@ fn ranked(document: &Document, roots: &Roots, position: usize, entry: &Entry) ->
             .map(|w| w.kind.as_deref().unwrap_or_default())
             .collect(),
         driver: feature.is_some_and(|f| !f.driver.is_null()),
+        lost: feature.is_some_and(Feature::is_lost),
     })?;
-    // The wait the row quotes: the question when there is one.
-    let wait = waits
-        .iter()
-        .find(|w| w.kind.as_deref() == Some("question"))
-        .or_else(|| waits.first());
+    // The wait the row quotes: the question when there is one; a lost ticket only its `lost` wait.
+    let of_kind = |kind| waits.iter().find(move |w| w.kind.as_deref() == Some(kind));
+    let wait = if ask == Some(CohorteAsk::Lost) {
+        of_kind("lost")
+    } else {
+        of_kind("question").or_else(|| waits.first())
+    };
     let id_text = sanitize(id, MAX_TITLE);
     let title = ticket
         .and_then(|t| t.title.as_deref())
@@ -338,6 +364,7 @@ mod tests {
             checkpoint: false,
             waits: Vec::new(),
             driver: false,
+            lost: false,
         }
     }
 
@@ -363,6 +390,72 @@ mod tests {
             f.checkpoint = true;
             assert_eq!(classify(&f), Some((L::Unknown, None)));
         }
+    }
+
+    #[test]
+    fn a_lost_ticket_needs_you_in_every_named_phase_but_the_finished_ones() {
+        for p in [
+            "cp1",
+            "cp2",
+            "cp3",
+            "framing",
+            "pr",
+            "provisioning",
+            "freezing",
+            "autopilot",
+            "shipping",
+            "merging",
+            "closing",
+        ] {
+            let lost = |flag: bool, waits: Vec<&'static str>| {
+                let mut f = phase(p);
+                f.lost = flag;
+                f.waits = waits;
+                classify(&f)
+            };
+            let expected = Some((L::NeedsYou, Some(A::Lost)));
+            assert_eq!(lost(true, vec![]), expected, "{p} flag");
+            assert_eq!(lost(false, vec!["lost"]), expected, "{p} wait");
+            // It wins over a question, a checkpoint and a waiting lead.
+            assert_eq!(lost(true, vec!["question", "lead"]), expected, "{p}");
+            assert_ne!(lost(false, vec![]), expected, "{p} not lost");
+        }
+        for (p, expected) in [
+            ("failed", (L::NeedsYou, Some(A::Failed))),
+            ("done", (L::Done, None)),
+            ("abandoned", (L::Done, None)),
+            ("acceptance", (L::Unknown, None)),
+        ] {
+            let mut f = phase(p);
+            f.lost = true;
+            f.waits = vec!["lost"];
+            assert_eq!(classify(&f), Some(expected), "{p}");
+        }
+    }
+
+    const LOST: &str = include_str!("fixtures/v1.9.0/hello-lost.synthetic.ndjson");
+
+    #[test]
+    fn lost_rows_quote_the_lost_wait_and_a_bad_flag_is_not_lost() {
+        let document = read(LOST.trim());
+        let tickets = ordered(rows(&document, &[member("p1", "app", "/w/app")]));
+        let of = |id: &str| tickets.iter().find(|t| t.id == id).expect(id);
+        let asked = of("f-asked");
+        assert_eq!((asked.lane, asked.ask), (L::NeedsYou, Some(A::Lost)));
+        assert_eq!(asked.checkpoint, None);
+        assert_eq!(
+            asked.detail.as_deref(),
+            Some("The process driving this ticket is gone")
+        );
+        assert_eq!(asked.waiting_since, millis("2026-12-20T11:00:00.000Z"));
+        // Flag alone: no reason to quote, not another wait's.
+        let gone = of("f-gone");
+        assert_eq!(gone.ask, Some(A::Lost));
+        assert_eq!((gone.detail.as_deref(), gone.waiting_since), (None, None));
+        assert_eq!(of("f-wait-only").ask, Some(A::Lost));
+        assert_eq!(of("f-done").lane, L::Done);
+        assert_eq!((of("f-alive").lane, of("f-alive").ask), (L::Running, None));
+        assert_eq!(serde_json::to_value(gone).unwrap()["ask"], json!("lost"));
     }
 
     #[test]

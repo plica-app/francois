@@ -5,14 +5,14 @@
 // Physical Tauri binding: francois:cohorte:tickets → command cohorte_tickets;
 // francois:cohorte:event → event francois://cohorte/event.
 
-import type { ProjectId, Result } from './common';
+import type { AccountId, ProjectId, Result } from './common';
 
 /** Display order. `unknown` comes last and is never counted. */
 export const COHORTE_LANES = ['needsYou', 'running', 'readyToMerge', 'backlog', 'done', 'unknown'] as const;
 export type CohorteLane = (typeof COHORTE_LANES)[number];
 
-/** What a `needsYou` ticket asks. */
-export type CohorteAsk = 'validate' | 'checkpoint' | 'question' | 'lead' | 'failed';
+/** What a `needsYou` ticket asks. `lost`: the process driving it is gone (only Cohorte says so). */
+export type CohorteAsk = 'validate' | 'checkpoint' | 'question' | 'lead' | 'failed' | 'lost';
 
 /** The checkpoint a ticket waits at. */
 export type CohorteCheckpoint = 1 | 2 | 3;
@@ -47,15 +47,41 @@ export interface CohorteTicketRow {
 
 export type CohorteProjectRead = 'loading' | 'ready' | 'unavailable';
 
+/**
+ * Why a project's tickets are not shown
+ * (specs/say-clearly-why-the-cohorte-view-is-empty-or-stu.md §5). Texts are sanitized by the core.
+ */
+export type CohorteProblem =
+  /** `distro`: the WSL distribution that was searched. */
+  | { kind: 'notInstalled'; distro?: string }
+  /** `schema`: the schema it answered in, ≤ 80 chars. */
+  | { kind: 'newer'; schema: string }
+  /**
+   * The account that keeps this project's tickets. `folder`: what *Read them with* writes in
+   * `cohorteDir`; absent when it cannot be written from here (the built-in account of a WSL
+   * distribution).
+   */
+  | { kind: 'otherAccount'; accountId: AccountId; folder?: string }
+  /** Started, nothing within the time limit. */
+  | { kind: 'noAnswer' }
+  /** Ended by itself; `detail`: its last error lines, ≤ 300 chars. */
+  | { kind: 'stopped'; detail?: string }
+  /** Did not start for another reason, or not a Cohorte answer. */
+  | { kind: 'unreadable' };
+
 export interface CohorteProjectState {
   projectId: ProjectId;
   read: CohorteProjectRead;
   /** Goes up each time the core has read this project's state again. Only its change has a meaning. */
   revision: number;
+  /** Always present when read === 'unavailable'. With 'ready', only `otherAccount`. */
+  problem?: CohorteProblem;
 }
 
 /** Only projects that use Cohorte appear in `projects`. The whole state, every time. */
 export interface CohorteSnapshot {
+  /** False until the core has worked out which projects use Cohorte; `projects` says nothing before. */
+  planned: boolean;
   projects: CohorteProjectState[];
   /** Sorted: lane order, then FR-8. */
   tickets: CohorteTicketRow[];
@@ -65,6 +91,15 @@ export interface CohorteSnapshot {
 
 /** No payload. Last known state; spawns nothing, never waits. ok:false codes: 'INTERNAL'. */
 export type CohorteTicketsResponse = Result<CohorteSnapshot>;
+
+// ---------- francois:cohorte:check — frontend -> core ----------
+
+// The screen opened, or *Look again*. Retries now what could not be read and looks for the tickets of
+// projects that have none. Returns at once; results come as snapshots.
+//   invoke('cohorte_check') → Promise<Result<null>>
+
+/** No payload. ok:false codes: 'INTERNAL'. */
+export type CohorteCheckResponse = Result<null>;
 
 // ---------- francois:cohorte:event — core -> frontend ----------
 

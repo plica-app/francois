@@ -124,7 +124,13 @@ import type {
     WorkflowScript,
 } from '../../contract/workflow-details';
 import { demoInvoke, demoListen } from '../demo/demo';
-import type { CohorteEvent, CohorteTicketRequest, CohorteTicketResponse, CohorteTicketsResponse } from '../../contract/cohorte-tickets';
+import type {
+  CohorteCheckResponse,
+  CohorteEvent,
+  CohorteTicketRequest,
+  CohorteTicketResponse,
+  CohorteTicketsResponse,
+} from '../../contract/cohorte-tickets';
 // pi-turn-controls §5: session_submit / session_clear_queue payload types.
 import type { AgentEvent, AgentTranscript } from '../../contract/agent-tab';
 import type { DndState } from '../../contract/audio-cues';
@@ -851,6 +857,8 @@ export function onJiraEvent(cb: (e: JiraEvent) => void): Promise<UnlistenFn> {
 
 /** The last known state; the core spawns nothing for it. */
 export const cohorteTickets = () => ipc<CohorteTicketsResponse>('cohorte_tickets');
+/** francois:cohorte:check — the screen opened, or *Look again*. */
+export const cohorteCheck = () => ipc<CohorteCheckResponse>('cohorte_check');
 
 /** francois:cohorte:ticket — reads one ticket now. */
 export const cohorteTicket = (req: CohorteTicketRequest) => ipc<CohorteTicketResponse>('cohorte_ticket', req);

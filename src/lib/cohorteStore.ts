@@ -4,7 +4,7 @@
 
 import { create } from 'zustand';
 import type { CohorteSnapshot, CohorteTicketDetail, CohorteTicketRequest } from '../../contract/cohorte-tickets';
-import { cohorteTicket, cohorteTickets, onCohorteEvent } from './api';
+import { cohorteCheck, cohorteTicket, cohorteTickets, onCohorteEvent } from './api';
 
 interface CohorteState {
   /** `null` until the first read or event lands. */
@@ -51,6 +51,11 @@ export function initCohorteFeed(): void {
       if (useCohorteStore.getState().snapshot === null) useCohorteStore.setState({ error: String(e) });
     }
   })();
+}
+
+/** The screen opened, or *Look again*. Results come as snapshots, so there is nothing to await. */
+export function lookAgain(): void {
+  void cohorteCheck().catch(() => {});
 }
 
 // ---------- the chosen ticket (FR-3, FR-10) ----------

@@ -113,7 +113,7 @@ pub(super) fn ticket(
     let out = run(cohorte_command(&found.key, &args), LIMITS)?;
     let value =
         parse_answer(&out, answer).ok_or_else(|| failed("Cohorte's answer is unreadable"))?;
-    Ok(read_detail(&value, project_id, id))
+    Ok(read_detail(&value, project_id, id, found.lost))
 }
 
 #[cfg(test)]

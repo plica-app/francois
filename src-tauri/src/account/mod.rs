@@ -417,6 +417,27 @@ pub fn claude_config_dir_of(app: &AppHandle, account_id: &str) -> Option<String>
     config_dir_of(app, account_id)
 }
 
+/// Every Claude account in registry order, the built-in one first, with the `CLAUDE_CONFIG_DIR`
+/// each one runs with (`None` = the built-in account's).
+pub fn claude_folders(app: &AppHandle) -> Vec<(String, Option<String>)> {
+    let records = app
+        .try_state::<AccountState>()
+        .and_then(|s| s.0.lock().ok().map(|inner| inner.records.clone()))
+        .unwrap_or_default();
+    claude_folders_of(&records)
+}
+
+fn claude_folders_of(records: &[AccountRecord]) -> Vec<(String, Option<String>)> {
+    std::iter::once((DEFAULT_ACCOUNT_ID.to_string(), None))
+        .chain(
+            records
+                .iter()
+                .filter(|r| r.kind == AccountKind::ClaudeCodeOauth)
+                .map(|r| (r.id.clone(), Some(r.config_dir.clone()))),
+        )
+        .collect()
+}
+
 /// multi-provider-seam FR-13: the kind of an account, for deriving a new
 /// session's `provider` at creation. The built-in `default` account and any
 /// id the registry no longer knows are `ClaudeCodeOauth` (`AccountKind`'s
@@ -747,6 +768,24 @@ mod tests {
     use super::*;
     use crate::account::testutil::*;
     use serde_json::json;
+
+    #[test]
+    fn claude_folders_are_the_built_in_one_then_the_claude_accounts_in_order() {
+        let records = [
+            record_fixture("work", "Work"),
+            endpoint_record_fixture("api", "API", "https://example.test/v1"),
+            record_fixture("perso", "Perso"),
+        ];
+        let folders = claude_folders_of(&records);
+        assert_eq!(folders[0], (DEFAULT_ACCOUNT_ID.to_string(), None));
+        assert_eq!(
+            folders[1..],
+            [
+                ("work".to_string(), Some(records[0].config_dir.clone())),
+                ("perso".to_string(), Some(records[2].config_dir.clone())),
+            ]
+        );
+    }
 
     /// PR #142 §5: `account_add(account_id)` — Re-login — starts the CLAUDE
     /// login PTY against the row's own `configDir` and mirrors `~/.claude`

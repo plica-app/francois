@@ -3,7 +3,7 @@
 
 import type { CohortePullRequest, CohorteTicketDetail } from '../../../contract/cohorte-tickets';
 import { StateIcon } from '../../ui/StateIcon';
-import { askLine, LINE_NAMES, lineFigure, lineGlyph, lineWords, STATE_LABELS } from './cohorte-flow';
+import { askLine, isLostLine, LINE_NAMES, lineFigure, lineGlyph, lineWords, STATE_LABELS } from './cohorte-flow';
 import CohorteAskBlock from './CohorteAskBlock';
 import './cohorte-detail.css';
 
@@ -44,7 +44,7 @@ export default function CohorteFlow({ detail, now }: { detail: CohorteTicketDeta
           return (
             <li
               key={line.id}
-              className={`cohorte-line cohorte-line--${line.state}${current ? ' cohorte-line--current' : ''}`}
+              className={`cohorte-line cohorte-line--${line.state}${current ? ' cohorte-line--current' : ''}${isLostLine(line, detail) ? ' cohorte-line--lost' : ''}`}
               aria-current={current ? 'step' : undefined}
             >
               <StateIcon kind={lineGlyph(line, detail)} size={16} className="cohorte-line__glyph" title={STATE_LABELS[line.state]} />

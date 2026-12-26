@@ -51,11 +51,19 @@ export function lineGlyph(line: CohorteFlowLine, detail: CohorteTicketDetail): S
 
 const joined = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' · ');
 
+const LOST_WORDS = 'Lost · nobody is driving it';
+
+/** The line whose driving process is gone: the one in hand, which a lost ask is pinned to. */
+export function isLostLine(line: CohorteFlowLine, detail: CohorteTicketDetail): boolean {
+  return detail.ask?.kind === 'lost' && detail.ask.line === line.id;
+}
+
 /** The quiet words after a line's name. */
 export function lineWords(line: CohorteFlowLine, detail: CohorteTicketDetail): string {
   const failedNote = line.state === 'failed' ? line.note : undefined;
   const asks = detail.ask?.kind === 'question' && detail.ask.line === line.id && 'asks a question';
   const live = line.state === 'running' || line.state === 'waiting';
+  if (isLostLine(line, detail)) return LOST_WORDS;
   switch (line.id) {
     case 'ticket':
       if (line.state === 'failed') return joined('rejected', failedNote);
@@ -129,7 +137,7 @@ export function lineFigure(line: CohorteFlowLine, detail: CohorteTicketDetail, n
       return joined(elapsed, cost) || 'running';
     }
     case 'failed':
-      return spent || 'failed';
+      return spent || (isLostLine(line, detail) ? 'lost' : 'failed');
     case 'done':
       return spent || NOT_AVAILABLE;
   }
@@ -145,6 +153,8 @@ export function askTitle(ask: CohorteTicketAsk): string {
       return 'A question for you';
     case 'failed':
       return 'This ticket failed';
+    case 'lost':
+      return 'The process driving this ticket is gone';
     case 'checkpoint':
       if (ask.checkpoint === 1) return 'The plan is ready';
       return ask.checkpoint === 3 ? 'Ready to ship' : 'Cohorte stopped and needs you';
@@ -153,6 +163,8 @@ export function askTitle(ask: CohorteTicketAsk): string {
 
 /** The lines that say what is missing under an ask's title. */
 export function noReasonText(ask: CohorteTicketAsk): string[] {
+  // A lost ticket says where it stopped; with no step, the plain words stand in.
+  if (ask.kind === 'lost') return [ask.line ? `It stopped during ${LINE_NAMES[ask.line].toLowerCase()}` : LOST_WORDS];
   const lines: string[] = [];
   if (!ask.reason) lines.push('Cohorte gives no reason');
   if (ask.kind === 'lead') lines.push("The lead's message is not available here");

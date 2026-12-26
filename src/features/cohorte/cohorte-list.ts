@@ -6,6 +6,7 @@ import {
   type CohorteAsk,
   type CohorteCheckpoint,
   type CohorteLane,
+  type CohorteProblem,
   type CohorteSnapshot,
   type CohorteTicketRow,
 } from '../../../contract/cohorte-tickets';
@@ -29,35 +30,48 @@ const ASK_LABELS: Record<CohorteAsk, string> = {
   question: 'Question',
   lead: 'Lead waits for your reply',
   failed: 'Failed',
+  lost: 'Lost · nobody is driving it',
 };
 
-/** `unreadable`: nothing to list and every project in view failed, so "no ticket" would be a lie. */
-export type CohorteStatus = 'loading' | 'list' | 'empty' | 'unreadable';
+/** `noCohorte`: no project in view uses Cohorte. `problems`: nothing to list, and a known reason. */
+export type CohorteStatus = 'loading' | 'list' | 'noCohorte' | 'problems' | 'empty';
+
+export interface CohorteProjectProblem {
+  projectId: ProjectId;
+  problem: CohorteProblem;
+}
 
 export interface CohorteList {
   status: CohorteStatus;
   groups: { lane: CohorteLane; rows: CohorteTicketRow[] }[];
-  unavailable: ProjectId[];
+  problems: CohorteProjectProblem[];
   waiting: number;
   running: number;
 }
 
 /** `activeProjectId === null` is every project (FR-10). */
 export function cohorteList(snapshot: CohorteSnapshot | null, activeProjectId: ProjectId | null): CohorteList {
-  if (!snapshot) return { status: 'loading', groups: [], unavailable: [], waiting: 0, running: 0 };
+  // Unplanned: `projects` says nothing yet, so it is still the first read.
+  if (!snapshot?.planned) return { status: 'loading', groups: [], problems: [], waiting: 0, running: 0 };
   const inScope = (id: ProjectId) => activeProjectId === null || id === activeProjectId;
   const projects = snapshot.projects.filter((p) => inScope(p.projectId));
-  const unavailable = projects.filter((p) => p.read === 'unavailable').map((p) => p.projectId);
-  const tickets = snapshot.tickets.filter((t) => inScope(t.projectId) && !unavailable.includes(t.projectId));
+  const unavailable = new Set(projects.filter((p) => p.read === 'unavailable').map((p) => p.projectId));
+  const problems = projects.flatMap(({ projectId, read, problem }): CohorteProjectProblem[] => {
+    if (problem) return [{ projectId, problem }];
+    return read === 'unavailable' ? [{ projectId, problem: { kind: 'unreadable' } }] : [];
+  });
+  const tickets = snapshot.tickets.filter((t) => inScope(t.projectId) && !unavailable.has(t.projectId));
   const groups = COHORTE_LANES.map((lane) => ({ lane, rows: tickets.filter((t) => t.lane === lane) })).filter((g) => g.rows.length > 0);
 
+  // FR-8: a known problem comes before the loader.
   let status: CohorteStatus = 'empty';
   if (tickets.length > 0) status = 'list';
+  else if (problems.length > 0) status = 'problems';
+  else if (projects.length === 0) status = 'noCohorte';
   else if (projects.some((p) => p.read === 'loading')) status = 'loading';
-  else if (projects.length > 0 && unavailable.length === projects.length) status = 'unreadable';
 
   const count = (lane: CohorteLane) => tickets.filter((t) => t.lane === lane).length;
-  return { status, groups, unavailable, waiting: count('needsYou'), running: count('running') };
+  return { status, groups, problems, waiting: count('needsYou'), running: count('running') };
 }
 
 /** A ticket id is only unique inside its project. */
@@ -69,10 +83,11 @@ export function waitingLabel(waiting: number): string {
   return `${waiting} wait${waiting === 1 ? 's' : ''} for you`;
 }
 
-/** The header's second line (frames 85 / 88): the project's folder, or the all-projects count. */
-export function headerScope(rootPath: string | null, projectCount: number, home: string): string {
-  if (rootPath === null) return `All projects · ${projectCount} with a pipeline`;
-  return abbreviate(rootPath, home);
+/** The header's second line (frames 85 / 88): the project's folder, or the all-projects count.
+    `projectCount` is `null` while unknown: no count then. */
+export function headerScope(rootPath: string | null, projectCount: number | null, home: string): string | null {
+  if (rootPath !== null) return abbreviate(rootPath, home);
+  return projectCount === null ? null : `All projects · ${projectCount} with a pipeline`;
 }
 
 /** The badge's text; `null` hides it (FR-9). */
@@ -125,7 +140,7 @@ export function askTooltip(row: CohorteTicketRow): string | undefined {
 export type CohorteTone = 'attention' | 'danger' | 'running' | 'success' | 'neutral';
 
 export function rowTone(row: CohorteTicketRow): CohorteTone {
-  if (row.ask === 'failed') return 'danger';
+  if (row.ask === 'failed' || row.ask === 'lost') return 'danger';
   if (row.lane === 'needsYou') return 'attention';
   if (row.lane === 'readyToMerge') return 'success';
   return row.lane === 'running' ? 'running' : 'neutral';
@@ -137,6 +152,7 @@ const ASK_KINDS: Record<CohorteAsk, StateKind> = {
   question: 'question',
   lead: 'question',
   failed: 'failed',
+  lost: 'failed',
 };
 
 const LANE_KINDS: Record<CohorteLane, StateKind> = {

@@ -2,6 +2,7 @@
 //! later line, a second short one whose `hello` replaces the state.
 
 use super::document::{parse_hello, Document, Hello};
+use super::problem::{self, CohorteProblem};
 use super::GroupKey;
 use crate::process_util::{spawn, CommandBuilder, FrameReader, OwnedChild};
 use std::io::BufReader;
@@ -45,10 +46,30 @@ impl Default for Timing {
 
 pub(super) enum Report {
     Ready(Document),
-    Unavailable,
-    /// Unavailable, and not retried.
-    Unsupported,
+    /// The read failed; `Newer` is retried only on demand, the others on their own too.
+    Failed(CohorteProblem),
 }
+
+/// How one group reads Cohorte: its command and what a failure to run it means.
+pub(super) struct Source {
+    pub(super) launch: Launch,
+    pub(super) distro: Option<String>,
+    /// Whether the program is on the PATH the spawn searches.
+    pub(super) on_path: fn() -> bool,
+}
+
+impl From<Launch> for Source {
+    fn from(launch: Launch) -> Self {
+        Source {
+            launch,
+            distro: None,
+            on_path: || crate::process_util::resolve_program(PROGRAM).is_some(),
+        }
+    }
+}
+
+/// How long a process whose output closed gets to exit and to say why.
+const EXIT_GRACE: Duration = Duration::from_secs(1);
 
 /// FR-5: 5 s, doubling to 60 s.
 pub(super) struct Backoff {
@@ -189,6 +210,8 @@ pub(super) struct Worker {
 
 enum Msg {
     Stop,
+    /// Read again now.
+    Retry,
     /// A child's first line.
     First(u64, String),
     /// Any later line: only that something changed.
@@ -198,13 +221,13 @@ enum Msg {
 
 impl Worker {
     pub(super) fn start(
-        launch: Launch,
+        source: impl Into<Source>,
         timing: Timing,
         report: impl Fn(Report) + Send + 'static,
     ) -> Worker {
         let (tx, rx) = std::sync::mpsc::channel();
         let runner = Runner {
-            launch,
+            source: source.into(),
             timing,
             report: Box::new(report),
             tx: tx.clone(),
@@ -213,6 +236,11 @@ impl Worker {
         };
         let thread = std::thread::spawn(move || runner.run());
         Worker { tx, thread }
+    }
+
+    /// Ends the wait before the next try; ignored by a stream that is running.
+    pub(super) fn retry(&self) {
+        let _ = self.tx.send(Msg::Retry);
     }
 
     /// Kills the children and returns once they are gone.
@@ -238,8 +266,8 @@ impl Running {
 
 struct Watch {
     generation: u64,
-    /// Held for its drop.
-    _running: Running,
+    /// Killed on drop.
+    running: Running,
 }
 
 impl Drop for Running {
@@ -260,12 +288,11 @@ impl Drop for Running {
 
 enum End {
     Stopped,
-    Failed,
-    Unsupported,
+    Failed(CohorteProblem),
 }
 
 struct Runner {
-    launch: Launch,
+    source: Source,
     timing: Timing,
     report: Box<dyn Fn(Report) + Send>,
     tx: Sender<Msg>,
@@ -279,14 +306,12 @@ impl Runner {
         loop {
             match self.follow(&mut backoff) {
                 End::Stopped => return,
-                End::Unsupported => {
-                    (self.report)(Report::Unsupported);
-                    while !matches!(self.rx.recv(), Ok(Msg::Stop) | Err(_)) {}
-                    return;
-                }
-                End::Failed => {
-                    (self.report)(Report::Unavailable);
-                    if self.stopped_within(backoff.step()) {
+                End::Failed(problem) => {
+                    // A later schema does not fix itself: it waits to be asked again.
+                    let on_demand = matches!(problem, CohorteProblem::Newer { .. });
+                    (self.report)(Report::Failed(problem));
+                    let wait = (!on_demand).then(|| backoff.step());
+                    if self.stopped_within(wait) {
                         return;
                     }
                 }
@@ -294,26 +319,60 @@ impl Runner {
         }
     }
 
-    fn stopped_within(&self, wait: Duration) -> bool {
-        let until = Instant::now() + wait;
+    /// Waits for the next try (`None`: until asked); `true` when stopped instead.
+    fn stopped_within(&self, wait: Option<Duration>) -> bool {
+        let until = wait.map(|wait| Instant::now() + wait);
         loop {
-            match self
-                .rx
-                .recv_timeout(until.saturating_duration_since(Instant::now()))
-            {
+            let message = match until {
+                Some(at) => self
+                    .rx
+                    .recv_timeout(at.saturating_duration_since(Instant::now())),
+                None => self.rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
+            };
+            match message {
                 Ok(Msg::Stop) | Err(RecvTimeoutError::Disconnected) => return true,
-                Err(RecvTimeoutError::Timeout) => return false,
+                Ok(Msg::Retry) | Err(RecvTimeoutError::Timeout) => return false,
                 // Late lines of the child that just ended.
                 Ok(_) => {}
             }
         }
     }
 
-    fn open(&mut self) -> Option<Watch> {
-        let child = (self.launch)().stdout(Stdio::piped()).start_owned().ok()?;
+    /// Why the stream's output closed.
+    fn why_closed(&self, stream: &Watch) -> CohorteProblem {
+        let child = &stream.running.child;
+        let deadline = Instant::now() + EXIT_GRACE;
+        loop {
+            match child.try_wait() {
+                Ok(Some(status)) => {
+                    return problem::ended(
+                        self.source.distro.as_deref(),
+                        status.code(),
+                        child.exit_diagnostic(EXIT_GRACE),
+                    )
+                }
+                Ok(None) if Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(10))
+                }
+                _ => return CohorteProblem::Unreadable,
+            }
+        }
+    }
+
+    fn open(&mut self) -> Result<Watch, CohorteProblem> {
+        let child = (self.source.launch)()
+            .stdout(Stdio::piped())
+            .start_owned()
+            .map_err(|error| {
+                problem::not_started(
+                    error.kind(),
+                    self.source.distro.as_deref(),
+                    self.source.on_path,
+                )
+            })?;
         self.generation += 1;
         let (generation, tx) = (self.generation, self.tx.clone());
-        let stdout = child.take_stdout()?;
+        let stdout = child.take_stdout().ok_or(CohorteProblem::Unreadable)?;
         std::thread::spawn(move || {
             let mut frames = FrameReader::new(BufReader::new(stdout));
             let mut first = true;
@@ -333,16 +392,17 @@ impl Runner {
             }
             let _ = tx.send(Msg::Closed(generation));
         });
-        Some(Watch {
+        Ok(Watch {
             generation,
-            _running: Running::new(child),
+            running: Running::new(child),
         })
     }
 
     /// One life of the stream: its `hello`, then a re-read after every batch of changes.
     fn follow(&mut self, backoff: &mut Backoff) -> End {
-        let Some(stream) = self.open() else {
-            return End::Failed;
+        let stream = match self.open() {
+            Ok(stream) => stream,
+            Err(problem) => return End::Failed(problem),
         };
         let timing = self.timing;
         let mut hello_by = Some(Instant::now() + timing.read_timeout);
@@ -374,8 +434,8 @@ impl Runner {
                             backoff.reset();
                             (self.report)(Report::Ready(document));
                         }
-                        Hello::Unsupported => return End::Unsupported,
-                        Hello::Invalid => return End::Failed,
+                        Hello::Newer(schema) => return End::Failed(problem::newer(&schema)),
+                        Hello::Invalid => return End::Failed(CohorteProblem::Unreadable),
                     }
                 }
                 Ok(Msg::Changed(generation)) if generation == stream.generation => {
@@ -386,7 +446,7 @@ impl Runner {
                     }
                 }
                 Ok(Msg::Closed(generation)) if generation == stream.generation => {
-                    return End::Failed
+                    return End::Failed(self.why_closed(&stream))
                 }
                 Ok(Msg::First(generation, line)) if is_read(&read, generation) => {
                     read = None;
@@ -398,7 +458,7 @@ impl Runner {
                                 read_due = Some(Instant::now() + timing.debounce);
                             }
                         }
-                        Hello::Unsupported => return End::Unsupported,
+                        Hello::Newer(schema) => return End::Failed(problem::newer(&schema)),
                         Hello::Invalid => read_failed = true,
                     }
                 }
@@ -409,7 +469,7 @@ impl Runner {
 
             let now = Instant::now();
             if hello_by.is_some_and(|by| now >= by) {
-                return End::Failed;
+                return End::Failed(CohorteProblem::NoAnswer);
             }
             if read.as_ref().is_some_and(|(_, by)| now >= *by) {
                 read_failed = true;
@@ -418,8 +478,8 @@ impl Runner {
                 read_due = None;
                 changed_again = false;
                 match self.open() {
-                    Some(watch) => read = Some((watch, now + timing.read_timeout)),
-                    None => read_failed = true,
+                    Ok(watch) => read = Some((watch, now + timing.read_timeout)),
+                    Err(_) => read_failed = true,
                 }
             }
             // The last state stands; the read is tried again.
@@ -607,8 +667,12 @@ printf %s "$CLAUDE_CONFIG_DIR|${FRANCOIS_COHORTE_DIR-unset}" > "$HOME/got"
         use super::*;
 
         fn start(fake: &FakeCohorte) -> (Worker, Receiver<Report>) {
+            start_with(fake, fast_timing())
+        }
+
+        fn start_with(fake: &FakeCohorte, timing: Timing) -> (Worker, Receiver<Report>) {
             let (tx, rx) = std::sync::mpsc::channel();
-            let worker = Worker::start(fake.launch(), fast_timing(), move |r| {
+            let worker = Worker::start(fake.launch(), timing, move |r| {
                 let _ = tx.send(r);
             });
             (worker, rx)
@@ -671,44 +735,148 @@ printf %s "$CLAUDE_CONFIG_DIR|${FRANCOIS_COHORTE_DIR-unset}" > "$HOME/got"
             worker.stop();
         }
 
+        fn problem_of(report: Report) -> CohorteProblem {
+            match report {
+                Report::Failed(problem) => problem,
+                Report::Ready(_) => panic!("expected a failure"),
+            }
+        }
+
+        fn missing(on_path: fn() -> bool, distro: Option<&str>) -> Source {
+            Source {
+                launch: Arc::new(|| crate::process_util::spawn("francois-no-such-cohorte-1a2b")),
+                distro: distro.map(String::from),
+                on_path,
+            }
+        }
+
+        /// The first failure of a read that ends by itself, not on the read timeout.
+        fn first_problem(source: Source) -> CohorteProblem {
+            first_problem_within(source, patient_timing())
+        }
+
+        fn first_problem_within(source: Source, timing: Timing) -> CohorteProblem {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let worker = Worker::start(source, timing, move |r| {
+                let _ = tx.send(r);
+            });
+            let problem = problem_of(next(&rx));
+            worker.stop();
+            problem
+        }
+
         #[test]
-        fn a_stream_that_ends_is_unavailable_and_retried() {
-            let fake = FakeCohorte::new("ends", "exit 1");
-            let (worker, rx) = start(&fake);
-            assert!(matches!(next(&rx), Report::Unavailable));
-            assert!(matches!(next(&rx), Report::Unavailable));
+        fn a_stream_that_ends_is_stopped_with_its_last_lines_and_retried() {
+            let fake = FakeCohorte::new("ends", "echo one >&2; echo two >&2; exit 1");
+            let (worker, rx) = start_with(&fake, patient_timing());
+            for _ in 0..2 {
+                assert_eq!(
+                    problem_of(next(&rx)),
+                    CohorteProblem::Stopped {
+                        detail: Some("one\ntwo".into())
+                    }
+                );
+            }
             assert!(fake.runs() >= 2);
             worker.stop();
         }
 
         #[test]
-        fn a_missing_program_is_unavailable() {
-            let launch: Launch =
-                Arc::new(|| crate::process_util::spawn("francois-no-such-cohorte-1a2b"));
-            let (tx, rx) = std::sync::mpsc::channel();
-            let worker = Worker::start(launch, fast_timing(), move |r| {
-                let _ = tx.send(r);
-            });
-            assert!(matches!(next(&rx), Report::Unavailable));
-            worker.stop();
+        fn a_native_127_is_stopped_and_inside_wsl_it_is_not_installed() {
+            let fake = FakeCohorte::new("code127", "exit 127");
+            assert_eq!(
+                first_problem(fake.launch().into()),
+                CohorteProblem::Stopped { detail: None }
+            );
+            let source = Source {
+                distro: Some("Ubuntu".into()),
+                ..Source::from(fake.launch())
+            };
+            assert_eq!(
+                first_problem(source),
+                CohorteProblem::NotInstalled {
+                    distro: Some("Ubuntu".into())
+                }
+            );
         }
 
         #[test]
-        fn a_silent_stream_is_bounded() {
+        fn a_missing_program_is_not_installed() {
+            assert_eq!(
+                first_problem(missing(|| false, None)),
+                CohorteProblem::NotInstalled { distro: None }
+            );
+            // Present on the PATH, or `wsl.exe` itself missing: not a claim about Cohorte.
+            assert_eq!(
+                first_problem(missing(|| true, None)),
+                CohorteProblem::Unreadable
+            );
+            assert_eq!(
+                first_problem(missing(|| false, Some("Ubuntu"))),
+                CohorteProblem::Unreadable
+            );
+        }
+
+        #[test]
+        fn a_silent_stream_does_not_answer() {
             let fake = FakeCohorte::new("silent", "exec sleep 30");
-            let (worker, rx) = start(&fake);
-            assert!(matches!(next(&rx), Report::Unavailable));
-            worker.stop();
+            assert_eq!(
+                first_problem_within(fake.launch().into(), fast_timing()),
+                CohorteProblem::NoAnswer
+            );
         }
 
         #[test]
-        fn an_unsupported_schema_is_not_retried() {
+        fn noise_another_schema_and_a_closed_output_are_unreadable() {
+            for body in [
+                "echo 'unknown command: watch'; exec sleep 30",
+                r#"echo '{"schema":"other/2","type":"hello"}'; exec sleep 30"#,
+                "exec sleep 30 >&-",
+            ] {
+                let fake = FakeCohorte::new("noise", body);
+                assert_eq!(
+                    first_problem(fake.launch().into()),
+                    CohorteProblem::Unreadable,
+                    "{body}"
+                );
+            }
+        }
+
+        #[test]
+        fn a_later_schema_waits_to_be_asked_again() {
             let fake = FakeCohorte::new("schema", SERVE);
             fake.set_hello(r#"{"schema":"cohorte.watch-event/2","type":"hello"}"#);
-            let (worker, rx) = start(&fake);
-            assert!(matches!(next(&rx), Report::Unsupported));
+            let (worker, rx) = start_with(&fake, patient_timing());
+            let newer = CohorteProblem::Newer {
+                schema: "cohorte.watch-event/2".into(),
+            };
+            assert_eq!(problem_of(next(&rx)), newer);
             assert!(rx.recv_timeout(QUIET).is_err());
             assert_eq!(fake.runs(), 1);
+            worker.retry();
+            assert_eq!(problem_of(next(&rx)), newer);
+            fake.set_hello(&hello("/w", &["a"]));
+            worker.retry();
+            assert_eq!(ready_ids(next(&rx)), ["a"]);
+            worker.stop();
+        }
+
+        #[test]
+        fn a_retry_does_not_wait_for_the_backoff() {
+            let fake = FakeCohorte::new("retry-now", "exit 1");
+            let timing = Timing {
+                backoff_first: Duration::from_secs(60),
+                backoff_max: Duration::from_secs(60),
+                ..fast_timing()
+            };
+            let (tx, rx) = std::sync::mpsc::channel();
+            let worker = Worker::start(fake.launch(), timing, move |r| {
+                let _ = tx.send(r);
+            });
+            next(&rx);
+            worker.retry();
+            next(&rx);
+            assert_eq!(fake.runs(), 2);
             worker.stop();
         }
 

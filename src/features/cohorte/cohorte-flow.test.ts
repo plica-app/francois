@@ -145,6 +145,27 @@ describe('the ask', () => {
   });
 });
 
+describe('a lost ticket', () => {
+  const lost = (over: Partial<CohorteTicketAsk> = {}) => ask({ kind: 'lost', ...over });
+
+  it('is titled after the gone process, and names the step it stopped in when known', () => {
+    expect(askTitle(lost())).toBe('The process driving this ticket is gone');
+    expect(noReasonText(lost({ line: 'review' }))).toEqual(['It stopped during review']);
+    expect(noReasonText(lost({ line: 'checkpoint1', reason: 'closed' }))).toEqual(['It stopped during checkpoint 1']);
+  });
+
+  it('still says nobody is driving it when the step is unknown', () => {
+    expect(noReasonText(lost())).toEqual(['Lost · nobody is driving it']);
+  });
+
+  it('says it on the line in hand, never that it runs', () => {
+    const d = detail({ current: 'review', ask: lost({ line: 'review' }) });
+    expect(lineWords(line('review', 'failed', { round: 1, model: 'sonnet' }), d)).toBe('Lost · nobody is driving it');
+    expect(lineFigure(line('review', 'failed'), d, NOW)).toBe('lost');
+    expect(lineWords(line('build', 'done', { model: 'sonnet' }), d)).not.toContain('Lost');
+  });
+});
+
 describe('glyphs', () => {
   it('follows the state, and tells a question from an approval', () => {
     expect(lineGlyph(line('plan', 'done'), detail())).toBe('done');

@@ -1,13 +1,15 @@
 // The Cohorte screen: the tickets in scope, lane by lane, ordered by what they ask.
 
 import { useEffect, useRef, useState } from 'react';
-import { useCohorteStore } from '../../lib/cohorteStore';
+import { lookAgain, useCohorteStore } from '../../lib/cohorteStore';
 import { useElapsedClock } from '../../lib/hooks/useElapsedClock';
 import { useStore } from '../../lib/store';
 import { EmptyPane } from '../../ui/EmptyPane';
 import { LoaderPane } from '../../ui/Loaders';
 import { cohorteList, DEFAULT_FOLDED, headerScope, isTicket, LANE_LABELS, toggleLane, waitingLabel } from './cohorte-list';
+import { noCohorteCard, problemCards, problemLines, type ProblemCard } from './cohorte-problems';
 import CohorteDetail from './CohorteDetail';
+import CohorteProblems from './CohorteProblems';
 import CohorteRow from './CohorteRow';
 import './cohorte.css';
 
@@ -19,15 +21,24 @@ export default function CohorteView({ home }: { home: string }) {
   const [folded, setFolded] = useState(DEFAULT_FOLDED);
   const now = useElapsedClock(true, 30_000);
 
-  const { status, groups, unavailable, waiting, running } = cohorteList(snapshot, activeProjectId);
+  const accounts = useStore((s) => s.accounts);
+  const { status, groups, problems, waiting, running } = cohorteList(snapshot, activeProjectId);
   const projectName = (id: string) => projects.find((p) => p.id === id)?.name ?? id;
+  const context = { projects, accounts };
+  let cards: ProblemCard[] = [];
+  if (status === 'noCohorte') cards = [noCohorteCard(activeProjectId === null ? null : projectName(activeProjectId))];
+  else if (status === 'problems') cards = problemCards(problems, context, activeProjectId === null);
+  const lines = status === 'list' ? problemLines(problems, context) : [];
   const activeRoot = activeProjectId === null ? null : (projects.find((p) => p.id === activeProjectId)?.root ?? null);
-  const scope = headerScope(activeRoot, snapshot?.projects.length ?? 0, home);
+  const scope = headerScope(activeRoot, snapshot?.planned ? snapshot.projects.length : null, home);
   const chosen = useCohorteStore((s) => s.chosen);
   const atList = useCohorteStore((s) => s.atList);
   // FR-10: a choice that left the list in view shows the prompt, and comes back with its row.
   const shown = chosen !== null && groups.some((g) => g.rows.some((r) => isTicket(r, chosen)));
   const list = useRef<HTMLDivElement>(null);
+
+  // A new look each time the screen opens (FR-5).
+  useEffect(() => lookAgain(), []);
 
   // After *Back*, the focus returns to the row.
   useEffect(() => {
@@ -38,7 +49,7 @@ export default function CohorteView({ home }: { home: string }) {
     <div className="cohorte">
       <header className="cohorte__head">
         <h1 className="cohorte__heading">Cohorte</h1>
-        {snapshot !== null && (
+        {scope !== null && (
           <span className="cohorte__scope truncate" title={activeRoot ?? undefined}>
             {scope}
           </span>
@@ -54,12 +65,8 @@ export default function CohorteView({ home }: { home: string }) {
       </header>
       <div className={shown && !atList ? 'cohorte__body cohorte__body--ticket' : 'cohorte__body'}>
         <div ref={list} className="cohorte__scroll" tabIndex={0} role="region" aria-label="Cohorte tickets">
-          {unavailable.map((id) => (
-            <p key={id} className="cohorte__unavailable">
-              Could not read Cohorte for {projectName(id)}
-            </p>
-          ))}
-          {status === 'loading' && (error !== null ? <p className="cohorte__unavailable">{error}</p> : <LoaderPane label="Reading Cohorte" />)}
+          <CohorteProblems cards={cards} lines={lines} />
+          {status === 'loading' && (error !== null ? <p className="cohorte__error">{error}</p> : <LoaderPane label="Reading Cohorte" />)}
           {status === 'empty' && <EmptyPane>No Cohorte tickets</EmptyPane>}
           {groups.map(({ lane, rows }) => {
             const open = !folded.has(lane);

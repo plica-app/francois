@@ -84,7 +84,7 @@
   outline: 1px solid var(--line-strong);
   outline-offset: -1px;
 }
-.cohorte__unavailable {
+.cohorte__error {
   margin: 0;
   padding: var(--space-6) var(--space-12);
   font: var(--type-small);

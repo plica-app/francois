@@ -1,0 +1,90 @@
+/* Why the view is empty or stuck — Figma frames 95 / L95 (516:47600, 516:55080): cards in the list
+   column, or one quiet line per failing project above the lanes. No violet, no cyan: nothing here
+   runs or asks for an approval. */
+.cohorte-problems {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+.cohorte-problems:not(:empty) {
+  margin-bottom: var(--space-8);
+}
+
+.cohorte-problem {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  width: 100%;
+  max-width: 445px;
+  padding: var(--space-18);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-8);
+  background: var(--bg-card);
+}
+.cohorte-problem__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-9);
+  margin: 0;
+  font: var(--type-ui-strong);
+  color: var(--text-primary);
+}
+.cohorte-problem__names {
+  margin: calc(-1 * var(--space-6)) 0 0;
+  font: var(--type-mono-small);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.cohorte-problem__text {
+  margin: 0;
+  font: var(--type-ui);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.cohorte-problem__command {
+  margin: 0;
+  padding: var(--space-9) var(--space-11);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-6);
+  background: var(--bg-canvas);
+  font: var(--type-mono);
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cohorte-problem__error {
+  flex-basis: 100%;
+  margin: 0;
+  font: var(--type-small);
+  color: var(--state-danger-text);
+  overflow-wrap: anywhere;
+}
+.cohorte-problem__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+/* The buttons go under the text when the column cannot hold both. */
+.cohorte-problem-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6) var(--space-12);
+  padding: var(--space-4) var(--space-12);
+}
+.cohorte-problem-line__text {
+  flex: 1 1 220px;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-9);
+  margin: 0;
+  font: var(--type-small);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.cohorte-problem-line__text strong {
+  font: var(--type-small-medium);
+  color: var(--text-primary);
+}

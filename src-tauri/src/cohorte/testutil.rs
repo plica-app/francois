@@ -161,6 +161,10 @@ impl FakeCohorte {
         FakeCohorte(dir)
     }
 
+    pub(super) fn path(&self, name: &str) -> String {
+        self.0.path(name)
+    }
+
     /// The real launcher's arguments and environment for `key`, on top of an inherited run id
     /// that it must remove.
     pub(super) fn launch_for(&self, key: &GroupKey) -> Launch {
@@ -199,6 +203,11 @@ impl FakeCohorte {
     /// The processes the last [`SERVE_WITH_CHILD`] run recorded. Take them while they run.
     pub(super) fn processes(&self) -> Vec<Proc> {
         eventually(|| self.read("pids").lines().count() >= 2);
+        self.recorded()
+    }
+
+    /// Every process recorded so far. Take them while they run.
+    pub(super) fn recorded(&self) -> Vec<Proc> {
         self.read("pids")
             .lines()
             .map(|l| Proc::open(l.trim().parse().unwrap()))
@@ -212,6 +221,15 @@ pub(super) fn fast_timing() -> Timing {
         read_timeout: Duration::from_millis(if cfg!(windows) { 10_000 } else { 1500 }),
         backoff_first: Duration::from_millis(60),
         backoff_max: Duration::from_millis(240),
+    }
+}
+
+/// [`fast_timing`] for a test that needs its stand-in's answer: a loaded machine must not turn a
+/// slow start into "no answer". Longer than the stand-ins' 30 s sleeps.
+pub(super) fn patient_timing() -> Timing {
+    Timing {
+        read_timeout: Duration::from_secs(60),
+        ..fast_timing()
     }
 }
 

@@ -114,6 +114,8 @@
 - 2026-12-25 · ui · A Cohorte step is `done` only with a published trace, else "Not available" — because a later phase does not prove an earlier step ran · see-where-a-ticket-stands-and-what-it-asks-of-me
 - 2026-12-26 · surfaces · On Windows a supervised child (`start_owned`) starts suspended and is resumed only once it is in its job object — because a process its launcher starts earlier would survive the stop · be-sure-on-windows-that-the-cohorte-view-starts
 - 2026-12-26 · tests · Cohorte's process tests run on Windows through a real `.cmd` and Git Bash, and a missing Git Bash fails them, never skips them — because a skipped check reads as a pass · be-sure-on-windows-that-the-cohorte-view-starts
+- 2026-12-26 · api · A Cohorte ticket is lost only when Cohorte says so (`lost`), never from a process id — because finished tickets keep dead ids and WSL has its own · say-clearly-why-the-cohorte-view-is-empty-or-stu
+- 2026-12-26 · data · Other accounts' Cohorte folders are only read, and only for a project with no ticket; switching takes a click — because an account is the user's choice · say-clearly-why-the-cohorte-view-is-empty-or-stu
 
 ## Superseded
 

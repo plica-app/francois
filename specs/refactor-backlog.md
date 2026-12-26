@@ -3,6 +3,8 @@
 User authorized a complete Codex feature audit and fixes. Preserve native account isolation, actual protocol behavior, and distinguish deterministic from live validation.
 
 ## frontend
+- [x] LOW · src/features/cohorte/cohorte-problems.ts:118 · quality · write `names: [` with a space after the colon · deferred:say-clearly-why-the-cohorte-view-is-empty-or-stu
+- [x] LOW · src/features/cohorte/CohorteAskBlock.tsx:13 · quality · add the missing space after `?` in the class ternary · deferred:say-clearly-why-the-cohorte-view-is-empty-or-stu
 - [ ] LOW · src/features/cohorte/cohorte.css:190 · quality · check a *Lead waits for your reply* row with a detail, all projects, 400px column; if the key is cut or the detail's ellipsis clipped, add `flex-shrink: 0` to a keyed `.cohorte-row__id` and keep the detail's `12ch` minimum for checkpoint details only · deferred:read-at-a-glance-what-each-cohorte-ticket-asks-o
 
 - [x] CRITICAL · src/lib/runtimeCapability.ts:69 · bug · Reconcile Codex capabilities with the native supported ceiling and add tests for enabled native features and disconnected requests.
@@ -27,6 +29,7 @@ User authorized a complete Codex feature audit and fixes. Preserve native accoun
 - [x] HIGH · src-tauri/src/session/adapter/codex/native/events.rs:279 · bug · Normalize canonical macOS cwd aliases; existing Rust test fails on /var versus /private/var.
 
 ## shared
+- [x] LOW · CONVENTIONS.md:298 · quality · the feature-map row has two parentheticals side by side and the `CohorteProblem` reasons read as part of the loading state — move the `CohorteProblem` parenthetical right after "says why, per project", then the loading-state clause · deferred:say-clearly-why-the-cohorte-view-is-empty-or-stu
 
 - [x] CRITICAL · contract/multi-provider-seam.ts:101 · bug · Update stale exec capability baseline and synchronized backend matrix only for features actually integrated.
 
@@ -319,6 +322,8 @@ filtering relative PATH entries is right for extension spawns, it is right every
 - [ ] LOW · src/features/conversation/TranscriptSkeleton.tsx:247 · complexity · the three .conv-skel-rail__row blocks are hand-repeated identical JSX differing only by the --1/--2/--3 name-width modifier — map over [1,2,3] to emit the rail rows, same static output in fewer lines · deferred:session-switch-loader
 
 ## core
+- [x] MEDIUM · src-tauri/src/cohorte/mod.rs:294 · quality · a project first detected by the replan a *check* triggers gets no account look until the next check — have the `apply` that follows a check set `look_due` on new groups and call `looks.want` for members added to `ready` groups, with a test · deferred:say-clearly-why-the-cohorte-view-is-empty-or-stu
+- [ ] LOW · src-tauri/src/cohorte/elsewhere_tests.rs · quality · risk: the older look and check tests use the `SERVE_PIDS` stand-in, whose forked `sleep` can keep the pipes open after a one-shot read kills the shell and overrun the 5 s wait — move them to the `exec sleep` stand-in · deferred:say-clearly-why-the-cohorte-view-is-empty-or-stu
 - [ ] LOW · src-tauri/src/cohorte/mod.rs:480 · quality · the C1 test's launcher factory ignores the key the `Hub` passes, so its `config_dir` assert cannot catch a wrong group key — build the launch inside the factory from the received key · deferred:be-sure-on-windows-that-the-cohorte-view-starts
 - [ ] LOW · src-tauri/src/cohorte/read.rs:58 · quality · a ticket read in flight is not tracked by `stop_all`, so quitting during a hung read can leave `cohorte` running on macOS/Linux — register reads in `Hub`, kill their trees from `stop_all`, refuse new reads once closed, and test it · deferred:see-where-a-ticket-stands-and-what-it-asks-of-me
 - [ ] LOW · src-tauri/src/cohorte/mod.rs:510 · quality · `locate` is tested only for an untaken ticket and the WSL argv only for `ticket show` — test a taken ticket's `feature_id`, an epic id giving `None`, and the WSL argv of `autopilot <id> --status` · deferred:see-where-a-ticket-stands-and-what-it-asks-of-me

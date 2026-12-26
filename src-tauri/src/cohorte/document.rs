@@ -6,7 +6,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 const SCHEMA_PREFIX: &str = "cohorte.watch-event/";
-const SCHEMA_MAJOR: &str = "1";
+const SCHEMA_MAJOR: u64 = 1;
 
 #[derive(Deserialize, Clone, Debug, Default)]
 pub(super) struct ProjectRef {
@@ -29,6 +29,16 @@ pub(super) struct Feature {
     pub(super) pr: Value,
     #[serde(default)]
     pub(super) driver: Value,
+    /// Untyped so that a wrong type never drops the feature.
+    #[serde(default)]
+    pub(super) lost: Value,
+}
+
+impl Feature {
+    /// Only Cohorte says it; anything but `true` is not lost.
+    pub(super) fn is_lost(&self) -> bool {
+        self.lost.as_bool() == Some(true)
+    }
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -71,8 +81,8 @@ pub(super) struct Document {
 #[derive(Debug)]
 pub(super) enum Hello {
     Read(Document),
-    /// FR-5: a schema this build does not read; not retried until the group changes.
-    Unsupported,
+    /// A watch schema of a later major than this build reads; retried only on demand.
+    Newer(String),
     Invalid,
 }
 
@@ -85,9 +95,12 @@ pub(super) fn parse_hello(line: &str) -> Hello {
     };
     let major = schema
         .strip_prefix(SCHEMA_PREFIX)
-        .and_then(|rest| rest.split('.').next());
-    if major != Some(SCHEMA_MAJOR) {
-        return Hello::Unsupported;
+        .and_then(|rest| rest.split('.').next())
+        .and_then(|major| major.parse::<u64>().ok());
+    match major {
+        Some(SCHEMA_MAJOR) => {}
+        Some(major) if major > SCHEMA_MAJOR => return Hello::Newer(schema.to_string()),
+        _ => return Hello::Invalid,
     }
     if value.get("type").and_then(Value::as_str) != Some("hello") {
         return Hello::Invalid;
@@ -152,14 +165,22 @@ mod tests {
     }
 
     #[test]
-    fn another_schema_major_is_unsupported_and_noise_is_invalid() {
-        for line in [
-            r#"{"schema":"cohorte.watch-event/2","type":"hello"}"#,
-            r#"{"schema":"something-else/1","type":"hello"}"#,
-        ] {
-            assert!(matches!(parse_hello(line), Hello::Unsupported), "{line}");
+    fn only_a_later_watch_major_is_newer_and_the_rest_is_invalid() {
+        for schema in ["cohorte.watch-event/2", "cohorte.watch-event/12.3"] {
+            let line = format!(r#"{{"schema":"{schema}","type":"hello"}}"#);
+            let Hello::Newer(seen) = parse_hello(&line) else {
+                panic!("not newer: {schema}");
+            };
+            assert_eq!(seen, schema);
         }
-        for line in ["", "unknown command: watch", r#"{"type":"hello"}"#] {
+        for line in [
+            "",
+            "unknown command: watch",
+            r#"{"type":"hello"}"#,
+            r#"{"schema":"something-else/2","type":"hello"}"#,
+            r#"{"schema":"cohorte.watch-event/0","type":"hello"}"#,
+            r#"{"schema":"cohorte.watch-event/next","type":"hello"}"#,
+        ] {
             assert!(matches!(parse_hello(line), Hello::Invalid), "{line}");
         }
     }

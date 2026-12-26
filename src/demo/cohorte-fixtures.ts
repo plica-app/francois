@@ -16,12 +16,14 @@ const MINUTE = 60_000;
 /** A function, not a constant: nothing here may run at module scope (see demo.ts). */
 export function cohorteSnapshot(): CohorteSnapshot {
   return {
+    planned: true,
     projects: [
       { projectId: PROJECT_ORBIT, read: 'ready', revision: 1 },
       { projectId: PROJECT_LEDGER, read: 'ready', revision: 1 },
-      { projectId: PROJECT_INFRA, read: 'unavailable', revision: 0 },
+      { projectId: PROJECT_INFRA, read: 'unavailable', revision: 0, problem: { kind: 'stopped', detail: 'Error: the ticket store is locked' } },
     ],
     tickets: [
+      { id: 'sms-provider', key: 'ORB-422', projectId: PROJECT_ORBIT, title: 'Send reminders by SMS', lane: 'needsYou', ask: 'lost', state: 'autopilot', detail: 'The terminal that drove it was closed', waitingSince: T0 - 3 * HOUR },
       { id: 'retry-webhooks', key: 'ORB-412', projectId: PROJECT_ORBIT, title: 'Retry webhooks with a backoff', lane: 'needsYou', ask: 'failed', state: 'failed', detail: 'The gate failed three times on the same test', waitingSince: T0 - 26 * HOUR },
       { id: 'round-currency', key: 'LED-88', projectId: PROJECT_LEDGER, title: 'Round currency at the edge only', lane: 'needsYou', ask: 'question', state: 'autopilot', detail: 'Which rounding mode should refunds use?', waitingSince: T0 - 5 * HOUR },
       { id: 'freeze-contract', key: 'ORB-418', projectId: PROJECT_ORBIT, title: 'Freeze the session contract', lane: 'needsYou', ask: 'checkpoint', checkpoint: 1, state: 'cp1', detail: 'The plan is ready to approve', waitingSince: T0 - 2 * HOUR },
@@ -109,6 +111,12 @@ function tickets(): Record<string, Ticket> {
       flow: flow({ id: 'review', state: 'failed', verdict: 'BLOCK', round: 3, durationMs: 1_320_000, costUsd: 2.5 }, 'go'),
       current: 'review',
       ask: { kind: 'failed', line: 'review', reason: 'The gate failed three times on the same test', since: T0 - 26 * HOUR, questions: [] },
+    }),
+    'sms-provider': base('Patients miss appointments they booked long ago.', ['A reminder goes out the day before'], {
+      ...taken('sms-provider', 1.8),
+      flow: flow({ id: 'review', state: 'failed', round: 1, startedAt: T0 - 3 * HOUR, costUsd: 0.4 }, 'go'),
+      current: 'review',
+      ask: { kind: 'lost', line: 'review', reason: 'The terminal that drove it was closed', since: T0 - 3 * HOUR, questions: [] },
     }),
     'round-currency': base('Refunds and invoices round differently.', ['One rounding rule for every amount'], {
       ...taken('round-currency', 1.12),

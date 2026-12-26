@@ -8,14 +8,18 @@
 //!  * stream   — one worker per group, its processes and retries (FR-3..FR-6).
 //!  * document — the `hello` line (FR-4).
 //!  * lane     — lanes, order, sanitizing (FR-7, FR-8, FR-11).
+//!  * problem  — why a project's tickets are not shown.
+//!  * elsewhere — the other account that keeps a project's tickets.
 //!  * commands — the Tauri surface and the app wiring.
 
 mod commands;
 mod detail;
 mod document;
+mod elsewhere;
 mod flow;
 mod folder;
 mod lane;
+mod problem;
 mod read;
 mod stream;
 #[cfg(test)]
@@ -23,12 +27,18 @@ mod testutil;
 
 pub use commands::*;
 pub use detail::*;
+pub use problem::CohorteProblem;
 
 use document::Document;
+use elsewhere::{Candidate, Looks};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
-use stream::{Launch, Report, Timing, Worker};
+use std::time::{Duration, Instant};
+use stream::{Launch, Report, Source, Timing, Worker};
+
+/// FR-5: a second *check* sooner than this does nothing.
+const CHECK_GAP: Duration = Duration::from_secs(5);
 
 // ---------- contract types (contract/cohorte-tickets.ts, mirrored) ----------
 
@@ -52,6 +62,7 @@ pub enum CohorteAsk {
     Question,
     Lead,
     Failed,
+    Lost,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -92,10 +103,14 @@ pub struct CohorteProjectState {
     pub read: CohorteProjectRead,
     /// Goes up each time this project's state has been read again.
     pub revision: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub problem: Option<CohorteProblem>,
 }
 
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
 pub struct CohorteSnapshot {
+    /// False until a first plan was applied: `projects` says nothing before.
+    pub planned: bool,
     pub projects: Vec<CohorteProjectState>,
     pub tickets: Vec<CohorteTicketRow>,
 }
@@ -172,7 +187,7 @@ type Launcher = Box<dyn Fn(&GroupKey) -> Launch + Send + Sync>;
 enum Read {
     Loading,
     Ready(Document),
-    Unavailable,
+    Failed(CohorteProblem),
 }
 
 struct Group {
@@ -182,7 +197,8 @@ struct Group {
     read: Read,
     /// 0 until a first read; then unique across groups, so a replaced group moves it too.
     revision: u64,
-    unsupported: bool,
+    /// A *check* came before there was a state to look from.
+    look_due: bool,
     worker: Option<Worker>,
 }
 
@@ -193,6 +209,8 @@ struct Located {
     root: String,
     /// Set once the ticket was taken.
     feature_id: Option<String>,
+    /// The feed says the process driving it is gone.
+    lost: bool,
 }
 
 #[derive(Default)]
@@ -201,6 +219,11 @@ struct Groups {
     next_id: u64,
     revisions: u64,
     closed: bool,
+    planned: bool,
+    checked_at: Option<Instant>,
+    /// A *check* came while there was no group to carry it.
+    check_waiting: bool,
+    looks: Looks,
 }
 
 /// Every group's last state, and the workers keeping it up to date.
@@ -232,8 +255,19 @@ impl Hub {
         self.groups.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// FR-6: make the running groups match `plan`.
-    fn apply(self: &Arc<Self>, plan: BTreeMap<GroupKey, Vec<Member>>) {
+    #[cfg(test)]
+    fn apply(self: &Arc<Self>, plan: BTreeMap<GroupKey, Vec<Member>>, accounts: Vec<Candidate>) {
+        self.apply_plan(plan, accounts, false);
+    }
+
+    /// FR-6: make the running groups match `plan`; `accounts` are the places FR-4 may look.
+    /// `after_check`: the plan was worked out after a *check*, which also covers what it brings.
+    fn apply_plan(
+        self: &Arc<Self>,
+        plan: BTreeMap<GroupKey, Vec<Member>>,
+        accounts: Vec<Candidate>,
+        after_check: bool,
+    ) {
         let _changing = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
         let mut retired = Vec::new();
         {
@@ -241,6 +275,7 @@ impl Hub {
             if groups.closed {
                 return;
             }
+            groups.planned = true;
             groups.by_key.retain(|key, group| {
                 let kept = plan.contains_key(key);
                 if !kept {
@@ -248,12 +283,15 @@ impl Hub {
                 }
                 kept
             });
+            let look_due = !plan.is_empty() && std::mem::take(&mut groups.check_waiting);
             for (key, members) in plan {
                 let changed = match groups.by_key.get_mut(&key) {
                     Some(group) if group.members == members => false,
-                    // FR-5: an unsupported group is retried when it changes; the others keep
+                    // A group on a later schema is retried when it changes; the others keep
                     // their stream, which serves every root of the folder.
-                    Some(group) if !group.unsupported => {
+                    Some(group)
+                        if !matches!(group.read, Read::Failed(CohorteProblem::Newer { .. })) =>
+                    {
                         group.members = members.clone();
                         false
                     }
@@ -268,13 +306,28 @@ impl Hub {
                         members,
                         read: Read::Loading,
                         revision: 0,
-                        unsupported: false,
+                        look_due,
                         worker: Some(worker),
                     };
                     if let Some(old) = groups.by_key.insert(key, group) {
                         retired.extend(old.worker);
                     }
                 }
+            }
+            let Groups { by_key, looks, .. } = &mut *groups;
+            looks.reconcile(accounts, |key, member| {
+                by_key
+                    .get(key)
+                    .is_some_and(|group| group.members.contains(member))
+            });
+            if after_check {
+                for (key, group) in by_key {
+                    match &group.read {
+                        Read::Ready(document) => looks.want_new(key, &group.members, document),
+                        Read::Loading | Read::Failed(_) => group.look_due = true,
+                    }
+                }
+                self.start_looking(looks);
             }
         }
         // Outside the lock: a retiring worker may be waiting on it to report.
@@ -285,31 +338,71 @@ impl Hub {
     fn worker(self: &Arc<Self>, key: &GroupKey, id: u64) -> Worker {
         let hub = Arc::downgrade(self);
         let key_of = key.clone();
-        Worker::start((self.launcher)(key), self.timing, move |report| {
+        let source = Source {
+            distro: key.distro.clone(),
+            ..Source::from((self.launcher)(key))
+        };
+        Worker::start(source, self.timing, move |report| {
             if let Some(hub) = hub.upgrade() {
                 hub.record(&key_of, id, report);
             }
         })
     }
 
-    fn record(&self, key: &GroupKey, id: u64, report: Report) {
+    fn record(self: &Arc<Self>, key: &GroupKey, id: u64, report: Report) {
         {
             let mut guard = self.lock();
             let groups = &mut *guard;
             let Some(group) = groups.by_key.get_mut(key).filter(|g| g.id == id) else {
                 return;
             };
-            if matches!(report, Report::Ready(_)) {
-                groups.revisions += 1;
-                group.revision = groups.revisions;
-            }
-            group.unsupported = matches!(report, Report::Unsupported);
             group.read = match report {
-                Report::Ready(document) => Read::Ready(document),
-                Report::Unavailable | Report::Unsupported => Read::Unavailable,
+                Report::Ready(document) => {
+                    groups.revisions += 1;
+                    group.revision = groups.revisions;
+                    groups.looks.drop_with_tickets(&group.members, &document);
+                    if std::mem::take(&mut group.look_due) {
+                        groups.looks.want(key, &group.members, &document);
+                        self.start_looking(&mut groups.looks);
+                    }
+                    Read::Ready(document)
+                }
+                Report::Failed(problem) => Read::Failed(problem),
             };
         }
         self.publish();
+    }
+
+    /// FR-4, FR-5: the screen opened, or *Look again*. Returns at once; `false` when it did
+    /// nothing.
+    fn check_at(self: &Arc<Self>, now: Instant) -> bool {
+        {
+            let mut guard = self.lock();
+            let groups = &mut *guard;
+            let recent = groups
+                .checked_at
+                .is_some_and(|at| now.saturating_duration_since(at) < CHECK_GAP);
+            if groups.closed || recent {
+                return false;
+            }
+            groups.checked_at = Some(now);
+            groups.check_waiting = groups.by_key.is_empty();
+            for (key, group) in &mut groups.by_key {
+                match &group.read {
+                    Read::Ready(document) => groups.looks.want(key, &group.members, document),
+                    Read::Loading => group.look_due = true,
+                    Read::Failed(_) => {
+                        group.look_due = true;
+                        if let Some(worker) = &group.worker {
+                            worker.retry();
+                        }
+                    }
+                }
+            }
+            self.start_looking(&mut groups.looks);
+        }
+        self.publish();
+        true
     }
 
     fn publish(&self) {
@@ -325,23 +418,29 @@ impl Hub {
         let groups = self.lock();
         let mut projects = Vec::new();
         let mut rows = Vec::new();
-        for group in groups.by_key.values() {
-            let read = match &group.read {
-                Read::Loading => CohorteProjectRead::Loading,
-                Read::Ready(document) => {
-                    rows.extend(lane::rows(document, &group.members));
-                    CohorteProjectRead::Ready
+        for (key, group) in &groups.by_key {
+            if let Read::Ready(document) = &group.read {
+                rows.extend(lane::rows(document, &group.members));
+            }
+            projects.extend(group.members.iter().map(|m| {
+                let (read, problem) = match &group.read {
+                    Read::Loading => (CohorteProjectRead::Loading, None),
+                    Read::Ready(_) => groups.looks.state(m, key.distro.as_deref()),
+                    Read::Failed(problem) => {
+                        (CohorteProjectRead::Unavailable, Some(problem.clone()))
+                    }
+                };
+                CohorteProjectState {
+                    project_id: m.project_id.clone(),
+                    read,
+                    revision: group.revision,
+                    problem,
                 }
-                Read::Unavailable => CohorteProjectRead::Unavailable,
-            };
-            projects.extend(group.members.iter().map(|m| CohorteProjectState {
-                project_id: m.project_id.clone(),
-                read,
-                revision: group.revision,
             }));
         }
         projects.sort_by(|a, b| a.project_id.cmp(&b.project_id));
         CohorteSnapshot {
+            planned: groups.planned,
             projects,
             tickets: lane::ordered(rows),
         }
@@ -354,8 +453,8 @@ impl Hub {
             let Read::Ready(document) = &group.read else {
                 return None;
             };
-            let entry = lane::entries(document, &group.members)
-                .1
+            let (roots, entries) = lane::entries(document, &group.members);
+            let entry = entries
                 .into_iter()
                 .filter(|e| e.ticket.and_then(|t| t.kind.as_deref()) != Some("epic"))
                 .find(|e| e.member.project_id == project_id && e.id == id)?;
@@ -363,22 +462,28 @@ impl Hub {
                 key: key.clone(),
                 root: entry.member.written.clone(),
                 feature_id: entry.feature.map(|f| f.id.clone()),
+                lost: lane::is_lost(document, &roots, &entry),
             })
         })
     }
 
-    /// FR-6: every stream and its children stop; no group starts afterwards.
+    /// FR-6: every stream, look and child stops; none starts afterwards.
     fn stop_all(&self) {
         let _changing = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
-        let workers: Vec<Worker> = {
+        let (workers, looker): (Vec<Worker>, _) = {
             let mut groups = self.lock();
             groups.closed = true;
-            groups
+            let looker = groups.looks.stop();
+            let workers = groups
                 .by_key
                 .values_mut()
                 .filter_map(|g| g.worker.take())
-                .collect()
+                .collect();
+            (workers, looker)
         };
+        if let Some(looker) = looker {
+            let _ = looker.join();
+        }
         workers.into_iter().for_each(Worker::stop);
     }
 }
@@ -447,10 +552,10 @@ mod tests {
         use CohorteProjectRead::{Ready, Unavailable};
         let fakes = fakes("beside");
         let (hub, _rx) = hub(&fakes);
-        hub.apply(plan(&[
-            ("/ok", &[("a", "/w/a")]),
-            ("/broken", &[("b", "/w/b")]),
-        ]));
+        hub.apply(
+            plan(&[("/ok", &[("a", "/w/a")]), ("/broken", &[("b", "/w/b")])]),
+            Vec::new(),
+        );
         eventually(|| reads(&hub.snapshot()) == [("a", Ready), ("b", Unavailable)]);
         let snapshot = hub.snapshot();
         assert_eq!(snapshot.tickets.len(), 1);
@@ -462,9 +567,9 @@ mod tests {
     fn membership_changes_refilter_without_restarting_and_removal_kills() {
         let fakes = fakes("members");
         let (hub, rx) = hub(&fakes);
-        hub.apply(plan(&[("/ok", &[("a", "/w/a")])]));
+        hub.apply(plan(&[("/ok", &[("a", "/w/a")])]), Vec::new());
         eventually(|| hub.snapshot().tickets.len() == 1);
-        hub.apply(plan(&[("/ok", &[("other", "/w/other")])]));
+        hub.apply(plan(&[("/ok", &[("other", "/w/other")])]), Vec::new());
         assert!(hub.snapshot().tickets.is_empty());
         assert_eq!(
             reads(&hub.snapshot()),
@@ -473,19 +578,42 @@ mod tests {
         assert_eq!(fakes.healthy.runs(), 1);
         let processes = fakes.healthy.processes();
         assert!(processes.iter().all(Proc::alive), "{processes:?}");
-        hub.apply(BTreeMap::new());
+        hub.apply(BTreeMap::new(), Vec::new());
         for process in processes {
             process.wait_until_dead();
         }
-        assert_eq!(hub.snapshot(), CohorteSnapshot::default());
-        assert_eq!(rx.try_iter().last(), Some(CohorteSnapshot::default()));
+        assert_eq!(hub.snapshot(), planned_and_empty());
+        assert_eq!(rx.try_iter().last(), Some(planned_and_empty()));
+    }
+
+    fn planned_and_empty() -> CohorteSnapshot {
+        CohorteSnapshot {
+            planned: true,
+            ..CohorteSnapshot::default()
+        }
+    }
+
+    #[test]
+    fn planned_is_false_until_the_first_apply_and_an_empty_plan_is_sent() {
+        let fakes = fakes("planned");
+        let (hub, rx) = hub(&fakes);
+        assert!(!hub.snapshot().planned);
+        hub.check_at(Instant::now());
+        assert!(!hub.snapshot().planned);
+        assert_eq!(rx.try_iter().count(), 0);
+        hub.apply(BTreeMap::new(), Vec::new());
+        assert_eq!(rx.try_iter().collect::<Vec<_>>(), [planned_and_empty()]);
+        hub.apply(BTreeMap::new(), Vec::new());
+        assert_eq!(rx.try_iter().count(), 0);
+        assert!(hub.snapshot().planned);
+        hub.stop_all();
     }
 
     #[test]
     fn quitting_leaves_no_process_of_the_stand_in() {
         let fakes = fakes("quit");
         let (hub, _rx) = hub(&fakes);
-        hub.apply(plan(&[("/ok", &[("a", "/w/a")])]));
+        hub.apply(plan(&[("/ok", &[("a", "/w/a")])]), Vec::new());
         eventually(|| hub.snapshot().tickets.len() == 1);
         // The stand-in's shell and the child it started.
         let processes = fakes.healthy.processes();
@@ -533,7 +661,7 @@ mod tests {
             Box::new(|_| {}),
             fast_timing(),
         );
-        hub.apply(plan(&[(&folder, &[("a", &root)])]));
+        hub.apply(plan(&[(&folder, &[("a", &root)])]), Vec::new());
         eventually(|| !hub.snapshot().tickets.is_empty());
 
         use CohorteLane as L;
@@ -561,7 +689,7 @@ mod tests {
     fn a_new_read_that_changes_no_row_is_still_sent() {
         let fakes = fakes("revision");
         let (hub, rx) = hub(&fakes);
-        hub.apply(plan(&[("/ok", &[("a", "/w/a")])]));
+        hub.apply(plan(&[("/ok", &[("a", "/w/a")])]), Vec::new());
         eventually(|| hub.snapshot().tickets.len() == 1);
         let before = hub.snapshot();
         assert!(before.projects[0].revision > 0);
@@ -580,7 +708,7 @@ mod tests {
         assert_eq!(sent.tickets, before.tickets);
         assert!(sent.projects[0].revision > before.projects[0].revision);
         // A failed read is not a read.
-        hub.record(&key, id, Report::Unavailable);
+        hub.record(&key, id, Report::Failed(CohorteProblem::Unreadable));
         assert_eq!(
             hub.snapshot().projects[0].revision,
             sent.projects[0].revision
@@ -593,10 +721,10 @@ mod tests {
         let fakes = fakes("locate");
         let (hub, _rx) = hub(&fakes);
         assert!(hub.locate("a", "a-1").is_none());
-        hub.apply(plan(&[
-            ("/ok", &[("a", "/w/a")]),
-            ("/broken", &[("b", "/w/b")]),
-        ]));
+        hub.apply(
+            plan(&[("/ok", &[("a", "/w/a")]), ("/broken", &[("b", "/w/b")])]),
+            Vec::new(),
+        );
         eventually(|| hub.locate("a", "a-1").is_some());
         let found = hub.locate("a", "a-1").unwrap();
         assert_eq!((found.root.as_str(), found.feature_id), ("/w/a", None));
@@ -611,11 +739,50 @@ mod tests {
     }
 
     #[test]
+    fn a_failing_group_reports_its_problem_on_each_of_its_projects_and_alone() {
+        let fakes = fakes("problem");
+        let (hub, _rx) = hub(&fakes);
+        hub.apply(
+            plan(&[
+                ("/ok", &[("a", "/w/a")]),
+                ("/broken", &[("b", "/w/b"), ("c", "/w/c")]),
+            ]),
+            Vec::new(),
+        );
+        let stopped = Some(CohorteProblem::Stopped { detail: None });
+        eventually(|| {
+            let snapshot = hub.snapshot();
+            let problems: Vec<_> = snapshot
+                .projects
+                .iter()
+                .map(|p| p.problem.clone())
+                .collect();
+            problems == [None, stopped.clone(), stopped.clone()] && snapshot.tickets.len() == 1
+        });
+        hub.stop_all();
+    }
+
+    #[test]
+    fn a_located_ticket_carries_what_the_feed_says_of_its_driver() {
+        let fakes = fakes("lost");
+        fakes
+            .healthy
+            .set_hello(include_str!("fixtures/v1.9.0/hello-lost.synthetic.ndjson").trim());
+        let (hub, _rx) = hub(&fakes);
+        hub.apply(plan(&[("/ok", &[("a", "/w/app")])]), Vec::new());
+        eventually(|| hub.locate("a", "f-gone").is_some());
+        let lost = |id| hub.locate("a", id).unwrap().lost;
+        assert!(lost("f-gone") && lost("f-wait-only"));
+        assert!(!lost("f-alive") && !lost("f-done"));
+        hub.stop_all();
+    }
+
+    #[test]
     fn nothing_starts_after_stop_all() {
         let fakes = fakes("closed");
         let (hub, _rx) = hub(&fakes);
         hub.stop_all();
-        hub.apply(plan(&[("/ok", &[("a", "/w/a")])]));
+        hub.apply(plan(&[("/ok", &[("a", "/w/a")])]), Vec::new());
         std::thread::sleep(QUIET);
         assert_eq!(fakes.healthy.runs(), 0);
         assert!(hub.snapshot().projects.is_empty());
@@ -625,11 +792,21 @@ mod tests {
     fn the_event_serializes_to_the_contract_shape() {
         let event = CohorteEvent::Snapshot {
             snapshot: CohorteSnapshot {
-                projects: vec![CohorteProjectState {
-                    project_id: "p1".into(),
-                    read: CohorteProjectRead::Loading,
-                    revision: 3,
-                }],
+                planned: true,
+                projects: vec![
+                    CohorteProjectState {
+                        project_id: "p1".into(),
+                        read: CohorteProjectRead::Loading,
+                        revision: 3,
+                        problem: None,
+                    },
+                    CohorteProjectState {
+                        project_id: "p2".into(),
+                        read: CohorteProjectRead::Unavailable,
+                        revision: 0,
+                        problem: Some(CohorteProblem::NoAnswer),
+                    },
+                ],
                 tickets: Vec::new(),
             },
         };
@@ -638,7 +815,12 @@ mod tests {
             serde_json::json!({
                 "type": "cohorte.snapshot",
                 "snapshot": {
-                    "projects": [{"projectId": "p1", "read": "loading", "revision": 3}],
+                    "planned": true,
+                    "projects": [
+                        {"projectId": "p1", "read": "loading", "revision": 3},
+                        {"projectId": "p2", "read": "unavailable", "revision": 0,
+                         "problem": {"kind": "noAnswer"}}
+                    ],
                     "tickets": []
                 }
             })
