@@ -19,6 +19,7 @@ import {
   accountSupportsClaudeTools,
   nativeProfileRuntimeName,
   sessionUsesNativeMcpAuth,
+  sessionSignsInToMcp,
   sessionSupportsContextBreakdown,
 } from './runtimeCapability';
 const PI_BASELINE_UNAVAILABLE = Object.keys(runtimeCapabilities('pi')) as (keyof RuntimeCapabilities)[];
@@ -272,5 +273,13 @@ describe('sessionSupportsContextBreakdown (token-viewer FR-17)', () => {
       expect(sessionSupportsContextBreakdown(meta({ agentRuntime })), agentRuntime).toBe(false);
     }
     expect(sessionSupportsContextBreakdown(null)).toBe(false);
+  });
+});
+
+describe('sessionSignsInToMcp (mcp-manager FR-61)', () => {
+  it('is for Claude Code sessions only', () => {
+    expect(sessionSignsInToMcp(meta({ agentRuntime: 'claude-code' }))).toBe(true);
+    for (const agentRuntime of ['codex', 'grok'] as const) expect(sessionSignsInToMcp(meta({ agentRuntime }))).toBe(false);
+    expect(sessionSignsInToMcp(null)).toBe(false);
   });
 });

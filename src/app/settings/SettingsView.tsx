@@ -1,9 +1,8 @@
 // Settings (redesign "Graphite & Signal", Figma 21–23: 140:7586 / 140:7787 /
 // 140:7929 and their light twins). One view below the app bar that replaces
 // the roster + workspace while open: a 256px nav on --bg-rail, the page on the
-// canvas. It absorbed three modals — Projects (→ General, with the project list
-// behind the nav's picker), Accounts (→ Accounts) and pane [4]'s server list
-// (→ MCP servers).
+// canvas. It absorbed two modals — Projects (→ General, with the project list
+// behind the nav's picker) and Accounts (→ Accounts) — and holds the MCP manager.
 //
 // Routing: see settings-nav.ts — the old modal flags stay the source of truth.
 // Nav items the redesign lists but that still live elsewhere hand off instead
@@ -19,14 +18,14 @@ import { accountSessionCounts } from '../../features/accounts/accounts';
 import { providerGroups, splitRail } from '../../features/accounts/providers';
 import { onJiraSettingsRequest, takeJiraSettingsRequest } from '../../features/jira/settings-request';
 import McpServersPage from '../../features/mcp/McpServersPage';
-import { mcpReferenceSessionId } from '../../features/mcp/mcp-settings';
+import { claudeAccounts, mcpPageAccount, mcpPageTarget, mcpReferenceSessionId, type McpAccountChoice } from '../../features/mcp/mcp-settings';
 import JiraSettingsPage from '../../features/jira/JiraSettingsPage';
-import { useMcpServers } from '../../features/mcp/useMcpServers';
 import { isPaletteOpen } from '../../features/palette/palette';
 import ProjectSettingsPage from '../../features/projects/ProjectSettingsPage';
 import SettingsProjectPicker from '../../features/projects/SettingsProjectPicker';
 import { useProjectSettings } from '../../features/projects/useProjectSettings';
 import { mappingCount, useJiraStore } from '../../lib/jiraStore';
+import { snapshotOf, useMcpManagerStore } from '../../lib/mcpManagerStore';
 import { useStore } from '../../lib/store';
 import { SettingsNavGroup, SettingsNavItem } from '../../ui/Settings';
 import AppearancePage from './AppearancePage';
@@ -35,7 +34,7 @@ import './settings-view.css';
 
 export interface SettingsViewProps {
   home: string;
-  /** The focused pane's session — the MCP page prefers it when it is in the picked project. */
+  /** The focused pane's session — Skills prefers it when it is in the picked project. */
   paneSessionId: string | null;
 }
 
@@ -105,13 +104,17 @@ export default function SettingsView({ home, paneSessionId }: SettingsViewProps)
   const selectedProject = projectSettings.registry.selected;
   const sessions = useStore((s) => s.sessions);
   const refSessionId = mcpReferenceSessionId(sessions, selectedProject?.id ?? null, paneSessionId);
-  const refSession = sessions.find((s) => s.id === refSessionId) ?? null;
-  const mcpFeed = useMcpServers(refSessionId);
   const skillsCount = useStore((s) => (refSessionId ? (s.panelCounts.get(refSessionId)?.skills ?? 0) : 0));
   const profilesCount = useStore((s) => s.profiles.length);
   const extensionsCount = useStore((s) => s.extensions.filter((x) => x.enabled).length);
   const jiraMappings = useJiraStore(mappingCount);
   const accounts = useStore((s) => s.accounts);
+  // mcp-manager FR-18, FR-23: the account is chosen on the MCP page, and the count beside its name is
+  // the last list's: nothing is read until the page opens.
+  const [mcpAccountChoice, setMcpAccountChoice] = useState<McpAccountChoice | null>(null);
+  const mcpAccount = mcpPageAccount(accounts, selectedProject, mcpAccountChoice);
+  const mcpTarget = mcpPageTarget(selectedProject, mcpAccount);
+  const mcpCount = useMcpManagerStore((s) => snapshotOf(s, mcpTarget)?.servers.length);
   const connectedProviders = useMemo(
     () => splitRail(providerGroups(accounts, accountSessionCounts(accounts, sessions))).connected.length,
     [accounts, sessions],
@@ -125,17 +128,6 @@ export default function SettingsView({ home, paneSessionId }: SettingsViewProps)
     st.setMainTab('skills');
   };
 
-  // "Add server": the attach flow lives in the MCP tab (⌘K → Attach MCP server's path).
-  const addServer = () => {
-    if (!refSessionId) return;
-    const st = useStore.getState();
-    close();
-    if (refSessionId !== paneSessionId) st.setActiveSessionId(refSessionId);
-    st.setFocusedPane('main');
-    st.setMainTab('mcp');
-    st.setMcpAttachOpen(true);
-  };
-
   if (page === null) return null;
 
   return (
@@ -143,7 +135,7 @@ export default function SettingsView({ home, paneSessionId }: SettingsViewProps)
       <nav className="settings-view__nav" aria-label="Settings">
         <SettingsNavGroup label="Project" action={<SettingsProjectPicker settings={projectSettings} home={home} />}>
           <SettingsNavItem label="General" selected={page === 'general'} onSelect={() => go('general')} />
-          <SettingsNavItem label="MCP servers" count={mcpFeed.servers.length} selected={page === 'mcp'} onSelect={() => go('mcp')} />
+          <SettingsNavItem label="MCP servers" count={mcpCount} selected={page === 'mcp'} onSelect={() => go('mcp')} />
           <SettingsNavItem label="Skills" count={skillsCount} title="Opens the Skills tab" onSelect={openSkills} />
           <SettingsNavItem
             label="Profiles"
@@ -177,11 +169,11 @@ export default function SettingsView({ home, paneSessionId }: SettingsViewProps)
           {page === 'general' && <ProjectSettingsPage settings={projectSettings} home={home} />}
           {page === 'mcp' && (
             <McpServersPage
-              projectName={selectedProject?.name ?? null}
-              sessionId={refSessionId}
-              sessionName={refSession?.name ?? null}
-              feed={mcpFeed}
-              onAddServer={addServer}
+              project={selectedProject}
+              accounts={claudeAccounts(accounts)}
+              account={mcpAccount}
+              target={mcpTarget}
+              onPickAccount={(accountId) => selectedProject && setMcpAccountChoice({ projectId: selectedProject.id, accountId })}
             />
           )}
           {page === 'accounts' && <AccountsPage />}

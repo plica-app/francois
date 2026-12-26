@@ -25,6 +25,9 @@ tauri-build = { version = "2", features = [] }
 # `assetProtocol.enable` alone does not register it), and it serves nothing that
 # `session::attachments::asset_scope` has not explicitly allowed.
 tauri = { version = "2", features = ["protocol-asset"] }
+# mcp-manager FR-57: "Copy link" writes the clipboard from Rust, so the sign-in link never reaches the
+# webview, which is given no permission for it.
+tauri-plugin-clipboard-manager = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-notification = "2"
 serde = { version = "1", features = ["derive"] }
