@@ -174,9 +174,9 @@ Rust mirrors: `CohorteAnswer`, the three new fields of the ask, `CohorteLeadAsk`
   - Accepted: the field is read-only with the words in it, the buttons are disabled, and *Sent…* shows. A read that no
     longer shows this ask drops the draft. The same ask still there in a read started 10 s or more after the answer
     (one read is asked for then): the draft is editable again and the *still waits* sentence shows.
-- **FR-9 The keyboard.** ⌘⏎, or Ctrl+⏎, in the field sends what `chordAnswer(answers)` returns: `approve` at
-  checkpoint 1, `continue` at checkpoint 2, `reply` when the lead waits, else nothing: where *Continue* is not offered,
-  it never sends *Correct* instead. That pure function is the only place that knows it. It obeys the same conditions as the button: blank, too long, busy or sent, it does nothing. A
+- **FR-9 The keyboard.** ⌘⏎, or Ctrl+⏎, in the field sends what `chordAnswer(answers)` returns: the answer
+  when there is one button (*Reply* when the lead waits, *Correct* where *Continue* is not offered), nothing when there
+  are two. That pure function is the only place that knows it. It obeys the same conditions as the button: blank, too long, busy or sent, it does nothing. A
   composing key never sends. ⏎ alone is a line break.
 - **FR-10 What the lead asks.** Read in the core, for a `lead` ask only; the first that gives something wins:
   1. the `questions[]` of every entry of `feature.questions` whose `stage` is `lead` and whose `answers` is null or
@@ -252,14 +252,14 @@ Rust mirrors: `CohorteAnswer`, the three new fields of the ask, `CohorteLeadAsk`
 Standalone brief: `specs/design/approve-a-plan-reply-to-the-lead-and-answer-chec.md`. This section holds every text.
 
 Frames 85 / L85 (checkpoint 1) and 90 / L90 (checkpoint 2) win on layout: under the ask's reason or plan, a field on
-the input surface, then right-aligned 26px buttons, the last one `attention` with its ⌘⏎ hint. **No frame draws the
+the input surface, then right-aligned 26px buttons, the last one `attention`, with a ⌘⏎ hint only when it is alone. **No frame draws the
 lead that waits**: it is the same block with one button.
 
 | Case | Placeholder | Buttons | Also |
 |---|---|---|---|
-| checkpoint 1 | *Your words — required to approve, or to reply to the lead* | **Reply to the lead** (secondary) · **Approve** ⌘⏎ (attention) | above the plan: *The lead wrote the plan. Approve it, or reply to the lead to change it. Your words are recorded as your decision.* Under the field, mono, quiet: *Relayed as your words: cohorte checkpoint `<ticket>` approve --detach --note "…"* |
-| checkpoint 2 | *Your words — required to continue or to correct* | **Correct** (secondary) · **Continue** ⌘⏎ (attention) | |
-| checkpoint 2, no `continue` | *Your words — required to correct* | **Correct** (attention, no hint) | |
+| checkpoint 1 | *Your words — required to approve, or to reply to the lead* | **Reply to the lead** (secondary) · **Approve** (attention) | above the plan: *The lead wrote the plan. Approve it, or reply to the lead to change it. Your words are recorded as your decision.* Under the field, mono, quiet: *Relayed as your words: cohorte checkpoint `<ticket>` approve --detach --note "…"* |
+| checkpoint 2 | *Your words — required to continue or to correct* | **Correct** (secondary) · **Continue** (attention) | |
+| checkpoint 2, no `continue` | *Your words — required to correct* | **Correct** ⌘⏎ (attention) | |
 | the lead waits | *Your reply to the lead* | **Reply** ⌘⏎ (attention) | what the lead asks, above the field |
 | `terminalOnly` | none | none | *Cohorte takes this answer only in a terminal.* |
 
@@ -309,7 +309,7 @@ lead that waits**: it is the same block with one button.
 - Words are required for every answer; Francois never writes any in the person's name.
 - When the lead waits: its unanswered questions, else `rest.message`, else the sentence. Never the log. Read-only.
 - *Continue* is not offered when Cohorte gives `security` or `out-of-reach` as the cause.
-- ⌘⏎ is as in the frames; the words go in one argument, proven on Windows; the runner of #335 is reused.
+- The words go in one argument, proven on Windows; the runner of #335 is reused.
 - The lead that waits uses the block of the frames with one *Reply* button; checkpoint 1 keeps showing the plan.
 
 **Checked by that session in the code of Cohorte 1.10.0:** `--note=<text>` is accepted and its value kept whole, line
@@ -318,10 +318,10 @@ breaks and `=` included; `checkpoint <ticket> correct` is the reply at checkpoin
 `rest.waiting` at `lead` and its questions in `feature.questions`, so it stays a `lead` ask; `lead` and `checkpoint` with
 `--detach` answer `cohorte.detached/1` through the same function as *take*. Not re-checked here.
 
-**Open for Enzo** (blocks nothing, one function to change)
+**Decided 2026-12-26 by Enzo**, after #337
 
-- ⌘⏎ approves at checkpoint 1 and continues at checkpoint 2. Someone who types a correction and presses it by habit
-  approves the plan and starts the build. The alternative is ⌘⏎ only where there is one button.
+- ⌘⏎ works only where there is one button, so that a correction is never sent as an approval by habit. This departs from
+  frames 85 and 90, which draw it on *Approve* and *Continue*.
 
 **Assumptions**
 
