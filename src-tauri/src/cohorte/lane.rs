@@ -462,6 +462,7 @@ mod tests {
         assert!(rows(&document, &[member("p1", "x", "/w/none")]).is_empty());
     }
 
+    // Unix-only: creating a symlink on Windows needs a privilege the runner's account may lack.
     #[cfg(unix)]
     #[test]
     fn a_symlinked_project_root_matches_the_resolved_root_cohorte_reports() {

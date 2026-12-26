@@ -74,6 +74,8 @@ There are no accounts, roles or permissions inside Francois: it is a single-pers
 - See the tickets Cohorte handles, for one project or all of them, grouped by what they ask: needs you, running, ready to merge, backlog, done.
 - See in the app bar how many Cohorte tickets wait for you.
 - Say, per project, which folder holds its Cohorte tickets when it is not the one of the project's account.
+- On Windows, that folder is respected for a project in a Linux environment, even when that environment names another one.
+- On Windows, the Cohorte screen shortens the path of a project in the user's home folder.
 
 
 ### Accounts and usage

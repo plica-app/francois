@@ -110,6 +110,8 @@
 - 2026-12-23 · surfaces · The Cohorte integration is removed from the app whole (views, Jira bridge, Jira epics), so that it can be designed again from a clean base — because three layers had grown on each other and each change touched all of them; until that new design exists the app starts no `cohorte` process, and this line forbids nothing about it · remove-cohorte-integration
 - 2026-12-23 · api · Cohorte state comes only from `cohorte watch` snapshots, mapped to a lane in the core; a state it does not name is `unknown`, never guessed · see-my-cohorte-tickets-and-how-many-wait-for-me
 - 2026-12-23 · data · A project's Cohorte folder is its account's config dir unless the project names another — because accounts cannot point at an existing folder · see-my-cohorte-tickets-and-how-many-wait-for-me
+- 2026-12-26 · surfaces · On Windows a supervised child (`start_owned`) starts suspended and is resumed only once it is in its job object — because a process its launcher starts earlier would survive the stop · be-sure-on-windows-that-the-cohorte-view-starts
+- 2026-12-26 · tests · Cohorte's process tests run on Windows through a real `.cmd` and Git Bash, and a missing Git Bash fails them, never skips them — because a skipped check reads as a pass · be-sure-on-windows-that-the-cohorte-view-starts
 
 ## Superseded
 
