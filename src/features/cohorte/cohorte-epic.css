@@ -1,0 +1,178 @@
+/* The epic page — Figma 93 (515:47336), light 516:54690: the run's figures in a card, then the
+   tickets in order. The page's columns and breakpoints are the ticket's (cohorte-detail.css). */
+.cohorte-epic__figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-14) var(--space-28);
+  margin: 0 0 var(--space-20);
+  padding: var(--space-14) var(--space-16);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-6);
+  background: var(--bg-card);
+}
+.cohorte-epic__figure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.cohorte-epic__figure dt {
+  font: var(--type-small);
+  color: var(--text-muted);
+}
+.cohorte-epic__figure dd {
+  margin: 0;
+  font: var(--type-ui-medium);
+  color: var(--text-primary);
+}
+.cohorte-epic__figure dd.cohorte-epic__value--running {
+  color: var(--state-running);
+}
+.cohorte-epic__figure dd.cohorte-epic__value--attention {
+  color: var(--state-attention-text);
+}
+
+.cohorte-epic__order {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+}
+.cohorte-epic__order-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+.cohorte-epic__hint {
+  font: var(--type-small);
+  color: var(--text-muted);
+}
+.cohorte-epic__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-8);
+  margin-left: auto;
+}
+.cohorte-epic__actions:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+.cohorte-epic__confirm {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-8);
+}
+.cohorte-epic__question {
+  font: var(--type-small);
+  color: var(--text-primary);
+}
+.cohorte-epic__line,
+.cohorte-epic__failure {
+  margin: 0;
+  font: var(--type-small);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.cohorte-epic__failure {
+  color: var(--state-danger-text);
+  white-space: pre-wrap;
+}
+
+.cohorte-epic__tickets {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cohorte-epic__ticket {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  width: 100%;
+  padding: var(--space-10) var(--space-8);
+  border: 0;
+  border-bottom: 1px solid var(--line-subtle);
+  border-radius: var(--radius-6);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cohorte-epic__tickets li:last-child .cohorte-epic__ticket {
+  border-bottom: 0;
+}
+.cohorte-epic__ticket:hover:not(:disabled) {
+  background: var(--bg-card);
+}
+.cohorte-epic__ticket:disabled {
+  cursor: default;
+}
+.cohorte-epic__ticket:focus-visible {
+  outline: 1px solid var(--line-strong);
+  outline-offset: -1px;
+}
+.cohorte-epic__ticket--attention,
+.cohorte-epic__ticket--attention:hover:not(:disabled) {
+  background: var(--tint-attention);
+}
+.cohorte-epic__ticket--danger,
+.cohorte-epic__ticket--danger:hover:not(:disabled) {
+  background: var(--tint-danger);
+}
+.cohorte-epic__position {
+  flex-shrink: 0;
+  min-width: 2ch;
+  font: var(--type-mono-small);
+  color: var(--text-faint);
+}
+.cohorte-epic__state {
+  flex-shrink: 0;
+}
+/* The title truncates; the id, the tags and the words go to the next line rather than be cut. */
+.cohorte-epic__name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-12);
+}
+.cohorte-epic__title {
+  max-width: 100%;
+  font: var(--type-ui-medium);
+  color: var(--text-primary);
+}
+.cohorte-epic__title--muted {
+  color: var(--text-muted);
+}
+.cohorte-epic__id {
+  font: var(--type-mono-small);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.cohorte-epic__outside {
+  font: var(--type-small);
+  color: var(--text-muted);
+}
+.cohorte-epic__right {
+  flex-shrink: 0;
+  max-width: 45%;
+  text-align: right;
+  font: var(--type-small);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.cohorte-epic__right--attention {
+  color: var(--state-attention-text);
+}
+.cohorte-epic__right--danger {
+  color: var(--state-danger-text);
+}
+.cohorte-epic__right--running {
+  color: var(--state-running);
+}
+.cohorte-epic__right--success {
+  color: var(--state-success-text);
+}

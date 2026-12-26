@@ -1,0 +1,11 @@
+{
+  "schema": "cohorte.ticket-list/1",
+  "project": "/sandbox/app",
+  "talks": [],
+  "tickets": [
+    { "id": "write-a-new-ticket", "title": "Write a new ticket", "type": "feature", "status": "building", "parent": "follow-and-answer", "dependsOn": ["see-my-tickets"], "feature": { "phase": "cp2", "checkpoint": { "kind": "cp2", "reason": "the stage in flight was stopped", "cause": "interrupted" } } },
+    { "id": "see-my-tickets", "title": "See my tickets", "type": "feature", "status": "done", "parent": "follow-and-answer", "dependsOn": [], "feature": { "phase": "done", "checkpoint": null } },
+    { "id": "follow-and-answer", "title": "Follow and answer tickets", "type": "epic", "status": "backlog", "parent": null, "dependsOn": [], "need": "Answer tickets from the app", "feature": null }
+  ],
+  "adoptable": []
+}

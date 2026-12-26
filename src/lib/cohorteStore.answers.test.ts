@@ -27,6 +27,7 @@ const snap = (revision: number): CohorteSnapshot => ({
   projects: [{ projectId: 'p1', read: 'ready', revision, source: 1 }],
   tickets: ['a', 'b'].map((id) => ({ id, projectId: 'p1', title: id, lane: 'needsYou', ask: 'checkpoint', state: 'cp1' })),
   talks: [],
+  epics: [],
 });
 const ASK: CohorteTicketAsk = { kind: 'checkpoint', checkpoint: 1, since: 500, questions: [], answers: ['reply', 'approve'] };
 /** Another ask, whose lone button takes the chord. */

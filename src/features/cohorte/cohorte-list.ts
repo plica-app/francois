@@ -6,6 +6,7 @@ import {
   COHORTE_LANES,
   type CohorteAsk,
   type CohorteCheckpoint,
+  type CohorteEpicRow,
   type CohorteLane,
   type CohorteProblem,
   type CohorteSnapshot,
@@ -13,7 +14,7 @@ import {
 } from '../../../contract/cohorte-tickets';
 import type { ProjectId } from '../../../contract/common';
 import { formatRelativeTime } from '../../../contract/fleet-board';
-import { rowsInScope, type CohorteRowItem } from '../../lib/cohorte-rows';
+import { epicsInScope, rowsInScope, type CohorteRowItem } from '../../lib/cohorte-rows';
 import { abbreviate } from '../../lib/path';
 
 export const LANE_LABELS: Record<CohorteLane, string> = {
@@ -45,7 +46,8 @@ export interface CohorteProjectProblem {
 
 export interface CohorteList {
   status: CohorteStatus;
-  groups: { lane: CohorteLane; rows: CohorteRowItem[] }[];
+  /** Epics first in their lane; an epic is never in *Needs you*. */
+  groups: { lane: CohorteLane; epics: CohorteEpicRow[]; rows: CohorteRowItem[] }[];
   problems: CohorteProjectProblem[];
   waiting: number;
   running: number;
@@ -62,11 +64,16 @@ export function cohorteList(snapshot: CohorteSnapshot | null, activeProjectId: P
     return read === 'unavailable' ? [{ projectId, problem: { kind: 'unreadable' } }] : [];
   });
   const rows = rowsInScope(snapshot, activeProjectId);
-  const groups = COHORTE_LANES.map((lane) => ({ lane, rows: rows.filter((r) => r.lane === lane) })).filter((g) => g.rows.length > 0);
+  const epics = epicsInScope(snapshot, activeProjectId);
+  const groups = COHORTE_LANES.map((lane) => ({
+    lane,
+    epics: epics.filter((e) => e.lane === lane),
+    rows: rows.filter((r) => r.lane === lane),
+  })).filter((g) => g.rows.length + g.epics.length > 0);
 
   // FR-8: a known problem comes before the loader.
   let status: CohorteStatus = 'empty';
-  if (rows.length > 0) status = 'list';
+  if (rows.length + epics.length > 0) status = 'list';
   else if (problems.length > 0) status = 'problems';
   else if (projects.length === 0) status = 'noCohorte';
   else if (projects.some((p) => p.read === 'loading')) status = 'loading';

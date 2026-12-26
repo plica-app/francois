@@ -17,6 +17,7 @@ import type {
   CohorteTicketResponse,
   CohorteTicketRow,
 } from '../../contract/cohorte-tickets';
+import { cohorteEpicRows, type EpicRun } from './cohorte-epic-fixtures';
 import { demoTalks } from './cohorte-talk-fixtures';
 import { PROJECT_INFRA, PROJECT_LEDGER, PROJECT_ORBIT, T0 } from './fixtures';
 
@@ -34,9 +35,10 @@ export interface CohorteDemoState {
   /** The conversations already answered, and the tickets they wrote. */
   replied: string[];
   written: CohorteTicketRow[];
+  epics: Record<string, EpicRun>;
 }
 
-export const cohorteDemoState = (): CohorteDemoState => ({ revision: 0, tickets: {}, talks: demoTalks(), replied: [], written: [] });
+export const cohorteDemoState = (): CohorteDemoState => ({ revision: 0, tickets: {}, talks: demoTalks(), replied: [], written: [], epics: {} });
 
 /** What an action leaves behind: the ticket's row in the list. */
 function actedRow(row: CohorteTicketRow, acted: Acted | undefined): CohorteTicketRow {
@@ -56,10 +58,11 @@ export function cohorteSnapshot(state: CohorteDemoState = cohorteDemoState()): C
     projects: base.projects.map((p) => (p.read === 'ready' ? { ...p, revision: p.revision + state.revision } : p)),
     tickets: [...state.written, ...base.tickets].map((t) => actedRow(t, state.tickets[t.id])),
     talks: state.talks,
+    epics: cohorteEpicRows(state),
   };
 }
 
-function demoSnapshot(): Omit<CohorteSnapshot, 'talks'> {
+function demoSnapshot(): Omit<CohorteSnapshot, 'talks' | 'epics'> {
   return {
     planned: true,
     projects: [

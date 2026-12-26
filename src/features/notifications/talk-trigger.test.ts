@@ -27,6 +27,7 @@ const snap = (talks: CohorteTalk[], { source = 1, read = 'ready', talks: has = t
   projects: [{ projectId: 'p1', read, revision: 1, source, talks: has }],
   tickets: [],
   talks,
+  epics: [],
 });
 
 const fresh = (): TalkDeriveState => new Map();

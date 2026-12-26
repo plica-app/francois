@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CohorteAsk, CohorteLane, CohorteSnapshot, CohorteTicketRow } from '../../contract/cohorte-tickets';
 import { cohorteList } from '../features/cohorte/cohorte-list';
-import { isTalk, isTicket, rowName, rowsInScope, rowStateKind, rowTone, ticketCursorId, waitingRows, type CohorteRowItem } from './cohorte-rows';
+import { epicsInScope, isTalk, isTicket, rowName, rowsInScope, rowStateKind, rowTone, ticketCursorId, waitingRows, type CohorteRowItem } from './cohorte-rows';
 
 const names = (rows: CohorteRowItem[]) => rows.map((r) => (isTalk(r) ? r.runId : r.id));
 
@@ -18,7 +18,25 @@ const need = (id: string, over: Partial<CohorteTicketRow> = {}) => row(id, { lan
 
 const project = (projectId: string, read: CohorteSnapshot['projects'][number]['read'] = 'ready') => ({ projectId, read, revision: 1, source: 1 });
 
-const snapshot = (tickets: CohorteTicketRow[], projects: CohorteSnapshot['projects'] = [project('p1'), project('p2')]): CohorteSnapshot => ({ planned: true, projects, tickets, talks: [] });
+const snapshot = (tickets: CohorteTicketRow[], projects: CohorteSnapshot['projects'] = [project('p1'), project('p2')]): CohorteSnapshot => ({ planned: true, projects, tickets, talks: [], epics: [] });
+
+const epic = (id: string, projectId = 'p1') => ({ id, projectId, title: id, lane: 'running' as const, state: 'running' });
+
+describe('epicsInScope', () => {
+  const snap = { ...snapshot([], [project('p1'), project('p2', 'unavailable')]), epics: [epic('a'), epic('b', 'p2')] };
+
+  it('gives those of the projects in view, without an unavailable project’s', () => {
+    expect(epicsInScope(snap, null).map((e) => e.id)).toEqual(['a']);
+    expect(epicsInScope(snap, 'p2')).toEqual([]);
+    expect(epicsInScope(null, null)).toEqual([]);
+    expect(epicsInScope({ ...snap, planned: false }, null)).toEqual([]);
+  });
+
+  it('changes no count and no row of the sessions list', () => {
+    expect(rowsInScope(snap, null)).toEqual([]);
+    expect(waitingRows(snap, null)).toEqual([]);
+  });
+});
 
 const SNAP = snapshot([need('a'), need('b', { projectId: 'p2' }), row('c'), row('d', { lane: 'readyToMerge' })]);
 

@@ -232,6 +232,8 @@ fn main() {
             cohorte::cohorte_act,
             cohorte::cohorte_answer,
             cohorte::cohorte_decide,
+            cohorte::cohorte_epic,
+            cohorte::cohorte_epic_act,
             cohorte::cohorte_start_talk,
             cohorte::cohorte_reply_talk,
             cohorte::cohorte_drop_talk,

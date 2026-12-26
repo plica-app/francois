@@ -1,0 +1,13 @@
+{
+  "schema": "cohorte.ticket-list/1",
+  "project": "/sandbox/app",
+  "provider": "markdown",
+  "tickets": [
+    { "id": "invoice-model", "title": "Invoice model", "type": "tech", "status": "framing", "parent": "billing", "dependsOn": [], "feature": { "phase": "cp1", "checkpoint": { "kind": "cp1", "reason": "the plan is ready" } } },
+    { "id": "customer-emails", "title": "Customer emails", "type": "tech", "status": "framing", "parent": "billing", "dependsOn": [], "feature": { "phase": "cp1", "checkpoint": { "kind": "cp1", "reason": "the plan is ready" } } },
+    { "id": "send-invoices", "title": "Send invoices", "type": "tech", "status": "backlog", "parent": "billing", "dependsOn": ["invoice-model"], "feature": null },
+    { "id": "billing", "title": "Billing", "type": "epic", "status": "backlog", "parent": null, "dependsOn": [], "need": "Invoices the office sends today by hand", "feature": null },
+    { "id": "reset-password", "title": "Reset password", "type": "feature", "status": "validate", "parent": null, "dependsOn": [], "feature": null }
+  ],
+  "adoptable": []
+}

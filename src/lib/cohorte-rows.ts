@@ -2,7 +2,15 @@
 // Cohorte screen, the app bar's count and the sessions list alike: the one rule for "waits for me"
 // (write-a-new-ticket FR-3). It lives in lib so that `sessions` takes no import from `cohorte`.
 
-import type { CohorteAsk, CohorteLane, CohorteSnapshot, CohorteTalk, CohorteTalkState, CohorteTicketRow } from '../../contract/cohorte-tickets';
+import type {
+  CohorteAsk,
+  CohorteEpicRow,
+  CohorteLane,
+  CohorteSnapshot,
+  CohorteTalk,
+  CohorteTalkState,
+  CohorteTicketRow,
+} from '../../contract/cohorte-tickets';
 import type { ProjectId } from '../../contract/common';
 import type { StateKind } from '../ui/state-kind';
 
@@ -15,18 +23,26 @@ export function isTalk<T extends CohorteRowItem | CohorteTalk>(row: T): row is E
   return 'runId' in row;
 }
 
+/** Those of the projects in view (`null`: every project), in the order given, without those of a
+    project whose read is `unavailable`. */
+function inScope<T extends { projectId: ProjectId }>(snapshot: CohorteSnapshot, rows: T[], activeProjectId: ProjectId | null): T[] {
+  const unavailable = new Set(snapshot.projects.filter((p) => p.read === 'unavailable').map((p) => p.projectId));
+  return rows.filter((r) => (activeProjectId === null || r.projectId === activeProjectId) && !unavailable.has(r.projectId));
+}
+
 /**
- * The rows of the projects in view (`null`: every project), conversations before tickets and each in
- * the core's order, without those of a project whose read is `unavailable`. A missing or unplanned
- * snapshot gives none. A conversation without a lane has no row.
+ * The rows of the projects in view, conversations before tickets and each in the core's order. A
+ * missing or unplanned snapshot gives none. A conversation without a lane has no row.
  */
 export function rowsInScope(snapshot: CohorteSnapshot | null, activeProjectId: ProjectId | null): CohorteRowItem[] {
   if (!snapshot?.planned) return [];
-  const unavailable = new Set(snapshot.projects.filter((p) => p.read === 'unavailable').map((p) => p.projectId));
-  const inView = (row: { projectId: ProjectId }) =>
-    (activeProjectId === null || row.projectId === activeProjectId) && !unavailable.has(row.projectId);
   const talks = snapshot.talks.filter((t): t is CohorteTalkRow => t.lane !== undefined);
-  return [...talks, ...snapshot.tickets].filter(inView);
+  return inScope(snapshot, [...talks, ...snapshot.tickets], activeProjectId);
+}
+
+/** The epics in view, by the same rule. They are never counted, notified or listed with the sessions. */
+export function epicsInScope(snapshot: CohorteSnapshot | null, activeProjectId: ProjectId | null): CohorteEpicRow[] {
+  return snapshot?.planned ? inScope(snapshot, snapshot.epics, activeProjectId) : [];
 }
 
 /** The rows that wait for the developer: what the app bar counts and the sessions list draws. */
@@ -35,8 +51,8 @@ export function waitingRows(snapshot: CohorteSnapshot | null, activeProjectId: P
 }
 
 /** A ticket id is only unique inside its project. */
-export function isTicket(row: CohorteRowItem, ref: { projectId: ProjectId; id: string }): boolean {
-  return !isTalk(row) && row.projectId === ref.projectId && row.id === ref.id;
+export function isTicket(row: CohorteRowItem | CohorteEpicRow, ref: { projectId: ProjectId; id: string }): boolean {
+  return !('runId' in row) && row.projectId === ref.projectId && row.id === ref.id;
 }
 
 export function isTalkOf(row: CohorteRowItem, ref: { projectId: ProjectId; runId: string }): boolean {

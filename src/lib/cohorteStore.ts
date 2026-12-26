@@ -84,6 +84,8 @@ interface CohorteState {
   atList: boolean;
   /** The ticket was just chosen: its ask is still to be scrolled into view (FR-11). */
   reveal: boolean;
+  /** The choice came from a button that is gone: the panel takes the focus when it is revealed. */
+  focusPanel: boolean;
   terminals: Partial<Record<ShellId, CohorteTerminalState>>;
   /** The decision whose terminal is opening, for `chosen`. */
   deciding: CohorteDecision | null;
@@ -111,6 +113,7 @@ export const useCohorteStore = create<CohorteState>(() => ({
   failed: false,
   atList: false,
   reveal: false,
+  focusPanel: false,
   terminals: {},
   deciding: null,
   decideError: null,
@@ -343,6 +346,7 @@ function replaceChoice(next: Partial<CohorteState>): void {
     failed: false,
     atList: false,
     reveal: false,
+    focusPanel: false,
     confirming: false,
     // A failure leaves with the ticket it was shown on (FR-9).
     failures: chosen ? without(failures, ticketKey(chosen)) : failures,
@@ -355,12 +359,12 @@ function replaceChoice(next: Partial<CohorteState>): void {
   giveUp();
 }
 
-export function chooseTicket({ projectId, id }: CohorteTicketRequest): void {
+export function chooseTicket({ projectId, id }: CohorteTicketRequest, { focusPanel = false } = {}): void {
   if (sameTicket(useCohorteStore.getState().chosen, { projectId, id })) {
-    useCohorteStore.setState({ atList: false, reveal: true });
+    useCohorteStore.setState({ atList: false, reveal: true, focusPanel });
     return;
   }
-  replaceChoice({ chosen: { projectId, id }, reveal: true });
+  replaceChoice({ chosen: { projectId, id }, reveal: true, focusPanel });
   sync();
 }
 
@@ -376,6 +380,12 @@ export function chooseTalk({ projectId, runId }: { projectId: string; runId: str
 export function openNewTicket(): void {
   if (useCohorteStore.getState().composing) useCohorteStore.setState({ atList: false });
   else replaceChoice({ composing: true });
+}
+
+/** An epic was chosen: no ticket, conversation or form stays, and a ticket's failure leaves too. */
+export function leaveChoice(): void {
+  const { chosen, talk, composing } = useCohorteStore.getState();
+  if (chosen !== null || talk !== null || composing) replaceChoice({});
 }
 
 // ---------- the ticket's terminal (FR-6 to FR-10) ----------
@@ -503,4 +513,4 @@ export function retryTicket(): void {
 
 export const backToTickets = (): void => useCohorteStore.setState({ atList: true, confirming: false });
 
-export const consumeReveal = (): void => useCohorteStore.setState({ reveal: false });
+export const consumeReveal = (): void => useCohorteStore.setState({ reveal: false, focusPanel: false });

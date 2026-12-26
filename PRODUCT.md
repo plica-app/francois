@@ -101,6 +101,11 @@ There are no accounts, roles or permissions inside Francois: it is a single-pers
 - Answer the product owner's questions one at a time, by choosing an answer or in your own words, or reply freely.
 - See the conversations with the product owner that wait for you next to the tickets that do.
 - Drop a conversation with the product owner, after a confirmation.
+- See the epics Cohorte handles, each with its progress and its tickets in order.
+- See what an epic's run has cost, the decisions and permissions it asked, and how long it waited for you.
+- Start the run of a whole Cohorte epic after a confirmation; its plans, ships and merges still wait for you.
+- Pause or stop the run of a Cohorte epic: no other ticket of it starts.
+- Take a paused or stopped epic run up again; a ticket that waits for a decision keeps waiting for you.
 
 
 ### Accounts and usage

@@ -1,6 +1,7 @@
 // The Cohorte screen: the tickets in scope, lane by lane, ordered by what they ask.
 
 import { useEffect, useRef, useState } from 'react';
+import { useCohorteEpicStore } from '../../lib/cohorteEpicStore';
 import { cohorteInView } from '../../lib/cohorte-talks';
 import { lookAgain, openNewTicket, useCohorteStore } from '../../lib/cohorteStore';
 import { Button } from '../../ui/Button';
@@ -12,6 +13,8 @@ import { isTalk, isTalkOf, isTicket, itemCursorId } from '../../lib/cohorte-rows
 import { cohorteList, DEFAULT_FOLDED, headerScope, LANE_LABELS, toggleLane, waitingLabel } from './cohorte-list';
 import { noCohorteCard, problemCards, problemLines, type ProblemCard } from './cohorte-problems';
 import CohorteDetail from './CohorteDetail';
+import CohorteEpicDetail from './CohorteEpicDetail';
+import CohorteEpicRow from './CohorteEpicRow';
 import CohorteNewTicket from './CohorteNewTicket';
 import CohorteTalk from './CohorteTalk';
 import CohorteProblems from './CohorteProblems';
@@ -40,19 +43,24 @@ export default function CohorteView({ home }: { home: string }) {
   const atList = useCohorteStore((s) => s.atList);
   const chosenTalk = useCohorteStore((s) => s.talk);
   const composing = useCohorteStore((s) => s.composing);
+  const epic = useCohorteEpicStore((s) => s.chosen);
+  const epicAtList = useCohorteEpicStore((s) => s.atList);
   const canStart = cohorteInView(snapshot, activeProjectId);
   // FR-10: a choice that left the list in view shows the prompt, and comes back with its row.
+  // There is one choice among tickets, conversations, the form and epics.
   const rows = groups.flatMap((g) => g.rows);
   const ticketShown = chosen !== null && rows.some((r) => isTicket(r, chosen));
   // A conversation without a row (filed, its tickets elsewhere) is no longer on screen.
   const talkRow = chosenTalk ? rows.find((r) => isTalkOf(r, chosenTalk)) : undefined;
   const talk = talkRow && isTalk(talkRow) ? talkRow : null;
   const form = composing && canStart;
-  const shown = form || talk !== null || ticketShown;
+  const shownEpic = epic !== null && groups.some((g) => g.epics.some((e) => isTicket(e, epic)));
+  const paged = ((form || talk !== null || ticketShown) && !atList) || (shownEpic && !epicAtList);
   let panel = <EmptyPane>Choose a ticket to see where it stands</EmptyPane>;
   if (form) panel = <CohorteNewTicket />;
   else if (talk) panel = <CohorteTalk key={itemCursorId(talk)} talk={talk} projectName={projectName(talk.projectId)} now={now} />;
   else if (ticketShown && chosen) panel = <CohorteDetail key={`${chosen.projectId}/${chosen.id}`} />;
+  else if (shownEpic && epic) panel = <CohorteEpicDetail key={`${epic.projectId}/${epic.id}`} />;
   const list = useRef<HTMLDivElement>(null);
 
   // A new look each time the screen opens (FR-5).
@@ -60,8 +68,8 @@ export default function CohorteView({ home }: { home: string }) {
 
   // After *Back*, the focus returns to the row.
   useEffect(() => {
-    if (atList) list.current?.querySelector<HTMLElement>('[aria-current="true"]')?.focus();
-  }, [atList]);
+    if (atList || epicAtList) list.current?.querySelector<HTMLElement>('[aria-current="true"]')?.focus();
+  }, [atList, epicAtList]);
 
   return (
     <div className="cohorte">
@@ -86,12 +94,12 @@ export default function CohorteView({ home }: { home: string }) {
           </Button>
         )}
       </header>
-      <div className={shown && !atList ? 'cohorte__body cohorte__body--ticket' : 'cohorte__body'}>
+      <div className={paged ? 'cohorte__body cohorte__body--ticket' : 'cohorte__body'}>
         <div ref={list} className="cohorte__scroll" tabIndex={0} role="region" aria-label="Cohorte tickets">
           <CohorteProblems cards={cards} lines={lines} />
           {status === 'loading' && (error !== null ? <p className="cohorte__error">{error}</p> : <LoaderPane label="Reading Cohorte" />)}
           {status === 'empty' && <EmptyPane>No Cohorte tickets</EmptyPane>}
-          {groups.map(({ lane, rows }) => {
+          {groups.map(({ lane, epics, rows }) => {
             const open = !folded.has(lane);
             return (
               <section key={lane} className="cohorte-lane">
@@ -101,11 +109,19 @@ export default function CohorteView({ home }: { home: string }) {
                       {open ? '▾' : '▸'}
                     </span>
                     {LANE_LABELS[lane]}
-                    <span className="cohorte-lane__count">{rows.length}</span>
+                    <span className="cohorte-lane__count">{epics.length + rows.length}</span>
                   </button>
                 </h2>
                 {open && (
                   <ul className="cohorte-lane__rows">
+                    {epics.map((row) => (
+                      <CohorteEpicRow
+                        key={`epic/${row.projectId}/${row.id}`}
+                        row={row}
+                        projectName={activeProjectId === null ? projectName(row.projectId) : null}
+                        chosen={epic !== null && isTicket(row, epic)}
+                      />
+                    ))}
                     {rows.map((row) => (
                       <CohorteRow
                         key={itemCursorId(row)}

@@ -28,7 +28,39 @@ const need = (id: string, over: Partial<CohorteTicketRow> = {}) => row(id, { lan
 
 const project = (projectId: string, read: CohorteSnapshot['projects'][number]['read'] = 'ready') => ({ projectId, read, revision: 1, source: 1 });
 
-const snapshot = (tickets: CohorteTicketRow[], projects: CohorteSnapshot['projects'] = [project('p1'), project('p2')]): CohorteSnapshot => ({ planned: true, projects, tickets, talks: [] });
+const snapshot = (tickets: CohorteTicketRow[], projects: CohorteSnapshot['projects'] = [project('p1'), project('p2')]): CohorteSnapshot => ({ planned: true, projects, tickets, talks: [], epics: [] });
+
+describe('epics in the list', () => {
+  const epic = (id: string, lane: 'running' | 'backlog' | 'done' | 'unknown') => ({ id, projectId: 'p1', title: id, lane, state: lane });
+  const withEpics = { ...snapshot([row('c'), need('a')]), epics: [epic('e1', 'running'), epic('e2', 'backlog')] };
+
+  it('draws them in their lane, apart from the tickets, never in Needs you', () => {
+    const list = cohorteList(withEpics, null);
+    expect(list.groups.map((g) => [g.lane, g.epics.map((e) => e.id), g.rows.map((r) => (isTalk(r) ? r.runId : r.id))])).toEqual([
+      ['needsYou', [], ['a']],
+      ['running', ['e1'], ['c']],
+      ['backlog', ['e2'], []],
+    ]);
+  });
+
+  it('draws a conversation beside the epics of its lane', () => {
+    const talks: CohorteSnapshot['talks'] = [{ runId: 'r1', projectId: 'p1', title: 'n', need: 'n', state: 'writing', lane: 'running', questions: [], tickets: [] }];
+    const list = cohorteList({ ...withEpics, talks }, null);
+    const running = list.groups.find((g) => g.lane === 'running');
+    expect(running?.epics.map((e) => e.id)).toEqual(['e1']);
+    expect(running?.rows.map((r) => (isTalk(r) ? r.runId : r.id))).toEqual(['r1', 'c']);
+    expect(list.running).toBe(2);
+  });
+
+  it('keeps the header’s counts off the epics', () => {
+    const list = cohorteList(withEpics, null);
+    expect([list.waiting, list.running]).toEqual([1, 1]);
+  });
+
+  it('does not read a project with only epics as empty', () => {
+    expect(cohorteList({ ...snapshot([]), epics: [epic('e1', 'done')] }, null).status).toBe('list');
+  });
+});
 
 const SNAP = snapshot([
   need('a'),

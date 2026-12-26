@@ -36,19 +36,19 @@ pub enum CohortePending {
 }
 
 // The sentences the contract has the core carry.
-const MOVED_ON: &str = "The ticket has moved on. Nothing was done.";
-const BUSY: &str = "Another action is running on this ticket.";
+pub(super) const MOVED_ON: &str = "The ticket has moved on. Nothing was done.";
+pub(super) const BUSY: &str = "Another action is running on this ticket.";
 const NOT_STARTED: &str = "Cohorte did not start. Nothing was done.";
-const UNCONFIRMED: &str = "Cohorte did not confirm. The ticket shows what it reports.";
-const ENDED_AT_ONCE: &str =
+pub(super) const UNCONFIRMED: &str = "Cohorte did not confirm. The ticket shows what it reports.";
+pub(super) const ENDED_AT_ONCE: &str =
     "Cohorte stopped right after it started. The ticket shows what it reports.";
-const UNREAD: &str = "Could not read this ticket. Nothing was done.";
+pub(super) const UNREAD: &str = "Could not read this ticket. Nothing was done.";
 const MAX_REFUSAL: usize = 1_000;
 
 #[derive(Clone, Copy)]
 pub(super) struct Limits {
     /// How long the command's own exit is waited for.
-    answer: Duration,
+    pub(super) answer: Duration,
     /// How long its output is still read once it has exited: the process it leaves behind may
     /// hold the pipe.
     drain: Duration,
@@ -68,7 +68,7 @@ pub(super) struct Sentences {
     pub(super) unconfirmed: &'static str,
 }
 
-const TICKET: Sentences = Sentences {
+pub(super) const TICKET: Sentences = Sentences {
     not_started: NOT_STARTED,
     unconfirmed: UNCONFIRMED,
 };
@@ -261,7 +261,7 @@ pub(super) fn is_schema(value: &Value, name: &str) -> bool {
         .is_some_and(|version| version.split('.').next() == Some("1"))
 }
 
-/// Cohorte's refusal, when the answer is one.
+/// Cohorte's refusal, when the answer is one; `unconfirmed` when it gives no words.
 pub(super) fn refusal(value: &Value, unconfirmed: &str) -> Option<AppError> {
     is_schema(value, "cohorte.error/").then(|| {
         value["error"]["message"]

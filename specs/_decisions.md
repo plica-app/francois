@@ -128,6 +128,9 @@
 - 2026-12-26 · scope · In a product owner conversation only, a reply may also hold its questions and the labels the user chose — because it decides nothing: the ticket is still validated in the terminal · amends 2026-12-26 scope · write-a-new-ticket-with-the-product-owner-from-t
 - 2026-12-26 · ui · `N` opens *New ticket* in the Cohorte view and *New task* elsewhere, never while typing — because the approved mockup draws it · amends 2026-08-04 ui · write-a-new-ticket-with-the-product-owner-from-t
 - 2026-12-26 · ui · A send shortcut (⌘⏎) exists only where there is one answer button — because habit would send the wrong one of two · write-a-new-ticket-with-the-product-owner-from-t
+- 2026-12-26 · api · The one open Cohorte epic is also read on demand (`ticket list`, then `run <epic> --status`); rows and lanes stay on `watch` — because the feed has no order, pause or totals · amends 2026-12-23 api · start-pause-or-stop-an-epic-run-from-the-view
+- 2026-12-26 · security · Francois never sends `run --resume` to a Cohorte older than 1.12 — because before it, it also continued every ticket waiting at checkpoint 2 · start-pause-or-stop-an-epic-run-from-the-view
+- 2026-12-26 · ui · A Cohorte epic is never counted, notified or put in Needs you; its tickets are — because the same wait would show twice · start-pause-or-stop-an-epic-run-from-the-view
 
 ## Superseded
 
