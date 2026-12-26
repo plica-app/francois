@@ -1,12 +1,12 @@
 ---
 feature_id: be-sure-on-windows-that-the-cohorte-view-starts
 title: Be sure on Windows that the Cohorte view starts, stops and leaves nothing running
-status: in-review
+status: shipped
 branch: feat/be-sure-on-windows-that-the-cohorte-view-starts
 created: 2026-12-26
 migrations: false
-reviewed_base: e294b9a391324f273f7e7583c26d9bbf86c7490b
-reviewed_digest: c669e064382ac958
+reviewed_base: 3bd0f6fe73780ae278123ec4e32e0e603faf9168
+reviewed_digest: 128f2ff5ca123b24
 design_files: []
 ---
 
