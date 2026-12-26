@@ -3,6 +3,8 @@
 User authorized a complete Codex feature audit and fixes. Preserve native account isolation, actual protocol behavior, and distinguish deterministic from live validation.
 
 ## frontend
+- [ ] LOW · src/features/notifications/notifications.ts:61 · quality · capture the `onAction` handler in the notifications tests and add the case: after an approval banner for session s1 and then a ticket banner, an action with no `extra` opens s1 (FR-7: a ticket never becomes `lastNotifiedSessionId`) · deferred:notify-me-when-a-cohorte-ticket-starts-waiting-f
+- [ ] LOW · src/features/notifications/notifications.ts:109 · quality · in FRAN-185, return early from the session fallback when `extra.ticketId` is present and route to the ticket (a ticket banner's click would open the last notified session; latent, desktop reports no click today) · deferred:notify-me-when-a-cohorte-ticket-starts-waiting-f
 - [x] LOW · src/features/cohorte/cohorte-problems.ts:118 · quality · write `names: [` with a space after the colon · deferred:say-clearly-why-the-cohorte-view-is-empty-or-stu
 - [x] LOW · src/features/cohorte/CohorteAskBlock.tsx:13 · quality · add the missing space after `?` in the class ternary · deferred:say-clearly-why-the-cohorte-view-is-empty-or-stu
 - [ ] LOW · src/features/cohorte/cohorte.css:190 · quality · check a *Lead waits for your reply* row with a detail, all projects, 400px column; if the key is cut or the detail's ellipsis clipped, add `flex-shrink: 0` to a keyed `.cohorte-row__id` and keep the detail's `12ch` minimum for checkpoint details only · deferred:read-at-a-glance-what-each-cohorte-ticket-asks-o

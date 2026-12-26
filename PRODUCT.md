@@ -95,6 +95,7 @@ There are no accounts, roles or permissions inside Francois: it is a single-pers
 ### The app itself
 - Reach every action from a command palette, and work entirely from the keyboard.
 - Get a notification and a sound when a session is blocked, finishes or fails; mute each kind.
+- Get a notification and a sound when a Cohorte ticket starts waiting for you; muting approvals and questions mutes them too.
 - Switch between dark and light themes.
 - Update from inside the app.
 - Install extensions that add information tabs, and switch each one on or off.

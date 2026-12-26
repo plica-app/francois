@@ -39,40 +39,40 @@ export function shouldFire(t: NotifyTrigger, ctx: GateContext): boolean {
 // ---------- runtime wiring (FR-5/FR-9..FR-13) ----------
 
 let windowFocused = true; // FR-9: conservative default until isFocused() resolves
-let permission: 'unknown' | 'granted' | 'denied' = 'unknown';
+let permission: Promise<boolean> | null = null;
 let nextId = 1;
 let lastNotifiedSessionId: SessionId | null = null;
 let initialized = false;
 
-/** FR-10: resolve OS permission at most once; a denied/broken outcome is cached forever. */
-async function ensurePermission(): Promise<boolean> {
-  if (permission !== 'unknown') return permission === 'granted';
-  try {
-    if (await isPermissionGranted()) {
-      permission = 'granted';
-      return true;
+/** FR-10: resolve OS permission at most once, a burst included; a denied/broken outcome is cached forever. */
+function ensurePermission(): Promise<boolean> {
+  permission ??= (async () => {
+    try {
+      return (await isPermissionGranted()) || (await requestPermission()) === 'granted';
+    } catch {
+      return false;
     }
-    const outcome = await requestPermission();
-    permission = outcome === 'granted' ? 'granted' : 'denied';
-    return permission === 'granted';
-  } catch {
-    permission = 'denied';
-    return false;
+  })();
+  return permission;
+}
+
+/** Who the banner names, and what it carries back. */
+function subject(trigger: NotifyTrigger): { name: string; extra: Record<string, unknown> } {
+  // a ticket never becomes the click fallback: it is not a session
+  if (trigger.kind === 'ticket') {
+    return { name: trigger.title, extra: { projectId: trigger.projectId, ticketId: trigger.ticketId } };
   }
+  lastNotifiedSessionId = trigger.sessionId; // FR-13 click-fallback
+  const name = useStore.getState().sessions.find((s) => s.id === trigger.sessionId)?.name ?? 'session'; // FR-12
+  return { name, extra: { sessionId: trigger.sessionId } };
 }
 
 async function fire(trigger: NotifyTrigger): Promise<void> {
   if (!(await ensurePermission())) return; // FR-10: silent no-op forever
-  const name = useStore.getState().sessions.find((s) => s.id === trigger.sessionId)?.name ?? 'session'; // FR-12
+  const { name, extra } = subject(trigger);
   const id = nextId++;
-  lastNotifiedSessionId = trigger.sessionId; // FR-13 click-fallback
   try {
-    sendNotification({
-      title: NOTIFICATION_TITLE,
-      body: notificationBody(name, trigger),
-      extra: { sessionId: trigger.sessionId },
-      id,
-    });
+    sendNotification({ title: NOTIFICATION_TITLE, body: notificationBody(name, trigger), extra, id });
   } catch {
     /* FR-11: a throw never breaks the event handler */
   }

@@ -29,12 +29,12 @@ describe('mutedChipLabel (FR-13)', () => {
 describe('mutedChipTitle (FR-13)', () => {
   it('names the single silenced channel', () => {
     expect(mutedChipTitle(['turnDone'])).toBe('turn finished notifications are off');
-    expect(mutedChipTitle(['attention'])).toBe('approvals & questions notifications are off');
+    expect(mutedChipTitle(['attention'])).toBe('approvals, questions & tickets notifications are off');
     expect(mutedChipTitle(['sound'])).toBe('audio cues are off');
   });
 
   it('enumerates two silenced channels, comma-separated', () => {
-    expect(mutedChipTitle(['attention', 'sound'])).toBe('approvals & questions notifications, audio cues are off');
+    expect(mutedChipTitle(['attention', 'sound'])).toBe('approvals, questions & tickets notifications, audio cues are off');
   });
 
   it('names the pinned "all three off" phrase', () => {

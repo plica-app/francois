@@ -76,6 +76,12 @@ export interface CohorteProjectState {
   revision: number;
   /** Always present when read === 'unavailable'. With 'ready', only `otherAccount`. */
   problem?: CohorteProblem;
+  /**
+   * Which stream the project is read from. Only its change has a meaning: its tickets now come from
+   * another place (another folder, another account), so nothing in them "just happened"
+   * (specs/notify-me-when-a-cohorte-ticket-starts-waiting-f.md §5).
+   */
+  source: number;
 }
 
 /** Only projects that use Cohorte appear in `projects`. The whole state, every time. */
