@@ -132,7 +132,13 @@ import type {
   CohorteCheckResponse,
   CohorteDecideRequest,
   CohorteDecideResponse,
+  CohorteDropTalkRequest,
+  CohorteDropTalkResponse,
   CohorteEvent,
+  CohorteReplyTalkRequest,
+  CohorteReplyTalkResponse,
+  CohorteStartTalkRequest,
+  CohorteStartTalkResponse,
   CohorteTicketRequest,
   CohorteTicketResponse,
   CohorteTicketsResponse,
@@ -875,6 +881,13 @@ export const cohorteAnswer = (req: CohorteAnswerRequest) => ipc<CohorteAnswerRes
 
 /** francois:cohorte:decide — opens the ticket's terminal on a decision. Decides nothing. */
 export const cohorteDecide = (req: CohorteDecideRequest) => ipc<CohorteDecideResponse>('cohorte_decide', req);
+
+/** francois:cohorte:startTalk — sends a need to the product owner. */
+export const cohorteStartTalk = (req: CohorteStartTalkRequest) => ipc<CohorteStartTalkResponse>('cohorte_start_talk', req);
+/** francois:cohorte:replyTalk — one reply to a conversation. */
+export const cohorteReplyTalk = (req: CohorteReplyTalkRequest) => ipc<CohorteReplyTalkResponse>('cohorte_reply_talk', req);
+/** francois:cohorte:dropTalk — drops a conversation. */
+export const cohorteDropTalk = (req: CohorteDropTalkRequest) => ipc<CohorteDropTalkResponse>('cohorte_drop_talk', req);
 
 /** Subscribe to francois://cohorte/event. */
 export function onCohorteEvent(cb: (e: CohorteEvent) => void): Promise<UnlistenFn> {

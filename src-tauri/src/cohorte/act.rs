@@ -61,6 +61,18 @@ pub(super) const LIMITS: Limits = Limits {
     max_bytes: 1024 * 1024,
 };
 
+/// The sentences of a run that does not end well, which name what was run.
+#[derive(Clone, Copy)]
+pub(super) struct Sentences {
+    pub(super) not_started: &'static str,
+    pub(super) unconfirmed: &'static str,
+}
+
+const TICKET: Sentences = Sentences {
+    not_started: NOT_STARTED,
+    unconfirmed: UNCONFIRMED,
+};
+
 type Ticket = (String, String);
 
 /// The tickets an action is running on.
@@ -171,7 +183,7 @@ pub(super) fn act_with(
         .args(&detail, id, &found)
         .ok_or_else(|| failed(MOVED_ON))?;
     let command = request.command(commands, &found.key, &args)?;
-    let out = run(command, limits, claim)?;
+    let out = run(command, limits, claim, TICKET)?;
     request.answer(&out)
 }
 
@@ -194,11 +206,16 @@ fn args(
 
 /// FR-4: one run that is waited for, never killed. The claim is held until the command has
 /// exited, however long after the caller stopped waiting.
-fn run(command: CommandBuilder, limits: Limits, claim: Claim) -> Result<Vec<u8>, AppError> {
+pub(super) fn run(
+    command: CommandBuilder,
+    limits: Limits,
+    claim: Claim,
+    said: Sentences,
+) -> Result<Vec<u8>, AppError> {
     let mut child = command
         .stdout(Stdio::piped())
         .start()
-        .map_err(|_| failed(NOT_STARTED))?;
+        .map_err(|_| failed(said.not_started))?;
     let stdout = child.stdout.take();
     let kept = Arc::new(Mutex::new(Vec::new()));
     let (drained, end) = channel();
@@ -230,7 +247,7 @@ fn run(command: CommandBuilder, limits: Limits, claim: Claim) -> Result<Vec<u8>,
         let _ = exited.send(());
     });
     exit.recv_timeout(limits.answer)
-        .map_err(|_| failed(UNCONFIRMED))?;
+        .map_err(|_| failed(said.unconfirmed))?;
     let _ = end.recv_timeout(limits.drain);
     let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);
     Ok(std::mem::take(&mut *kept))
@@ -244,19 +261,26 @@ pub(super) fn is_schema(value: &Value, name: &str) -> bool {
         .is_some_and(|version| version.split('.').next() == Some("1"))
 }
 
+/// Cohorte's refusal, when the answer is one.
+pub(super) fn refusal(value: &Value, unconfirmed: &str) -> Option<AppError> {
+    is_schema(value, "cohorte.error/").then(|| {
+        value["error"]["message"]
+            .as_str()
+            .map(|message| sanitize_lines(message, MAX_REFUSAL))
+            .filter(|message| !message.is_empty())
+            .map_or_else(
+                || failed(unconfirmed),
+                |words| AppError::new(ErrorCode::CohorteRefused, words),
+            )
+    })
+}
+
 /// FR-5: by the content, not the exit code.
 pub(super) fn answer(action: CohorteAction, out: &[u8]) -> Result<(), AppError> {
     let value: Value = serde_json::from_slice(out).map_err(|_| failed(UNCONFIRMED))?;
     let is = |name: &str| is_schema(&value, name);
-    if is("cohorte.error/") {
-        let words = value["error"]["message"]
-            .as_str()
-            .map(|message| sanitize_lines(message, MAX_REFUSAL))
-            .filter(|message| !message.is_empty());
-        return Err(match words {
-            Some(words) => AppError::new(ErrorCode::CohorteRefused, words),
-            None => failed(UNCONFIRMED),
-        });
+    if let Some(refused) = refusal(&value, UNCONFIRMED) {
+        return Err(refused);
     }
     let control = |states: &[&str]| {
         is("cohorte.autopilot-control/")

@@ -26,7 +26,8 @@ pub enum CohorteAnswer {
 const WORDS_MAX: usize = 6_000;
 
 const ELSEWHERE: &str = "Another process is driving this ticket. Your answer was not sent.";
-const NOT_UNCHANGED: &str = "This installation of Cohorte cannot receive your words unchanged. \
+pub(super) const NOT_UNCHANGED: &str =
+    "This installation of Cohorte cannot receive your words unchanged. \
                              Nothing was sent. Answer in a terminal.";
 
 /// FR-1: what can be answered from here, and whether only a terminal takes it.
@@ -56,7 +57,7 @@ pub(super) fn offered(
 }
 
 /// Why these words cannot be sent as they are. Never repeats them.
-fn words_problem(words: &str) -> Option<&'static str> {
+pub(super) fn words_problem(words: &str) -> Option<&'static str> {
     let hidden = |c: char| c.is_control() && !matches!(c, '\n' | '\t');
     if words.trim().is_empty() {
         Some("The text is empty.")
@@ -70,7 +71,7 @@ fn words_problem(words: &str) -> Option<&'static str> {
 }
 
 /// How the run that carries the words is built. `None`: they cannot reach Cohorte unchanged.
-type Start<'a> = &'a dyn Fn(&GroupKey, &[String]) -> Option<CommandBuilder>;
+pub(super) type Start<'a> = &'a dyn Fn(&GroupKey, &[String]) -> Option<CommandBuilder>;
 
 struct Words<'a> {
     answer: CohorteAnswer,
@@ -367,29 +368,15 @@ mod tests {
         use crate::cohorte::command::{command, words_command_from};
         use crate::cohorte::testutil::*;
         use crate::cohorte::Member;
-        use crate::process_util::resolve_program;
         use std::collections::BTreeMap;
-        use std::path::PathBuf;
         use std::sync::Arc;
 
-        /// Writes what it received and prints `answer.json`.
-        const CLI_JS: &str = r#"
-const fs = require('fs'), path = require('path')
-const here = (name) => path.join(__dirname, name)
-fs.writeFileSync(here('argv.json'), JSON.stringify(process.argv.slice(2)))
-fs.appendFileSync(here('runs'), 'x\n')
-process.stdout.write(fs.readFileSync(here('answer.json')))
-"#;
-
-        const ENTRY: &str = "node_modules/@plica/cohorte/bin";
-
         /// A hub that knows ticket `t-1` (taken as `feat-1`), a stand-in that reads it, and an
-        /// install of Cohorte laid out as npm does on Windows, whose `.cmd` records that it ran.
+        /// install of Cohorte that records what it is sent.
         struct Rig {
             _feed: FakeCohorte,
             reads: FakeCohorte,
-            install: TempDir,
-            node: PathBuf,
+            install: Install,
             hub: Arc<Hub>,
             acting: Acting,
         }
@@ -412,13 +399,7 @@ process.stdout.write(fs.readFileSync(here('answer.json')))
             feed.set_hello(&hello.to_string());
             let reads = FakeCohorte::new("answer-reads", "cat read.json");
             reads.write("read.json", &read.to_string());
-            let install = TempDir::new("answer-install");
-            install.write(
-                "cohorte.cmd",
-                "@echo off\r\necho ran> \"%~dp0shim-ran\"\r\n",
-            );
-            install.write(&format!("{ENTRY}/cli.js"), CLI_JS);
-            install.write(&format!("{ENTRY}/answer.json"), DETACHED);
+            let install = Install::new(DETACHED);
             let launch = feed.launch();
             let hub = Hub::new(
                 Box::new(move |_| launch.clone()),
@@ -435,8 +416,6 @@ process.stdout.write(fs.readFileSync(here('answer.json')))
                 _feed: feed,
                 reads,
                 install,
-                // Missing, it fails these tests: they are never skipped.
-                node: resolve_program("node").expect("these tests need `node` on PATH"),
                 hub,
                 acting: Acting::default(),
             }
@@ -449,9 +428,9 @@ process.stdout.write(fs.readFileSync(here('answer.json')))
                 words: &str,
                 asked_at: Option<u64>,
             ) -> Result<(), (ErrorCode, String)> {
-                let shim = PathBuf::from(self.install.path("cohorte.cmd"));
+                let shim = self.install.shim();
                 let start = |key: &GroupKey, args: &[String]| {
-                    words_command_from(key, args, &shim, Some(self.node.clone()))
+                    words_command_from(key, args, &shim, Some(self.install.node()))
                 };
                 self.send_through(&start, answer, words, asked_at)
             }
@@ -481,18 +460,13 @@ process.stdout.write(fs.readFileSync(here('answer.json')))
                 .map_err(|e| (e.code, e.message))
             }
 
-            fn file(&self, name: &str) -> String {
-                std::fs::read_to_string(self.install.path(&format!("{ENTRY}/{name}")))
-                    .unwrap_or_default()
-            }
-
             /// The argv of the last answer sent.
             fn argv(&self) -> Vec<String> {
-                serde_json::from_str(&self.file("argv.json")).expect("an answer was sent")
+                self.install.argv()
             }
 
             fn sent(&self) -> usize {
-                self.file("runs").lines().count()
+                self.install.sent()
             }
         }
 
@@ -547,7 +521,7 @@ process.stdout.write(fs.readFileSync(here('answer.json')))
                 assert_eq!(argv[3], format!("--note={words}"));
             }
             assert!(
-                !std::path::Path::new(&rig.install.path("shim-ran")).exists(),
+                !rig.install.went_through_cmd(),
                 "the words went through cmd.exe"
             );
         }
@@ -640,7 +614,7 @@ process.stdout.write(fs.readFileSync(here('answer.json')))
                 rig.send_through(missing, Reply, "secret", None),
                 rig.send(Approve, "secret", None),
                 {
-                    rig.install.write(&format!("{ENTRY}/answer.json"), "nope");
+                    rig.install.answers("nope");
                     rig.send(Reply, "secret", None)
                 },
                 {

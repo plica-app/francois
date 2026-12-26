@@ -299,6 +299,8 @@ export interface ShortcutActionsContext {
   notifyUnavailable: (reason: string) => void;
   /** FRAN-62: flip a session's transcript density (Focus ↔ Detailed). */
   toggleDensity: (sessionId: string) => void;
+  /** write-a-new-ticket FR-14: `true` while the Cohorte view owns `n`; it then opens its form, if it can. */
+  takeNewTicketKey: () => boolean;
 }
 
 /**
@@ -324,6 +326,8 @@ function togglePanelTab(ctx: ShortcutActionsContext, pane: PanelTab): () => void
 export function buildShortcutActions(ctx: ShortcutActionsContext): Record<string, () => void> {
   const openNewSession = () => {
     ctx.preventDefault();
+    // write-a-new-ticket FR-14: in the Cohorte view the key is *New ticket*, not *New task*.
+    if (ctx.takeNewTicketKey()) return;
     ctx.setNewSessionOpen(true);
   };
   const openNewAgent = () => {

@@ -7,7 +7,7 @@
 // cursor is matched by row ID, so the painter keeps no index of its own to drift.
 
 import type { SessionMeta } from '../../../contract/common';
-import { ticketCursorId } from '../../lib/cohorte-rows';
+import { itemCursorId } from '../../lib/cohorte-rows';
 import { ProjectTile } from '../../ui/ProjectTile';
 import type { RosterGroupTier } from './group-tier';
 import { foldRange, type RosterFold } from './idle-fold';
@@ -63,7 +63,7 @@ function RowList({ list, state, onToggleFold, ctx }: { list: RosterList; state: 
   return (
     <>
       {list.sessions.map(row)}
-      {list.tickets?.map((t) => <TicketRosterRow key={ticketCursorId(t)} ticket={t} ctx={ctx} />)}
+      {list.tickets?.map((t) => <TicketRosterRow key={itemCursorId(t)} ticket={t} ctx={ctx} />)}
       {list.fold && <FoldRow fold={list.fold} ctx={ctx} onToggle={onToggleFold} />}
       {list.fold?.open && list.fold.hidden.map(row)}
     </>

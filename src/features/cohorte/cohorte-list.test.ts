@@ -13,7 +13,7 @@ import {
   waitingLabel,
   DEFAULT_FOLDED,
 } from './cohorte-list';
-import { rowStateKind, rowTone } from '../../lib/cohorte-rows';
+import { isTalk, rowStateKind, rowTone } from '../../lib/cohorte-rows';
 
 const row = (id: string, over: Partial<CohorteTicketRow> = {}): CohorteTicketRow => ({
   id,
@@ -28,7 +28,7 @@ const need = (id: string, over: Partial<CohorteTicketRow> = {}) => row(id, { lan
 
 const project = (projectId: string, read: CohorteSnapshot['projects'][number]['read'] = 'ready') => ({ projectId, read, revision: 1, source: 1 });
 
-const snapshot = (tickets: CohorteTicketRow[], projects: CohorteSnapshot['projects'] = [project('p1'), project('p2')]): CohorteSnapshot => ({ planned: true, projects, tickets });
+const snapshot = (tickets: CohorteTicketRow[], projects: CohorteSnapshot['projects'] = [project('p1'), project('p2')]): CohorteSnapshot => ({ planned: true, projects, tickets, talks: [] });
 
 const SNAP = snapshot([
   need('a'),
@@ -45,7 +45,7 @@ describe('cohorteList', () => {
     const shuffled = snapshot([...SNAP.tickets].reverse());
     const list = cohorteList(shuffled, null);
     expect(list.groups.map((g) => g.lane)).toEqual(['needsYou', 'running', 'readyToMerge', 'backlog', 'done', 'unknown']);
-    expect(list.groups[0].rows.map((r) => r.id)).toEqual(['b', 'a']);
+    expect(list.groups[0].rows.map((r) => (isTalk(r) ? r.runId : r.id))).toEqual(['b', 'a']);
   });
 
   it('draws no empty lane', () => {
@@ -58,7 +58,7 @@ describe('cohorteList', () => {
     expect(all.waiting).toBe(all.groups.find((g) => g.lane === 'needsYou')?.rows.length);
     const one = cohorteList(SNAP, 'p2');
     expect(one.waiting).toBe(1);
-    expect(one.groups.flatMap((g) => g.rows.map((r) => r.id))).toEqual(['b', 'd']);
+    expect(one.groups.flatMap((g) => g.rows.map((r) => (isTalk(r) ? r.runId : r.id)))).toEqual(['b', 'd']);
   });
 
   it('counts nothing for unknown, running or ready-to-merge tickets', () => {
@@ -98,7 +98,7 @@ describe('cohorteList', () => {
     expect(list.status).toBe('list');
     expect(list.problems.map((p) => p.projectId)).toEqual(['p2']);
     expect(list.waiting).toBe(1);
-    expect(list.groups.flatMap((g) => g.rows.map((r) => r.id))).toEqual(['a']);
+    expect(list.groups.flatMap((g) => g.rows.map((r) => (isTalk(r) ? r.runId : r.id)))).toEqual(['a']);
   });
 
   it('shows the problems, not an empty state, when there is nothing to list', () => {

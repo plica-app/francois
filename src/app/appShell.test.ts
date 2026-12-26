@@ -212,6 +212,7 @@ describe('buildShortcutActions', () => {
       getSubagentsCapability: () => ({ available: true }),
       notifyUnavailable: spies.notifyUnavailable,
       toggleDensity: spies.toggleDensity,
+      takeNewTicketKey: () => false,
       ...overrides,
     };
     return { ctx, spies };
@@ -225,6 +226,17 @@ describe('buildShortcutActions', () => {
     expect(Object.keys(actions).sort()).toEqual(
       ['1', '2', '3', '4', '5', '6', '[', ']', 'A', 'D', 'N', 'O', 'T', 'V', 'W', 'a', 'd', 'n', 'o', 't', 'v', 'w'].sort(),
     );
+  });
+
+  it('n opens New task, except where the Cohorte view takes it (FR-14)', () => {
+    const elsewhere = fakeCtx();
+    buildShortcutActions(elsewhere.ctx).n();
+    expect(elsewhere.spies.setNewSessionOpen).toHaveBeenCalledWith(true);
+
+    const cohorte = fakeCtx({ takeNewTicketKey: () => true });
+    buildShortcutActions(cohorte.ctx).N();
+    expect(cohorte.spies.setNewSessionOpen).not.toHaveBeenCalled();
+    expect(cohorte.spies.preventDefault).toHaveBeenCalled();
   });
 
   // FRAN-62: `v` flips the density of the transcript that has the keyboard.

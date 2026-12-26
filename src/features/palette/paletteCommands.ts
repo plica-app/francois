@@ -17,6 +17,8 @@ import { permissionRulesCapability, sessionCapability, sessionIsRetired } from '
 import { filterSessionsInProject } from '../../lib/session-scope';
 import { resolveDensity, useDensityStore } from '../../lib/densityStore';
 import { useStore } from '../../lib/store';
+import { cohorteInView } from '../../lib/cohorte-talks';
+import { openNewTicket, useCohorteStore } from '../../lib/cohorteStore';
 import { listScope, useJiraStore } from '../../lib/jiraStore';
 import { pickUpCountLabel, rosterTicketMode } from '../jira/ticket-roster';
 import { requestTicketTask } from '../jira/ticket-task-request';
@@ -331,6 +333,22 @@ export function registerBuiltinCommands(): void {
       const st = useStore.getState();
       st.setFocusedPane('main');
       st.setMainTab(st.mainTab === 'cohorte' ? 'session' : 'cohorte');
+      requestBodyFocusOnClose(); // FR-16 exception: don't restore into a now-hidden pane
+    },
+  });
+
+  // write-a-new-ticket FR-5 — only where some project in view uses Cohorte, like the button.
+  registerPaletteCommand({
+    id: 'cohorte-new-ticket',
+    glyph: '◇',
+    name: 'Cohorte: New ticket',
+    hint: () => 'describe an idea or a bug',
+    enabled: () => cohorteInView(useCohorteStore.getState().snapshot, useStore.getState().activeProjectId),
+    run: () => {
+      const st = useStore.getState();
+      st.setFocusedPane('main');
+      st.setMainTab('cohorte');
+      openNewTicket();
       requestBodyFocusOnClose(); // FR-16 exception: don't restore into a now-hidden pane
     },
   });
