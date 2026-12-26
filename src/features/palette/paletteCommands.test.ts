@@ -178,7 +178,7 @@ describe('notifications palette toggles (FR-18)', () => {
     const { byId, paletteCommands } = await freshModules();
     const attention = byId('toggle-notify-attention');
     const turnDone = byId('toggle-notify-turn-done');
-    expect(attention.name).toBe('Notifications: approvals & questions');
+    expect(attention.name).toBe('Notifications: approvals, questions & tickets');
     expect(turnDone.name).toBe('Notifications: turn finished');
 
     const ids = paletteCommands().map((c) => c.id);

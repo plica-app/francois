@@ -5,7 +5,7 @@ demands your attention:
 
 | Class | Fires when |
 | --- | --- |
-| **attention** | A session is blocked on you: a permission approval, a question, or an [orchestrator](/guide/orchestrator) plan to approve. |
+| **attention** | A session is blocked on you (a permission approval, a question, or an [orchestrator](/guide/orchestrator) plan to approve), or a Cohorte ticket starts waiting for you. |
 | **turn finished** | A session's turn settled — it finished, or it failed. |
 
 Both classes have two sinks: a **desktop banner** and a **tone**. They read the same trigger stream,
@@ -17,11 +17,22 @@ to fire.
 A banner is an ordinary OS notification, delivered through the platform's own notification centre. It
 names the session and the reason, for example `api-refactor · needs approval: Bash`. The command itself
 is left out, so it never ends up in the OS notification history. Where the platform reports the click,
-clicking a banner focuses Francois and opens that session.
+clicking a session's banner focuses Francois and opens that session.
 
 Turn-finished banners are suppressed when you were already watching: the session is on screen, in any
 pane, **and** Francois is the foreground window. Attention banners are not gated that way — being
 blocked matters whether or not you're looking.
+
+## Cohorte tickets
+
+A Cohorte ticket that starts waiting for you gives one banner and a tone, in any project, whichever
+project is selected. The banner shows the ticket's title and what it asks, for example
+`Export the invoices as CSV · checkpoint 1, the plan is ready`. Cohorte's own reason or question is
+left out.
+
+Tickets that were already waiting when Francois first read them stay quiet, and so does a ticket that
+is still waiting for the same thing. It notifies again when it asks something else, or when it waits
+again after moving on. Nothing is sent while Francois is closed.
 
 ## Tones
 
@@ -45,7 +56,7 @@ show its current state:
 
 | Palette entry | Mutes |
 | --- | --- |
-| **Notifications: approvals & questions** | attention banners |
+| **Notifications: approvals, questions & tickets** | attention banners |
 | **Notifications: turn finished** | turn-finished banners |
 | **Sound: audio cues** | both tones |
 
