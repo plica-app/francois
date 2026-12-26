@@ -3,6 +3,7 @@
 User authorized a complete Codex feature audit and fixes. Preserve native account isolation, actual protocol behavior, and distinguish deterministic from live validation.
 
 ## frontend
+- [ ] LOW · src/features/sessions/RosterRow.tsx:114 · quality · Delete the local `AttentionNote` copy and import it from `./AttentionNote`, so the two cannot drift apart · deferred:show-waiting-cohorte-tickets-in-needs-you-of-the
 - [x] LOW · src/features/cohorte/cohorte-problems.ts:118 · quality · write `names: [` with a space after the colon · deferred:say-clearly-why-the-cohorte-view-is-empty-or-stu
 - [x] LOW · src/features/cohorte/CohorteAskBlock.tsx:13 · quality · add the missing space after `?` in the class ternary · deferred:say-clearly-why-the-cohorte-view-is-empty-or-stu
 - [ ] LOW · src/features/cohorte/cohorte.css:190 · quality · check a *Lead waits for your reply* row with a detail, all projects, 400px column; if the key is cut or the detail's ellipsis clipped, add `flex-shrink: 0` to a keyed `.cohorte-row__id` and keep the detail's `12ch` minimum for checkpoint details only · deferred:read-at-a-glance-what-each-cohorte-ticket-asks-o

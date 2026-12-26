@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isBusyStatus } from '../../../contract/fleet-board';
+import type { CohorteTicketRow } from '../../../contract/cohorte-tickets';
 import type { SessionMeta } from '../../../contract/common';
+import { ticketCursorId, waitingTickets } from '../../lib/cohorte-rows';
+import { chooseTicket, useCohorteStore } from '../../lib/cohorteStore';
 import type { EditorId } from '../../../contract/open-in-vscode';
 import { filterSessionsInProject } from '../../lib/session-scope';
 import { sessionOpenInEditor, sessionRemove, sessionWorktreeStatus } from '../../lib/api';
@@ -36,6 +39,8 @@ import type { RosterRowContext } from './roster-context';
 import { groupKeyFor, sortSessionsByProject } from './roster-groups';
 import { paneBadgeLabel } from './roster-row';
 import { RosterGate } from './RosterGate';
+import { gatedTickets } from './roster-gate';
+import { filterTickets, withWaitingTickets } from './roster-tickets';
 import { SessionContextMenu, type MenuState } from './SessionContextMenu';
 import './sidebar.css';
 import {
@@ -156,14 +161,32 @@ export default function Sidebar({ home }: { home: string }) {
   const [openedFolds, setOpenedFolds] = useState<ReadonlySet<string>>(loadOpenedFolds);
   const [collapsedTrees, setCollapsedTrees] = useState<ReadonlySet<string>>(loadCollapsedTrees);
 
+  // Hydration + live session/diff event subscription (FR-2/3/5/6/7, overview feed).
+  const fleet = useSessionFleetSync();
+
+  // The Cohorte tickets waiting for you join NEEDS YOU: the app bar's count, one row each.
+  const cohorteSnapshot = useCohorteStore((s) => s.snapshot);
+  const waiting = useMemo(
+    () =>
+      gatedTickets(waitingTickets(cohorteSnapshot, activeProjectId), {
+        hydrationError: fleet.hydrationError,
+        hydrated: sessionsHydrated,
+        sessionCount: sessions.length,
+      }),
+    [cohorteSnapshot, activeProjectId, fleet.hydrationError, sessionsHydrated, sessions.length],
+  );
+  const shownTickets = useMemo(() => filterTickets(waiting, sidebarFilter), [waiting, sidebarFilter]);
+
   // The painted model, in order: an orchestrator's children leave the bands for its tree (FRAN-70),
-  // the bands split into group tiers (roster-group-tier), a ticket's sessions nest under its lead
+  // the waiting tickets join NEEDS YOU (after that step, which drops emptied bands), the bands split
+  // into group tiers (roster-group-tier), a ticket's sessions nest under its lead
   // (jira-tickets FR-25). Derived per render — paint only, nothing is stored.
   const { placedNodes, placement, ticketNested } = useMemo(() => {
     const orch = placeOrchestratorChildren(stateNodes, shownSessions, fleets);
-    const tickets = placeTicketSessions(withGroupTiers(orch.nodes, projects, groupRegistry), shownSessions);
+    const joined = withWaitingTickets(orch.nodes, shownTickets);
+    const tickets = placeTicketSessions(withGroupTiers(joined, projects, groupRegistry), shownSessions);
     return { placedNodes: tickets.nodes, placement: orch.placement, ticketNested: tickets.placement.nested };
-  }, [stateNodes, projects, groupRegistry, shownSessions, fleets]);
+  }, [stateNodes, shownTickets, projects, groupRegistry, shownSessions, fleets]);
   const ticketMode = useJiraStore(rosterTicketMode);
   // §6: the ticket rows' derived lines and the header read the work records — read each once.
   useEffect(() => {
@@ -202,7 +225,7 @@ export default function Sidebar({ home }: { home: string }) {
   );
 
   // FRAN-65: counted before children move into their trees, so every session in view counts once.
-  const pulse = useMemo(() => fleetPulse(stateNodes, unseenTurns), [stateNodes, unseenTurns]);
+  const pulse = useMemo(() => fleetPulse(stateNodes, unseenTurns, shownTickets), [stateNodes, unseenTurns, shownTickets]);
 
   // FRAN-72: what changed since the last paint — see roster-motion.ts.
   const motionOf = useRosterMotion(
@@ -286,9 +309,6 @@ export default function Sidebar({ home }: { home: string }) {
 
   const activeProject = projects.find((p) => p.id === activeProjectId) ?? null;
 
-  // Hydration + live session/diff event subscription (FR-2/3/5/6/7, overview feed).
-  const fleet = useSessionFleetSync();
-
   // Clamp keyboard cursor into range on list / selection changes (FR-18), reset
   // to 0 on project-scope change (projects FR-28).
   const [rowCursor, setRowCursor] = useRowCursorClamp(cursorAnchor, visible, activeSessionId, activeProjectId);
@@ -313,8 +333,16 @@ export default function Sidebar({ home }: { home: string }) {
     setMainTab('session');
   };
 
-  // Enter on the cursored row: a fold opens in place (and keeps the keyboard), anything else is a
-  // session — a tree line selects the child it stands for.
+  // A ticket opens in the Cohorte view; the active session, the panes and the scope stay as they are.
+  const openTicket = (ticket: CohorteTicketRow) => {
+    chooseTicket(ticket);
+    setMainTab('cohorte');
+  };
+  const chosenTicket = useCohorteStore((s) => s.chosen);
+  const cohorteUp = useStore((s) => s.mainTab === 'cohorte');
+
+  // Enter on the cursored row: a fold opens in place (and keeps the keyboard), a ticket opens in the
+  // Cohorte view, anything else is a session — a tree line selects the child it stands for.
   const activateRow = (id: string): boolean => {
     const row = visible.find((r) => r.id === id);
     if (row?.fold) {
@@ -322,6 +350,7 @@ export default function Sidebar({ home }: { home: string }) {
       return false;
     }
     if (row?.session) selectSession(row.session.id);
+    if (row?.ticket) openTicket(row.ticket);
     return true;
   };
 
@@ -575,6 +604,14 @@ export default function Sidebar({ home }: { home: string }) {
     ticketNested,
     ticketMode,
     motionOf,
+    projectNameOf: (projectId) => projects.find((p) => p.id === projectId)?.name ?? null,
+    openTicketId: cohorteUp && chosenTicket ? ticketCursorId(chosenTicket) : null,
+    // A click, modified or not, opens the ticket like a plain click on a session: picks are dropped.
+    onOpenTicket: (ticket) => {
+      setFocusedPane('sidebar');
+      if (picked.size > 0) clearPicks();
+      openTicket(ticket);
+    },
   };
 
   return (
@@ -626,7 +663,8 @@ export default function Sidebar({ home }: { home: string }) {
         activeProjectId={activeProjectId}
         inProjectCount={inProject.length}
         activeProject={activeProject}
-        visibleCount={stateNodes.length}
+        ticketCount={waiting.length}
+        visibleCount={stateNodes.length + shownTickets.length}
       >
         <StateRosterBody
           nodes={groupedStateNodes}

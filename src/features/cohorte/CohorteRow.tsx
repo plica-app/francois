@@ -7,7 +7,8 @@ import { chooseTicket } from '../../lib/cohorteStore';
 import { projectHue, projectMonogram } from '../../lib/project-tile';
 import { ProjectTile } from '../../ui/ProjectTile';
 import { StateIcon } from '../../ui/StateIcon';
-import { askLabel, askTooltip, rowDetail, rowFigure, rowName, rowStateKind, rowTone } from './cohorte-list';
+import { rowName, rowStateKind, rowTone } from '../../lib/cohorte-rows';
+import { askLabel, askTooltip, rowDetail, rowFigure } from './cohorte-list';
 import './cohorte.css';
 
 export interface CohorteRowProps {

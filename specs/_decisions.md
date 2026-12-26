@@ -116,6 +116,7 @@
 - 2026-12-26 · tests · Cohorte's process tests run on Windows through a real `.cmd` and Git Bash, and a missing Git Bash fails them, never skips them — because a skipped check reads as a pass · be-sure-on-windows-that-the-cohorte-view-starts
 - 2026-12-26 · api · A Cohorte ticket is lost only when Cohorte says so (`lost`), never from a process id — because finished tickets keep dead ids and WSL has its own · say-clearly-why-the-cohorte-view-is-empty-or-stu
 - 2026-12-26 · data · Other accounts' Cohorte folders are only read, and only for a project with no ticket; switching takes a click — because an account is the user's choice · say-clearly-why-the-cohorte-view-is-empty-or-stu
+- 2026-12-26 · ui · Waiting Cohorte tickets sit in the roster's Needs you after the sessions, all of them, no cap; the folded rail shows none — because one list must say all that waits · show-waiting-cohorte-tickets-in-needs-you-of-the
 
 ## Superseded
 
