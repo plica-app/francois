@@ -3,7 +3,7 @@
 
 import { useEffect, useRef } from 'react';
 import type { CohorteTicketDetail } from '../../../contract/cohorte-tickets';
-import { backToTickets, consumeReveal, retryTicket, useCohorteStore, watchTicket } from '../../lib/cohorteStore';
+import { backToTickets, consumeRefocus, consumeReveal, retryTicket, useCohorteStore, watchTicket } from '../../lib/cohorteStore';
 import { useElapsedClock } from '../../lib/hooks/useElapsedClock';
 import { Button } from '../../ui/Button';
 import { LoaderPane } from '../../ui/Loaders';
@@ -32,6 +32,7 @@ export default function CohorteDetail() {
   const failed = useCohorteStore((s) => s.failed);
   const atList = useCohorteStore((s) => s.atList);
   const reveal = useCohorteStore((s) => s.reveal);
+  const refocus = useCohorteStore((s) => s.refocus);
   const root = useRef<HTMLElement>(null);
   const back = useRef<HTMLDivElement>(null);
   const running = detail?.flow.some((l) => l.state === 'running') ?? false;
@@ -52,6 +53,14 @@ export default function CohorteDetail() {
     root.current?.querySelector('.cohorte-ask')?.scrollIntoView({ block: 'nearest' });
     consumeReveal();
   }, [reveal, detail]);
+
+  // After a terminal closes, the focus returns to the decisions, else to the ticket.
+  useEffect(() => {
+    if (!refocus) return;
+    const decision = root.current?.querySelector<HTMLElement>('.cohorte-decisions__row button:not(:disabled)');
+    (decision ?? root.current?.querySelector<HTMLElement>('.cohorte-detail__main'))?.focus();
+    consumeRefocus();
+  }, [refocus]);
 
   return (
     <section ref={root} className="cohorte-detail" aria-label="Ticket">

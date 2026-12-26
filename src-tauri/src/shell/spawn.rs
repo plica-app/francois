@@ -1,3 +1,23 @@
+// ---------- what runs in a PTY ----------
+
+/// A program to start in a PTY, for any owner.
+#[derive(Debug)]
+pub(crate) struct Program {
+    pub(crate) exe: String,
+    pub(crate) args: Vec<String>,
+    /// What the shell is called in its strip.
+    pub(crate) name: String,
+    /// The process's own folder; `None` when its arguments position it.
+    pub(crate) spawn_cwd: Option<String>,
+    /// The folder shown for it.
+    pub(crate) cwd: String,
+    /// Applied over this process's environment, in order; `None` removes.
+    pub(crate) env: Vec<(String, Option<String>)>,
+    /// Closing types nothing into it: dropping portable-pty's Unix writer types Enter and ⌃D,
+    /// which would submit whatever was typed and not sent.
+    pub(crate) silent_close: bool,
+}
+
 // ---------- shell resolution (FR-6) ----------
 
 fn on_path(name: &str) -> bool {

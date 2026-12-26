@@ -50,7 +50,7 @@ describe('deriveTicketTriggers', () => {
   it('FR-1: every ask notifies, one to validate included; other lanes never do', () => {
     const state = fresh();
     deriveTicketTriggers(snap([]), state);
-    const asks: CohorteAsk[] = ['validate', 'checkpoint', 'question', 'lead', 'failed', 'lost'];
+    const asks: CohorteAsk[] = ['validate', 'checkpoint', 'question', 'permission', 'lead', 'failed', 'lost'];
     const others = (['running', 'readyToMerge', 'backlog', 'done', 'unknown'] as const).map((lane) =>
       row(lane, { lane, ask: undefined }),
     );
@@ -170,6 +170,7 @@ describe('banner words (§5)', () => {
     ['checkpoint', 3, 'checkpoint 3, ready to ship'],
     ['checkpoint', undefined, 'waits at a checkpoint'],
     ['question', undefined, 'needs an answer'],
+    ['permission', undefined, 'an agent asks for a permission'],
     ['lead', undefined, 'the lead waits for your reply'],
     ['failed', undefined, 'failed'],
     ['lost', undefined, 'lost, nobody is driving it'],

@@ -130,6 +130,8 @@ import type {
   CohorteAnswerRequest,
   CohorteAnswerResponse,
   CohorteCheckResponse,
+  CohorteDecideRequest,
+  CohorteDecideResponse,
   CohorteEvent,
   CohorteTicketRequest,
   CohorteTicketResponse,
@@ -870,6 +872,9 @@ export const cohorteTicket = (req: CohorteTicketRequest) => ipc<CohorteTicketRes
 export const cohorteAct = (req: CohorteActRequest) => ipc<CohorteActResponse>('cohorte_act', req);
 /** francois:cohorte:answer — sends one answer in the user's words; answers once Cohorte has. */
 export const cohorteAnswer = (req: CohorteAnswerRequest) => ipc<CohorteAnswerResponse>('cohorte_answer', req);
+
+/** francois:cohorte:decide — opens the ticket's terminal on a decision. Decides nothing. */
+export const cohorteDecide = (req: CohorteDecideRequest) => ipc<CohorteDecideResponse>('cohorte_decide', req);
 
 /** Subscribe to francois://cohorte/event. */
 export function onCohorteEvent(cb: (e: CohorteEvent) => void): Promise<UnlistenFn> {

@@ -70,6 +70,18 @@ describe('demo answers', () => {
     expect(state.revision).toBe(1);
   });
 
+  it('leaves nothing to decide once answered', () => {
+    const state = cohorteDemoState();
+    send(state, 'freeze-contract', 'approve');
+    const r = cohorteDetail(PROJECT_ORBIT, 'freeze-contract', state);
+    expect(r.ok && r.data.decisions).toEqual([]);
+  });
+
+  it('gives each sample ticket its own key', () => {
+    const keys = cohorteSnapshot().tickets.flatMap((t) => (t.key ? [t.key] : []));
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
   it('refuses one, and sends nothing the ask does not offer', () => {
     const state = cohorteDemoState();
     expect(send(state, 'sync-calendar', 'reply')).toMatchObject({ ok: false, error: { code: 'COHORTE_REFUSED' } });

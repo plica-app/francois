@@ -177,6 +177,52 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* The foot: the field on its own line, then the decisions on the left and the answers on the
+   right of one row, then the hint. `contents` puts the decisions' row and hint in the same wrapping
+   box; `order` only moves lines that take no focus. */
+.cohorte-answer.cohorte-ask__foot {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-14) var(--space-8);
+}
+.cohorte-answer.cohorte-ask__foot:empty {
+  display: none;
+}
+.cohorte-ask__foot > * {
+  order: 1;
+  flex-basis: 100%;
+  min-width: 0;
+}
+.cohorte-ask__foot > .cohorte-decisions:not(.cohorte-decisions--terminal) {
+  display: contents;
+}
+.cohorte-ask__foot > .cohorte-decisions:not(.cohorte-decisions--terminal) > .cohorte-decisions__row,
+.cohorte-ask__foot > .cohorte-answer__row {
+  order: 2;
+  flex-basis: auto;
+}
+.cohorte-ask__foot > .cohorte-answer__row {
+  margin-left: auto;
+}
+.cohorte-ask__foot > .cohorte-decisions:not(.cohorte-decisions--terminal) > p {
+  order: 3;
+  flex-basis: 100%;
+}
+.cohorte-ask__foot > [role] {
+  order: 3;
+}
+/* A terminal takes the whole width, between the field and the answers. */
+.cohorte-ask__foot > .cohorte-decisions--terminal {
+  order: 2;
+}
+.cohorte-ask__code {
+  margin: 0;
+  font: var(--type-mono);
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .cohorte-ask__missing {
   font: var(--type-small);
   color: var(--text-muted);
@@ -251,15 +297,22 @@
 }
 
 /* ── merge in hand (frame 92) ── */
-.cohorte-pr {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: var(--space-6) var(--space-16);
-  margin: var(--space-10) 0 0;
+.cohorte-pr-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-14);
+  min-width: 0;
+  margin-top: var(--space-10);
   padding: var(--space-14) var(--space-16);
   border: 1px solid var(--line-subtle);
   border-radius: var(--radius-6);
   background: var(--bg-card);
+}
+.cohorte-pr {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-6) var(--space-16);
+  margin: 0;
   font: var(--type-small);
 }
 .cohorte-pr dt {

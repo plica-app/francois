@@ -61,8 +61,9 @@ import {
   githubRerunDemo,
   githubStepLogFor,
 } from './github-fixtures';
-import type { CohorteActRequest, CohorteAnswerRequest } from '../../contract/cohorte-tickets';
+import type { CohorteActRequest, CohorteAnswerRequest, CohorteDecision } from '../../contract/cohorte-tickets';
 import { cohorteAct, cohorteAnswer, cohorteDemoState, cohorteDetail, cohorteSnapshot, type CohorteDemoState } from './cohorte-fixtures';
+import { cohorteDemoDecide, cohorteDemoShell, cohorteDemoTerminal } from './cohorte-terminal-demo';
 
 // Every guard here and at the call sites tests the `__FRANCOIS_DEMO__` literal
 // DIRECTLY, never an exported `DEMO` const. Vite's `define` substitutes the
@@ -164,6 +165,8 @@ let liveSteps: Record<string, AgentStep[]> = {};
 // shell_ensure/shell_create so the capture always exercises the real flow.
 let demoShells: Record<string, ShellInfo[]> = {};
 let demoShellSeq = 0;
+// Each demo shell's output position (`replayEnd` / `shell.data`'s `end`).
+let demoShellEnd: Record<string, number> = {};
 // orchestrator: the demo orchestrators' fleets and configs (orchestrator-fixtures.ts).
 let orch: OrchestratorDemoState | null = null;
 // cohorte: where the demo's actions have left its tickets; made on first use, like the rest.
@@ -245,6 +248,8 @@ function route(cmd: string, a: Args): unknown {
     );
     if (mine !== undefined) return mine;
   }
+  const ticketShell = cohorteDemoShell(cmd, a, shell);
+  if (ticketShell !== undefined) return ticketShell;
   switch (cmd) {
     // ---- app ----
     case 'app_set_window_theme':
@@ -274,8 +279,11 @@ function route(cmd: string, a: Args): unknown {
       return ok({ projects: PROJECTS, groups: [] });
     case 'cohorte_tickets':
       return ok(cohorteSnapshot(cohorteState()));
-    case 'cohorte_ticket':
-      return cohorteDetail(String(a?.projectId), String(a?.id), cohorteState());
+    case 'cohorte_ticket': {
+      const read = cohorteDetail(String(a?.projectId), String(a?.id), cohorteState());
+      if (!read.ok) return read;
+      return ok({ ...read.data, terminal: cohorteDemoTerminal(String(a?.projectId), String(a?.id)) });
+    }
     case 'cohorte_act':
     case 'cohorte_answer': {
       const state = cohorteState();
@@ -284,6 +292,8 @@ function route(cmd: string, a: Args): unknown {
       if (response.ok) emit('francois://cohorte/event', { type: 'cohorte.snapshot', snapshot: cohorteSnapshot(state) });
       return response;
     }
+    case 'cohorte_decide':
+      return cohorteDemoDecide(String(a?.projectId), String(a?.id), a?.decision as CohorteDecision);
     // The SESSION welcome header's repo facts — a plausible repo, so the capture
     // shows the header populated rather than half-empty.
     case 'project_repo_brief':
@@ -432,12 +442,14 @@ function route(cmd: string, a: Args): unknown {
         target = newDemoShell(owner); // FR-5 create-if-none
         list = demoShells[key];
       }
+      const scrollbackReplay = list.length === 1 && target.alive ? `${SHELL_BANNER}\r\n` : '';
       return ok({
         shellId: target.id,
         shells: list,
         cols: 120,
         rows: 30,
-        scrollbackReplay: list.length === 1 && target.alive ? `${SHELL_BANNER}\r\n` : '',
+        scrollbackReplay,
+        replayEnd: (demoShellEnd[target.id] ??= scrollbackReplay.length),
         exitCode: target.alive ? undefined : target.exitCode,
       });
     }
@@ -476,11 +488,13 @@ function route(cmd: string, a: Args): unknown {
       const shellId = String(a?.shellId ?? '');
       const found = findDemoShell(shellId);
       const data = String(a?.data ?? '');
+      const echo = data === '\r' ? '\r\n❯ ' : data;
       shell({
         type: 'shell.data',
         shellId,
         owner: found?.owner ?? { kind: 'session', sessionId: '' },
-        data: data === '\r' ? '\r\n❯ ' : data,
+        data: echo,
+        end: (demoShellEnd[shellId] = (demoShellEnd[shellId] ?? 0) + echo.length),
       });
       return ok(null);
     }
@@ -692,6 +706,7 @@ function start() {
   liveSteps = Object.fromEntries(Object.entries(AGENT_STEPS).map(([k, v]) => [k, v.map((s) => ({ ...s }))]));
   demoShells = {};
   demoShellSeq = 0;
+  demoShellEnd = {};
 
   void openingView();
 

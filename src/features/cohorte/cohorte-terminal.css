@@ -1,0 +1,93 @@
+/* The ticket's decisions and its terminal — Figma 87, 89–92 (508:64829, 513:46794, 513:47298,
+   514:47066, 514:47548; light twins in the same file): a recessed block on --bg-terminal, then one
+   line with *Close* on the right. */
+.cohorte-decisions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  min-width: 0;
+}
+.cohorte-decisions__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+.cohorte-decisions__hint,
+.cohorte-decisions__elsewhere,
+.cohorte-decisions__error {
+  margin: 0;
+  font: var(--type-small);
+  color: var(--text-muted);
+}
+.cohorte-decisions__error {
+  color: var(--state-danger-text);
+  overflow-wrap: anywhere;
+}
+
+.cohorte-term {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  min-width: 0;
+}
+.cohorte-term__block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+  padding: var(--space-12) var(--space-14);
+  overflow: hidden;
+  background: var(--bg-terminal);
+  border: 1px solid var(--line-default);
+  border-radius: var(--radius-6);
+}
+.cohorte-term__command {
+  margin: 0;
+  font: var(--type-mono);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+/* Its height is xterm's rows; its width the block's, so the page never scrolls sideways. */
+.cohorte-term__host {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+.cohorte-term__failed {
+  margin: 0;
+  font: var(--type-mono);
+  color: var(--state-danger-text);
+  overflow-wrap: anywhere;
+}
+.cohorte-term__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+.cohorte-term__line {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font: var(--type-small);
+  color: var(--text-muted);
+}
+.cohorte-term__actions {
+  display: flex;
+  gap: var(--space-8);
+  margin-left: auto;
+}
+
+/* The neutral block that hosts a decision or a terminal outside an ask (frame 92). */
+.cohorte-decide-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  min-width: 0;
+  margin-top: var(--space-10);
+  padding: var(--space-14) var(--space-16);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-6);
+  background: var(--bg-card);
+}

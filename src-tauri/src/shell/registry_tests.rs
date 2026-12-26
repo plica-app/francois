@@ -84,22 +84,24 @@ fn shell_data_event_serializes_to_contract_shape_for_both_owner_kinds() {
         shell_id: "sh1".into(),
         owner: sess("s1"),
         data: "hello".into(),
+        end: 5,
     })
     .unwrap();
     assert_eq!(
         ev,
-        json!({ "type": "shell.data", "shellId": "sh1", "owner": { "kind": "session", "sessionId": "s1" }, "data": "hello" })
+        json!({ "type": "shell.data", "shellId": "sh1", "owner": { "kind": "session", "sessionId": "s1" }, "data": "hello", "end": 5 })
     );
 
     let ev = serde_json::to_value(ShellEvent::Data {
         shell_id: "sh1".into(),
         owner: proj("p1"),
         data: "hello".into(),
+        end: 12,
     })
     .unwrap();
     assert_eq!(
         ev,
-        json!({ "type": "shell.data", "shellId": "sh1", "owner": { "kind": "project", "projectId": "p1" }, "data": "hello" })
+        json!({ "type": "shell.data", "shellId": "sh1", "owner": { "kind": "project", "projectId": "p1" }, "data": "hello", "end": 12 })
     );
 }
 
@@ -136,6 +138,7 @@ fn shell_ensure_data_serializes_to_contract_shape() {
         cols: 80,
         rows: 24,
         scrollback_replay: "hi".into(),
+        replay_end: 9,
         exit_code: Some(2),
     };
     let v = serde_json::to_value(&data).unwrap();
@@ -147,6 +150,7 @@ fn shell_ensure_data_serializes_to_contract_shape() {
             "cols": 80,
             "rows": 24,
             "scrollbackReplay": "hi",
+            "replayEnd": 9,
             "exitCode": 2
         })
     );
@@ -160,6 +164,7 @@ fn shell_ensure_data_omits_exit_code_when_none() {
         cols: 80,
         rows: 24,
         scrollback_replay: String::new(),
+        replay_end: 0,
         exit_code: None,
     };
     let v = serde_json::to_value(&data).unwrap();
@@ -481,6 +486,77 @@ fn write_drops_bytes_silently_once_not_alive() {
     reg.insert("a".into(), sess("sess"), pty, shared.clone());
     shared.lock().unwrap().alive = false;
     assert!(matches!(reg.write("a", "x"), WriteOutcome::Dropped));
+}
+
+#[test]
+fn the_ring_position_counts_utf16_units_and_survives_eviction() {
+    let mut ring = Ring::new();
+    ring.push("aé😀");
+    assert_eq!(ring.end, 4);
+    ring.push(&"x".repeat(RING_MAX_BYTES + 1));
+    assert_eq!(ring.replay(), "");
+    assert_eq!(ring.end, 4 + RING_MAX_BYTES as u64 + 1);
+}
+
+#[derive(Debug, Clone)]
+struct CountingKiller(Arc<std::sync::atomic::AtomicUsize>);
+
+impl ChildKiller for CountingKiller {
+    fn kill(&mut self) -> std::io::Result<()> {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Ok(())
+    }
+
+    fn clone_killer(&self) -> Box<dyn ChildKiller + Send + Sync> {
+        Box::new(self.clone())
+    }
+}
+
+#[test]
+fn closing_signals_a_program_only_while_it_is_alive() {
+    let reg = Registry::default();
+    for (alive, signals) in [(true, 1), (false, 0)] {
+        let kills = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let (mut pty, shared) = spawn_test_pty("sh", "/tmp");
+        pty.killer = Box::new(CountingKiller(kills.clone()));
+        shared.lock().unwrap().alive = alive;
+        reg.insert("a".into(), sess("s"), pty, shared);
+        assert!(reg.dispose("a"));
+        assert_eq!(
+            kills.load(std::sync::atomic::Ordering::SeqCst),
+            signals,
+            "alive: {alive}"
+        );
+    }
+}
+
+#[test]
+fn reaping_a_program_clears_alive_with_or_without_a_group() {
+    for grouped in [false, true] {
+        let pair = portable_pty::native_pty_system()
+            .openpty(PtySize::default())
+            .unwrap();
+        let mut command =
+            portable_pty::CommandBuilder::new(if cfg!(windows) { "cmd.exe" } else { "/bin/sh" });
+        command.args(if cfg!(windows) {
+            ["/c", "exit 3"]
+        } else {
+            ["-c", "exit 3"]
+        });
+        let mut child = pair.slave.spawn_command(command).unwrap();
+        let (_pty, shared) = spawn_test_pty("sh", "/tmp");
+        if grouped {
+            shared.lock().unwrap().group = child.process_id();
+        }
+        // A ConPTY waits for its terminal to answer before the program runs.
+        #[cfg(windows)]
+        let _ = child.kill();
+        let code = group::wait_exit(child.as_mut(), &shared);
+        let shared = shared.lock().unwrap();
+        assert!(!shared.alive, "grouped: {grouped}");
+        assert_eq!(shared.exit_code, Some(code));
+        assert!(shared.group.is_none());
+    }
 }
 
 #[test]

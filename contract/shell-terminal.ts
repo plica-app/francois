@@ -20,7 +20,14 @@ export type ShellId = string;
  *  that project's `root` and has no session (unbound-panes FR-6). */
 export type ShellOwner =
   | { kind: 'session'; sessionId: SessionId }
-  | { kind: 'project'; projectId: ProjectId };
+  | { kind: 'project'; projectId: ProjectId }
+  /**
+   * A Cohorte ticket's terminal. Opened only by `francois:cohorte:decide`. `shell_ensure` with a
+   * `shellId` attaches, without one it is SHELL_NOT_FOUND and starts nothing; `shell_create`,
+   * `shell_restart` and `shell_rename` are INVALID_INPUT; write, resize, dispose and both events
+   * are unchanged.
+   */
+  | { kind: 'cohorte'; projectId: ProjectId; ticketId: string };
 
 export interface ShellInfo {
   id: ShellId;
@@ -53,6 +60,8 @@ export interface ShellEnsureData {
   rows: number;
   /** Raw ring-buffer replay for `shellId`, oldest-first; '' on a fresh spawn. */
   scrollbackReplay: string;
+  /** The shell's output position where `scrollbackReplay` stops, counted like `shell.data`'s `end`. */
+  replayEnd: number;
   /** Present when the attached shell has already exited (drives FR-17). */
   exitCode?: number;
 }
@@ -122,7 +131,10 @@ export interface ShellResizePayload {
 // shellId → owner lookup.
 
 export type ShellEvent =
-  | { type: 'shell.data'; shellId: ShellId; owner: ShellOwner; data: string }
+  /** `end`: everything the shell has output up to and including `data`, in UTF-16 code units (JS
+   *  `length`) since its PTY started. So `data` covers `[end - data.length, end)`, and the part
+   *  below an attach's `replayEnd` is already in that replay. */
+  | { type: 'shell.data'; shellId: ShellId; owner: ShellOwner; data: string; end: number }
   | { type: 'shell.exit'; shellId: ShellId; owner: ShellOwner; exitCode: number };
 
 // Re-export the Result envelope for convenience at the call sites.
