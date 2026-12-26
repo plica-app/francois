@@ -22,7 +22,7 @@ Frames win on layout and spacing. The spec wins on words, buttons and scope (§8
 ## Not drawn in any frame
 
 - **The lead waits:** the same block with one button, *Reply*, and what the lead asks above the field.
-- **Checkpoint 2 without Continue:** the same block with *Correct* alone, in the attention kind, with no ⌘⏎ hint.
+- **Checkpoint 2 without Continue:** the same block with *Correct* alone, in the attention kind, with the ⌘⏎ hint.
 - **An answer only a terminal can give:** one quiet sentence, no field, no button.
 - The busy, sent, refused and failed states.
 
@@ -34,7 +34,8 @@ Frames win on layout and spacing. The spec wins on words, buttons and scope (§8
    looks like a control: no box, no radio, no hover, no pointer.
 3. The field: input surface, thin border, 64px growing to 240px, placeholder as in the frames.
 4. At checkpoint 1, the quiet mono line *Relayed as your words: …*
-5. The buttons, 26px, 8px apart, right-aligned: secondary first, attention last with its ⌘⏎ hint.
+5. The buttons, 26px, 8px apart, right-aligned: secondary first, attention last, with a ⌘⏎ hint only when it is alone (unlike
+   frames 85 and 90).
 6. The message of the last send, when there is one.
 
 ## States
@@ -51,8 +52,8 @@ Violet is the block's wash, its rule and one button. Red only on failure text. N
 
 ## Keyboard and themes
 
-- ⌘⏎ (Ctrl+⏎) in the field approves at checkpoint 1, continues at checkpoint 2, replies to a waiting lead, and does
-  nothing otherwise or when the button is disabled. ⏎ is a line break.
+- ⌘⏎ (Ctrl+⏎) in the field sends the answer of a lone button (*Reply*, or *Correct* without *Continue*), and does
+  nothing with two buttons or when the button is disabled. ⏎ is a line break.
 - Tab order: field, then buttons from left to right. Choosing a ticket never moves the focus into the field.
 - Failures are announced (`role="alert"`), the sent line politely (`role="status"`).
 - Tokens only; must hold in both themes and in a 720px window, where the buttons wrap and no text is cut.

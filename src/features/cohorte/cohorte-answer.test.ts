@@ -25,30 +25,27 @@ describe('chordAnswer', () => {
   it.each<[CohorteAnswer[], CohorteAnswer | null]>([
     [[], null],
     [['reply'], 'reply'],
-    [['reply', 'approve'], 'approve'],
-    [['correct'], null],
-    [['correct', 'continue'], 'continue'],
+    [['reply', 'approve'], null],
+    [['correct'], 'correct'],
+    [['correct', 'continue'], null],
   ])('%j → %s', (answers, expected) => {
     expect(chordAnswer(answers)).toBe(expected);
   });
 });
 
 describe('refused words facing another ask', () => {
-  const next = ask(['reply', 'approve'], { since: 900 });
+  const next = { ...lead, since: 900 };
   const held = { ...typed, failure: { code: 'COHORTE_ACTION_FAILED', message: 'moved' }, failedOn: askId(ask(['reply', 'approve'])) };
 
   it('sends nothing from the chord and shows no hint, with the buttons still clickable', () => {
     expect(chordToSend(next, held)).toBeNull();
-    expect(buttons(next, held)).toEqual([
-      ['Reply to the lead', 'secondary', undefined],
-      ['Approve', 'attention', undefined],
-    ]);
+    expect(buttons(next, held)).toEqual([['Reply', 'attention', undefined]]);
     expect(answerView(next, held, false).buttons.every((b) => !b.disabled)).toBe(true);
   });
 
   it('gives both back once the text is edited', () => {
-    expect(chordToSend(next, typed)).toBe('approve');
-    expect(buttons(next, typed)[1]).toEqual(['Approve', 'attention', '⌘⏎']);
+    expect(chordToSend(next, typed)).toBe('reply');
+    expect(buttons(next, typed)).toEqual([['Reply', 'attention', '⌘⏎']]);
   });
 });
 
@@ -76,7 +73,7 @@ describe('answerView', () => {
     expect(view.field?.placeholder).toBe('Your words — required to approve, or to reply to the lead');
     expect(buttons(ask(['reply', 'approve']))).toEqual([
       ['Reply to the lead', 'secondary', undefined],
-      ['Approve', 'attention', '⌘⏎'],
+      ['Approve', 'attention', undefined],
     ]);
   });
 
@@ -85,14 +82,14 @@ describe('answerView', () => {
     expect(answerView(a, undefined, false).field?.placeholder).toBe('Your words — required to continue or to correct');
     expect(buttons(a)).toEqual([
       ['Correct', 'secondary', undefined],
-      ['Continue', 'attention', '⌘⏎'],
+      ['Continue', 'attention', undefined],
     ]);
   });
 
-  it('offers Correct alone, in the attention kind, with no hint', () => {
+  it('offers Correct alone, in the attention kind, with the hint', () => {
     const a = ask(['correct'], { checkpoint: 2 });
     expect(answerView(a, undefined, false).field?.placeholder).toBe('Your words — required to correct');
-    expect(buttons(a)).toEqual([['Correct', 'attention', undefined]]);
+    expect(buttons(a)).toEqual([['Correct', 'attention', '⌘⏎']]);
   });
 
   it('offers Reply when the lead waits', () => {

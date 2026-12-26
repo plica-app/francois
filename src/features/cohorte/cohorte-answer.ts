@@ -14,13 +14,11 @@ export const ANSWER_WORDS = {
 } as const;
 
 /**
- * What ⌘⏎ sends (FR-9), and the only place that knows it: where *Continue* is not offered, it
- * never sends *Correct* instead.
+ * What ⌘⏎ sends (FR-9), and the only place that knows it: the answer of a lone button. With two,
+ * the user clicks the one they mean, so a correction is never sent as an approval by habit.
  */
 export function chordAnswer(answers: CohorteAnswer[]): CohorteAnswer | null {
-  if (answers.includes('approve')) return 'approve';
-  if (answers.includes('continue')) return 'continue';
-  return answers.length === 1 && answers[0] === 'reply' ? 'reply' : null;
+  return answers.length === 1 ? answers[0] : null;
 }
 
 /** `chordAnswer`, or nothing while refused words face another ask. */
