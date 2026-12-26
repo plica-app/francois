@@ -21,7 +21,7 @@ import type { McpServerInfo, SessionMeta } from '../../../contract/common';
 import type { RepoBrief } from '../../../contract/session-welcome';
 import type { SessionPanelSectionProps } from '../../app/session-panel/sections';
 import { mcpDetach, mcpReconnect, projectRepoBrief } from '../../lib/api';
-import { sessionCapability, sessionUsesNativeMcpAuth } from '../../lib/runtimeCapability';
+import { sessionCapability, sessionSignsInToMcp, sessionUsesNativeMcpAuth } from '../../lib/runtimeCapability';
 import { useStore } from '../../lib/store';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
@@ -48,6 +48,7 @@ import {
   splitSkills,
 } from './context-section';
 import './context-section.css';
+import { SessionSignInButton, SessionSignInWindow } from './SessionSignIn';
 import { useSessionMcp } from './useSessionMcp';
 
 /** Installed skills listed before the rest fold into "Browse N more". */
@@ -99,6 +100,7 @@ function McpBlock({ session, onAttach }: { session: SessionMeta; onAttach: () =>
   const nativeAuth = sessionUsesNativeMcpAuth(session);
   const { servers, error, loaded, reload } = useSessionMcp(session.id);
   const down = downServers(servers, nativeAuth);
+  const [signingIn, setSigningIn] = useState<string | null>(null);
 
   if (!capability.available) {
     return (
@@ -127,7 +129,11 @@ function McpBlock({ session, onAttach }: { session: SessionMeta; onAttach: () =>
               <div className="context-row" title={server.errorMessage ?? server.name}>
                 <StateIcon kind={mcpGlyph(server.status)} size={12} />
                 <span className="context-row__name truncate">{server.name}</span>
-                <span className={`context-row__note context-row__note--${note.tone}`}>{note.text}</span>
+                {server.status === 'needsAuth' && sessionSignsInToMcp(session) ? (
+                  <SessionSignInButton session={session} serverId={server.name} onOpen={() => setSigningIn(server.name)} />
+                ) : (
+                  <span className={`context-row__note context-row__note--${note.tone}`}>{note.text}</span>
+                )}
               </div>
             </div>
           );
@@ -137,6 +143,7 @@ function McpBlock({ session, onAttach }: { session: SessionMeta; onAttach: () =>
         <Icon name="plus" size={11} />
         Attach a server to this session
       </button>
+      {signingIn !== null && <SessionSignInWindow session={session} serverId={signingIn} onClose={() => setSigningIn(null)} />}
     </>
   );
 }

@@ -9,6 +9,7 @@
 //   afterReconnect, afterAuthenticate, afterCallback, afterClearAuth
 //                { <server>: { status, … } }: what `mcp_status` says of a server from then on
 //   writeDelay   ms between the answer to `mcp_toggle` and its write, as the real CLI does
+//   mcp          how `claude mcp …` behaves: see fake-claude-mcp.cjs
 //   stubborn     ignore the end of stdin
 //   spawns       start a child of its own, as an stdio server would be
 //
@@ -37,6 +38,8 @@ if (argv.includes('--version')) {
   record({ version });
   if (version === 'silent') stayAlive();
   else console.log(version);
+} else if (argv[0] === 'mcp') {
+  require('./fake-claude-mcp.cjs')(argv.slice(1), { plan: scenario().mcp, record });
 } else {
   run();
 }

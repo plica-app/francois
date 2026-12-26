@@ -7,6 +7,7 @@ import { useSessionMeta } from '../../lib/hooks/useSessionMeta';
 import { Stitch } from '../../ui/Loaders';
 import { hasPendingPermissionBlock } from '../permissions/permission-card';
 import { hasPendingQuestionBlock } from '../questions/question-card';
+import McpSignInCard from '../mcp/McpSignInCard';
 import { dismissWorktreeNotice, isWorktreeNoticeDismissed } from '../sessions/worktree';
 import Block from './Block';
 import ComposerPane from './ComposerPane';
@@ -552,6 +553,8 @@ export default function ConversationView({
                   );
                 })}
                 </SubagentRunsContext.Provider>
+                {/* mcp-manager FR-61: under the current turn, never a block of it. */}
+                <McpSignInCard sessionId={sessionId} visible={visible} onGrow={() => isPinned && jumpToLatest()} />
                 {/* FRAN-62: what Focus folded, and the way to Detailed — one key or one click. */}
                 {hint !== null && (
                   // .conv-item: the reading column's width cap, so the line sits flush under the last turn.

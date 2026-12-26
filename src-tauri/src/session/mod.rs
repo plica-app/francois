@@ -251,12 +251,11 @@ pub use keep_awake::start_keep_awake;
 #[cfg(test)]
 pub(crate) use mcp::mcp_engine_with;
 pub use mcp::{
-    __cmd__mcp_attach, __cmd__mcp_detach, __cmd__mcp_detail, __cmd__mcp_list, __cmd__mcp_registry,
-    __tauri_command_name_mcp_attach, __tauri_command_name_mcp_detach,
-    __tauri_command_name_mcp_detail, __tauri_command_name_mcp_list,
-    __tauri_command_name_mcp_registry, mcp_attach, mcp_detach, mcp_detail, mcp_list, mcp_registry,
-    mcp_server, mcp_server_info, mcp_servers_of, mcp_session, mcp_sessions, native_mcp_reconnect,
-    norm_path, path_eq, project_node, read_mcp_json, set_mcp_server, McpSessionRow,
+    __cmd__mcp_detail, __cmd__mcp_list, __cmd__mcp_registry, __tauri_command_name_mcp_detail,
+    __tauri_command_name_mcp_list, __tauri_command_name_mcp_registry, forget_mcp_server,
+    mcp_detail, mcp_list, mcp_registry, mcp_server, mcp_server_info, mcp_servers_of, mcp_session,
+    mcp_sessions, native_mcp_attach, native_mcp_detach, native_mcp_reconnect, norm_path, path_eq,
+    project_node, read_mcp_json, set_mcp_server, McpSessionRow,
 };
 pub use mcp_approval::{
     __cmd__mcp_approvals, __cmd__mcp_decide, __tauri_command_name_mcp_approvals,

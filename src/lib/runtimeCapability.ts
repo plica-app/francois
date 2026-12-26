@@ -114,6 +114,11 @@ export function sessionSupportsContextBreakdown(meta: Pick<SessionMeta, 'agentRu
   return meta?.agentRuntime === 'claude-code';
 }
 
+/** mcp-manager FR-61, FR-66: its servers are Claude Code's, so Francois can sign in to them for it. */
+export function sessionSignsInToMcp(meta: Pick<SessionMeta, 'agentRuntime'> | null | undefined): boolean {
+  return meta?.agentRuntime === 'claude-code';
+}
+
 export function sessionCapability(meta: SessionMeta | null | undefined, capability: RuntimeCapability): CapabilityState {
   if (!meta) return { available: true };
   if (sessionIsRetired(meta)) return { available: false, reason: PI_UNAVAILABLE };

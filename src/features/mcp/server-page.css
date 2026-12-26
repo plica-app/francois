@@ -1,0 +1,287 @@
+/* The row menu, a server's page and its removal (mcp-manager 80a, 81, 81a; Figma 499:64187, 499:62691,
+   499:64249). 81a is drawn with the sign-in windows' classes (sign-in.css). Tokens only. */
+
+/* ── 80a, the row menu ── */
+.mcp-menu {
+  display: inline-flex;
+}
+.mcp-menu > .icon-btn {
+  color: var(--text-muted);
+}
+.mcp-menu__list {
+  position: fixed;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 200px;
+  padding: var(--space-5);
+  border: 1px solid var(--line-default);
+  border-radius: var(--radius-8);
+  background: var(--bg-popover);
+  box-shadow: var(--shadow-popover);
+}
+.mcp-menu__item {
+  padding: var(--space-6) var(--space-10);
+  border: 0;
+  border-radius: var(--radius-6);
+  outline: none;
+  background: none;
+  color: var(--text-primary);
+  font: var(--type-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.mcp-menu__item--danger {
+  color: var(--state-danger-text);
+}
+.mcp-menu__item:focus {
+  background: var(--bg-selected);
+}
+.mcp-menu__item:disabled {
+  color: var(--text-disabled);
+  cursor: default;
+}
+
+/* ── 81, the page ── */
+.mcp-server {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-20);
+}
+.mcp-server > :not(.mcp-server__header, .modal-backdrop) {
+  max-width: 920px;
+}
+.mcp-server__header {
+  align-items: center;
+}
+.mcp-server__back {
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-3);
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+.mcp-server__back:hover {
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+.mcp-server__back:focus-visible,
+.mcp-tools__more:focus-visible,
+.mcp-tools:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: -2px;
+}
+.mcp-server__back:focus-visible {
+  outline-offset: 2px;
+}
+.mcp-server__header .settings-header__crumbs {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mcp-server__name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  min-width: 0;
+}
+/* It takes the focus when the page opens; it is not a control. */
+.mcp-server__name > h1:focus {
+  outline: none;
+}
+.mcp-server__status {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-7);
+  color: var(--text-secondary);
+  font: var(--type-small);
+  overflow-wrap: anywhere;
+}
+.mcp-server__status > .state-icon {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.mcp-server__status--danger {
+  color: var(--state-danger-text);
+}
+.mcp-server__status--attention {
+  color: var(--state-attention-text);
+}
+.mcp-server__status--faint {
+  color: var(--text-faint);
+}
+.mcp-server__actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-12);
+}
+.mcp-server__error {
+  color: var(--state-danger-text);
+  font: var(--type-small);
+}
+
+/* ── the approval (FR-31): a fill and a left rule, as every ask in the app ── */
+.mcp-approval {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-16);
+  border-left: 2px solid var(--line-default);
+  background: var(--bg-card);
+}
+.mcp-approval--asks {
+  border-left-color: var(--state-attention);
+  background: var(--tint-attention);
+}
+.mcp-approval__text {
+  flex: 1 1 280px;
+  min-width: 0;
+  margin: 0;
+  color: var(--text-primary);
+  font: var(--type-ui);
+}
+.mcp-approval__actions {
+  display: flex;
+  gap: var(--space-8);
+}
+
+/* ── the cards ── */
+.mcp-card {
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-8);
+  background: var(--bg-card);
+  overflow: hidden;
+}
+.mcp-card__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-12) var(--space-16);
+}
+.mcp-card__title {
+  flex: 1;
+  margin: 0;
+  color: var(--text-primary);
+  font: var(--type-ui-strong);
+}
+.mcp-card__count {
+  color: var(--text-faint);
+  font: var(--type-mono-small);
+}
+.mcp-card__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-10) var(--space-16);
+  border-top: 1px solid var(--line-subtle);
+}
+.mcp-card__label {
+  flex: 0 0 150px;
+  color: var(--text-muted);
+  font: var(--type-small);
+}
+.mcp-card__value {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-primary);
+  font: var(--type-ui);
+  overflow-wrap: anywhere;
+}
+.mcp-card__value--mono {
+  color: var(--text-secondary);
+  font: var(--type-mono);
+}
+.mcp-card__actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--space-8);
+}
+
+/* ── the tools (FR-30) ── */
+.mcp-tools {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mcp-tools--scroll {
+  max-height: 360px;
+  overflow-y: auto;
+}
+.mcp-tools:not(.mcp-tools--scroll):focus {
+  outline: none;
+}
+.mcp-tools__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-9) var(--space-16);
+  border-top: 1px solid var(--line-subtle);
+}
+.mcp-tools__name {
+  flex: 0 0 190px;
+  min-width: 0;
+  color: var(--text-primary);
+  font: var(--type-mono);
+  overflow-wrap: anywhere;
+}
+/* Claude Code gives no description: the name then has the whole line. */
+.mcp-tools__name--alone {
+  flex: 1;
+}
+.mcp-tools__description {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-muted);
+  font: var(--type-small);
+}
+.mcp-tools__filter {
+  padding: 0 var(--space-16) var(--space-12);
+}
+.mcp-tools__filter > .settings-input {
+  height: 30px;
+}
+.mcp-tools__empty {
+  margin: 0;
+  padding: var(--space-10) var(--space-16);
+  border-top: 1px solid var(--line-subtle);
+  color: var(--text-muted);
+  font: var(--type-small);
+}
+.mcp-tools__more {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  width: 100%;
+  padding: var(--space-9) var(--space-16);
+  border: 0;
+  border-top: 1px solid var(--line-subtle);
+  background: none;
+  color: var(--text-secondary);
+  font: var(--type-small-medium);
+  text-align: left;
+  cursor: pointer;
+}
+.mcp-tools__more:hover {
+  background: var(--bg-raised);
+}
+
+@media (max-width: 860px) {
+  .mcp-server__header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .mcp-card__row {
+    flex-wrap: wrap;
+    row-gap: var(--space-4);
+  }
+  .mcp-card__label {
+    flex-basis: 100%;
+  }
+  .mcp-tools__name {
+    flex-basis: 45%;
+  }
+}

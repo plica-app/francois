@@ -584,7 +584,8 @@ export const MCP: McpServerInfo[] = [
   { name: 'postgres', status: 'connected', toolCount: 6, scope: 'project' },
   { name: 'sentry', status: 'connecting', scope: 'project' },
   { name: 'puppeteer', status: 'error', errorMessage: 'handshake timeout', scope: 'local' },
-  { name: 'linear', status: 'needsAuth', scope: 'user' },
+  // The name of a plugin's server, and no scope: as the stream reports it.
+  { name: 'plugin:linear:linear', status: 'needsAuth' },
   { name: 'fetch', status: 'disabled', scope: 'user' },
 ];
 

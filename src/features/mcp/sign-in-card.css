@@ -1,0 +1,90 @@
+/* The session's sign-in card (McpSignInCard.tsx) — mcp-manager screen 84, Figma "MCP sign-in notice"
+   499:64172. Violet because it asks for you; it holds nothing up. Colours from the tokens only. */
+
+.mcp-card-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Only there to hear the keys of the window it opens. */
+.mcp-sign-in-host {
+  display: contents;
+}
+
+.mcp-card-slot {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+.mcp-card-slot--folding {
+  pointer-events: none;
+  animation: mcp-card-fold 240ms var(--ease-calm) forwards;
+}
+@keyframes mcp-card-fold {
+  to {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mcp-card-slot--folding {
+    animation-duration: 1ms;
+  }
+}
+
+.mcp-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6) var(--space-10);
+  min-height: 0;
+  padding: var(--space-11) var(--space-12) var(--space-11) var(--space-14);
+  overflow: hidden;
+  border: 1px solid var(--tint-attention-line);
+  border-radius: var(--radius-8);
+  background: var(--tint-attention);
+  /* The transcript selects its text; a card's buttons are not content. */
+  user-select: none;
+}
+.mcp-card--connected {
+  border-color: var(--line-subtle);
+  background: var(--bg-card);
+}
+.mcp-card__icon {
+  flex-shrink: 0;
+}
+/* Below this width the actions go to their own line, and the text keeps the first one. */
+.mcp-card__text {
+  display: flex;
+  flex: 1 1 200px;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.mcp-card__title {
+  overflow-wrap: anywhere;
+  font: var(--type-ui-medium);
+  color: var(--text-primary);
+}
+.mcp-card__line,
+.mcp-card__failed {
+  font: var(--type-small);
+  color: var(--text-muted);
+}
+.mcp-card__failed {
+  color: var(--state-danger-text);
+}
+.mcp-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6);
+  min-width: 0;
+}
+.mcp-card__off {
+  min-width: 0;
+  max-width: 220px;
+}

@@ -103,6 +103,17 @@ describe('panel-tab palette commands (design 7a)', () => {
     expect(useStore.getState().focusedPane).toBe('main');
   });
 
+  // mcp-manager FR-55
+  it('Attach MCP server opens the form in the MCP tab, from Settings too', async () => {
+    const { useStore, byId } = await freshModules();
+    useStore.getState().setSessions([{ id: 's', agentRuntime: 'claude-code' } as SessionMeta]);
+    useStore.getState().setActiveSessionId('s');
+    useStore.setState({ accountsOpen: true });
+    byId('attach-mcp-server').run({ ...ctx, activeSessionId: 's' });
+    const { mainTab, mcpAttachOpen, projectsOpen, accountsOpen } = useStore.getState();
+    expect({ mainTab, mcpAttachOpen, projectsOpen, accountsOpen }).toEqual({ mainTab: 'mcp', mcpAttachOpen: true, projectsOpen: false, accountsOpen: false });
+  });
+
   it('running it again returns to SESSION rather than re-opening the same tab', async () => {
     const { useStore, byId } = await freshModules();
     byId('open-workflows-panel').run(ctx);
