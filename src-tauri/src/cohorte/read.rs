@@ -119,8 +119,6 @@ pub(super) fn ticket(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cohorte::testutil::*;
-    use crate::ipc::ErrorCode;
 
     #[test]
     fn a_taken_ticket_reads_its_autopilot_status() {
@@ -190,6 +188,8 @@ mod tests {
     #[cfg(unix)]
     mod processes {
         use super::*;
+        use crate::cohorte::testutil::*;
+        use crate::ipc::ErrorCode;
         use std::time::{Duration, Instant};
 
         fn limits(timeout_ms: u64, max_bytes: usize) -> Limits {

@@ -1,12 +1,12 @@
 ---
 feature_id: see-where-a-ticket-stands-and-what-it-asks-of-me
 title: See where a ticket stands and what it asks of me
-status: in-review
+status: shipped
 branch: feat/see-where-a-ticket-stands-and-what-it-asks-of-me
 created: 2026-12-25
 migrations: false
-reviewed_base: 9d6730856961e6940a2a12b4beae7a5b73a1a6f8
-reviewed_digest: 77edff1828c4e2e8
+reviewed_base: f7a67a8c8175b088ac76a3fd34e859c6b069776f
+reviewed_digest: 6cfb5ea27f293f3f
 design_files:
   - https://www.figma.com/design/YEY4c6AiWq1bKYuaju9qdV/?node-id=505-64440
   - https://www.figma.com/design/YEY4c6AiWq1bKYuaju9qdV/?node-id=509-65022
@@ -320,3 +320,7 @@ this spec wins on content and scope.
 ### 2026-12-26 · merge of origin/main
 
 - 2026-12-26 — 1 finding (merge conflicts, and demo ticket details still keyed by the old sample ids), all fixed
+
+### 2026-12-26 — PR #330 checks
+
+- 2026-12-26 — 1 finding, all fixed (two Unix-only test imports in `cohorte/read.rs` moved into `mod processes`; fixed from the CI log, not reproduced here: the job runs on Windows).
