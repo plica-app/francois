@@ -125,6 +125,8 @@ import type {
 } from '../../contract/workflow-details';
 import { demoInvoke, demoListen } from '../demo/demo';
 import type {
+  CohorteActRequest,
+  CohorteActResponse,
   CohorteCheckResponse,
   CohorteEvent,
   CohorteTicketRequest,
@@ -862,6 +864,8 @@ export const cohorteCheck = () => ipc<CohorteCheckResponse>('cohorte_check');
 
 /** francois:cohorte:ticket — reads one ticket now. */
 export const cohorteTicket = (req: CohorteTicketRequest) => ipc<CohorteTicketResponse>('cohorte_ticket', req);
+/** francois:cohorte:act — runs one action on a ticket; answers once Cohorte has. */
+export const cohorteAct = (req: CohorteActRequest) => ipc<CohorteActResponse>('cohorte_act', req);
 
 /** Subscribe to francois://cohorte/event. */
 export function onCohorteEvent(cb: (e: CohorteEvent) => void): Promise<UnlistenFn> {

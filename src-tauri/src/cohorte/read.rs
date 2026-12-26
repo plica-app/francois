@@ -1,9 +1,9 @@
 //! FR-1 and FR-2: which command reads the chosen ticket, and one bounded run of it.
 
-use super::command::cohorte_command;
+use super::command::{self, Kind};
 use super::detail::{parse_answer, read_detail, Answer, CohorteTicketDetail};
 use super::stream::Running;
-use super::Hub;
+use super::{GroupKey, Hub, Located};
 use crate::ipc::{AppError, ErrorCode};
 use crate::process_util::CommandBuilder;
 use std::io::Read as _;
@@ -91,12 +91,12 @@ fn run(command: CommandBuilder, limits: Limits) -> Result<Vec<u8>, AppError> {
     }
 }
 
-/// `francois:cohorte:ticket`. The hub is only locked to find the ticket.
-pub(super) fn ticket(
-    hub: &Hub,
-    project_id: &str,
-    id: &str,
-) -> Result<CohorteTicketDetail, AppError> {
+/// How one `cohorte` run of a group is built.
+pub(super) type Commands<'a> = &'a dyn Fn(Kind, &GroupKey, &[String]) -> CommandBuilder;
+
+/// The ticket in the last known state, with ids safe to put in an argv. The hub is only locked
+/// for this.
+pub(super) fn find(hub: &Hub, project_id: &str, id: &str) -> Result<Located, AppError> {
     let invalid = || AppError::new(ErrorCode::InvalidInput, "no such Cohorte ticket");
     if !valid_id(id) {
         return Err(invalid());
@@ -105,13 +105,41 @@ pub(super) fn ticket(
     if found.feature_id.as_deref().is_some_and(|f| !valid_id(f)) {
         return Err(invalid());
     }
-    let root = project_argument(&found.root, found.key.distro.as_deref());
+    Ok(found)
+}
+
+/// The project's root as `--project` takes it.
+pub(super) fn root_argument(found: &Located) -> String {
+    project_argument(&found.root, found.key.distro.as_deref())
+}
+
+/// `francois:cohorte:ticket`.
+pub(super) fn ticket(
+    hub: &Hub,
+    project_id: &str,
+    id: &str,
+) -> Result<CohorteTicketDetail, AppError> {
+    read_found(
+        &find(hub, project_id, id)?,
+        project_id,
+        id,
+        &command::command,
+    )
+}
+
+/// One run that reads a ticket [`find`] returned.
+pub(super) fn read_found(
+    found: &Located,
+    project_id: &str,
+    id: &str,
+    commands: Commands,
+) -> Result<CohorteTicketDetail, AppError> {
     let answer = match found.feature_id {
         Some(_) => Answer::Autopilot,
         None => Answer::Ticket,
     };
-    let args = args(found.feature_id.as_deref(), id, &root);
-    let out = run(cohorte_command(&found.key, &args), LIMITS)?;
+    let args = args(found.feature_id.as_deref(), id, &root_argument(found));
+    let out = run(commands(Kind::Read, &found.key, &args), LIMITS)?;
     let value =
         parse_answer(&out, answer).ok_or_else(|| failed("Cohorte's answer is unreadable"))?;
     Ok(read_detail(&value, project_id, id, found.lost))
@@ -146,6 +174,7 @@ mod tests {
         assert_eq!(project_argument(root, Some("Ubuntu")), "/home/u/app");
         assert_eq!(project_argument("/w/app", None), "/w/app");
         let args = crate::cohorte::command::wsl_args(
+            Kind::Read,
             "Ubuntu",
             None,
             &args(None, "t-1", &project_argument(root, Some("Ubuntu"))),

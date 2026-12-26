@@ -118,6 +118,9 @@
 - 2026-12-26 · data · Other accounts' Cohorte folders are only read, and only for a project with no ticket; switching takes a click — because an account is the user's choice · say-clearly-why-the-cohorte-view-is-empty-or-stu
 - 2026-12-26 · ui · Waiting Cohorte tickets sit in the roster's Needs you after the sessions, all of them, no cap; the folded rail shows none — because one list must say all that waits · show-waiting-cohorte-tickets-in-needs-you-of-the
 - 2026-12-26 · ui · A Cohorte ticket notifies if and only if the count includes it, in the `attention` class, with no toggle of its own — because two rules for "waits for me" would disagree · notify-me-when-a-cohorte-ticket-starts-waiting-f
+- 2026-12-26 · api · Francois acts on Cohorte only through documented commands, one per click, checked against a fresh read, and never works around a decision Cohorte keeps for a person at a terminal · take-pause-or-stop-a-ticket-from-the-view
+- 2026-12-26 · surfaces · A Cohorte action is never supervised or killed by Francois, unlike a read — because the process it leaves behind is the ticket's work · take-pause-or-stop-a-ticket-from-the-view
+- 2026-12-26 · ui · A Cohorte ticket's state changes on screen only when Cohorte reports it, never on a click — because a refused or late action would show a false state · take-pause-or-stop-a-ticket-from-the-view
 
 ## Superseded
 

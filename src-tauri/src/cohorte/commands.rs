@@ -1,6 +1,7 @@
-//! `francois:cohorte:tickets`, `check`, `ticket`, the event, and the app wiring (start, refresh,
-//! stop).
+//! `francois:cohorte:tickets`, `check`, `ticket`, `act`, the event, and the app wiring (start,
+//! refresh, stop).
 
+use super::act::{self, Acting, CohorteAction};
 use super::elsewhere::Candidate;
 use super::folder::{self, AccountFolder, ProjectInput};
 use super::{
@@ -17,7 +18,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 const EVENT_CHANNEL: &str = "francois://cohorte/event";
 
 #[derive(Default)]
-pub struct CohorteState(OnceLock<Running>);
+pub struct CohorteState(OnceLock<Running>, Acting);
 
 struct Running {
     hub: Arc<Hub>,
@@ -87,6 +88,24 @@ pub async fn cohorte_ticket(
         .and_then(|s| s.0.get().map(|running| running.hub.clone()));
     crate::ipc::blocking(move || match hub {
         Some(hub) => read::ticket(&hub, &project_id, &id).into(),
+        None => err(ErrorCode::InvalidInput, "no such Cohorte ticket"),
+    })
+    .await
+}
+
+/// francois:cohorte:act — one action on the chosen ticket; answers when Cohorte has.
+#[tauri::command]
+pub async fn cohorte_act(
+    app: AppHandle,
+    project_id: String,
+    id: String,
+    action: CohorteAction,
+) -> IpcResult<()> {
+    let found = app
+        .try_state::<CohorteState>()
+        .and_then(|s| Some((s.0.get()?.hub.clone(), s.1.clone())));
+    crate::ipc::blocking(move || match found {
+        Some((hub, acting)) => act::act(&hub, &acting, &project_id, &id, action).into(),
         None => err(ErrorCode::InvalidInput, "no such Cohorte ticket"),
     })
     .await

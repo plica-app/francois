@@ -302,6 +302,10 @@ pub enum ErrorCode {
     JiraConnectionNotFound,
     /// see-where-a-ticket-stands-and-what-it-asks-of-me
     CohorteReadFailed,
+    /// take-pause-or-stop-a-ticket-from-the-view
+    CohorteRefused,
+    /// take-pause-or-stop-a-ticket-from-the-view
+    CohorteActionFailed,
 }
 
 impl ErrorCode {
@@ -453,6 +457,8 @@ impl ErrorCode {
         ErrorCode::JiraOutputInvalid,
         ErrorCode::JiraConnectionNotFound,
         ErrorCode::CohorteReadFailed,
+        ErrorCode::CohorteRefused,
+        ErrorCode::CohorteActionFailed,
     ];
 
     /// The wire spelling — identical to what `Serialize` produces (pinned by
@@ -604,6 +610,8 @@ impl ErrorCode {
             ErrorCode::JiraOutputInvalid => "JIRA_OUTPUT_INVALID",
             ErrorCode::JiraConnectionNotFound => "JIRA_CONNECTION_NOT_FOUND",
             ErrorCode::CohorteReadFailed => "COHORTE_READ_FAILED",
+            ErrorCode::CohorteRefused => "COHORTE_REFUSED",
+            ErrorCode::CohorteActionFailed => "COHORTE_ACTION_FAILED",
         }
     }
 }
