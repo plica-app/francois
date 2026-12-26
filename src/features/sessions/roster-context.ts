@@ -1,7 +1,8 @@
 // What every roster row needs whatever its shape — built once in Sidebar.tsx, handed down whole.
 
 import type { PickMode } from './bulk-removal';
-import type { SessionId, SessionMeta } from '../../../contract/common';
+import type { CohorteTicketRow } from '../../../contract/cohorte-tickets';
+import type { ProjectId, SessionId, SessionMeta } from '../../../contract/common';
 import type { SessionDerived } from '../../../contract/fleet-board';
 import type { PullSummary } from '../../../contract/github-page';
 import type { ProjectHue } from '../../lib/project-tile';
@@ -53,6 +54,11 @@ export interface RosterRowContext {
   ticketNested: ReadonlySet<string>;
   /** jira-tickets FR-25: Jira is set up — a row without a ticket says *No ticket*. */
   ticketMode: boolean;
+  /** A Cohorte ticket's project, for its tile and tooltip; null while the registry lacks it. */
+  projectNameOf: (projectId: ProjectId) => string | null;
+  /** The cursor id of the chosen ticket while the Cohorte view is up, else null. */
+  openTicketId: string | null;
+  onOpenTicket: (ticket: CohorteTicketRow) => void;
   /** FRAN-72: what just happened to a row, for its one-off animation. */
   motionOf: (id: string) => RosterMotionKind | null;
 }

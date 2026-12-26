@@ -7,12 +7,14 @@
 // cursor is matched by row ID, so the painter keeps no index of its own to drift.
 
 import type { SessionMeta } from '../../../contract/common';
+import { ticketCursorId } from '../../lib/cohorte-rows';
 import { ProjectTile } from '../../ui/ProjectTile';
 import type { RosterGroupTier } from './group-tier';
 import { foldRange, type RosterFold } from './idle-fold';
 import type { RosterRowContext } from './roster-context';
 import { RosterRow } from './RosterRow';
 import { type RosterList, type RosterStateNode, type SessionState } from './state-groups';
+import { TicketRosterRow } from './TicketRosterRow';
 import './roster.css';
 
 export interface StateRosterBodyProps {
@@ -40,7 +42,7 @@ export function StateRosterBody({ nodes, collapsed, onToggle, collapsedTiers, on
                   const tierCollapsed = collapsedTiers.has(tier.key);
                   return (
                     <div key={tier.key} className="roster-group">
-                      <GroupHeading tier={tier} count={tier.sessions.length + (tier.fold?.hidden.length ?? 0)} collapsed={tierCollapsed} onToggle={() => onToggleTier(tier.key)} />
+                      <GroupHeading tier={tier} count={tier.sessions.length + (tier.tickets?.length ?? 0) + (tier.fold?.hidden.length ?? 0)} collapsed={tierCollapsed} onToggle={() => onToggleTier(tier.key)} />
                       {!tierCollapsed && <RowList list={tier} state={node.state} onToggleFold={onToggleFold} ctx={ctx} />}
                     </div>
                   );
@@ -61,6 +63,7 @@ function RowList({ list, state, onToggleFold, ctx }: { list: RosterList; state: 
   return (
     <>
       {list.sessions.map(row)}
+      {list.tickets?.map((t) => <TicketRosterRow key={ticketCursorId(t)} ticket={t} ctx={ctx} />)}
       {list.fold && <FoldRow fold={list.fold} ctx={ctx} onToggle={onToggleFold} />}
       {list.fold?.open && list.fold.hidden.map(row)}
     </>

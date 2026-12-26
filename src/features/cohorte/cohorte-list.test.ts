@@ -7,12 +7,8 @@ import {
   badgeTitle,
   cohorteList,
   headerScope,
-  isTicket,
   rowDetail,
   rowFigure,
-  rowName,
-  rowStateKind,
-  rowTone,
   toggleLane,
   waitingLabel,
   DEFAULT_FOLDED,
@@ -42,13 +38,6 @@ const SNAP = snapshot([
   row('f', { lane: 'done' }),
   row('g', { lane: 'unknown', state: 'teleporting' }),
 ]);
-
-describe('isTicket', () => {
-  it('needs both the project and the id (FR-10)', () => {
-    expect(isTicket(row('a'), { projectId: 'p1', id: 'a' })).toBe(true);
-    expect(isTicket(row('a'), { projectId: 'p2', id: 'a' })).toBe(false);
-  });
-});
 
 describe('cohorteList', () => {
   it('draws the lanes in contract order, with the core order kept inside each', () => {
@@ -149,10 +138,8 @@ describe('cohorteList', () => {
 describe('lost ticket row', () => {
   const lost = need('a', { ask: 'lost', state: 'autopilot', detail: 'The terminal was closed' });
 
-  it('says nobody is driving it, in the danger tone, with Cohorte’s reason', () => {
+  it('says nobody is driving it, with Cohorte’s reason', () => {
     expect(askLabel(lost)).toBe('Lost · nobody is driving it');
-    expect(rowTone(lost)).toBe('danger');
-    expect(rowStateKind(lost)).toBe('failed');
     expect(rowDetail(lost)).toBe('The terminal was closed');
   });
 });
@@ -183,15 +170,6 @@ describe('row', () => {
     expect(askLabel(row('g', { lane: 'unknown', state: 'teleporting' }))).toBe('teleporting');
   });
 
-  it('colours by state only', () => {
-    expect(rowTone(need('a'))).toBe('attention');
-    expect(rowTone(need('a', { ask: 'failed' }))).toBe('danger');
-    expect(rowTone(row('c'))).toBe('running');
-    expect(rowTone(row('d', { lane: 'readyToMerge' }))).toBe('success');
-    expect(rowTone(row('g', { lane: 'unknown' }))).toBe('neutral');
-    expect(rowTone(row('f', { lane: 'done' }))).toBe('neutral');
-  });
-
   it('names the PR on the second line of a ready-to-merge row', () => {
     expect(askLabel(row('d', { lane: 'readyToMerge', state: 'pr', pr: 123 }))).toBe('PR #123');
     expect(askLabel(row('d', { lane: 'readyToMerge', state: 'pr' }))).toBe('pr');
@@ -201,23 +179,6 @@ describe('row', () => {
     const now = 10_000_000;
     expect(rowFigure(need('a', { waitingSince: now - 7_200_000 }), now)).toBe('2h');
     expect(rowFigure(need('a'), now)).toBeNull();
-  });
-
-  it('picks the state glyph from what is asked, else from the lane', () => {
-    expect((['validate', 'checkpoint', 'question', 'lead', 'failed'] as const).map((ask) => rowStateKind(need('a', { ask })))).toEqual([
-      'pending',
-      'approval',
-      'question',
-      'question',
-      'failed',
-    ]);
-    expect((['running', 'readyToMerge', 'backlog', 'done', 'unknown'] as const).map((lane) => rowStateKind(row('a', { lane })))).toEqual([
-      'running',
-      'done',
-      'pending',
-      'done',
-      'idle',
-    ]);
   });
 });
 
@@ -254,20 +215,9 @@ describe('checkpoint wording', () => {
     expect(rowDetail(checkpoint())).toBeNull();
   });
 
-  it('stays violet at every checkpoint', () => {
-    expect(([1, 2, 3] as const).map((n) => rowTone(checkpoint({ checkpoint: n })))).toEqual(['attention', 'attention', 'attention']);
-  });
-
   it('draws the detail of the other waits as before, and of no other row', () => {
     expect(rowDetail(need('a', { ask: 'question', detail: 'Which mode?' }))).toBe('Which mode?');
     expect(rowDetail(row('c', { detail: 'ignored' }))).toBeNull();
-  });
-});
-
-describe('row name', () => {
-  it('is the tracker key when there is one, else the id', () => {
-    expect(rowName(row('retry-webhooks', { key: 'FRAN-133' }))).toBe('FRAN-133');
-    expect(rowName(row('retry-webhooks'))).toBe('retry-webhooks');
   });
 });
 

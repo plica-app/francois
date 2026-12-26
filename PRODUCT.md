@@ -73,6 +73,7 @@ There are no accounts, roles or permissions inside Francois: it is a single-pers
 ### Cohorte
 - See the tickets Cohorte handles, for one project or all of them, grouped by what they ask: needs you, running, ready to merge, backlog, done.
 - See in the app bar how many Cohorte tickets wait for you.
+- See the Cohorte tickets that wait for you in the Needs you group of the sessions list, next to the sessions that do, and open one from there.
 - See, on each Cohorte ticket that waits at a checkpoint, which checkpoint it is and what it waits for: the plan to approve, the reason the work stopped, or the go-ahead to ship.
 - Recognise a Cohorte ticket by its short tracker key when it has one, by its name otherwise.
 - Choose a Cohorte ticket to see its flow from Ticket to Merge, with the current step.

@@ -8,7 +8,9 @@
 // reproduces the painted order for the keyboard cursor, and its own collapse
 // record.
 
+import type { CohorteTicketRow } from '../../../contract/cohorte-tickets';
 import type { SessionMeta, SessionStatus } from '../../../contract/common';
+import { ticketCursorId } from '../../lib/cohorte-rows';
 // roster-group-tier: type-only, so this stays a compile-time-only cycle with
 // group-tier.ts (which imports RosterStateNode from here) — erased by tsc,
 // no runtime circular import. idle-fold and orchestrator-placement likewise.
@@ -84,6 +86,8 @@ export interface RosterStateNode {
   tiers?: RosterGroupTier[] | null;
   /** FRAN-69: IDLE only, and only while `tiers` is empty (each tier folds on its own). */
   fold?: RosterFold | null;
+  /** NEEDS YOU only: the Cohorte tickets waiting for you, painted after the sessions. */
+  tickets?: CohorteTicketRow[];
 }
 
 export function stateGroupKey(state: SessionState): string {
@@ -136,6 +140,7 @@ function floatUnseen(sessions: SessionMeta[], unseen: UnseenTurns): SessionMeta[
 /** One painted list of rows: a band, or one group tier of it. */
 export interface RosterList {
   sessions: SessionMeta[];
+  tickets?: CohorteTicketRow[];
   /** FRAN-69: IDLE's `N older` row and what it hides. */
   fold?: RosterFold | null;
 }
@@ -168,18 +173,24 @@ export function flattenStateGroups(
  */
 export interface RosterCursorRow {
   id: string;
-  /** The session the row opens — null for a fold. */
+  /** The session the row opens — null for a fold or a ticket. */
   session: SessionMeta | null;
   fold: RosterFold | null;
+  /** The Cohorte ticket the row opens. */
+  ticket?: CohorteTicketRow;
 }
 
-/** A list's cursor stops: each session, its tree's started steps, then the fold and what it opened. */
+/** A list's cursor stops: each session, its tree's started steps, the tickets, then the fold and
+ *  what it opened. */
 export function listCursorRows(list: RosterList, trees: ReadonlyMap<string, readonly TreeLine[]> = new Map()): RosterCursorRow[] {
   const rowsOf = (session: SessionMeta): RosterCursorRow[] => [
     { id: session.id, session, fold: null },
     ...(trees.get(session.id) ?? []).flatMap((l) => (l.child ? [{ id: l.id, session: l.child, fold: null }] : [])),
   ];
-  const rows = list.sessions.flatMap(rowsOf);
+  const rows = [
+    ...list.sessions.flatMap(rowsOf),
+    ...(list.tickets ?? []).map((ticket): RosterCursorRow => ({ id: ticketCursorId(ticket), session: null, fold: null, ticket })),
+  ];
   if (!list.fold) return rows;
   return [...rows, { id: list.fold.id, session: null, fold: list.fold }, ...(list.fold.open ? list.fold.hidden.flatMap(rowsOf) : [])];
 }

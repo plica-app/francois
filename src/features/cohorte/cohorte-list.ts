@@ -1,5 +1,6 @@
 // Pure helpers for the Cohorte screen and its app-bar count. One function derives both the
 // rows and the count, so they cannot disagree (FR-9). The order inside a lane is the core's.
+// What one ticket row says by itself is in lib/cohorte-rows, shared with the sessions list.
 
 import {
   COHORTE_LANES,
@@ -12,8 +13,8 @@ import {
 } from '../../../contract/cohorte-tickets';
 import type { ProjectId } from '../../../contract/common';
 import { formatRelativeTime } from '../../../contract/fleet-board';
+import { ticketsInScope } from '../../lib/cohorte-rows';
 import { abbreviate } from '../../lib/path';
-import type { StateKind } from '../../ui/state-kind';
 
 export const LANE_LABELS: Record<CohorteLane, string> = {
   needsYou: 'Needs you',
@@ -55,12 +56,11 @@ export function cohorteList(snapshot: CohorteSnapshot | null, activeProjectId: P
   if (!snapshot?.planned) return { status: 'loading', groups: [], problems: [], waiting: 0, running: 0 };
   const inScope = (id: ProjectId) => activeProjectId === null || id === activeProjectId;
   const projects = snapshot.projects.filter((p) => inScope(p.projectId));
-  const unavailable = new Set(projects.filter((p) => p.read === 'unavailable').map((p) => p.projectId));
   const problems = projects.flatMap(({ projectId, read, problem }): CohorteProjectProblem[] => {
     if (problem) return [{ projectId, problem }];
     return read === 'unavailable' ? [{ projectId, problem: { kind: 'unreadable' } }] : [];
   });
-  const tickets = snapshot.tickets.filter((t) => inScope(t.projectId) && !unavailable.has(t.projectId));
+  const tickets = ticketsInScope(snapshot, activeProjectId);
   const groups = COHORTE_LANES.map((lane) => ({ lane, rows: tickets.filter((t) => t.lane === lane) })).filter((g) => g.rows.length > 0);
 
   // FR-8: a known problem comes before the loader.
@@ -72,11 +72,6 @@ export function cohorteList(snapshot: CohorteSnapshot | null, activeProjectId: P
 
   const count = (lane: CohorteLane) => tickets.filter((t) => t.lane === lane).length;
   return { status, groups, problems, waiting: count('needsYou'), running: count('running') };
-}
-
-/** A ticket id is only unique inside its project. */
-export function isTicket(row: CohorteTicketRow, ref: { projectId: ProjectId; id: string }): boolean {
-  return row.projectId === ref.projectId && row.id === ref.id;
 }
 
 export function waitingLabel(waiting: number): string {
@@ -109,11 +104,6 @@ const FIXED_CHECKPOINTS: Partial<Record<CohorteCheckpoint, string>> = {
 const fixedCheckpoint = (row: CohorteTicketRow): string | undefined =>
   row.checkpoint === undefined ? undefined : FIXED_CHECKPOINTS[row.checkpoint];
 
-/** The tracker key, else the ticket's id (FR-5). */
-export function rowName(row: CohorteTicketRow): string {
-  return row.key || row.id;
-}
-
 /** The coloured words of a row's second line: what is asked, the PR, else Cohorte's own word
     unless it only repeats the group's name (FR-6). `null` draws nothing. */
 export function askLabel(row: CohorteTicketRow): string | null {
@@ -135,37 +125,6 @@ export function rowDetail(row: CohorteTicketRow): string | null {
 /** The reason behind fixed words, which the line does not draw. */
 export function askTooltip(row: CohorteTicketRow): string | undefined {
   return fixedCheckpoint(row) === undefined ? undefined : row.detail;
-}
-
-export type CohorteTone = 'attention' | 'danger' | 'running' | 'success' | 'neutral';
-
-export function rowTone(row: CohorteTicketRow): CohorteTone {
-  if (row.ask === 'failed' || row.ask === 'lost') return 'danger';
-  if (row.lane === 'needsYou') return 'attention';
-  if (row.lane === 'readyToMerge') return 'success';
-  return row.lane === 'running' ? 'running' : 'neutral';
-}
-
-const ASK_KINDS: Record<CohorteAsk, StateKind> = {
-  validate: 'pending',
-  checkpoint: 'approval',
-  question: 'question',
-  lead: 'question',
-  failed: 'failed',
-  lost: 'failed',
-};
-
-const LANE_KINDS: Record<CohorteLane, StateKind> = {
-  needsYou: 'approval',
-  running: 'running',
-  readyToMerge: 'done',
-  backlog: 'pending',
-  done: 'done',
-  unknown: 'idle',
-};
-
-export function rowStateKind(row: CohorteTicketRow): StateKind {
-  return row.ask ? ASK_KINDS[row.ask] : LANE_KINDS[row.lane];
 }
 
 /** The row's right-hand figure: how long it has waited, when Cohorte says. */
