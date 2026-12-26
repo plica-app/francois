@@ -6,7 +6,7 @@ branch: feat/say-clearly-why-the-cohorte-view-is-empty-or-stu
 created: 2026-12-26
 migrations: false
 reviewed_base: 3b505dc84102e11ee0ceecc15f75901569a26b94
-reviewed_digest: 3a6503919b7eeebc
+reviewed_digest: 376aa28b70047984
 design_files:
   - https://www.figma.com/design/YEY4c6AiWq1bKYuaju9qdV/?node-id=516-47600
   - https://www.figma.com/design/YEY4c6AiWq1bKYuaju9qdV/?node-id=516-55080
@@ -266,3 +266,11 @@ words, buttons and scope. Cards sit in the list column when nothing is listed, 4
 ### 2026-12-26 — before shipping
 
 - 2026-12-26 — 2 findings, all fixed (process test limits: 10 s stop limit and a 60 s test read timeout, test-only; feature-map wording in `CONVENTIONS.md`)
+
+### 2026-12-26 — PR checks (round 1)
+
+- 2026-12-26 — 1 finding, fixed (Windows CI: the closed-output test case now runs off Windows only; fixed from the CI log, not reproduced here — the next CI run is its proof)
+
+### 2026-12-26 — preflight
+
+- 2026-12-26 — 1 finding, fixed (`cohorte/stream.rs` over the 1000-line cap: command building and its tests moved to `cohorte/command.rs`; `npm run quality`, `npm test` and `cargo test` pass on macOS)

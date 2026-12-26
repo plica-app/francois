@@ -1,7 +1,8 @@
 //! FR-1 and FR-2: which command reads the chosen ticket, and one bounded run of it.
 
+use super::command::cohorte_command;
 use super::detail::{parse_answer, read_detail, Answer, CohorteTicketDetail};
-use super::stream::{cohorte_command, Running};
+use super::stream::Running;
 use super::Hub;
 use crate::ipc::{AppError, ErrorCode};
 use crate::process_util::CommandBuilder;
@@ -144,7 +145,7 @@ mod tests {
         let root = "\\\\wsl$\\Ubuntu\\home\\u\\app";
         assert_eq!(project_argument(root, Some("Ubuntu")), "/home/u/app");
         assert_eq!(project_argument("/w/app", None), "/w/app");
-        let args = crate::cohorte::stream::wsl_args(
+        let args = crate::cohorte::command::wsl_args(
             "Ubuntu",
             None,
             &args(None, "t-1", &project_argument(root, Some("Ubuntu"))),

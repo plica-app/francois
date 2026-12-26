@@ -1,7 +1,8 @@
 //! Fixtures shared by this domain's tests: temp trees and a `sh` stand-in for `cohorte`, run by
 //! `/bin/sh` on Unix and, through a real `cohorte.cmd`, by Git Bash on Windows.
 
-use super::stream::{watch_command_with, Launch, Timing};
+use super::command::watch_command_with;
+use super::stream::{Launch, Timing};
 use super::GroupKey;
 use crate::process_util::CommandBuilder;
 use std::path::PathBuf;

@@ -4,7 +4,8 @@
 use super::elsewhere::Candidate;
 use super::folder::{self, AccountFolder, ProjectInput};
 use super::{
-    read, stream, CohorteEvent, CohorteSnapshot, CohorteTicketDetail, GroupKey, Hub, Member,
+    command, read, stream, CohorteEvent, CohorteSnapshot, CohorteTicketDetail, GroupKey, Hub,
+    Member,
 };
 use crate::ipc::{err, ok, ErrorCode, IpcResult};
 use std::collections::BTreeMap;
@@ -128,7 +129,7 @@ pub fn start(app: &AppHandle) {
     let hub = Hub::new(
         Box::new(|key| {
             let key = key.clone();
-            Arc::new(move || stream::watch_command(&key))
+            Arc::new(move || command::watch_command(&key))
         }),
         Box::new(move |snapshot| {
             let _ = events.emit(

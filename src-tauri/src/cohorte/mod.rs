@@ -5,6 +5,7 @@
 //!  * detail   — its answer, as the contract's types.
 //!  * flow     — the steps and where the ticket stands.
 //!  * folder   — which projects use Cohorte, which folder, grouping (FR-1..FR-3).
+//!  * command  — the argv and environment of every `cohorte` run (FR-2, FR-3).
 //!  * stream   — one worker per group, its processes and retries (FR-3..FR-6).
 //!  * document — the `hello` line (FR-4).
 //!  * lane     — lanes, order, sanitizing (FR-7, FR-8, FR-11).
@@ -12,6 +13,7 @@
 //!  * elsewhere — the other account that keeps a project's tickets.
 //!  * commands — the Tauri surface and the app wiring.
 
+mod command;
 mod commands;
 mod detail;
 mod document;
