@@ -2,19 +2,50 @@
 // by demo.ts, so it is dropped from a normal build with the rest of the fake fleet.
 
 import type {
+  CohorteActRequest,
+  CohorteActResponse,
+  CohorteAction,
   CohorteFlowLine,
   CohorteLineId,
   CohorteSnapshot,
   CohorteTicketDetail,
   CohorteTicketResponse,
+  CohorteTicketRow,
 } from '../../contract/cohorte-tickets';
 import { PROJECT_INFRA, PROJECT_LEDGER, PROJECT_ORBIT, T0 } from './fixtures';
 
 const HOUR = 3_600_000;
 const MINUTE = 60_000;
 
+/** Where the demo's actions have left a ticket. */
+type Acted = 'taken' | 'pausing' | 'held' | 'stopped';
+
+export interface CohorteDemoState {
+  /** Bumped by every action, as a project's revision is. */
+  revision: number;
+  tickets: Record<string, Acted>;
+}
+
+export const cohorteDemoState = (): CohorteDemoState => ({ revision: 0, tickets: {} });
+
+/** What an action leaves behind: the ticket's row in the list. */
+function actedRow(row: CohorteTicketRow, acted: Acted | undefined): CohorteTicketRow {
+  if (acted === 'taken') return { ...row, lane: 'running', state: 'autopilot' };
+  if (acted === 'stopped') return { ...row, lane: 'needsYou', ask: 'checkpoint', checkpoint: 2, state: 'cp2', detail: 'Stopped from the view' };
+  return row;
+}
+
 /** A function, not a constant: nothing here may run at module scope (see demo.ts). */
-export function cohorteSnapshot(): CohorteSnapshot {
+export function cohorteSnapshot(state: CohorteDemoState = cohorteDemoState()): CohorteSnapshot {
+  const base = demoSnapshot();
+  return {
+    ...base,
+    projects: base.projects.map((p) => (p.read === 'ready' ? { ...p, revision: p.revision + state.revision } : p)),
+    tickets: base.tickets.map((t) => actedRow(t, state.tickets[t.id])),
+  };
+}
+
+function demoSnapshot(): CohorteSnapshot {
   return {
     planned: true,
     projects: [
@@ -80,7 +111,7 @@ const PLAN: NonNullable<CohorteTicketDetail['plan']> = {
   questions: ['Should the old event names stay for one release?'],
 };
 
-type Ticket = Omit<CohorteTicketDetail, 'id' | 'projectId' | 'title' | 'state'>;
+type Ticket = Omit<CohorteTicketDetail, 'id' | 'projectId' | 'title' | 'state' | 'actions' | 'pending'>;
 
 /** A taken ticket, with what Cohorte publishes once it has a branch. */
 const taken = (id: string, costUsd: number): Partial<Ticket> => ({
@@ -176,6 +207,7 @@ function tickets(): Record<string, Ticket> {
     }),
     'dark-invoices': base('Invoices stay white in the dark theme.', [], {
       need: undefined,
+      dependsOn: ['virtual-roster'],
       flow: STEPS.map((id): CohorteFlowLine => ({ id, state: id === 'ticket' ? 'done' : 'todo' })),
       current: 'plan',
     }),
@@ -193,11 +225,53 @@ function tickets(): Record<string, Ticket> {
   };
 }
 
+/** What the core would offer on this ticket (FR-1), for the two the demo can act on. */
+function offered(row: CohorteTicketRow, acted: Acted | undefined): Pick<CohorteTicketDetail, 'actions' | 'pending'> {
+  if (row.lane === 'backlog' && row.state === 'backlog') return { actions: ['take'] };
+  if (row.id !== 'virtual-roster' || row.lane !== 'running') return { actions: [] };
+  return acted === 'pausing' ? { actions: ['resume', 'stop'], pending: 'pause' } : { actions: ['pause', 'stop'] };
+}
+
+/** The flow an action leaves behind. */
+function actedTicket(ticket: Ticket, acted: Acted | undefined): Ticket {
+  if (acted === 'taken') {
+    return { ...ticket, flow: flow({ id: 'plan', state: 'running', model: 'opus', startedAt: T0 - MINUTE }), current: 'plan' };
+  }
+  if (acted === 'stopped') {
+    const held = (l: CohorteFlowLine): CohorteFlowLine[] =>
+      l.id === 'review' ? [{ ...l, state: 'done' }, { id: 'checkpoint2', state: 'waiting' }] : [l];
+    return {
+      ...ticket,
+      flow: ticket.flow.flatMap(held),
+      current: 'checkpoint2',
+      ask: { kind: 'checkpoint', checkpoint: 2, line: 'checkpoint2', reason: 'Stopped from the view', since: T0, questions: [] },
+    };
+  }
+  return ticket;
+}
+
 /** One detail per ticket of the list; newer-cohorte cannot be read. */
-export function cohorteDetail(projectId: string, id: string): CohorteTicketResponse {
-  const row = cohorteSnapshot().tickets.find((t) => t.projectId === projectId && t.id === id);
+export function cohorteDetail(projectId: string, id: string, state: CohorteDemoState = cohorteDemoState()): CohorteTicketResponse {
+  const row = cohorteSnapshot(state).tickets.find((t) => t.projectId === projectId && t.id === id);
   if (!row) return { ok: false, error: { code: 'INVALID_INPUT', message: 'No such ticket.' } };
   const ticket = tickets()[id];
   if (!ticket) return { ok: false, error: { code: 'COHORTE_READ_FAILED', message: 'Cohorte answered with another schema.' } };
-  return { ok: true, data: { id, projectId, title: row.title, state: row.state, key: row.key, ...ticket } };
+  const acted = state.tickets[id];
+  return {
+    ok: true,
+    data: { id, projectId, title: row.title, state: row.state, key: row.key, ...actedTicket(ticket, acted), ...offered(row, acted) },
+  };
+}
+
+const AFTER: Record<CohorteAction, Acted> = { take: 'taken', pause: 'pausing', resume: 'held', stop: 'stopped' };
+
+/** The four actions, without Cohorte: only what the ticket offers moves it. */
+export function cohorteAct(state: CohorteDemoState, { projectId, id, action }: CohorteActRequest): CohorteActResponse {
+  const detail = cohorteDetail(projectId, id, state);
+  if (!detail.ok || !detail.data.actions.includes(action)) {
+    return { ok: false, error: { code: 'COHORTE_ACTION_FAILED', message: 'The ticket has moved on. Nothing was done.' } };
+  }
+  state.tickets[id] = AFTER[action];
+  state.revision += 1;
+  return { ok: true, data: null };
 }

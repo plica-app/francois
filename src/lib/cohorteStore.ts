@@ -3,10 +3,34 @@
 // persisted.
 
 import { create } from 'zustand';
-import type { CohorteSnapshot, CohorteTicketDetail, CohorteTicketRequest } from '../../contract/cohorte-tickets';
-import { cohorteCheck, cohorteTicket, cohorteTickets, onCohorteEvent } from './api';
+import type { CohorteAction, CohorteSnapshot, CohorteTicketDetail, CohorteTicketRequest } from '../../contract/cohorte-tickets';
+import { cohorteAct, cohorteCheck, cohorteTicket, cohorteTickets, onCohorteEvent } from './api';
+import { lateResume } from './cohorte-late-resume';
+
+/** Why the last action on a ticket did not go through, as the core said it. */
+export interface CohorteFailure {
+  action: CohorteAction;
+  code: string;
+  message: string;
+}
+
+const NOT_CONFIRMED = 'Cohorte did not confirm. The ticket shows what it reports.';
+
+export const ticketKey = ({ projectId, id }: CohorteTicketRequest): string => `${projectId}\u0000${id}`;
+
+const without = <T>(record: Record<string, T>, key: string): Record<string, T> => {
+  const rest = { ...record };
+  delete rest[key];
+  return rest;
+};
 
 interface CohorteState {
+  /** The actions in flight, by `ticketKey`. */
+  acting: Record<string, CohorteAction>;
+  /** The last failure of each ticket, by `ticketKey`. */
+  failures: Record<string, CohorteFailure>;
+  /** *Stop now* was clicked once on the chosen ticket (FR-7). */
+  confirming: boolean;
   /** `null` until the first read or event lands. */
   snapshot: CohorteSnapshot | null;
   /** Why the first read failed; cleared by the next event. */
@@ -23,6 +47,9 @@ interface CohorteState {
 }
 
 export const useCohorteStore = create<CohorteState>(() => ({
+  acting: {},
+  failures: {},
+  confirming: false,
   snapshot: null,
   error: null,
   chosen: null,
@@ -68,19 +95,41 @@ let readAt: number | null = null;
 
 const sameTicket = (a: CohorteTicketRequest | null, b: CohorteTicketRequest) => a?.projectId === b.projectId && a.id === b.id;
 
-/** Reads the chosen ticket if it is on screen, listed, and its project moved since the last read. */
-function sync(): void {
-  const { chosen, snapshot } = useCohorteStore.getState();
-  if (reading || watchers === 0 || chosen === null) return;
-  const project = snapshot?.projects.find((p) => p.projectId === chosen.projectId);
-  if (!project || !snapshot?.tickets.some((t) => sameTicket(chosen, { projectId: t.projectId, id: t.id }))) return;
-  if (project.revision === readAt) return;
-  readAt = project.revision;
-  reading = true;
-  void read(chosen);
+/** Waiting for the next read that starts from now on. */
+let afterRead: (() => void)[] = [];
+
+const release = (waiting: (() => void)[]) => waiting.forEach((done) => done());
+
+/** Nothing more will be read for now: whoever waits for it stops waiting. */
+function giveUp(): void {
+  const waiting = afterRead;
+  afterRead = [];
+  release(waiting);
 }
 
-async function read(ticket: CohorteTicketRequest): Promise<void> {
+/** The chosen ticket, when it is on screen and listed. */
+function readable(): { ticket: CohorteTicketRequest; revision: number } | null {
+  const { chosen, snapshot } = useCohorteStore.getState();
+  if (watchers === 0 || chosen === null) return null;
+  const project = snapshot?.projects.find((p) => p.projectId === chosen.projectId);
+  if (!project || !snapshot?.tickets.some((t) => sameTicket(chosen, { projectId: t.projectId, id: t.id }))) return null;
+  return { ticket: chosen, revision: project.revision };
+}
+
+/** Reads the chosen ticket if it is on screen, listed, and its project moved since the last read. */
+function sync(): void {
+  if (reading) return;
+  const target = readable();
+  if (target === null) return giveUp();
+  if (target.revision === readAt) return;
+  readAt = target.revision;
+  reading = true;
+  const waiting = afterRead;
+  afterRead = [];
+  void read(target.ticket, waiting);
+}
+
+async function read(ticket: CohorteTicketRequest, waiting: (() => void)[]): Promise<void> {
   let detail: CohorteTicketDetail | null = null;
   try {
     const r = await cohorteTicket(ticket);
@@ -91,21 +140,88 @@ async function read(ticket: CohorteTicketRequest): Promise<void> {
   reading = false;
   if (sameTicket(useCohorteStore.getState().chosen, ticket)) {
     useCohorteStore.setState(detail === null ? { failed: true } : { detail, failed: false });
+    if (detail !== null && !detail.actions.includes('stop')) useCohorteStore.setState({ confirming: false });
+    forgetMootFailure();
   }
+  release(waiting);
   sync();
 }
+
+/** Resolves once the ticket has been read again, or at once if it will not be now. */
+function readAgain(ticket: CohorteTicketRequest): Promise<void> {
+  if (!sameTicket(useCohorteStore.getState().chosen, ticket)) return Promise.resolve();
+  readAt = null;
+  if (readable() === null) return Promise.resolve();
+  return new Promise((done) => {
+    afterRead.push(done);
+    sync();
+  });
+}
+
+// ---------- acting on it ----------
+
+/**
+ * A late *Keep going* the ticket's last read leaves nothing to say about (FR-10) is forgotten, so
+ * that it cannot come back on a later pause.
+ */
+function forgetMootFailure(): void {
+  const { detail, failed, failures } = useCohorteStore.getState();
+  if (detail === null || failed) return;
+  const key = ticketKey(detail);
+  const failure = failures[key];
+  if (failure && lateResume(failure, detail) === 'gone') useCohorteStore.setState({ failures: without(failures, key) });
+}
+
+/**
+ * One click, one action (FR-6, SEC-5). Only the button changes until Cohorte has answered and the
+ * ticket was read again; a second click meanwhile sends nothing.
+ */
+export async function actOnTicket(ticket: CohorteTicketRequest, action: CohorteAction): Promise<void> {
+  const { projectId, id } = ticket;
+  const key = ticketKey(ticket);
+  if (useCohorteStore.getState().acting[key]) return;
+  useCohorteStore.setState((s) => ({ acting: { ...s.acting, [key]: action }, failures: without(s.failures, key), confirming: false }));
+  let failure: CohorteFailure | null = null;
+  try {
+    const r = await cohorteAct({ projectId, id, action });
+    if (!r.ok) failure = { action, code: r.error.code, message: r.error.message };
+  } catch {
+    failure = { action, code: 'INTERNAL', message: NOT_CONFIRMED };
+  }
+  await readAgain(ticket);
+  useCohorteStore.setState((s) => ({
+    acting: without(s.acting, key),
+    failures: failure ? { ...s.failures, [key]: failure } : s.failures,
+  }));
+  forgetMootFailure();
+}
+
+export const askStop = (): void => useCohorteStore.setState({ confirming: true });
+
+export const cancelStop = (): void => useCohorteStore.setState({ confirming: false });
 
 useCohorteStore.subscribe((s, prev) => {
   if (s.snapshot !== prev.snapshot) sync();
 });
 
 export function chooseTicket({ projectId, id }: CohorteTicketRequest): void {
-  if (sameTicket(useCohorteStore.getState().chosen, { projectId, id })) {
+  const { chosen, failures } = useCohorteStore.getState();
+  if (sameTicket(chosen, { projectId, id })) {
     useCohorteStore.setState({ atList: false, reveal: true });
     return;
   }
   readAt = null;
-  useCohorteStore.setState({ chosen: { projectId, id }, detail: null, failed: false, atList: false, reveal: true });
+  useCohorteStore.setState({
+    chosen: { projectId, id },
+    detail: null,
+    failed: false,
+    atList: false,
+    reveal: true,
+    confirming: false,
+    // A failure leaves with the ticket it was shown on (FR-9).
+    failures: chosen ? without(failures, ticketKey(chosen)) : failures,
+  });
+  giveUp();
   sync();
 }
 
@@ -115,6 +231,7 @@ export function watchTicket(): () => void {
   sync();
   return () => {
     watchers -= 1;
+    if (watchers === 0) giveUp();
   };
 }
 
@@ -124,6 +241,6 @@ export function retryTicket(): void {
   sync();
 }
 
-export const backToTickets = (): void => useCohorteStore.setState({ atList: true });
+export const backToTickets = (): void => useCohorteStore.setState({ atList: true, confirming: false });
 
 export const consumeReveal = (): void => useCohorteStore.setState({ reveal: false });

@@ -1,8 +1,10 @@
-// contract/cohorte-tickets.ts — read-only list of the tickets Cohorte handles.
-// Authored from specs/see-my-cohorte-tickets-and-how-many-wait-for-me.md §5.
+// contract/cohorte-tickets.ts — the tickets Cohorte handles: reading them and acting on them.
+// Authored from specs/see-my-cohorte-tickets-and-how-many-wait-for-me.md §5 and the specs
+// that amend it, up to take-pause-or-stop-a-ticket-from-the-view.
 // Imports shared vocabulary from common.ts; never redefines it.
 //
 // Physical Tauri binding: francois:cohorte:tickets → command cohorte_tickets;
+// francois:cohorte:act → command cohorte_act;
 // francois:cohorte:event → event francois://cohorte/event.
 
 import type { AccountId, ProjectId, Result } from './common';
@@ -205,7 +207,43 @@ export interface CohorteTicketDetail {
   current?: CohorteLineId;
   ask?: CohorteTicketAsk;
   plan?: CohortePlan;
+  /** What Cohorte's answer allows now, in the order of CohorteAction. [] when nothing. Decided by the core. */
+  actions: CohorteAction[];
+  /** Asked of Cohorte, not applied yet. */
+  pending?: 'pause' | 'stop';
 }
+
+// ---------- acting on a ticket (specs/take-pause-or-stop-a-ticket-from-the-view.md §5) ----------
+
+/** What the user can ask of a ticket. `resume` only withdraws a pause that is still pending. */
+export type CohorteAction = 'take' | 'pause' | 'resume' | 'stop';
+
+// francois:cohorte:act — runs one action. Resolves when Cohorte has answered (≤ 60 s).
+//   invoke('cohorte_act', payload) → Promise<Result<null>>
+export interface CohorteActRequest {
+  projectId: ProjectId;
+  id: string;
+  action: CohorteAction;
+}
+
+/**
+ * ok: Cohorte accepted; the new state is read from Cohorte, never from this answer. ok:false codes:
+ * 'INVALID_INPUT' (no such ticket in the last known state) ·
+ * 'COHORTE_REFUSED' (Cohorte said no; message: its words, sanitized, line breaks kept, ≤ 1000) ·
+ * 'COHORTE_ACTION_FAILED' (not possible any more, already acting on it, did not start, no answer in time,
+ * unreadable; message: one plain sentence, spec §8) ·
+ * 'COHORTE_READ_FAILED' (the read before the action failed, nothing was asked) · 'INTERNAL'.
+ *
+ * The sentences of spec §8, carried in `message` by the core for 'COHORTE_ACTION_FAILED' and
+ * 'COHORTE_READ_FAILED', shown as is by the frontend (which alone adds "Cohorte refused:" to a refusal):
+ *   not possible any more → "The ticket has moved on. Nothing was done."
+ *   already acting        → "Another action is running on this ticket."
+ *   did not start         → "Cohorte did not start. Nothing was done."
+ *   no answer, unreadable → "Cohorte did not confirm. The ticket shows what it reports."
+ *   take that ended at once (`detached: null`) → "Cohorte stopped right after it started. The ticket shows what it reports."
+ *   read failed           → "Could not read this ticket. Nothing was done."
+ */
+export type CohorteActResponse = Result<null>;
 
 // francois:cohorte:ticket — reads one ticket now (one short process, ≤ 10 s).
 //   invoke('cohorte_ticket', payload) → Promise<Result<CohorteTicketDetail>>

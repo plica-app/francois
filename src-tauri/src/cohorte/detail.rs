@@ -1,5 +1,6 @@
 //! The contract's one-ticket types, and one `cohorte` answer read into them (FR-8, FR-9).
 
+use super::act::{CohorteAction, CohortePending};
 use super::flow::{self, Approval, Published, Run};
 use super::lane::{classify, millis, sanitize, sanitize_lines, Facts};
 use super::CohorteAsk;
@@ -180,6 +181,9 @@ pub struct CohorteTicketDetail {
     pub ask: Option<CohorteTicketAsk>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plan: Option<CohortePlan>,
+    pub actions: Vec<CohorteAction>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pending: Option<CohortePending>,
 }
 
 /// The two answers FR-1 reads.
@@ -343,6 +347,36 @@ fn pull_request(value: &Value) -> Option<CohortePullRequest> {
     })
 }
 
+/// FR-1 of take-pause-or-stop: what this answer allows now, and what was asked of Cohorte and is
+/// not applied yet. `held`: an epic, or a ticket that asks something.
+fn offered(value: &Value, held: bool) -> (Vec<CohorteAction>, Option<CohortePending>) {
+    use CohorteAction::{Pause, Resume, Stop, Take};
+    let nothing = (Vec::new(), None);
+    let feature = &value["feature"];
+    if held {
+        return nothing;
+    }
+    if !feature.is_object() {
+        return match value["ticket"]["status"].as_str() {
+            Some("backlog") => (vec![Take], None),
+            _ => nothing,
+        };
+    }
+    if feature["phase"].as_str() != Some("autopilot") {
+        return nothing;
+    }
+    // No key at all: a Cohorte that has no such action.
+    match value.get("control") {
+        Some(Value::Null) => (vec![Pause, Stop], None),
+        Some(control) => match control["action"].as_str() {
+            Some("pause") => (vec![Resume, Stop], Some(CohortePending::Pause)),
+            Some("cancel") => (Vec::new(), Some(CohortePending::Stop)),
+            _ => nothing,
+        },
+        None => nothing,
+    }
+}
+
 /// The answer's own `lost` wait: its words and date.
 fn lost_wait(waiting: &Value) -> (Option<String>, Option<u64>) {
     let Some(wait) = items(waiting).find(|w| w["kind"].as_str() == Some("lost")) else {
@@ -425,6 +459,7 @@ pub(super) fn read_detail(
         }
     });
     let flow = flow::flow(&published, Some(flow::state_in_hand(&facts)));
+    let (actions, pending) = offered(value, facts.kind == Some("epic") || ask.is_some());
 
     let id = sanitize(id, MAX_FACT);
     let fact = |name: &str| word(&ticket[name], MAX_FACT);
@@ -456,6 +491,8 @@ pub(super) fn read_detail(
         current,
         ask,
         plan: plan(&feature["plan"]),
+        actions,
+        pending,
     }
 }
 
@@ -686,6 +723,78 @@ mod tests {
         // A finished ticket is never lost.
         let d = read_detail(&value(MERGED), "p1", "add-login", true);
         assert_eq!(d.ask, None);
+    }
+
+    const PAUSE_PENDING: &str = include_str!("fixtures/v1.0.1/status-pause-pending.json");
+    const NO_CONTROL: &str = include_str!("fixtures/v1.0.1/status-no-control.json");
+
+    fn offered_by(answer: &Value) -> (Vec<CohorteAction>, Option<CohortePending>) {
+        let d = read_detail(answer, "p1", "remind-patients", false);
+        (d.actions, d.pending)
+    }
+
+    #[test]
+    fn a_backlog_ticket_nobody_took_can_be_taken() {
+        let mut backlog = value(SHOW);
+        backlog["ticket"]["status"] = json!("backlog");
+        assert_eq!(offered_by(&backlog), (vec![CohorteAction::Take], None));
+        for status in ["discussion", "validate", "done", "building"] {
+            backlog["ticket"]["status"] = json!(status);
+            assert_eq!(offered_by(&backlog), (vec![], None), "{status}");
+        }
+        // An epic is never taken from here.
+        backlog["ticket"]["status"] = json!("backlog");
+        backlog["ticket"]["type"] = json!("epic");
+        assert_eq!(offered_by(&backlog), (vec![], None));
+    }
+
+    #[test]
+    fn a_running_autopilot_offers_what_its_control_allows() {
+        use CohorteAction::{Pause, Resume, Stop};
+        let none = (vec![], None);
+        assert_eq!(offered_by(&value(NO_CONTROL)), (vec![Pause, Stop], None));
+        assert_eq!(
+            offered_by(&value(PAUSE_PENDING)),
+            (vec![Resume, Stop], Some(CohortePending::Pause))
+        );
+
+        let mut answer = value(NO_CONTROL);
+        answer["control"] = json!({"action": "cancel"});
+        assert_eq!(offered_by(&answer), (vec![], Some(CohortePending::Stop)));
+        for control in [json!({"action": "dance"}), json!({}), json!("pause")] {
+            answer["control"] = control;
+            assert_eq!(offered_by(&answer), none, "{}", answer["control"]);
+        }
+        // A Cohorte with no such action publishes no key at all.
+        answer.as_object_mut().unwrap().remove("control");
+        assert_eq!(offered_by(&answer), none);
+        // Any other phase.
+        let mut answer = value(NO_CONTROL);
+        answer["feature"]["phase"] = json!("ship");
+        assert_eq!(offered_by(&answer), none);
+    }
+
+    #[test]
+    fn a_ticket_that_asks_something_offers_nothing() {
+        for text in [CP1, CP2, QUESTION, LOST, MERGED] {
+            assert_eq!(offered_by(&value(text)), (vec![], None));
+        }
+        let pending = read_detail(&value(PAUSE_PENDING), "p1", "remind-patients", true);
+        assert!(pending.ask.is_some());
+        assert_eq!((pending.actions, pending.pending), (vec![], None));
+        let mut epic = value(NO_CONTROL);
+        epic["ticket"]["type"] = json!("epic");
+        assert_eq!(offered_by(&epic), (vec![], None));
+    }
+
+    #[test]
+    fn actions_and_pending_serialize_to_the_contract_shape() {
+        let json = serde_json::to_value(detail(PAUSE_PENDING)).unwrap();
+        assert_eq!(json["actions"], json!(["resume", "stop"]));
+        assert_eq!(json["pending"], "pause");
+        let json = serde_json::to_value(detail(CP1)).unwrap();
+        assert_eq!(json["actions"], json!([]));
+        assert!(json.get("pending").is_none());
     }
 
     #[test]

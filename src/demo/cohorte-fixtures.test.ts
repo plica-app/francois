@@ -1,5 +1,43 @@
 import { describe, expect, it } from 'vitest';
-import { cohorteDetail, cohorteSnapshot } from './cohorte-fixtures';
+import { PROJECT_ORBIT } from './fixtures';
+import { cohorteAct, cohorteDemoState, cohorteDetail, cohorteSnapshot } from './cohorte-fixtures';
+
+describe('demo actions', () => {
+  const ask = (state: ReturnType<typeof cohorteDemoState>, id: string) => {
+    const r = cohorteDetail(PROJECT_ORBIT, id, state);
+    if (!r.ok) throw new Error(`no detail for ${id}`);
+    return r.data;
+  };
+  const act = (state: ReturnType<typeof cohorteDemoState>, id: string, action: 'take' | 'pause' | 'resume' | 'stop') =>
+    cohorteAct(state, { projectId: PROJECT_ORBIT, id, action });
+
+  it('pauses, keeps going and stops the running ticket, moving the project’s revision', () => {
+    const state = cohorteDemoState();
+    expect(ask(state, 'virtual-roster').actions).toEqual(['pause', 'stop']);
+    expect(act(state, 'virtual-roster', 'pause').ok).toBe(true);
+    expect(ask(state, 'virtual-roster')).toMatchObject({ actions: ['resume', 'stop'], pending: 'pause' });
+    expect(cohorteSnapshot(state).projects[0].revision).toBe(2);
+    expect(act(state, 'virtual-roster', 'resume').ok).toBe(true);
+    expect(ask(state, 'virtual-roster').pending).toBeUndefined();
+    expect(act(state, 'virtual-roster', 'stop').ok).toBe(true);
+    expect(ask(state, 'virtual-roster')).toMatchObject({ actions: [], ask: { kind: 'checkpoint', checkpoint: 2 } });
+    expect(cohorteSnapshot(state).tickets.find((t) => t.id === 'virtual-roster')).toMatchObject({ lane: 'needsYou', checkpoint: 2 });
+  });
+
+  it('takes the backlog ticket, which then runs', () => {
+    const state = cohorteDemoState();
+    expect(ask(state, 'dark-invoices')).toMatchObject({ actions: ['take'], dependsOn: ['virtual-roster'] });
+    expect(act(state, 'dark-invoices', 'take').ok).toBe(true);
+    expect(ask(state, 'dark-invoices')).toMatchObject({ actions: [], state: 'autopilot', current: 'plan' });
+    expect(cohorteSnapshot(state).tickets.find((t) => t.id === 'dark-invoices')?.lane).toBe('running');
+  });
+
+  it('runs nothing the ticket does not offer', () => {
+    const state = cohorteDemoState();
+    expect(act(state, 'virtual-roster', 'take')).toMatchObject({ ok: false, error: { code: 'COHORTE_ACTION_FAILED' } });
+    expect(state.revision).toBe(0);
+  });
+});
 
 const STEPS = ['ticket', 'plan', 'build', 'review', 'verify', 'ship', 'merge'];
 /** The one ticket whose read fails in the demo. */

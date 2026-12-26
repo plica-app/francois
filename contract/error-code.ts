@@ -148,4 +148,6 @@ export type ErrorCode =
   | 'JIRA_WRITE_FAILED' // jira-tickets: detail: { kind, message }
   | 'JIRA_OUTPUT_INVALID' // jira-tickets: a response over 4 MiB, or missing a required field
   | 'JIRA_CONNECTION_NOT_FOUND' // jira-multi-account: no such Jira connection (detail: { connectionId, jiraProjectKey? })
-  | 'COHORTE_READ_FAILED'; // see-where-a-ticket-stands-and-what-it-asks-of-me: reading one ticket did not start, timed out, exited non-zero, was too large, unreadable, or of another schema major
+  | 'COHORTE_READ_FAILED' // see-where-a-ticket-stands-and-what-it-asks-of-me: reading one ticket did not start, timed out, exited non-zero, was too large, unreadable, or of another schema major
+  | 'COHORTE_REFUSED' // take-pause-or-stop-a-ticket-from-the-view: Cohorte said no (message: its words)
+  | 'COHORTE_ACTION_FAILED'; // take-pause-or-stop-a-ticket-from-the-view: not possible any more, already acting on it, did not start, no answer in time, or unreadable

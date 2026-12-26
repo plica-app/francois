@@ -1,7 +1,7 @@
 //! Fixtures shared by this domain's tests: temp trees and a `sh` stand-in for `cohorte`, run by
 //! `/bin/sh` on Unix and, through a real `cohorte.cmd`, by Git Bash on Windows.
 
-use super::command::watch_command_with;
+use super::command::{command_with, watch_command_with, Kind};
 use super::stream::{Launch, Timing};
 use super::GroupKey;
 use crate::process_util::CommandBuilder;
@@ -173,6 +173,19 @@ impl FakeCohorte {
         Arc::new(move || watch_command_with(&key, program(&dir).env("COHORTE_RUN_ID", "inherited")))
     }
 
+    /// [`Self::launch_for`] for one run of any kind and argv.
+    pub(super) fn commands(&self) -> impl Fn(Kind, &GroupKey, &[String]) -> CommandBuilder {
+        let dir = self.0.path("");
+        move |kind, key, args| {
+            let native = program(&dir).env("COHORTE_RUN_ID", "inherited");
+            command_with(kind, key, args, native)
+        }
+    }
+
+    pub(super) fn write(&self, name: &str, contents: &str) {
+        self.0.write(name, contents);
+    }
+
     /// The built-in account's watch.
     pub(super) fn launch(&self) -> Launch {
         self.launch_for(&GroupKey::new(None, None))
@@ -262,6 +275,11 @@ impl Proc {
         // SAFETY: signal 0 only tests for existence.
         unsafe { libc::kill(self.0, 0) == 0 }
     }
+
+    fn terminate(&self) {
+        // SAFETY: a plain call on a process this test started.
+        unsafe { libc::kill(self.0, libc::SIGKILL) };
+    }
 }
 
 /// Holds a handle opened while the process runs, so a reused id cannot answer for it.
@@ -273,10 +291,12 @@ pub(super) struct Proc(Option<std::os::windows::io::OwnedHandle>);
 impl Proc {
     pub(super) fn open(pid: u32) -> Self {
         use std::os::windows::io::{FromRawHandle, OwnedHandle};
-        use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE};
+        use windows_sys::Win32::System::Threading::{
+            OpenProcess, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
+        };
         // SAFETY: a plain call; a non-null handle is owned by nothing else.
         unsafe {
-            let handle = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
+            let handle = OpenProcess(PROCESS_SYNCHRONIZE | PROCESS_TERMINATE, 0, pid);
             Proc((!handle.is_null()).then(|| OwnedHandle::from_raw_handle(handle)))
         }
     }
@@ -290,10 +310,25 @@ impl Proc {
             WaitForSingleObject(handle.as_raw_handle(), 0) == WAIT_TIMEOUT
         })
     }
+
+    fn terminate(&self) {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::System::Threading::TerminateProcess;
+        if let Some(handle) = &self.0 {
+            // SAFETY: the handle is open for as long as `self`.
+            unsafe { TerminateProcess(handle.as_raw_handle(), 1) };
+        }
+    }
 }
 
 impl Proc {
     pub(super) fn wait_until_dead(&self) {
         within(DEATH, || !self.alive());
+    }
+
+    /// Ends a process that Francois is meant to leave alone.
+    pub(super) fn kill(&self) {
+        self.terminate();
+        self.wait_until_dead();
     }
 }

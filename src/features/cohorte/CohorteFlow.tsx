@@ -3,7 +3,9 @@
 
 import type { CohortePullRequest, CohorteTicketDetail } from '../../../contract/cohorte-tickets';
 import { StateIcon } from '../../ui/StateIcon';
+import { actionsLine } from './cohorte-actions';
 import { askLine, isLostLine, LINE_NAMES, lineFigure, lineGlyph, lineWords, STATE_LABELS } from './cohorte-flow';
+import CohorteActions from './CohorteActions';
 import CohorteAskBlock from './CohorteAskBlock';
 import './cohorte-detail.css';
 
@@ -30,6 +32,9 @@ function PullRequest({ pr }: { pr: CohortePullRequest }) {
 
 export default function CohorteFlow({ detail, now }: { detail: CohorteTicketDetail; now: number }) {
   const askAt = askLine(detail);
+  const actionsAt = actionsLine(detail);
+  // Cohorte does not always say which line is in hand: the actions then follow the flow.
+  const unplaced = !detail.flow.some((l) => l.id === actionsAt);
   return (
     <>
       {detail.ask && askAt === null && (
@@ -60,10 +65,12 @@ export default function CohorteFlow({ detail, now }: { detail: CohorteTicketDeta
               ) : (
                 current && line.id === 'merge' && detail.pr && <PullRequest pr={detail.pr} />
               )}
+              {line.id === actionsAt && <CohorteActions detail={detail} />}
             </li>
           );
         })}
       </ol>
+      {unplaced && <CohorteActions detail={detail} />}
     </>
   );
 }
