@@ -51,6 +51,11 @@ export function cycleShellId(shells: readonly ShellInfo[], activeId: ShellId | n
   return shells[next].id;
 }
 
+/** `⌘K` / `Ctrl+K`: never a terminal's, it bubbles to the command palette (FR-20). */
+export function isPaletteChord(e: { key: string; ctrlKey: boolean; metaKey: boolean }): boolean {
+  return (e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K');
+}
+
 export type ShellShortcut = 'new' | 'close' | 'next' | 'prev';
 
 /**

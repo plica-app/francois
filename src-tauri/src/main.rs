@@ -231,6 +231,7 @@ fn main() {
             cohorte::cohorte_ticket,
             cohorte::cohorte_act,
             cohorte::cohorte_answer,
+            cohorte::cohorte_decide,
             profiles::profiles_list,
             profiles::profiles_create,
             profiles::profiles_update,

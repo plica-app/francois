@@ -33,6 +33,7 @@ export const TICKET_TITLE_MAX = 80;
 const TICKET_ASK_REASON: Record<Exclude<CohorteAsk, 'checkpoint'>, string> = {
   validate: 'needs your validation',
   question: 'needs an answer',
+  permission: 'an agent asks for a permission',
   lead: 'the lead waits for your reply',
   failed: 'failed',
   lost: 'lost, nobody is driving it',

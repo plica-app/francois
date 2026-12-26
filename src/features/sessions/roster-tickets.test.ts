@@ -32,6 +32,7 @@ describe('ticketLine (FR-6)', () => {
     [{ ask: 'checkpoint', checkpoint: 3 }, 'Cohorte · ready to ship', 'attention'],
     [{ ask: 'checkpoint' }, 'Cohorte · checkpoint', 'attention'],
     [{ ask: 'question' }, 'Cohorte · asks a question', 'attention'],
+    [{ ask: 'permission' }, 'Cohorte · an agent asks for a permission', 'attention'],
     [{ ask: 'lead' }, 'Cohorte · the lead waits for your reply', 'attention'],
     [{ ask: 'failed' }, 'Cohorte · failed', 'danger'],
     [{ ask: 'lost' }, 'Cohorte · lost, nobody is driving it', 'danger'],

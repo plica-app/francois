@@ -90,6 +90,9 @@ There are no accounts, roles or permissions inside Francois: it is a single-pers
 - Pause a running Cohorte ticket when its current stage ends, and change your mind while the pause is pending.
 - Stop a running Cohorte ticket at once, after a confirmation.
 - Read why a Cohorte ticket cannot be taken, paused or stopped.
+- Validate, reject, ship, merge, defer, reframe, abandon or take over a Cohorte ticket from its page, by typing the decision in a terminal that opens there.
+- Answer the question a Cohorte step asks in that same terminal.
+- See that an agent of a Cohorte ticket asks for a permission, and go to the terminal where it is answered.
 - Approve a Cohorte ticket's plan, or reply to the lead to change it, in your own words, without a terminal.
 - Read the questions the lead asks when it waits for you, and reply in your own words.
 - At checkpoint 2, tell a Cohorte ticket to continue, or what to correct, in your own words.
@@ -114,6 +117,7 @@ There are no accounts, roles or permissions inside Francois: it is a single-pers
 - **The user decides.** An orchestrator never answers an approval for one of its sessions, and never merges.
 - An orchestrator's plan needs approval before sessions start, unless the user turned that off.
 - Orchestration is one level deep: child sessions cannot start their own.
+- Francois never confirms a Cohorte decision by itself: nothing is confirmed until the user types it.
 - Francois writes to Jira in four ways only — move at start, move at hand-back, comment, log time — always as the user, each can be switched off.
 - It never guesses a Jira status, never creates or edits a ticket, and lists at most 50 tickets per query.
 - A Jira ticket is always read and written with its own account, never another one.

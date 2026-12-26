@@ -7,6 +7,7 @@ import type {
   CohorteAction,
   CohorteAnswerRequest,
   CohorteAnswerResponse,
+  CohorteDecision,
   CohorteFlowLine,
   CohorteLeadAsk,
   CohorteLineId,
@@ -66,6 +67,7 @@ function demoSnapshot(): CohorteSnapshot {
       { id: 'freeze-contract', key: 'ORB-418', projectId: PROJECT_ORBIT, title: 'Freeze the session contract', lane: 'needsYou', ask: 'checkpoint', checkpoint: 1, state: 'cp1', detail: 'The plan is ready to approve', waitingSince: T0 - 2 * HOUR },
       { id: 'reconcile-the-supplier-invoices-imported-twice', projectId: PROJECT_LEDGER, title: 'Reconcile invoices imported twice', lane: 'needsYou', ask: 'checkpoint', checkpoint: 2, state: 'cp2', detail: 'The review does not converge: the same finding comes back', waitingSince: T0 - 90 * 60_000 },
       { id: 'public-api-limit', key: 'ORB-420', projectId: PROJECT_ORBIT, title: 'Rate limit the public API', lane: 'needsYou', ask: 'checkpoint', checkpoint: 3, state: 'cp3', detail: 'Ready to ship', waitingSince: T0 - HOUR },
+      { id: 'audit-export', key: 'ORB-425', projectId: PROJECT_ORBIT, title: 'Export the audit log', lane: 'needsYou', ask: 'permission', state: 'autopilot', waitingSince: T0 - 4 * MINUTE },
       { id: 'export-timezones', key: 'ORB-424', projectId: PROJECT_ORBIT, title: 'Show times in the patient’s zone', lane: 'needsYou', ask: 'lead', state: 'framing', waitingSince: T0 - 40 * MINUTE },
       { id: 'audit-retention', key: 'ORB-426', projectId: PROJECT_ORBIT, title: 'Keep audit entries for a year', lane: 'needsYou', ask: 'lead', state: 'framing', waitingSince: T0 - 30 * MINUTE },
       { id: 'sync-calendar', key: 'ORB-428', projectId: PROJECT_ORBIT, title: 'Sync the practitioners’ calendar', lane: 'needsYou', ask: 'lead', state: 'framing', waitingSince: T0 - 20 * MINUTE },
@@ -120,7 +122,19 @@ const PLAN: NonNullable<CohorteTicketDetail['plan']> = {
   questions: ['Should the old event names stay for one release?'],
 };
 
-type Ticket = Omit<CohorteTicketDetail, 'id' | 'projectId' | 'title' | 'state' | 'actions' | 'pending'>;
+type Ticket = Omit<CohorteTicketDetail, 'id' | 'projectId' | 'title' | 'state' | 'actions' | 'pending' | 'decisions'>;
+
+/** What each sample ticket lets a person decide; none listed: nothing. */
+const DECISIONS: Record<string, CohorteDecision[]> = {
+  'sms-provider': ['takeOver'],
+  'round-currency': ['answer'],
+  'audit-export': ['answer'],
+  'freeze-contract': ['abandon'],
+  'public-api-limit': ['ship', 'abandon'],
+  'reconcile-the-supplier-invoices-imported-twice': ['reframe', 'defer', 'abandon'],
+  'csv-export': ['validate', 'reject'],
+  'manual-entry-audit': ['merge'],
+};
 
 /** A taken ticket, with what Cohorte publishes once it has a branch. */
 const taken = (id: string, costUsd: number): Partial<Ticket> => ({
@@ -206,6 +220,12 @@ function tickets(): Record<string, Ticket> {
       ),
       current: 'checkpoint2',
       ask: { kind: 'checkpoint', checkpoint: 2, line: 'checkpoint2', reason: 'The review does not converge: the same finding comes back', since: T0 - 90 * MINUTE, questions: [], answers: ['correct', 'continue'] },
+    }),
+    'audit-export': base('The auditors want the log as a file.', ['The log downloads as CSV'], {
+      ...taken('audit-export', 0.9),
+      flow: flow({ id: 'build', state: 'waiting', costUsd: 0.4 }, 'go'),
+      current: 'build',
+      ask: { kind: 'permission', line: 'build', reason: 'git push origin feat/audit-export', since: T0 - 4 * MINUTE, questions: [], answers: [] },
     }),
     'csv-export': base('The accountant wants the ledger in a spreadsheet.', ['One CSV per month'], {
       flow: flow({ id: 'ticket', state: 'waiting' }),
@@ -295,9 +315,10 @@ export function cohorteDetail(projectId: string, id: string, state: CohorteDemoS
   const ticket = tickets()[id];
   if (!ticket) return { ok: false, error: { code: 'COHORTE_READ_FAILED', message: 'Cohorte answered with another schema.' } };
   const acted = state.tickets[id];
+  const decisions = acted === 'answered' ? [] : (DECISIONS[id] ?? []);
   return {
     ok: true,
-    data: { id, projectId, title: row.title, state: row.state, key: row.key, ...actedTicket(ticket, acted), ...offered(row, acted) },
+    data: { id, projectId, title: row.title, state: row.state, key: row.key, decisions, ...actedTicket(ticket, acted), ...offered(row, acted) },
   };
 }
 

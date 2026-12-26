@@ -1,6 +1,7 @@
 //! FR-1 and FR-2: which command reads the chosen ticket, and one bounded run of it.
 
 use super::command::{self, Kind};
+use super::decide::{situation, Found};
 use super::detail::{parse_answer, read_detail, Answer, CohorteTicketDetail};
 use super::stream::Running;
 use super::{GroupKey, Hub, Located};
@@ -23,7 +24,7 @@ const LIMITS: Limits = Limits {
 };
 
 /// An id that reads neither as an option nor as a path.
-fn valid_id(id: &str) -> bool {
+pub(super) fn valid_id(id: &str) -> bool {
     id.bytes().next().is_some_and(|b| b.is_ascii_alphanumeric())
         && id
             .bytes()
@@ -31,7 +32,7 @@ fn valid_id(id: &str) -> bool {
 }
 
 /// Inside a distro the root is given in its own dialect.
-fn project_argument(root: &str, distro: Option<&str>) -> String {
+pub(super) fn project_argument(root: &str, distro: Option<&str>) -> String {
     distro
         .and_then(|_| crate::wsl::wsl_unc_to_linux(root))
         .map_or_else(|| root.to_string(), |(_, linux)| linux)
@@ -119,12 +120,28 @@ pub(super) fn ticket(
     project_id: &str,
     id: &str,
 ) -> Result<CohorteTicketDetail, AppError> {
-    read_found(
-        &find(hub, project_id, id)?,
-        project_id,
-        id,
-        &command::command,
-    )
+    reading(hub, project_id, id).map(|(_, detail)| detail)
+}
+
+/// One read of a ticket, with where its commands run. The hub is only locked to find the ticket.
+pub(super) fn reading(
+    hub: &Hub,
+    project_id: &str,
+    id: &str,
+) -> Result<(Found, CohorteTicketDetail), AppError> {
+    let found = find(hub, project_id, id)?;
+    let (value, detail) = answer_of(&found, project_id, id, &command::command)?;
+    Ok((found_of(found, &value), detail))
+}
+
+/// Where the ticket's commands run, with what its answer says of a detached run.
+fn found_of(located: Located, value: &serde_json::Value) -> Found {
+    Found {
+        drive_running: situation(value, located.lost).drive_running,
+        key: located.key,
+        root: located.root,
+        feature: located.feature_id,
+    }
 }
 
 /// One run that reads a ticket [`find`] returned.
@@ -134,6 +151,16 @@ pub(super) fn read_found(
     id: &str,
     commands: Commands,
 ) -> Result<CohorteTicketDetail, AppError> {
+    answer_of(found, project_id, id, commands).map(|(_, detail)| detail)
+}
+
+/// That run's answer, as Cohorte gave it and as the detail read from it.
+fn answer_of(
+    found: &Located,
+    project_id: &str,
+    id: &str,
+    commands: Commands,
+) -> Result<(serde_json::Value, CohorteTicketDetail), AppError> {
     let answer = match found.feature_id {
         Some(_) => Answer::Autopilot,
         None => Answer::Ticket,
@@ -142,7 +169,8 @@ pub(super) fn read_found(
     let out = run(commands(Kind::Read, &found.key, &args), LIMITS)?;
     let value =
         parse_answer(&out, answer).ok_or_else(|| failed("Cohorte's answer is unreadable"))?;
-    Ok(read_detail(&value, project_id, id, found.lost))
+    let detail = read_detail(&value, project_id, id, found.lost);
+    Ok((value, detail))
 }
 
 #[cfg(test)]
@@ -166,6 +194,31 @@ mod tests {
             args(None, "t-1", "/w/app"),
             ["ticket", "show", "t-1", "--json", "--project", "/w/app"]
         );
+    }
+
+    #[test]
+    fn an_answer_says_whether_a_detached_run_is_driving_the_ticket() {
+        let found = |value: serde_json::Value| {
+            let located = Located {
+                key: GroupKey::new(None, None),
+                root: "/w/app".into(),
+                feature_id: Some("f-1".into()),
+                lost: false,
+            };
+            found_of(located, &value)
+        };
+        let running = found(serde_json::json!({ "drive": { "running": true } }));
+        assert!(running.drive_running);
+        assert_eq!(
+            (running.root.as_str(), running.feature.as_deref()),
+            ("/w/app", Some("f-1"))
+        );
+        for value in [
+            serde_json::json!({ "drive": { "running": false } }),
+            serde_json::json!({ "drive": null }),
+        ] {
+            assert!(!found(value.clone()).drive_running, "{value}");
+        }
     }
 
     #[test]

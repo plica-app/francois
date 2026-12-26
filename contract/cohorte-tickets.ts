@@ -1,20 +1,26 @@
 // contract/cohorte-tickets.ts — the tickets Cohorte handles: reading them and acting on them.
 // Authored from specs/see-my-cohorte-tickets-and-how-many-wait-for-me.md §5 and the specs
-// that amend it, up to approve-a-plan-reply-to-the-lead-and-answer-chec.
+// that amend it, up to approve-a-plan-reply-to-the-lead-and-answer-chec and
+// type-my-own-decisions-in-a-terminal-inside-the-v.
 // Imports shared vocabulary from common.ts; never redefines it.
 //
 // Physical Tauri binding: francois:cohorte:tickets → command cohorte_tickets;
 // francois:cohorte:act → command cohorte_act; francois:cohorte:answer → command cohorte_answer;
+// francois:cohorte:decide → command cohorte_decide;
 // francois:cohorte:event → event francois://cohorte/event.
 
 import type { AccountId, ProjectId, Result } from './common';
+import type { ShellId } from './shell-terminal';
 
 /** Display order. `unknown` comes last and is never counted. */
 export const COHORTE_LANES = ['needsYou', 'running', 'readyToMerge', 'backlog', 'done', 'unknown'] as const;
 export type CohorteLane = (typeof COHORTE_LANES)[number];
 
-/** What a `needsYou` ticket asks. `lost`: the process driving it is gone (only Cohorte says so). */
-export type CohorteAsk = 'validate' | 'checkpoint' | 'question' | 'lead' | 'failed' | 'lost';
+/**
+ * What a `needsYou` ticket asks. `permission`: an agent asks to run something. `lost`: the process
+ * driving it is gone (only Cohorte says so).
+ */
+export type CohorteAsk = 'validate' | 'checkpoint' | 'question' | 'permission' | 'lead' | 'failed' | 'lost';
 
 /** The checkpoint a ticket waits at. */
 export type CohorteCheckpoint = 1 | 2 | 3;
@@ -155,7 +161,8 @@ export interface CohorteTicketAsk {
   /** The line it belongs to. Absent when Cohorte does not say: shown above the flow. */
   line?: CohorteLineId;
   checkpoint?: 1 | 2 | 3;
-  reason?: string; // Cohorte's words, ≤ 2000, line breaks kept
+  /** Cohorte's words, ≤ 2000, line breaks kept. kind 'permission': what the agent asks to run. */
+  reason?: string;
   since?: number; // epoch ms
   questions: CohorteQuestion[]; // [] when none is published
   /** What can be answered from here, in the order of CohorteAnswer. [] when nothing. Decided by the core. */
@@ -232,6 +239,10 @@ export interface CohorteTicketDetail {
   actions: CohorteAction[];
   /** Asked of Cohorte, not applied yet. */
   pending?: 'pause' | 'stop';
+  /** What can be decided now, in display order, the main one first. [] when nothing can, or not from here. */
+  decisions: CohorteDecision[];
+  /** The ticket's terminal, still running or ended but not closed. */
+  terminal?: CohorteTerminal;
 }
 
 // ---------- acting on a ticket (specs/take-pause-or-stop-a-ticket-from-the-view.md §5) ----------
@@ -265,6 +276,44 @@ export interface CohorteActRequest {
  *   read failed           → "Could not read this ticket. Nothing was done."
  */
 export type CohorteActResponse = Result<null>;
+
+// ---------- decisions (specs/type-my-own-decisions-in-a-terminal-inside-the-v.md §5) ----------
+
+/** What only a person decides, at a terminal. `answer`: a stage's question or an agent's permission request. */
+export type CohorteDecision =
+  | 'validate'
+  | 'reject'
+  | 'ship'
+  | 'merge'
+  | 'defer'
+  | 'reframe'
+  | 'abandon'
+  | 'takeOver'
+  | 'answer';
+
+/** The terminal open on a ticket. Bytes, size, exit and closing go through the `shell` domain. */
+export interface CohorteTerminal {
+  shellId: ShellId;
+  decision: CohorteDecision;
+  /** What runs in it, for display: "cohorte checkpoint export-csv approve --detach". */
+  command: string;
+  /** True: it only follows a run that goes on without it. False: closing it stops what runs in it. */
+  follows: boolean;
+}
+
+// francois:cohorte:decide — opens the ticket's terminal on this decision. Decides nothing.
+//   invoke('cohorte_decide', payload) → Promise<Result<CohorteTerminal>>
+export interface CohorteDecideRequest {
+  projectId: ProjectId;
+  id: string;
+  decision: CohorteDecision;
+}
+
+/**
+ * ok:false codes: 'INVALID_INPUT' (no such ticket, or this decision is not possible now) ·
+ * 'COHORTE_READ_FAILED' · 'PTY_ERROR' (the terminal or `cohorte` did not start) · 'INTERNAL'.
+ */
+export type CohorteDecideResponse = Result<CohorteTerminal>;
 
 // ---------- answering a ticket (specs/approve-a-plan-reply-to-the-lead-and-answer-chec.md §5) ----------
 

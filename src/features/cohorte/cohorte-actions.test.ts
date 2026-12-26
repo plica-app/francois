@@ -12,6 +12,7 @@ const detail = (over: Partial<CohorteTicketDetail> = {}): CohorteTicketDetail =>
   dependsOn: [],
   flow: [],
   actions: [],
+  decisions: [],
   ...over,
 });
 const row = (id: string, over: Partial<CohorteTicketRow> = {}): CohorteTicketRow => ({ id, projectId: 'p', title: id, lane: 'running', state: 'x', ...over });

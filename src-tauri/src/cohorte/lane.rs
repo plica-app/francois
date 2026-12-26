@@ -91,6 +91,9 @@ pub(super) fn classify(facts: &Facts) -> Option<(CohorteLane, Option<CohorteAsk>
     if facts.waits.contains(&"question") {
         return needs(Ask::Question);
     }
+    if facts.waits.contains(&"permission") {
+        return needs(Ask::Permission);
+    }
     if facts.checkpoint || matches!(facts.phase, Some("cp1" | "cp2" | "cp3")) {
         return needs(Ask::Checkpoint);
     }
@@ -244,20 +247,25 @@ pub(super) fn entries<'a>(
 /// The document's roots, as written → comparable.
 pub(super) type Roots<'a> = HashMap<&'a str, Vec<String>>;
 
-/// The waits about ticket `id` of `member`'s project.
-fn waits_of<'a>(document: &'a Document, roots: &Roots, member: &Member, id: &str) -> Vec<&'a Wait> {
+/// The waits about one ticket. A `question` or a `permission` carries a run id in `ref`, so it is
+/// matched on `feature` alone.
+fn waits_of<'a>(document: &'a Document, roots: &Roots, entry: &Entry) -> Vec<&'a Wait> {
+    let feature = entry.feature.map_or(entry.id, |f| f.id.as_str());
     document
         .waiting
         .iter()
-        .filter(|w| w.feature.as_deref().or(w.reference.as_deref()) == Some(id))
-        .filter(|w| roots.get(w.project.root.as_str()) == Some(&member.root))
+        .filter(|w| match w.kind.as_deref() {
+            Some("question" | "permission") => w.feature.as_deref() == Some(feature),
+            _ => w.feature.as_deref().or(w.reference.as_deref()) == Some(entry.id),
+        })
+        .filter(|w| roots.get(w.project.root.as_str()) == Some(&entry.member.root))
         .collect()
 }
 
 /// FR-7: what the last known state says about a lost ticket.
 pub(super) fn is_lost(document: &Document, roots: &Roots, entry: &Entry) -> bool {
     entry.feature.is_some_and(Feature::is_lost)
-        || waits_of(document, roots, entry.member, entry.id)
+        || waits_of(document, roots, entry)
             .iter()
             .any(|w| w.kind.as_deref() == Some("lost"))
 }
@@ -269,7 +277,7 @@ fn ranked(document: &Document, roots: &Roots, position: usize, entry: &Entry) ->
         ticket,
         feature,
     } = *entry;
-    let waits: Vec<&Wait> = waits_of(document, roots, member, id);
+    let waits: Vec<&Wait> = waits_of(document, roots, entry);
     let phase = feature.and_then(|f| f.phase.as_deref());
     let status = ticket.and_then(|t| t.status.as_deref());
     let (lane, ask) = classify(&Facts {
@@ -289,7 +297,9 @@ fn ranked(document: &Document, roots: &Roots, position: usize, entry: &Entry) ->
     let wait = if ask == Some(CohorteAsk::Lost) {
         of_kind("lost")
     } else {
-        of_kind("question").or_else(|| waits.first())
+        of_kind("question")
+            .or_else(|| of_kind("permission"))
+            .or_else(|| waits.first())
     };
     let id_text = sanitize(id, MAX_TITLE);
     let title = ticket
@@ -475,6 +485,48 @@ mod tests {
         let mut f = phase("autopilot");
         f.checkpoint = true;
         assert_eq!(classify(&f), Some((L::NeedsYou, Some(A::Checkpoint))));
+    }
+
+    #[test]
+    fn a_permission_ranks_as_a_question_which_wins() {
+        let mut f = phase("cp2");
+        f.waits = vec!["pr", "permission"];
+        assert_eq!(classify(&f), Some((L::NeedsYou, Some(A::Permission))));
+        f.waits.push("question");
+        assert_eq!(classify(&f), Some((L::NeedsYou, Some(A::Question))));
+    }
+
+    #[test]
+    fn a_permission_is_matched_on_its_feature_never_on_its_ref() {
+        let asked = |wait: Value| {
+            let line = json!({
+                "schema": "cohorte.watch-event/1",
+                "type": "hello",
+                "tickets": [{"project": {"root": "/w/app"}, "id": "t", "status": "building"}],
+                "features": [{"project": {"root": "/w/app"}, "id": "f", "ticketId": "t",
+                              "phase": "autopilot"}],
+                "waiting": [wait],
+            });
+            let document = read(&line.to_string());
+            let tickets = ordered(rows(&document, &[member("p1", "app", "/w/app")]));
+            serde_json::to_value(&tickets[0]).unwrap()
+        };
+        let row = asked(json!({"project": {"root": "/w/app"}, "kind": "permission",
+                               "ref": "run-9", "feature": "f", "detail": "rm -rf build"}));
+        assert_eq!(
+            (row["lane"].as_str(), row["ask"].as_str()),
+            (Some("needsYou"), Some("permission"))
+        );
+        assert_eq!(row["detail"], "rm -rf build");
+        // Without a `feature` it belongs to no ticket, whatever `ref` says.
+        for kind in ["permission", "question"] {
+            let row = asked(json!({"project": {"root": "/w/app"}, "kind": kind, "ref": "t"}));
+            assert_eq!(row["lane"], "running", "{kind}");
+        }
+        // A kind nobody knows never fails the reading.
+        let row = asked(json!({"project": {"root": "/w/app"}, "kind": "telepathy",
+                               "feature": "t"}));
+        assert_eq!(row["lane"], "unknown");
     }
 
     #[test]
@@ -670,6 +722,10 @@ mod tests {
             .map(|w| {
                 let mut w = at_root(w);
                 w["ref"] = json!("t");
+                if matches!(w["kind"].as_str(), Some("question" | "permission")) {
+                    w["ref"] = json!("run-1");
+                    w["feature"] = json!("t");
+                }
                 w
             })
             .collect();

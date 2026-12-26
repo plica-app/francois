@@ -29,6 +29,7 @@ const detail = (over: Partial<CohorteTicketDetail> = {}): CohorteTicketDetail =>
   dependsOn: [],
   flow: [],
   actions: [],
+  decisions: [],
   ...over,
 });
 
@@ -127,6 +128,7 @@ describe('the ask', () => {
     expect(askTitle(ask())).toBe('Cohorte stopped and needs you');
     expect(askTitle(ask({ kind: 'lead' }))).toBe('The lead waits for your reply');
     expect(askTitle(ask({ kind: 'question' }))).toBe('A question for you');
+    expect(askTitle(ask({ kind: 'permission' }))).toBe('An agent asks for a permission');
     expect(askTitle(ask({ kind: 'failed' }))).toBe('This ticket failed');
   });
 

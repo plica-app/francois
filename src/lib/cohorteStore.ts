@@ -3,8 +3,25 @@
 // persisted.
 
 import { create } from 'zustand';
-import type { CohorteAction, CohorteAnswer, CohorteSnapshot, CohorteTicketDetail, CohorteTicketRequest } from '../../contract/cohorte-tickets';
-import { cohorteAct, cohorteAnswer, cohorteCheck, cohorteTicket, cohorteTickets, onCohorteEvent } from './api';
+import type {
+  CohorteAction,
+  CohorteAnswer,
+  CohorteDecision,
+  CohorteSnapshot,
+  CohorteTicketDetail,
+  CohorteTicketRequest,
+} from '../../contract/cohorte-tickets';
+import type { ShellId, ShellOwner } from '../../contract/shell-terminal';
+import {
+  cohorteAct,
+  cohorteAnswer,
+  cohorteCheck,
+  cohorteDecide,
+  cohorteTicket,
+  cohorteTickets,
+  onCohorteEvent,
+  shellDispose,
+} from './api';
 import { askId, canSend, SETTLE_MS, settledDraft, type CohorteAnswerFailure, type CohorteDraft } from './cohorte-answers';
 import { lateResume } from './cohorte-late-resume';
 
@@ -28,6 +45,15 @@ const without = <T>(record: Record<string, T>, key: string): Record<string, T> =
   return rest;
 };
 
+/** What this window knows of a ticket's terminal. A terminal with no entry, or no `typed`, was
+    opened before a reload and counts as typed (FR-8). */
+export interface CohorteTerminalState {
+  typed?: boolean;
+  ended?: boolean;
+  /** Its past output was written back once. */
+  attached?: boolean;
+}
+
 interface CohorteState {
   /** The actions in flight, by `ticketKey`. */
   acting: Record<string, CohorteAction>;
@@ -50,6 +76,15 @@ interface CohorteState {
   atList: boolean;
   /** The ticket was just chosen: its ask is still to be scrolled into view (FR-11). */
   reveal: boolean;
+  terminals: Partial<Record<ShellId, CohorteTerminalState>>;
+  /** The decision whose terminal is opening, for `chosen`. */
+  deciding: CohorteDecision | null;
+  /** Why the last decision of `chosen` opened nothing. */
+  decideError: string | null;
+  /** The terminal that takes the focus once mounted (FR-6). */
+  focusShell: ShellId | null;
+  /** A terminal was closed: the focus returns to the decisions, else to the ticket. */
+  refocus: boolean;
 }
 
 export const useCohorteStore = create<CohorteState>(() => ({
@@ -64,6 +99,11 @@ export const useCohorteStore = create<CohorteState>(() => ({
   failed: false,
   atList: false,
   reveal: false,
+  terminals: {},
+  deciding: null,
+  decideError: null,
+  focusShell: null,
+  refocus: false,
 }));
 
 let started = false;
@@ -99,6 +139,8 @@ let watchers = 0;
 let reading = false;
 /** The project's revision when the last read of the choice started; `null`: none yet. */
 let readAt: number | null = null;
+/** The read in flight started before a terminal opened, ended or closed: its answer is dropped. */
+let stale = false;
 
 const sameTicket = (a: CohorteTicketRequest | null, b: CohorteTicketRequest) => a?.projectId === b.projectId && a.id === b.id;
 
@@ -131,6 +173,7 @@ function sync(): void {
   if (target.revision === readAt) return;
   readAt = target.revision;
   reading = true;
+  stale = false;
   const waiting = afterRead;
   afterRead = [];
   void read(target.ticket, waiting);
@@ -146,13 +189,15 @@ async function read(ticket: CohorteTicketRequest, waiting: (() => void)[]): Prom
     // Reported like any failed read.
   }
   reading = false;
-  if (detail !== null) settleAnswer(ticketKey(ticket), detail, startedAt);
-  if (sameTicket(useCohorteStore.getState().chosen, ticket)) {
+  if (!stale && detail !== null) settleAnswer(ticketKey(ticket), detail, startedAt);
+  if (!stale && sameTicket(useCohorteStore.getState().chosen, ticket)) {
     useCohorteStore.setState(detail === null ? { failed: true } : { detail, failed: false });
     if (detail !== null && !detail.actions.includes('stop')) useCohorteStore.setState({ confirming: false });
     forgetMootFailure();
   }
-  release(waiting);
+  // A dropped answer serves nobody: whoever waited for it waits for the next read.
+  if (stale) afterRead.push(...waiting);
+  else release(waiting);
   sync();
 }
 
@@ -279,6 +324,7 @@ export function chooseTicket({ projectId, id }: CohorteTicketRequest): void {
     useCohorteStore.setState({ atList: false, reveal: true });
     return;
   }
+  disposeEnded();
   readAt = null;
   useCohorteStore.setState({
     chosen: { projectId, id },
@@ -289,9 +335,120 @@ export function chooseTicket({ projectId, id }: CohorteTicketRequest): void {
     confirming: false,
     // A failure leaves with the ticket it was shown on (FR-9).
     failures: chosen ? without(failures, ticketKey(chosen)) : failures,
+    deciding: null,
+    decideError: null,
+    focusShell: null,
+    refocus: false,
   });
   giveUp();
   sync();
+}
+
+// ---------- the ticket's terminal (FR-6 to FR-10) ----------
+
+/** FR-10: the ticket is read again even if its project's revision did not move. */
+function rereadForTerminal(): void {
+  readAt = null;
+  stale = true;
+  sync();
+}
+
+const patchTerminal = (shellId: ShellId, patch: CohorteTerminalState) =>
+  useCohorteStore.setState((s) => ({ terminals: { ...s.terminals, [shellId]: { ...s.terminals[shellId], ...patch } } }));
+
+function forgetTerminal(shellId: ShellId): void {
+  useCohorteStore.setState((s) => {
+    const terminals = { ...s.terminals };
+    delete terminals[shellId];
+    return { terminals };
+  });
+}
+
+/** FR-9: an ended terminal is kept until another ticket is chosen. */
+function disposeEnded(): void {
+  const { detail, terminals } = useCohorteStore.getState();
+  const shellId = detail?.terminal?.shellId;
+  if (shellId === undefined || !terminals[shellId]?.ended) return;
+  forgetTerminal(shellId);
+  void shellDispose(shellId).catch(() => {});
+}
+
+/** The `cohorte_decide` calls not yet answered. Kept apart from `deciding`, which is dropped when
+    another ticket is chosen. */
+const pending = new Set<CohorteTicketRequest>();
+
+/** Whether this shell's past output was already written once, asked as its terminal mounts. A ticket
+    read can bring a new terminal before its decide resolves: that is a first opening, whose queries
+    must be answered. Any other shell with no entry (a reload) gets no answer (FR-5). */
+export function attachedBefore(owner: ShellOwner, shellId: ShellId): boolean {
+  const entry = useCohorteStore.getState().terminals[shellId];
+  if (entry) return entry.attached ?? false;
+  if (owner.kind !== 'cohorte') return true;
+  const ticket = { projectId: owner.projectId, id: owner.ticketId };
+  if (![...pending].some((p) => sameTicket(p, ticket))) return true;
+  patchTerminal(shellId, { typed: false });
+  return false;
+}
+
+/** Opens the ticket's terminal on `decision`. It decides nothing: the user types it there. */
+export async function decide(decision: CohorteDecision): Promise<void> {
+  const { chosen, deciding } = useCohorteStore.getState();
+  if (chosen === null || deciding !== null) return;
+  useCohorteStore.setState({ deciding: decision, decideError: null });
+  let error: string;
+  const opening = { ...chosen };
+  pending.add(opening);
+  try {
+    const r = await cohorteDecide({ ...chosen, decision });
+    if (r.ok) {
+      const { shellId } = r.data;
+      // A live terminal returned again keeps what was typed in it.
+      if (!useCohorteStore.getState().terminals[shellId]) patchTerminal(shellId, { typed: false });
+      const s = useCohorteStore.getState();
+      if (!sameTicket(s.chosen, chosen)) return;
+      useCohorteStore.setState({
+        deciding: null,
+        focusShell: shellId,
+        detail: s.detail && { ...s.detail, terminal: r.data },
+      });
+      rereadForTerminal();
+      return;
+    }
+    error = r.error.message;
+  } catch (e) {
+    error = String(e);
+  } finally {
+    pending.delete(opening);
+  }
+  if (!sameTicket(useCohorteStore.getState().chosen, chosen)) return;
+  useCohorteStore.setState({ deciding: null, decideError: error });
+  rereadForTerminal();
+}
+
+export function markTyped(shellId: ShellId): void {
+  if (useCohorteStore.getState().terminals[shellId]?.typed !== true) patchTerminal(shellId, { typed: true });
+}
+
+export const markAttached = (shellId: ShellId): void => patchTerminal(shellId, { attached: true });
+
+/** The command ended (or its shell is gone): the output stays, the ticket is read again. */
+export function markEnded(shellId: ShellId): void {
+  if (useCohorteStore.getState().terminals[shellId]?.ended) return;
+  patchTerminal(shellId, { ended: true });
+  rereadForTerminal();
+}
+
+export const consumeFocus = (): void => useCohorteStore.setState({ focusShell: null });
+export const keepFocus = (shellId: ShellId): void => useCohorteStore.setState({ focusShell: shellId });
+export const consumeRefocus = (): void => useCohorteStore.setState({ refocus: false });
+
+export async function closeTerminal(shellId: ShellId): Promise<void> {
+  await shellDispose(shellId).catch(() => {});
+  forgetTerminal(shellId);
+  const { detail } = useCohorteStore.getState();
+  if (detail?.terminal?.shellId !== shellId) return;
+  useCohorteStore.setState({ detail: { ...detail, terminal: undefined }, refocus: true });
+  rereadForTerminal();
 }
 
 /** Held by the view of the chosen ticket while it is on screen. Returns the release. */

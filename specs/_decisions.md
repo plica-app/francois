@@ -121,6 +121,8 @@
 - 2026-12-26 · api · Francois acts on Cohorte only through documented commands, one per click, checked against a fresh read, and never works around a decision Cohorte keeps for a person at a terminal · take-pause-or-stop-a-ticket-from-the-view
 - 2026-12-26 · surfaces · A Cohorte action is never supervised or killed by Francois, unlike a read — because the process it leaves behind is the ticket's work · take-pause-or-stop-a-ticket-from-the-view
 - 2026-12-26 · ui · A Cohorte ticket's state changes on screen only when Cohorte reports it, never on a click — because a refused or late action would show a false state · take-pause-or-stop-a-ticket-from-the-view
+- 2026-12-26 · security · What Cohorte takes only from a person is typed by the user in a terminal; Francois never writes there, and keeps an inherited `COHORTE_RUN_ID` — because Cohorte must still refuse an agent driving Francois · type-my-own-decisions-in-a-terminal-inside-the-v
+- 2026-12-26 · security · User text and paths never go into a `cohorte.cmd` argv, and a decision's terminal carries neither — because on Windows `cmd.exe` reads the arguments again · type-my-own-decisions-in-a-terminal-inside-the-v
 - 2026-12-26 · scope · An answer sent to Cohorte holds only the words the user typed, unchanged; Francois never writes, completes, repeats or sends one by itself — because Cohorte records them as the user's decision · approve-a-plan-reply-to-the-lead-and-answer-chec
 - 2026-12-26 · security · Text typed by the user never goes through a Windows `.cmd` shim: start the program behind it, or refuse — because `cmd.exe` reads the arguments again · approve-a-plan-reply-to-the-lead-and-answer-chec
 

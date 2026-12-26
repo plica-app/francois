@@ -33,6 +33,7 @@ const detail = (id: string, over: Partial<CohorteTicketDetail> = {}): CohorteTic
   dependsOn: [],
   flow: [],
   actions: ['pause', 'stop'],
+  decisions: [],
   ...over,
 });
 const ok = (d: CohorteTicketDetail) => ({ ok: true, data: d });
@@ -95,6 +96,22 @@ describe('acting on a ticket', () => {
     last('cohorte_act').resolve(answer);
     await settle();
     expect(sent('cohorte_ticket')).toHaveLength(2);
+    expect(state().acting[key]).toBe('pause');
+    last('cohorte_ticket').resolve(ok(detail('a', { pending: 'pause', actions: ['resume', 'stop'] })));
+    await settle();
+    expect(state().acting[key]).toBeUndefined();
+    expect(state().detail?.pending).toBe('pause');
+  });
+
+  it('stays busy when a terminal ending drops the read the action waits for', async () => {
+    const { actOnTicket, markEnded, state, key } = await onTicket();
+    void actOnTicket(A, 'pause');
+    last('cohorte_act').resolve({ ok: true, data: null });
+    await settle();
+    markEnded('sh');
+    last('cohorte_ticket').resolve(ok(detail('a')));
+    await settle();
+    expect(sent('cohorte_ticket')).toHaveLength(3);
     expect(state().acting[key]).toBe('pause');
     last('cohorte_ticket').resolve(ok(detail('a', { pending: 'pause', actions: ['resume', 'stop'] })));
     await settle();
