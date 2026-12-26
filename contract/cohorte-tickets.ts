@@ -40,6 +40,8 @@ export type CohorteProjectRead = 'loading' | 'ready' | 'unavailable';
 export interface CohorteProjectState {
   projectId: ProjectId;
   read: CohorteProjectRead;
+  /** Goes up each time the core has read this project's state again. Only its change has a meaning. */
+  revision: number;
 }
 
 /** Only projects that use Cohorte appear in `projects`. The whole state, every time. */
@@ -57,3 +59,113 @@ export type CohorteTicketsResponse = Result<CohorteSnapshot>;
 // ---------- francois:cohorte:event — core -> frontend ----------
 
 export type CohorteEvent = { type: 'cohorte.snapshot'; snapshot: CohorteSnapshot };
+
+// ---------- one ticket (specs/see-where-a-ticket-stands-and-what-it-asks-of-me.md §5) ----------
+
+/** The seven steps, always present and in this order, plus the checkpoints that have something to show. */
+export type CohorteLineId =
+  | 'ticket'
+  | 'plan'
+  | 'checkpoint1'
+  | 'build'
+  | 'review'
+  | 'checkpoint2'
+  | 'verify'
+  | 'ship'
+  | 'merge';
+
+/** `unknown`: Cohorte publishes nothing that says how this step went. Never a guess. */
+export type CohorteLineState = 'done' | 'running' | 'waiting' | 'failed' | 'todo' | 'unknown';
+
+export interface CohorteFlowLine {
+  id: CohorteLineId;
+  state: CohorteLineState;
+  /** The fields below are absent when Cohorte does not publish them. */
+  model?: string; // of the last run of the step, ≤ 40 chars
+  verdict?: string; // review only, Cohorte's own word (SHIP, REVISE, BLOCK…), ≤ 40
+  round?: number; // review only, when > 0
+  startedAt?: number; // epoch ms, of the last run
+  endedAt?: number; // epoch ms, of the last run; checkpoint1: when it was approved
+  durationMs?: number; // sum of the finished runs of the step
+  costUsd?: number; // sum of the runs of the step
+  note?: string; // ≤ 300; checkpoint1: the recorded rationale; steps: the note of the last run
+}
+
+export interface CohorteQuestion {
+  question: string; // ≤ 1000
+  options: string[]; // labels, ≤ 20 × 300
+}
+
+/** What the ticket asks. Present iff it waits for the user or failed. */
+export interface CohorteTicketAsk {
+  kind: CohorteAsk;
+  /** The line it belongs to. Absent when Cohorte does not say: shown above the flow. */
+  line?: CohorteLineId;
+  checkpoint?: 1 | 2 | 3;
+  reason?: string; // Cohorte's words, ≤ 2000, line breaks kept
+  since?: number; // epoch ms
+  questions: CohorteQuestion[]; // [] when none is published
+}
+
+/** The published plan. Every text is sanitized plain text, line breaks kept, ≤ 4000 chars; lists ≤ 100. */
+export interface CohortePlan {
+  summary: string;
+  criteria: { id: string; text: string }[];
+  contract?: string;
+  surfaces: { key: string; tasks: string[] }[];
+  risks: string[];
+  assumptions: string[];
+  coherence: string[];
+  questions: string[];
+  size?: string;
+}
+
+export interface CohortePullRequest {
+  number: number;
+  state?: string; // Cohorte's word, ≤ 40
+  checks?: string; // Cohorte's word, ≤ 40
+}
+
+export interface CohorteTicketDetail {
+  id: string;
+  projectId: ProjectId;
+  title: string;
+  /** Cohorte's phase, else its status. */
+  state: string;
+  kind?: string; // ≤ 200 each, down to requester
+  priority?: string;
+  size?: string;
+  key?: string;
+  requester?: string;
+  need?: string; // ≤ 4000
+  value?: string; // ≤ 4000
+  criteria: string[];
+  dependsOn: string[];
+  createdAt?: number; // epoch ms
+  updatedAt?: number; // epoch ms
+  /** The five below need a taken ticket. */
+  branch?: string;
+  worktree?: string;
+  costUsd?: number;
+  rounds?: number;
+  pr?: CohortePullRequest;
+  flow: CohorteFlowLine[];
+  /** The line in hand. Absent when the ticket is over, or Cohorte does not say. */
+  current?: CohorteLineId;
+  ask?: CohorteTicketAsk;
+  plan?: CohortePlan;
+}
+
+// francois:cohorte:ticket — reads one ticket now (one short process, ≤ 10 s).
+//   invoke('cohorte_ticket', payload) → Promise<Result<CohorteTicketDetail>>
+export interface CohorteTicketRequest {
+  projectId: ProjectId;
+  id: string;
+}
+
+/**
+ * ok:false codes: 'INVALID_INPUT' (no such ticket in the last known state) · 'COHORTE_READ_FAILED'
+ * (did not start, timed out, exited non-zero, too large, unreadable, or another schema major) ·
+ * 'INTERNAL'.
+ */
+export type CohorteTicketResponse = Result<CohorteTicketDetail>;

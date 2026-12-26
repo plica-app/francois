@@ -110,6 +110,8 @@
 - 2026-12-23 · surfaces · The Cohorte integration is removed from the app whole (views, Jira bridge, Jira epics), so that it can be designed again from a clean base — because three layers had grown on each other and each change touched all of them; until that new design exists the app starts no `cohorte` process, and this line forbids nothing about it · remove-cohorte-integration
 - 2026-12-23 · api · Cohorte state comes only from `cohorte watch` snapshots, mapped to a lane in the core; a state it does not name is `unknown`, never guessed · see-my-cohorte-tickets-and-how-many-wait-for-me
 - 2026-12-23 · data · A project's Cohorte folder is its account's config dir unless the project names another — because accounts cannot point at an existing folder · see-my-cohorte-tickets-and-how-many-wait-for-me
+- 2026-12-25 · api · The one open Cohorte ticket is also read on demand (`autopilot --status`, else `ticket show`); list, lanes and count stay on `watch` — because the feed has no plan or stages · amends 2026-12-23 api · see-where-a-ticket-stands-and-what-it-asks-of-me
+- 2026-12-25 · ui · A Cohorte step is `done` only with a published trace, else "Not available" — because a later phase does not prove an earlier step ran · see-where-a-ticket-stands-and-what-it-asks-of-me
 
 ## Superseded
 

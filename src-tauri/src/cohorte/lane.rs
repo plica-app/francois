@@ -102,10 +102,28 @@ pub(super) fn classify(facts: &Facts) -> Option<(CohorteLane, Option<CohorteAsk>
 
 /// FR-11: control characters (and bidirectional overrides) out, then cut.
 pub(super) fn sanitize(text: &str, max: usize) -> String {
-    text.chars()
+    let chars = text.chars().map(|c| match c {
+        '\n' | '\r' => ' ',
+        c => c,
+    });
+    cleaned(chars, max)
+}
+
+/// The same, line breaks kept.
+pub(super) fn sanitize_lines(text: &str, max: usize) -> String {
+    cleaned(text.replace("\r\n", "\n").chars(), max)
+}
+
+fn cleaned(chars: impl Iterator<Item = char>, max: usize) -> String {
+    chars
         .filter_map(|c| match c {
-            '\n' | '\r' | '\t' => Some(' '),
-            '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' => None,
+            '\t' => Some(' '),
+            '\n' => Some('\n'),
+            '\u{061c}'
+            | '\u{200e}'
+            | '\u{200f}'
+            | '\u{202a}'..='\u{202e}'
+            | '\u{2066}'..='\u{2069}' => None,
             c if c.is_control() => None,
             c => Some(c),
         })
@@ -115,16 +133,35 @@ pub(super) fn sanitize(text: &str, max: usize) -> String {
         .to_string()
 }
 
+/// An RFC 3339 time as epoch ms.
+pub(super) fn millis(text: &str) -> Option<u64> {
+    let at = chrono::DateTime::parse_from_rfc3339(text).ok()?;
+    u64::try_from(at.timestamp_millis()).ok()
+}
+
 /// One ticket as the document spreads it over `tickets[]` and `features[]`.
-struct Entry<'a> {
-    member: &'a Member,
-    id: &'a str,
-    ticket: Option<&'a Ticket>,
-    feature: Option<&'a Feature>,
+pub(super) struct Entry<'a> {
+    pub(super) member: &'a Member,
+    pub(super) id: &'a str,
+    pub(super) ticket: Option<&'a Ticket>,
+    pub(super) feature: Option<&'a Feature>,
 }
 
 /// The rows of one document that belong to `members`, unsorted.
 pub(super) fn rows(document: &Document, members: &[Member]) -> Vec<Ranked> {
+    let (roots, entries) = entries(document, members);
+    entries
+        .into_iter()
+        .enumerate()
+        .filter_map(|(position, entry)| ranked(document, &roots, position, &entry))
+        .collect()
+}
+
+/// The tickets of one document that belong to `members`, in Cohorte's order.
+pub(super) fn entries<'a>(
+    document: &'a Document,
+    members: &'a [Member],
+) -> (Roots<'a>, Vec<Entry<'a>>) {
     // A group shares its distro. Each root the document names is resolved once.
     let local = members.first().is_some_and(|m| m.local);
     let mut roots: Roots = HashMap::new();
@@ -174,16 +211,11 @@ pub(super) fn rows(document: &Document, members: &[Member]) -> Vec<Ranked> {
             feature: Some(f),
         })
     }));
-
-    entries
-        .into_iter()
-        .enumerate()
-        .filter_map(|(position, entry)| ranked(document, &roots, position, &entry))
-        .collect()
+    (roots, entries)
 }
 
 /// The document's roots, as written → comparable.
-type Roots<'a> = HashMap<&'a str, Vec<String>>;
+pub(super) type Roots<'a> = HashMap<&'a str, Vec<String>>;
 
 fn ranked(document: &Document, roots: &Roots, position: usize, entry: &Entry) -> Option<Ranked> {
     let Entry {
@@ -239,10 +271,7 @@ fn ranked(document: &Document, roots: &Roots, position: usize, entry: &Entry) ->
                 .map(|d| sanitize(d, MAX_DETAIL))
                 .filter(|d| !d.is_empty()),
             pr: feature.and_then(|f| f.pr.get("number")?.as_u64()),
-            waiting_since: wait
-                .and_then(|w| w.at.as_deref())
-                .and_then(|at| chrono::DateTime::parse_from_rfc3339(at).ok())
-                .and_then(|at| u64::try_from(at.timestamp_millis()).ok()),
+            waiting_since: wait.and_then(|w| w.at.as_deref()).and_then(millis),
         },
     })
 }

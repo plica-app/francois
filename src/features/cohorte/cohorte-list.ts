@@ -58,6 +58,11 @@ export function cohorteList(snapshot: CohorteSnapshot | null, activeProjectId: P
   return { status, groups, unavailable, waiting: count('needsYou'), running: count('running') };
 }
 
+/** A ticket id is only unique inside its project. */
+export function isTicket(row: CohorteTicketRow, ref: { projectId: ProjectId; id: string }): boolean {
+  return row.projectId === ref.projectId && row.id === ref.id;
+}
+
 export function waitingLabel(waiting: number): string {
   return `${waiting} wait${waiting === 1 ? 's' : ''} for you`;
 }
