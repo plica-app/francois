@@ -14,6 +14,9 @@ export type CohorteLane = (typeof COHORTE_LANES)[number];
 /** What a `needsYou` ticket asks. */
 export type CohorteAsk = 'validate' | 'checkpoint' | 'question' | 'lead' | 'failed';
 
+/** The checkpoint a ticket waits at. */
+export type CohorteCheckpoint = 1 | 2 | 3;
+
 export interface CohorteTicketRow {
   id: string;
   /** Francois's project. */
@@ -28,7 +31,14 @@ export interface CohorteTicketRow {
    * ≤ 40 chars. Shown as is on an `unknown` row.
    */
   state: string;
-  /** The reason Cohorte gives for a wait, sanitized, ≤ 300 chars. */
+  /** The ticket's key in the tracker ("FRAN-133"), sanitized, ≤ 40 chars. Absent when it has none. */
+  key?: string;
+  /** Present only when ask === 'checkpoint' and Cohorte says which one. */
+  checkpoint?: CohorteCheckpoint;
+  /**
+   * The reason Cohorte gives for a wait, sanitized, ≤ 300 chars. At a checkpoint: the checkpoint's own
+   * reason first, else the wait's.
+   */
   detail?: string;
   pr?: number;
   /** epoch ms, when Cohorte says it. */
