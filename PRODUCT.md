@@ -79,6 +79,8 @@ There are no accounts, roles or permissions inside Francois: it is a single-pers
 - Read what a waiting ticket asks and the reason Cohorte gives, without opening a terminal.
 - Read the plan of a ticket that waits for your approval, and any ticket's need and acceptance criteria.
 - Say, per project, which folder holds its Cohorte tickets when it is not the one of the project's account.
+- On Windows, that folder is respected for a project in a Linux environment, even when that environment names another one.
+- On Windows, the Cohorte screen shortens the path of a project in the user's home folder.
 
 
 ### Accounts and usage

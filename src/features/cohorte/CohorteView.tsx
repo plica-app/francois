@@ -11,7 +11,7 @@ import CohorteDetail from './CohorteDetail';
 import CohorteRow from './CohorteRow';
 import './cohorte.css';
 
-export default function CohorteView() {
+export default function CohorteView({ home }: { home: string }) {
   const snapshot = useCohorteStore((s) => s.snapshot);
   const error = useCohorteStore((s) => s.error);
   const activeProjectId = useStore((s) => s.activeProjectId);
@@ -22,7 +22,7 @@ export default function CohorteView() {
   const { status, groups, unavailable, waiting, running } = cohorteList(snapshot, activeProjectId);
   const projectName = (id: string) => projects.find((p) => p.id === id)?.name ?? id;
   const activeRoot = activeProjectId === null ? null : (projects.find((p) => p.id === activeProjectId)?.root ?? null);
-  const scope = headerScope(activeRoot, snapshot?.projects.length ?? 0);
+  const scope = headerScope(activeRoot, snapshot?.projects.length ?? 0, home);
   const chosen = useCohorteStore((s) => s.chosen);
   const atList = useCohorteStore((s) => s.atList);
   // FR-10: a choice that left the list in view shows the prompt, and comes back with its row.

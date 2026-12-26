@@ -185,24 +185,18 @@ mod tests {
         }
     }
 
-    #[cfg(unix)]
     mod processes {
         use super::*;
         use crate::cohorte::testutil::*;
-        use crate::ipc::ErrorCode;
-        use std::time::{Duration, Instant};
 
-        fn limits(timeout_ms: u64, max_bytes: usize) -> Limits {
-            Limits {
-                timeout: Duration::from_millis(timeout_ms),
-                max_bytes,
-            }
+        fn limits(timeout: Duration, max_bytes: usize) -> Limits {
+            Limits { timeout, max_bytes }
         }
 
         #[test]
         fn the_output_of_a_clean_exit_is_returned() {
             let fake = FakeCohorte::new("read-ok", "echo '{}'");
-            let out = run(fake.launch()(), limits(5_000, 1024)).unwrap();
+            let out = run(fake.launch()(), limits(WAIT, 1024)).unwrap();
             assert_eq!(out, b"{}\n");
         }
 
@@ -212,30 +206,35 @@ mod tests {
             let missing = crate::process_util::spawn("francois-no-such-cohorte-1a2b");
             let large = FakeCohorte::new("read-large", "head -c 4096 /dev/zero; exec sleep 30");
             for command in [fake.launch()(), missing, large.launch()()] {
-                let error = run(command, limits(5_000, 1024)).unwrap_err();
+                let error = run(command, limits(WAIT, 1024)).unwrap_err();
                 assert_eq!(error.code, ErrorCode::CohorteReadFailed);
             }
         }
 
         #[test]
         fn a_read_that_hangs_is_cut_with_its_whole_tree() {
-            let fake = FakeCohorte::new(
-                "read-hang",
-                "sleep 30 & echo $! >> pids; echo $$ >> pids; wait",
-            );
+            let fake = FakeCohorte::new("read-hang", SERVE_WITH_CHILD);
+            fake.set_hello("{}");
+            let launch = fake.launch();
+            // Long enough for the stand-in to start and record its processes.
+            let timeout = Duration::from_secs(if cfg!(windows) { 15 } else { 3 });
             let started = Instant::now();
-            let error = run(fake.launch()(), limits(1_000, 1024)).unwrap_err();
+            let reader = std::thread::spawn(move || run(launch(), limits(timeout, 1024)));
+            // Taken while the read is still waiting.
+            let processes = fake.processes();
+            assert!(processes.iter().all(Proc::alive), "{processes:?}");
+            let error = reader.join().unwrap().unwrap_err();
             assert_eq!(error.code, ErrorCode::CohorteReadFailed);
-            assert!(started.elapsed() < Duration::from_secs(10));
-            for pid in fake.pids() {
-                wait_until_dead(pid);
+            assert!(started.elapsed() < timeout + Duration::from_secs(10));
+            for process in processes {
+                process.wait_until_dead();
             }
         }
 
         #[test]
         fn a_child_that_closes_stdout_and_stays_is_cut_too() {
             let fake = FakeCohorte::new("read-linger", "exec sleep 30 >&-");
-            let error = run(fake.launch()(), limits(500, 1024)).unwrap_err();
+            let error = run(fake.launch()(), limits(Duration::from_millis(500), 1024)).unwrap_err();
             assert_eq!(error.code, ErrorCode::CohorteReadFailed);
         }
     }
