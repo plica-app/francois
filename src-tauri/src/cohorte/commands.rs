@@ -1,14 +1,17 @@
-//! `francois:cohorte:tickets`, `check`, `ticket`, `act`, the event, and the app wiring (start,
-//! refresh, stop).
+//! `francois:cohorte:tickets`, `check`, `ticket`, `act`, `decide`, the event, and the app wiring
+//! (start, refresh, stop).
 
 use super::act::{self, Acting, CohorteAction};
+use super::command::Host;
+use super::decide::{CohorteDecision, CohorteTerminal, Found, Offer, Shells};
 use super::elsewhere::Candidate;
 use super::folder::{self, AccountFolder, ProjectInput};
 use super::{
     command, read, stream, CohorteEvent, CohorteSnapshot, CohorteTicketDetail, GroupKey, Hub,
     Member,
 };
-use crate::ipc::{err, ok, ErrorCode, IpcResult};
+use crate::ipc::{err, ok, AppError, ErrorCode, IpcResult};
+use crate::shell::ShellOwner;
 use std::collections::BTreeMap;
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, OnceLock};
@@ -83,11 +86,13 @@ pub async fn cohorte_ticket(
     project_id: String,
     id: String,
 ) -> IpcResult<CohorteTicketDetail> {
-    let hub = app
-        .try_state::<CohorteState>()
-        .and_then(|s| s.0.get().map(|running| running.hub.clone()));
-    crate::ipc::blocking(move || match hub {
-        Some(hub) => read::ticket(&hub, &project_id, &id).into(),
+    crate::ipc::blocking(move || match hub_of(&app) {
+        Some(hub) => read::ticket(&hub, &project_id, &id)
+            .map(|mut detail| {
+                detail.terminal = hub.terminals.current(&AppShells(app), &project_id, &id);
+                detail
+            })
+            .into(),
         None => err(ErrorCode::InvalidInput, "no such Cohorte ticket"),
     })
     .await
@@ -107,6 +112,65 @@ pub async fn cohorte_act(
     crate::ipc::blocking(move || match found {
         Some((hub, acting)) => act::act(&hub, &acting, &project_id, &id, action).into(),
         None => err(ErrorCode::InvalidInput, "no such Cohorte ticket"),
+    })
+    .await
+}
+
+/// The `shell` domain, as the terminals use it.
+struct AppShells(AppHandle);
+
+impl Shells for AppShells {
+    fn alive(&self, shell_id: &str) -> Option<bool> {
+        crate::shell::shell_alive(&self.0, shell_id)
+    }
+
+    fn open(
+        &self,
+        project_id: &str,
+        ticket: &str,
+        found: &Found,
+        args: &[String],
+    ) -> Result<String, AppError> {
+        let program = command::terminal_program(&found.key, &found.root, args, &Host::current())?;
+        let owner = ShellOwner::Cohorte {
+            project_id: project_id.into(),
+            ticket_id: ticket.into(),
+        };
+        crate::shell::open_program(&self.0, owner, program)
+    }
+
+    fn close(&self, shell_id: &str) {
+        crate::shell::close_shell(&self.0, shell_id);
+    }
+}
+
+fn hub_of(app: &AppHandle) -> Option<Arc<Hub>> {
+    app.try_state::<CohorteState>()
+        .and_then(|s| s.0.get().map(|running| running.hub.clone()))
+}
+
+/// francois:cohorte:decide — opens the ticket's terminal on this decision. Decides nothing.
+#[tauri::command]
+pub async fn cohorte_decide(
+    app: AppHandle,
+    project_id: String,
+    id: String,
+    decision: CohorteDecision,
+) -> IpcResult<CohorteTerminal> {
+    crate::ipc::blocking(move || {
+        let Some(hub) = hub_of(&app) else {
+            return err(ErrorCode::InvalidInput, "no such Cohorte ticket");
+        };
+        let shells = AppShells(app);
+        hub.terminals
+            .decide(&shells, &project_id, &id, decision, || {
+                let (found, detail) = read::reading(&hub, &project_id, &id)?;
+                Ok(Offer {
+                    found,
+                    decisions: detail.decisions,
+                })
+            })
+            .into()
     })
     .await
 }

@@ -1,6 +1,7 @@
 //! The contract's one-ticket types, and one `cohorte` answer read into them (FR-8, FR-9).
 
 use super::act::{CohorteAction, CohortePending};
+use super::decide::{self, CohorteDecision, CohorteTerminal};
 use super::flow::{self, Approval, Published, Run};
 use super::lane::{classify, millis, sanitize, sanitize_lines, Facts};
 use super::CohorteAsk;
@@ -184,6 +185,9 @@ pub struct CohorteTicketDetail {
     pub actions: Vec<CohorteAction>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pending: Option<CohortePending>,
+    pub decisions: Vec<CohorteDecision>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub terminal: Option<CohorteTerminal>,
 }
 
 /// The two answers FR-1 reads.
@@ -442,6 +446,18 @@ pub(super) fn read_detail(
                 questions: Vec::new(),
             };
         }
+        // What the agent asks to run, in Cohorte's words.
+        if kind == CohorteAsk::Permission {
+            let wait = items(&value["waiting"]).find(|w| w["kind"].as_str() == Some("permission"));
+            return CohorteTicketAsk {
+                kind,
+                line: current,
+                checkpoint: None,
+                reason: wait.and_then(|w| prose(&w["what"], MAX_REASON)),
+                since: wait.and_then(|w| at(&w["at"])),
+                questions: Vec::new(),
+            };
+        }
         CohorteTicketAsk {
             kind,
             line: current,
@@ -493,6 +509,8 @@ pub(super) fn read_detail(
         plan: plan(&feature["plan"]),
         actions,
         pending,
+        decisions: decide::decisions(&decide::situation(value, lost)),
+        terminal: None,
     }
 }
 
@@ -594,6 +612,35 @@ mod tests {
         );
         assert_eq!(d.criteria, ["can sign in"]);
         assert_eq!(d.plan, None);
+    }
+
+    #[test]
+    fn a_permission_shows_what_is_asked_and_offers_the_terminal() {
+        let mut asked = value(QUESTION);
+        asked["waiting"] =
+            json!([{"kind": "permission", "run": "r1", "what": "Bash: npm publish"}]);
+        let d = read_detail(&asked, "p1", "add-login", false);
+        let ask = d.ask.as_ref().unwrap();
+        assert_eq!(ask.kind, CohorteAsk::Permission);
+        assert_eq!(ask.reason.as_deref(), Some("Bash: npm publish"));
+        assert_eq!((ask.checkpoint, ask.questions.len()), (None, 0));
+        assert_eq!(d.decisions[0], CohorteDecision::Answer);
+        let json = serde_json::to_value(&d).unwrap();
+        assert_eq!(json["ask"]["kind"], "permission");
+        assert_eq!(json["decisions"], json!(["answer", "reframe", "abandon"]));
+        assert!(json.get("terminal").is_none());
+    }
+
+    #[test]
+    fn the_captured_answers_give_their_decisions() {
+        use CohorteDecision as D;
+        assert_eq!(detail(CP1).decisions, [D::Abandon]);
+        assert_eq!(detail(CP2).decisions, [D::Answer, D::Reframe, D::Abandon]);
+        // A live driver and a running drive: nothing is asked, nothing to decide.
+        assert_eq!(detail(FRAMING).decisions, []);
+        assert_eq!(detail(SHOW).decisions, [D::Validate, D::Reject]);
+        assert_eq!(detail(MERGED).decisions, []);
+        assert_eq!(detail(LOST).decisions, [D::TakeOver]);
     }
 
     #[test]

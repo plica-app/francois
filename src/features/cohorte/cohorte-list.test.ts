@@ -13,6 +13,7 @@ import {
   waitingLabel,
   DEFAULT_FOLDED,
 } from './cohorte-list';
+import { rowStateKind, rowTone } from '../../lib/cohorte-rows';
 
 const row = (id: string, over: Partial<CohorteTicketRow> = {}): CohorteTicketRow => ({
   id,
@@ -168,6 +169,11 @@ describe('row', () => {
       'Failed',
     ]);
     expect(askLabel(row('g', { lane: 'unknown', state: 'teleporting' }))).toBe('teleporting');
+  });
+
+  it('words a permission and draws it as an approval (FR-11)', () => {
+    const row = need('a', { ask: 'permission' });
+    expect([askLabel(row), rowStateKind(row), rowTone(row)]).toEqual(['Permission', 'approval', 'attention']);
   });
 
   it('names the PR on the second line of a ready-to-merge row', () => {

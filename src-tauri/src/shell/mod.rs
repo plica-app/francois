@@ -16,9 +16,11 @@
 // command fn IN THE MODULE WHERE IT'S DEFINED, so a flattened re-export here
 // would leave those siblings unreachable from main.rs.
 pub mod commands;
+mod group;
 mod spawn;
 
-pub(crate) use spawn::shell_spawn_target;
+pub(crate) use commands::open_program;
+pub(crate) use spawn::{shell_spawn_target, Program};
 
 use crate::ipc::AppError;
 use portable_pty::{ChildKiller, MasterPty, PtySize};
@@ -52,15 +54,22 @@ pub enum ShellOwner {
         #[serde(rename = "projectId")]
         project_id: String,
     },
+    /// A Cohorte ticket's terminal. Only `francois:cohorte:decide` opens one.
+    Cohorte {
+        #[serde(rename = "projectId")]
+        project_id: String,
+        #[serde(rename = "ticketId")]
+        ticket_id: String,
+    },
 }
 
 impl ShellOwner {
-    /// `Some(id)` for a session owner, `None` for a project owner — what
+    /// `Some(id)` for a session owner, `None` otherwise — what
     /// `dispose_session_shells` filters on.
     fn as_session_id(&self) -> Option<&str> {
         match self {
             ShellOwner::Session { session_id } => Some(session_id),
-            ShellOwner::Project { .. } => None,
+            ShellOwner::Project { .. } | ShellOwner::Cohorte { .. } => None,
         }
     }
 }
@@ -76,6 +85,8 @@ enum ShellEvent {
         shell_id: String,
         owner: ShellOwner,
         data: String,
+        /// The output position after `data`, as `Ring::end` counts it.
+        end: u64,
     },
     #[serde(rename = "shell.exit")]
     Exit {
@@ -93,6 +104,8 @@ struct Ring {
     chunks: VecDeque<String>,
     bytes: usize,
     lines: usize,
+    /// UTF-16 code units (JS `length`) ever pushed; eviction does not lower it.
+    end: u64,
 }
 
 impl Ring {
@@ -101,12 +114,14 @@ impl Ring {
             chunks: VecDeque::new(),
             bytes: 0,
             lines: 0,
+            end: 0,
         }
     }
 
     fn push(&mut self, chunk: &str) {
         let added_bytes = chunk.len();
         let added_lines = chunk.bytes().filter(|&c| c == b'\n').count();
+        self.end += chunk.encode_utf16().count() as u64;
         self.chunks.push_back(chunk.to_string());
         self.bytes += added_bytes;
         self.lines += added_lines;
@@ -135,6 +150,10 @@ pub struct Shared {
     exit_code: Option<i32>,
     disposed: bool,
     ring: Ring,
+    /// A Cohorte terminal's unreaped program, which leads its process group (see `group.rs`).
+    group: Option<u32>,
+    /// Hung up, its group not yet killed: it is not reaped meanwhile.
+    closing: bool,
 }
 
 // ---------- ShellInfo (contract/shell-terminal.ts) ----------
@@ -161,6 +180,9 @@ pub struct ShellEnsureData {
     rows: u16,
     #[serde(rename = "scrollbackReplay")]
     scrollback_replay: String,
+    /// The output position where `scrollback_replay` stops.
+    #[serde(rename = "replayEnd")]
+    replay_end: u64,
     #[serde(rename = "exitCode", skip_serializing_if = "Option::is_none")]
     exit_code: Option<i32>,
 }
@@ -393,15 +415,16 @@ impl Registry {
         self.lock().shells.get(shell_id).map(|e| (e.cols, e.rows))
     }
 
-    /// The ring replay plus the exit code, present only once the shell has
-    /// exited (drives FR-17 across an `ensure`, shell-terminal FR-9's caps
-    /// bounding what's returned).
-    pub(crate) fn replay(&self, shell_id: &str) -> Option<(String, Option<i32>)> {
+    /// The ring replay, the output position it stops at (one snapshot), and the
+    /// exit code, present only once the shell has exited (drives FR-17 across an
+    /// `ensure`, shell-terminal FR-9's caps bounding what's returned).
+    pub(crate) fn replay(&self, shell_id: &str) -> Option<(String, u64, Option<i32>)> {
         let state = self.lock();
         let entry = state.shells.get(shell_id)?;
         let shared = entry.shared.lock().unwrap();
         Some((
             shared.ring.replay(),
+            shared.ring.end,
             if shared.alive { None } else { shared.exit_code },
         ))
     }
@@ -544,12 +567,24 @@ impl Registry {
         let mut state = self.lock();
         match state.shells.remove(shell_id) {
             Some(mut entry) => {
-                entry.shared.lock().unwrap().disposed = true;
-                let _ = entry.killer.kill();
+                if let Some(shared) = group::hang_up(&mut entry) {
+                    group::kill_later(shared);
+                }
                 true
             }
             None => false,
         }
+    }
+
+    #[cfg(all(test, unix))]
+    fn group_of(&self, shell_id: &str) -> Option<u32> {
+        self.lock()
+            .shells
+            .get(shell_id)?
+            .shared
+            .lock()
+            .unwrap()
+            .group
     }
 
     /// FR-9: kill + drop every shell of one session. Returns how many existed.
@@ -573,6 +608,7 @@ impl Registry {
         ids.len()
     }
 
+    /// Quitting: hang-ups only, no group kill (see `group.rs`).
     fn kill_all(&self) {
         let mut state = self.lock();
         for (_, mut entry) in state.shells.drain() {
@@ -603,6 +639,20 @@ pub struct ShellTeardown;
 impl crate::session::SessionTeardown for ShellTeardown {
     fn dispose_session(&self, app: &AppHandle, session_id: &str) -> usize {
         dispose_session_shells(app, session_id)
+    }
+}
+
+/// `None`: no such shell. `Some(false)`: ended, not disposed.
+pub(crate) fn shell_alive(app: &AppHandle, shell_id: &str) -> Option<bool> {
+    app.try_state::<Registry>()?
+        .get_info(shell_id)
+        .map(|info| info.alive)
+}
+
+/// Kill and forget one shell.
+pub(crate) fn close_shell(app: &AppHandle, shell_id: &str) {
+    if let Some(reg) = app.try_state::<Registry>() {
+        reg.dispose(shell_id);
     }
 }
 
@@ -667,6 +717,8 @@ mod testutil {
                 exit_code: None,
                 disposed: false,
                 ring: Ring::new(),
+                group: None,
+                closing: false,
             })),
         )
     }

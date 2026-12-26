@@ -50,6 +50,7 @@ const ASK_KINDS: Record<CohorteAsk, StateKind> = {
   validate: 'pending',
   checkpoint: 'approval',
   question: 'question',
+  permission: 'approval',
   lead: 'question',
   failed: 'failed',
   lost: 'failed',

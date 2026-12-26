@@ -1,7 +1,8 @@
 //! The `cohorte` domain (contract/cohorte-tickets.ts): the list of the tickets Cohorte handles,
-//! fed by `cohorte watch --json` alone, one ticket read on demand, and what the user asks of it.
-//! Nothing of Cohorte's is opened or saved.
+//! fed by `cohorte watch --json` alone, one ticket read on demand, what the user asks of it, and
+//! the terminal where the user types a decision. Nothing of Cohorte's is opened or saved.
 //!  * act      — take, pause, resume, stop.
+//!  * decide   — what can be decided, its command, and the one terminal per ticket.
 //!  * read     — the one short command for the chosen ticket.
 //!  * detail   — its answer, as the contract's types.
 //!  * flow     — the steps and where the ticket stands.
@@ -17,6 +18,7 @@
 mod act;
 mod command;
 mod commands;
+mod decide;
 mod detail;
 mod document;
 mod elsewhere;
@@ -30,6 +32,7 @@ mod stream;
 mod testutil;
 
 pub use commands::*;
+pub use decide::{CohorteDecision, CohorteTerminal};
 pub use detail::*;
 pub use problem::CohorteProblem;
 
@@ -64,6 +67,8 @@ pub enum CohorteAsk {
     Validate,
     Checkpoint,
     Question,
+    /// An agent asks to run something.
+    Permission,
     Lead,
     Failed,
     Lost,
@@ -244,6 +249,8 @@ struct Hub {
     launcher: Launcher,
     sink: Sink,
     timing: Timing,
+    /// The terminal open on each ticket.
+    terminals: decide::Terminals,
 }
 
 impl Hub {
@@ -255,6 +262,7 @@ impl Hub {
             launcher,
             sink,
             timing,
+            terminals: decide::Terminals::default(),
         })
     }
 

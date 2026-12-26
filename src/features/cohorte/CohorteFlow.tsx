@@ -2,16 +2,22 @@
 // opens (and the line Cohorte pins its ask to).
 
 import type { CohortePullRequest, CohorteTicketDetail } from '../../../contract/cohorte-tickets';
+import { useCohorteStore } from '../../lib/cohorteStore';
 import { StateIcon } from '../../ui/StateIcon';
 import { actionsLine } from './cohorte-actions';
+import { showsDecisionBox } from './cohorte-decisions';
 import { askLine, isLostLine, LINE_NAMES, lineFigure, lineGlyph, lineWords, STATE_LABELS } from './cohorte-flow';
 import CohorteActions from './CohorteActions';
 import CohorteAskBlock from './CohorteAskBlock';
+import CohorteDecisions from './CohorteDecisions';
 import './cohorte-detail.css';
+import './cohorte-terminal.css';
 
-function PullRequest({ pr }: { pr: CohortePullRequest }) {
+/** Frame 92: the pull request, and *Merge…* at its foot when nothing is asked. */
+function PullRequest({ detail, pr }: { detail: CohorteTicketDetail; pr: CohortePullRequest }) {
   return (
-    <dl className="cohorte-pr">
+    <div className="cohorte-pr-block">
+      <dl className="cohorte-pr">
       <dt>Pull request</dt>
       <dd>#{pr.number}</dd>
       {!!pr.state && (
@@ -27,6 +33,8 @@ function PullRequest({ pr }: { pr: CohortePullRequest }) {
         </>
       )}
     </dl>
+      {!detail.ask && <CohorteDecisions detail={detail} tone="neutral" />}
+    </div>
   );
 }
 
@@ -35,13 +43,25 @@ export default function CohorteFlow({ detail, now }: { detail: CohorteTicketDeta
   const actionsAt = actionsLine(detail);
   // Cohorte does not always say which line is in hand: the actions then follow the flow.
   const unplaced = !detail.flow.some((l) => l.id === actionsAt);
+  // With no ask and no pull request block, the terminal and the decisions sit in the line in hand,
+  // else above the flow (FR-7).
+  const inPr = detail.current === 'merge' && !!detail.pr;
+  const error = useCohorteStore((s) => s.decideError);
+  const boxed = showsDecisionBox(detail, error, inPr);
+  const boxLine = boxed && detail.flow.some((l) => l.id === detail.current) ? detail.current : null;
+  const box = (
+    <div className="cohorte-decide-box">
+      <CohorteDecisions detail={detail} tone="neutral" />
+    </div>
+  );
   return (
     <>
       {detail.ask && askAt === null && (
         <div className="cohorte-flow__above">
-          <CohorteAskBlock ask={detail.ask} plan={detail.plan} />
+          <CohorteAskBlock ask={detail.ask} detail={detail} />
         </div>
       )}
+      {boxed && boxLine === null && <div className="cohorte-flow__above">{box}</div>}
       <ol className="cohorte-flow">
         {detail.flow.map((line) => {
           const current = line.id === detail.current;
@@ -61,10 +81,11 @@ export default function CohorteFlow({ detail, now }: { detail: CohorteTicketDeta
                 <span className="cohorte-line__figure">{lineFigure(line, detail, now)}</span>
               </div>
               {detail.ask && askAt === line.id ? (
-                <CohorteAskBlock ask={detail.ask} plan={detail.plan} />
+                <CohorteAskBlock ask={detail.ask} detail={detail} />
               ) : (
-                current && line.id === 'merge' && detail.pr && <PullRequest pr={detail.pr} />
+                current && line.id === 'merge' && detail.pr && <PullRequest detail={detail} pr={detail.pr} />
               )}
+              {boxLine === line.id && box}
               {line.id === actionsAt && <CohorteActions detail={detail} />}
             </li>
           );

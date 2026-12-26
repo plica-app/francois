@@ -9,6 +9,7 @@ import { STATE_LABEL, stateGroupKey, type RosterStateNode } from './state-groups
 const ASK_LINES: Record<Exclude<CohorteAsk, 'checkpoint'>, string> = {
   validate: 'to validate',
   question: 'asks a question',
+  permission: 'an agent asks for a permission',
   lead: 'the lead waits for your reply',
   failed: 'failed',
   lost: 'lost, nobody is driving it',

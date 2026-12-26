@@ -1,18 +1,20 @@
-// What the chosen ticket asks: its title, Cohorte's reason, then the questions or the plan.
-// Read-only: no button, field or word about how to answer.
+// What the chosen ticket asks: its title, Cohorte's reason, then the questions or the plan, and the
+// decisions that open a terminal. No Allow or Deny, and no field: nothing is answered by a click.
 
-import type { CohortePlan, CohorteTicketAsk } from '../../../contract/cohorte-tickets';
+import type { CohorteTicketAsk, CohorteTicketDetail } from '../../../contract/cohorte-tickets';
 import { AttentionBlock } from '../../ui/StepRow';
+import CohorteDecisions from './CohorteDecisions';
 import { askTitle, noReasonText } from './cohorte-flow';
 import CohortePlanView from './CohortePlanView';
 import './cohorte-detail.css';
 
-export default function CohorteAskBlock({ ask, plan }: { ask: CohorteTicketAsk; plan: CohortePlan | undefined }) {
+export default function CohorteAskBlock({ ask, detail }: { ask: CohorteTicketAsk; detail: CohorteTicketDetail }) {
   const title = askTitle(ask);
+  const { plan } = detail;
   return (
     <AttentionBlock label={title} className={ask.kind === 'failed' || ask.kind === 'lost' ? 'cohorte-ask cohorte-ask--danger' : 'cohorte-ask'}>
       <h3 className="attention-block__title cohorte-ask__title">{title}</h3>
-      {!!ask.reason && <p className="cohorte-ask__reason">{ask.reason}</p>}
+      {!!ask.reason && <p className={ask.kind === 'permission' ? 'cohorte-ask__code' : 'cohorte-ask__reason'}>{ask.reason}</p>}
       {noReasonText(ask).map((text) => (
         <p key={text} className="cohorte-ask__missing">
           {text}
@@ -31,6 +33,7 @@ export default function CohorteAskBlock({ ask, plan }: { ask: CohorteTicketAsk; 
         </div>
       ))}
       {ask.checkpoint === 1 && (plan ? <CohortePlanView plan={plan} /> : <p className="cohorte-ask__missing">The plan is not available</p>)}
+      <CohorteDecisions detail={detail} tone="attention" />
     </AttentionBlock>
   );
 }

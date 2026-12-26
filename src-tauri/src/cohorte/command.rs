@@ -1,8 +1,11 @@
 //! FR-2, FR-3: the argv and environment of every `cohorte` run of a group, on this host or inside
 //! a WSL distro.
 
+use super::read::project_argument;
 use super::GroupKey;
-use crate::process_util::{spawn, CommandBuilder};
+use crate::ipc::{AppError, ErrorCode};
+use crate::process_util::{resolve_program_in, spawn, CommandBuilder};
+use crate::shell::Program;
 use std::process::Stdio;
 
 pub(super) const PROGRAM: &str = "cohorte";
@@ -140,6 +143,13 @@ pub(super) fn wsl_args(
     if kind == Kind::Read {
         args.extend(["-u", RUN_ID].map(String::from));
     }
+    args.extend(in_account(folder, command));
+    args
+}
+
+/// The end of a distro's `env …` command: the account folder's rules, then `cohorte <command>`.
+fn in_account(folder: Option<&str>, command: &[String]) -> Vec<String> {
+    let mut args: Vec<String> = Vec::new();
     match folder {
         None => args.extend(["-u".into(), CONFIG_DIR.into()]),
         // A folder inside a distro, in that distro's own dialect.
@@ -157,6 +167,146 @@ pub(super) fn wsl_args(
     args
 }
 
+// ---------- a ticket's terminal (decisions FR-4) ----------
+
+/// What the terminal takes from Francois's own environment.
+pub(super) struct Host {
+    /// The login shell's `PATH`.
+    path: Option<String>,
+    run_id: Option<String>,
+    wslenv: Option<String>,
+    windows: bool,
+}
+
+impl Host {
+    pub(super) fn current() -> Host {
+        Host {
+            path: crate::process_util::login_shell_path_env()
+                .or_else(|| std::env::var("PATH").ok()),
+            run_id: std::env::var(RUN_ID).ok(),
+            wslenv: std::env::var("WSLENV").ok(),
+            windows: cfg!(windows),
+        }
+    }
+}
+
+const TERM: (&str, &str) = ("TERM", "xterm-256color");
+
+fn not_started(why: &str) -> AppError {
+    AppError::new(ErrorCode::PtyError, why)
+}
+
+/// A `\\server\share` path, verbatim or not. `\\?\C:\…` is a local drive.
+fn is_network_path(path: &str) -> bool {
+    let path = path.replace('/', "\\");
+    match path.strip_prefix(r"\\?\") {
+        Some(verbatim) => verbatim.starts_with(r"UNC\"),
+        None => path.starts_with(r"\\"),
+    }
+}
+
+/// `path` without its relative entries, so that nothing in the project answers to a bare name.
+fn absolute_entries(path: &str) -> Option<String> {
+    let kept = std::env::split_paths(path).filter(|dir| dir.is_absolute());
+    let joined = std::env::join_paths(kept).ok()?.into_string().ok()?;
+    (!joined.is_empty()).then_some(joined)
+}
+
+/// The program of a ticket's terminal: `cohorte <args>` in the project's root, under the same
+/// account and distro as the stream. Unlike the stream, `COHORTE_RUN_ID` is kept, so that Cohorte
+/// still refuses an agent that drives Francois.
+pub(super) fn terminal_program(
+    key: &GroupKey,
+    root: &str,
+    args: &[String],
+    host: &Host,
+) -> Result<Program, AppError> {
+    let folder = key.folder.as_deref();
+    let set = |name: &str, value: &str| (name.to_string(), Some(value.to_string()));
+    let mut env: Vec<(String, Option<String>)> = vec![set(TERM.0, TERM.1)];
+    if let Some(run_id) = &host.run_id {
+        env.push(set(RUN_ID, run_id));
+    }
+    let (exe, args, spawn_cwd) = match key.distro.as_deref() {
+        Some(distro) => {
+            env.push((CONFIG_DIR.into(), None));
+            let mut crossing = vec!["TERM/u".to_string()];
+            if host.run_id.is_some() {
+                crossing.push(format!("{RUN_ID}/u"));
+            }
+            if let Some(dir) = windows_folder(folder) {
+                env.push(set(PRIVATE_DIR, dir));
+                crossing.push(format!("{PRIVATE_DIR}/up"));
+            }
+            let crossing: Vec<&str> = crossing.iter().map(String::as_str).collect();
+            env.push(set(
+                "WSLENV",
+                &crate::wsl::merge_wsl_env(host.wslenv.as_deref(), &crossing),
+            ));
+            let linux_root = project_argument(root, Some(distro));
+            let mut argv: Vec<String> = [
+                "-d",
+                distro,
+                "--cd",
+                linux_root.as_str(),
+                "--exec",
+                "bash",
+                "-lc",
+                crate::wsl::WSL_EXEC,
+                "_",
+                "env",
+            ]
+            .map(String::from)
+            .to_vec();
+            argv.extend(in_account(folder, args));
+            ("wsl.exe".to_string(), argv, None)
+        }
+        None => {
+            // `cohorte.cmd` is read by `cmd.exe`, which cannot stand in a network folder and
+            // would run it in the Windows folder instead.
+            if host.windows && is_network_path(root) {
+                return Err(not_started(
+                    "Cohorte cannot run from a network folder (\\\\server\\share): Windows would \
+                     start it in another folder. Map the share to a drive letter.",
+                ));
+            }
+            // A terminal whose folder is gone would start in the home folder instead.
+            if !std::path::Path::new(root).is_dir() {
+                return Err(not_started("The project folder is missing"));
+            }
+            let path = host.path.as_deref().and_then(absolute_entries);
+            let program = path
+                .as_deref()
+                .and_then(|p| resolve_program_in(std::ffi::OsStr::new(p), PROGRAM))
+                .ok_or_else(|| not_started("`cohorte` was not found"))?;
+            if let Some(path) = &path {
+                env.push(set("PATH", path));
+            }
+            env.push((CONFIG_DIR.into(), folder.map(String::from)));
+            // The current folder is the project's root, and `cmd.exe` (which reads
+            // `cohorte.cmd`) searches it before `PATH`: a `node.exe` committed there would run.
+            // This turns that search off. It is inherited by what `cohorte` starts.
+            if host.windows {
+                env.push(set("NoDefaultCurrentDirectoryInExePath", "1"));
+            }
+            (
+                program.to_string_lossy().into_owned(),
+                args.to_vec(),
+                Some(root.to_string()),
+            )
+        }
+    };
+    Ok(Program {
+        exe,
+        args,
+        name: PROGRAM.to_string(),
+        spawn_cwd,
+        cwd: root.to_string(),
+        env,
+        silent_close: true,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::testutil::*;
@@ -168,6 +318,185 @@ mod tests {
 
     fn value<'a>(env: &'a [(String, Option<String>)], name: &str) -> Option<&'a Option<String>> {
         env.iter().find(|(k, _)| k == name).map(|(_, v)| v)
+    }
+
+    fn host(path: &str, run_id: Option<&str>) -> Host {
+        Host {
+            path: Some(path.into()),
+            run_id: run_id.map(String::from),
+            wslenv: Some("KEPT/u".into()),
+            windows: false,
+        }
+    }
+
+    const NO_CWD_SEARCH: &str = "NoDefaultCurrentDirectoryInExePath";
+
+    #[test]
+    fn on_windows_cmd_does_not_search_the_project_folder_for_programs() {
+        let (bin, root) = (installed(), TempDir::new("root"));
+        let key = GroupKey::new(None, None);
+        for (windows, expected) in [(true, Some(Some("1".to_string()))), (false, None)] {
+            let host = Host {
+                windows,
+                ..host(&bin.path(""), None)
+            };
+            let program = terminal_program(&key, &root.path(""), &[], &host).unwrap();
+            assert_eq!(value(&program.env, NO_CWD_SEARCH).cloned(), expected);
+            // The project's root stays the current folder.
+            assert_eq!(program.spawn_cwd, Some(root.path("")));
+        }
+        // Not inside a distro.
+        let distro = GroupKey::new(None, Some("Ubuntu"));
+        let host = Host {
+            windows: true,
+            ..host("", None)
+        };
+        let root = "\\\\wsl$\\Ubuntu\\home\\u\\app";
+        let program = terminal_program(&distro, root, &[], &host).unwrap();
+        assert_eq!(value(&program.env, NO_CWD_SEARCH), None);
+    }
+
+    #[test]
+    fn on_windows_a_network_root_without_a_distro_starts_nothing() {
+        let bin = installed();
+        let key = GroupKey::new(None, None);
+        let host = Host {
+            windows: true,
+            ..host(&bin.path(""), None)
+        };
+        for root in [
+            "\\\\server\\share\\app",
+            "//server/share/app",
+            "\\\\?\\UNC\\server\\share",
+        ] {
+            let error = terminal_program(&key, root, &[], &host).unwrap_err();
+            assert_eq!(error.code, ErrorCode::PtyError, "{root}");
+            assert!(error.message.contains("network folder"), "{root}");
+        }
+        // A verbatim drive path is a local folder.
+        assert!(!is_network_path("\\\\?\\C:\\app"));
+        assert!(!is_network_path("C:\\app"));
+    }
+
+    /// A folder holding something that resolves as `cohorte`.
+    fn installed() -> TempDir {
+        let dir = TempDir::new("installed");
+        let name = if cfg!(windows) {
+            "cohorte.cmd"
+        } else {
+            "cohorte"
+        };
+        dir.write(name, "");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::Permissions::from_mode(0o755);
+            std::fs::set_permissions(dir.path(name), mode).unwrap();
+        }
+        dir
+    }
+
+    fn words(args: &[&str]) -> Vec<String> {
+        args.iter().map(|a| a.to_string()).collect()
+    }
+
+    #[test]
+    fn on_this_host_the_terminal_runs_cohorte_in_the_root_under_the_account() {
+        let (bin, root) = (installed(), TempDir::new("root"));
+        let path = std::env::join_paths([".", "node_modules/.bin", &bin.path("")])
+            .unwrap()
+            .into_string()
+            .unwrap();
+        let args = words(&["take-over", "f-1"]);
+        let key = GroupKey::new(Some("/cfg"), None);
+        let program = terminal_program(&key, &root.path(""), &args, &host(&path, Some("r1")));
+        let program = program.unwrap();
+        assert!(std::path::Path::new(&program.exe).starts_with(bin.path("")));
+        assert_eq!(program.args, args);
+        assert_eq!(program.spawn_cwd, Some(root.path("")));
+        assert_eq!(program.cwd, root.path(""));
+        assert!(program.silent_close);
+        let env = &program.env;
+        assert_eq!(value(env, "CLAUDE_CONFIG_DIR"), Some(&Some("/cfg".into())));
+        assert_eq!(value(env, "TERM"), Some(&Some("xterm-256color".into())));
+        assert_eq!(value(env, "COHORTE_RUN_ID"), Some(&Some("r1".into())));
+        // Relative entries are dropped.
+        assert_eq!(value(env, "PATH"), Some(&Some(bin.path(""))));
+
+        let builtin = GroupKey::new(None, None);
+        let program = terminal_program(&builtin, &root.path(""), &args, &host(&bin.path(""), None));
+        let env = program.unwrap().env;
+        assert_eq!(value(&env, "CLAUDE_CONFIG_DIR"), Some(&None));
+        assert_eq!(value(&env, "COHORTE_RUN_ID"), None);
+    }
+
+    #[test]
+    fn a_missing_cohorte_or_root_starts_nothing() {
+        let (bin, root) = (installed(), TempDir::new("root"));
+        let key = GroupKey::new(None, None);
+        let empty = TempDir::new("empty");
+        for (root, path) in [
+            (root.path(""), empty.path("")),
+            (root.path("gone"), bin.path("")),
+        ] {
+            let error = terminal_program(&key, &root, &[], &host(&path, None)).unwrap_err();
+            assert_eq!(error.code, ErrorCode::PtyError);
+        }
+    }
+
+    #[test]
+    fn inside_wsl_the_terminal_stays_the_stdin_of_cohorte() {
+        let root = "\\\\wsl$\\Ubuntu\\home\\u\\app";
+        let args = words(&["merge", "f-1", "--detach"]);
+        let key = GroupKey::new(Some("C:\\cfg"), Some("Ubuntu"));
+        let program = terminal_program(&key, root, &args, &host("", Some("r1"))).unwrap();
+        assert_eq!(program.exe, "wsl.exe");
+        assert_eq!(program.spawn_cwd, None);
+        assert_eq!(
+            program.args,
+            words(&[
+                "-d",
+                "Ubuntu",
+                "--cd",
+                "/home/u/app",
+                "--exec",
+                "bash",
+                "-lc",
+                crate::wsl::WSL_EXEC,
+                "_",
+                "env",
+                "sh",
+                "-c",
+                WINDOWS_FOLDER,
+                "_",
+                "cohorte",
+                "merge",
+                "f-1",
+                "--detach",
+            ])
+        );
+        let env = &program.env;
+        assert_eq!(value(env, "CLAUDE_CONFIG_DIR"), Some(&None));
+        assert_eq!(value(env, PRIVATE_DIR), Some(&Some("C:\\cfg".into())));
+        assert_eq!(value(env, "COHORTE_RUN_ID"), Some(&Some("r1".into())));
+        assert_eq!(
+            value(env, "WSLENV"),
+            Some(&Some(
+                "KEPT/u:TERM/u:COHORTE_RUN_ID/u:FRANCOIS_COHORTE_DIR/up".into()
+            ))
+        );
+
+        let key = GroupKey::new(None, Some("Ubuntu"));
+        let program = terminal_program(&key, root, &args, &host("", None)).unwrap();
+        assert_eq!(
+            program.args[9..12],
+            words(&["env", "-u", "CLAUDE_CONFIG_DIR"])
+        );
+        assert_eq!(value(&program.env, "COHORTE_RUN_ID"), None);
+        assert_eq!(
+            value(&program.env, "WSLENV"),
+            Some(&Some("KEPT/u:TERM/u".into()))
+        );
     }
 
     #[test]

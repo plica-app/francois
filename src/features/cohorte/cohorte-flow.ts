@@ -61,7 +61,8 @@ export function isLostLine(line: CohorteFlowLine, detail: CohorteTicketDetail): 
 /** The quiet words after a line's name. */
 export function lineWords(line: CohorteFlowLine, detail: CohorteTicketDetail): string {
   const failedNote = line.state === 'failed' ? line.note : undefined;
-  const asks = detail.ask?.kind === 'question' && detail.ask.line === line.id && 'asks a question';
+  const kind = detail.ask?.line === line.id ? detail.ask.kind : undefined;
+  const asks = (kind === 'question' && 'asks a question') || (kind === 'permission' && 'asks for a permission');
   const live = line.state === 'running' || line.state === 'waiting';
   if (isLostLine(line, detail)) return LOST_WORDS;
   switch (line.id) {
@@ -151,6 +152,8 @@ export function askTitle(ask: CohorteTicketAsk): string {
       return 'The lead waits for your reply';
     case 'question':
       return 'A question for you';
+    case 'permission':
+      return 'An agent asks for a permission';
     case 'failed':
       return 'This ticket failed';
     case 'lost':

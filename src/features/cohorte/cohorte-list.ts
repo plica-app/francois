@@ -29,6 +29,7 @@ const ASK_LABELS: Record<CohorteAsk, string> = {
   validate: 'To validate',
   checkpoint: 'Checkpoint',
   question: 'Question',
+  permission: 'Permission',
   lead: 'Lead waits for your reply',
   failed: 'Failed',
   lost: 'Lost · nobody is driving it',
