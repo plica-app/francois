@@ -18,9 +18,9 @@ export function cohorteSnapshot(): CohorteSnapshot {
   return {
     planned: true,
     projects: [
-      { projectId: PROJECT_ORBIT, read: 'ready', revision: 1 },
-      { projectId: PROJECT_LEDGER, read: 'ready', revision: 1 },
-      { projectId: PROJECT_INFRA, read: 'unavailable', revision: 0, problem: { kind: 'stopped', detail: 'Error: the ticket store is locked' } },
+      { projectId: PROJECT_ORBIT, read: 'ready', revision: 1, source: 1 },
+      { projectId: PROJECT_LEDGER, read: 'ready', revision: 1, source: 2 },
+      { projectId: PROJECT_INFRA, read: 'unavailable', revision: 0, source: 3, problem: { kind: 'stopped', detail: 'Error: the ticket store is locked' } },
     ],
     tickets: [
       { id: 'sms-provider', key: 'ORB-422', projectId: PROJECT_ORBIT, title: 'Send reminders by SMS', lane: 'needsYou', ask: 'lost', state: 'autopilot', detail: 'The terminal that drove it was closed', waitingSince: T0 - 3 * HOUR },
