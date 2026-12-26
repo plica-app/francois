@@ -1,0 +1,118 @@
+/* Window 82 and its final states (Figma 499:63039, 499:64198, 499:64211, 499:64262). Tokens only. */
+
+.mcp-sign-in .modal-panel {
+  max-width: calc(100vw - var(--space-32));
+  border: 1px solid var(--line-default);
+  border-radius: var(--radius-8);
+  background: var(--bg-popover);
+}
+.mcp-sign-in__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  padding: var(--space-20);
+  overflow-y: auto;
+}
+.mcp-sign-in__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+.mcp-sign-in__title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--text-primary);
+  font: var(--type-title);
+  letter-spacing: var(--tracking-title);
+  overflow-wrap: anywhere;
+}
+.mcp-sign-in__head .icon-btn {
+  color: var(--text-muted);
+}
+.mcp-sign-in__live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.mcp-sign-in__text {
+  margin: 0;
+  color: var(--text-secondary);
+  font: var(--type-ui);
+  overflow-wrap: anywhere;
+}
+
+/* The one moving part of the window. */
+.mcp-sign-in__wait {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  padding: var(--space-11) var(--space-12);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-8);
+  background: var(--bg-input);
+}
+.mcp-sign-in__wait-text {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-primary);
+  font: var(--type-ui);
+  overflow-wrap: anywhere;
+}
+.mcp-sign-in__elapsed {
+  color: var(--text-muted);
+  font: var(--type-mono);
+}
+.mcp-sign-in__link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+.mcp-sign-in__link-problem {
+  min-width: 0;
+  color: var(--state-danger-text);
+  font: var(--type-small);
+}
+
+.mcp-sign-in__paste {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding-top: var(--space-14);
+  border-top: 1px solid var(--line-subtle);
+}
+.mcp-sign-in__paste-title {
+  color: var(--text-primary);
+  font: var(--type-ui-medium);
+}
+.mcp-sign-in__paste-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+.mcp-sign-in__field.settings-input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 var(--space-11);
+  border-radius: var(--radius-6);
+}
+.mcp-sign-in__field::placeholder {
+  color: var(--text-faint);
+}
+.mcp-sign-in__hint {
+  color: var(--text-muted);
+  font: var(--type-small);
+}
+.mcp-sign-in__hint--error {
+  color: var(--state-danger-text);
+}
+.mcp-sign-in__footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-8);
+}

@@ -3,7 +3,7 @@ import type { AppError, McpServerInfo } from '../../../contract/common';
 import type { McpApprovalState, McpDecision, McpRegistryEntry, McpServerDetail } from '../../../contract/mcp-panel';
 import { panelKeySuppressed, usePanelFocused } from '../../app/panel-keys';
 import { mcpDetach, mcpDetail, mcpReconnect } from '../../lib/api';
-import { sessionCapability, sessionUsesNativeMcpAuth } from '../../lib/runtimeCapability';
+import { sessionCapability, sessionSignsInToMcp, sessionUsesNativeMcpAuth } from '../../lib/runtimeCapability';
 import { useStore } from '../../lib/store';
 import { useDismiss } from '../../lib/hooks/useDismiss';
 import { useSessionMeta } from '../../lib/hooks/useSessionMeta';
@@ -16,6 +16,7 @@ import { useAttachFlow } from './useAttachFlow';
 import { useApprovals, useMcpServers } from './useMcpServers';
 import { RegistryStep } from './RegistryStep';
 import { ParamsStep } from './ParamsStep';
+import { SessionSignInButton, SessionSignInWindow } from './SessionSignIn';
 import './mcp.css';
 
 // design 7a: a MAIN TAB, never a collapsible right-column card.
@@ -147,6 +148,7 @@ export default function McpPanel({ sessionId }: { sessionId: string | null }) {
         <DetailPopover
           sessionId={sessionId}
           name={popover.name}
+          live={servers.find((server) => server.name === popover.name)}
           top={popover.top}
           left={popover.left}
           onDecide={decide}
@@ -263,6 +265,7 @@ function useMcpDetail(sessionId: string, name: string) {
 function DetailPopover({
   sessionId,
   name,
+  live,
   top,
   left,
   onClose,
@@ -272,6 +275,8 @@ function DetailPopover({
 }: {
   sessionId: string;
   name: string;
+  /** Its row, which follows the session while the details are a read made at opening. */
+  live: McpServerInfo | undefined;
   top: number;
   left: number;
   onClose: () => void;
@@ -279,7 +284,8 @@ function DetailPopover({
   onReconnected: (name: string) => void;
   onDetached: (name: string) => void;
 }) {
-  const nativeAuth = sessionUsesNativeMcpAuth(useSessionMeta(sessionId));
+  const session = useSessionMeta(sessionId);
+  const nativeAuth = sessionUsesNativeMcpAuth(session);
   const { data, loading, error } = useMcpDetail(sessionId, name);
   const [confirming, setConfirming] = useState(false);
   const [actionError, setActionError] = useState<AppError | null>(null);
@@ -306,7 +312,12 @@ function DetailPopover({
     }
   };
 
-  const status = data?.status ?? 'connecting';
+  const status = live?.status ?? data?.status ?? 'connecting';
+  // mcp-manager FR-66. The details of a plugin's server cannot be read, but it can be signed in to.
+  const needsSignIn = status === 'needsAuth' && sessionSignsInToMcp(session);
+  const [signingIn, setSigningIn] = useState(false);
+  // In the popover's place: a click in the window would otherwise be a click outside the popover.
+  if (signingIn && session) return <SessionSignInWindow session={session} serverId={name} onClose={onClose} />;
 
   return (
     <div ref={ref} onClick={(e) => e.stopPropagation()} className="mcp-popover" style={{ top, left }}>
@@ -321,6 +332,8 @@ function DetailPopover({
       <div className="mcp-popover-body">
         {loading ? (
           <LoaderCaret label="loading" />
+        ) : error && needsSignIn ? (
+          <Field label="AUTHENTICATION" value="Sign in to connect and load tools" />
         ) : error ? (
           <span className="mcp-popover-error">{error.message}</span>
         ) : data ? (
@@ -350,6 +363,12 @@ function DetailPopover({
 
         {actionError && <span className="mcp-popover-action-error">{actionError.message}</span>}
       </div>
+
+      {needsSignIn && session && (
+        <div className="mcp-popover-footer">
+          <SessionSignInButton session={session} serverId={name} autoFocus onOpen={() => setSigningIn(true)} />
+        </div>
+      )}
 
       {data && isApprovable(data.status, nativeAuth) && (
         <div className="mcp-popover-footer">

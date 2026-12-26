@@ -21,7 +21,8 @@ import {
 } from './orchestrator-fixtures';
 import { gitlabChecks, gitlabCommit, gitlabJob, gitlabLog, gitlabPull, gitlabRepo } from './gitlab-fixtures';
 import type { UnlistenFn } from '@tauri-apps/api/event';
-import type { AgentInfo, AgentStep, Result, SessionEvent, SessionMeta } from '../../contract/common';
+import type { AgentInfo, AgentStep, McpServerInfo, Result, SessionEvent, SessionMeta } from '../../contract/common';
+import type { McpEvent } from '../../contract/mcp-manager';
 import type { AgentBlock, AgentEvent } from '../../contract/agent-tab';
 import type { ConversationBlock } from '../../contract/conversation-view';
 import type { ShellEvent, ShellInfo, ShellOwner } from '../../contract/shell-terminal';
@@ -62,6 +63,7 @@ import {
   githubStepLogFor,
 } from './github-fixtures';
 import { cohorteSnapshot } from './cohorte-fixtures';
+import { mcpManagerDemoState, routeMcpManager, type McpManagerDemoState } from './mcp-manager-fixtures';
 
 // Every guard here and at the call sites tests the `__FRANCOIS_DEMO__` literal
 // DIRECTLY, never an exported `DEMO` const. Vite's `define` substitutes the
@@ -165,6 +167,31 @@ let demoShells: Record<string, ShellInfo[]> = {};
 let demoShellSeq = 0;
 // orchestrator: the demo orchestrators' fleets and configs (orchestrator-fixtures.ts).
 let orch: OrchestratorDemoState | null = null;
+let mcpManager: McpManagerDemoState | null = null;
+
+// mcp-manager screen 84: what each session says of its servers. orbit-api misses linear, docs-preview two.
+const demoMcp: Record<string, McpServerInfo[]> = {};
+const mcpRows = (id: string) =>
+  (demoMcp[id] ??= id === S_API ? [...MCP] : id === S_DOCS_PREVIEW ? [...MCP.slice(0, 2), ...['linear', 'figma'].map((n): McpServerInfo => ({ name: `plugin:${n}:${n}`, status: 'needsAuth' }))] : MCP.slice(0, 2));
+
+function sayMcp(id: string, server: McpServerInfo) {
+  demoMcp[id] = mcpRows(id).map((s) => (s.name === server.name ? server : s));
+  session({ type: 'mcp.update', sessionId: id, server });
+}
+
+/** FR-19: the sessions that have this server hear of a sign-in or of the switch. */
+function mcpChanged(serverId: string, status: McpServerInfo['status']) {
+  for (const id of [S_API, S_DOCS_PREVIEW]) if (mcpRows(id).some((s) => s.name === serverId)) sayMcp(id, { name: serverId, status });
+}
+
+/** A turn is a new process: every server starts again, and is in the same state unless something changed. */
+function mcpTurnStarts(id: string) {
+  for (const s of mcpRows(id)) {
+    if (s.status !== 'needsAuth' && s.status !== 'approved') continue;
+    sayMcp(id, { name: s.name, status: 'connecting' });
+    setTimeout(() => sayMcp(id, s.status === 'approved' ? { name: s.name, status: 'connected', toolCount: 31 } : s), 400);
+  }
+}
 
 const find = (id: string) => sessions.find((s) => s.id === id);
 
@@ -241,6 +268,16 @@ function route(cmd: string, a: Args): unknown {
     );
     if (mine !== undefined) return mine;
   }
+  if (cmd.startsWith('mcp_')) {
+    const tell = (e: McpEvent) => {
+      emit('francois://mcp/event', e);
+      if (e.type === 'signIn' && e.signIn.phase === 'connected') mcpChanged(e.signIn.serverId, 'approved');
+    };
+    const mine = routeMcpManager((mcpManager ??= mcpManagerDemoState()), tell, cmd, a);
+    const input = a?.input as { serverId: string; enabled: boolean } | undefined;
+    if (cmd === 'mcp_set_enabled' && input) mcpChanged(input.serverId, input.enabled ? 'approved' : 'disabled');
+    if (mine !== undefined) return mine;
+  }
   switch (cmd) {
     // ---- app ----
     case 'app_set_window_theme':
@@ -297,6 +334,7 @@ function route(cmd: string, a: Args): unknown {
           blockId: String(a?.blockId ?? 'blk-user'),
           text: String(a?.text ?? ''),
         });
+        mcpTurnStarts(s.id);
       }
       return ok({ queued: false });
     }
@@ -350,7 +388,7 @@ function route(cmd: string, a: Args): unknown {
 
     // ---- mcp ----
     case 'mcp_list':
-      return ok(sid(a) === S_API ? MCP : MCP.slice(0, 2));
+      return ok(mcpRows(sid(a)));
     case 'mcp_approvals':
       return ok({
         pending: [],
