@@ -467,6 +467,15 @@ impl CommandBuilder {
             .collect()
     }
 
+    /// The program followed by its arguments, to assert an argv without starting it.
+    #[cfg(test)]
+    pub(crate) fn argv(&self) -> Vec<String> {
+        std::iter::once(self.cmd.get_program())
+            .chain(self.cmd.get_args())
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect()
+    }
+
     pub fn stdin(mut self, cfg: Stdio) -> Self {
         self.cmd.stdin(cfg);
         self

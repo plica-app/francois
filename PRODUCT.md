@@ -90,6 +90,10 @@ There are no accounts, roles or permissions inside Francois: it is a single-pers
 - Pause a running Cohorte ticket when its current stage ends, and change your mind while the pause is pending.
 - Stop a running Cohorte ticket at once, after a confirmation.
 - Read why a Cohorte ticket cannot be taken, paused or stopped.
+- Approve a Cohorte ticket's plan, or reply to the lead to change it, in your own words, without a terminal.
+- Read the questions the lead asks when it waits for you, and reply in your own words.
+- At checkpoint 2, tell a Cohorte ticket to continue, or what to correct, in your own words.
+- When Cohorte refuses an answer, read why and find your text as you left it.
 
 
 ### Accounts and usage

@@ -80,7 +80,8 @@
   padding: 0;
   list-style: none;
 }
-.cohorte-flow__above {
+.cohorte-flow__above,
+.cohorte-flow__orphan:not(:empty) {
   margin-bottom: var(--space-16);
 }
 /* The ask keeps the calm transcript's wash and rule, without its step indent. */
@@ -158,6 +159,7 @@
 /* ── ask ── */
 /* Two classes, so these win over `.attention-block` whatever the order of the stylesheets. */
 .attention-block.cohorte-ask {
+  gap: var(--space-14);
   padding: var(--space-16) var(--space-18);
 }
 .attention-block.cohorte-ask--danger {

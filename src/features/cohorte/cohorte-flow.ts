@@ -167,7 +167,7 @@ export function noReasonText(ask: CohorteTicketAsk): string[] {
   if (ask.kind === 'lost') return [ask.line ? `It stopped during ${LINE_NAMES[ask.line].toLowerCase()}` : LOST_WORDS];
   const lines: string[] = [];
   if (!ask.reason) lines.push('Cohorte gives no reason');
-  if (ask.kind === 'lead') lines.push("The lead's message is not available here");
+  if (ask.kind === 'lead' && !ask.lead) lines.push("The lead's message is not available here");
   return lines;
 }
 
