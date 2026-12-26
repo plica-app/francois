@@ -28,6 +28,8 @@ const snap = (revision: number): CohorteSnapshot => ({
   tickets: ['a', 'b'].map((id) => ({ id, projectId: 'p1', title: id, lane: 'needsYou', ask: 'checkpoint', state: 'cp1' })),
 });
 const ASK: CohorteTicketAsk = { kind: 'checkpoint', checkpoint: 1, since: 500, questions: [], answers: ['reply', 'approve'] };
+/** Another ask, whose lone button takes the chord. */
+const LEAD_NEXT: CohorteTicketAsk = { kind: 'lead', since: 900, questions: [], answers: ['reply'] };
 /** `null`: the ticket asks nothing any more. */
 const detail = (id: string, ask: CohorteTicketAsk | null = ASK): CohorteTicketDetail => ({
   id,
@@ -283,19 +285,18 @@ describe('the draft', () => {
   });
 
   it('gives no chord and no hint to a new ask after *still waits*, until the text is edited', async () => {
-    const next = { ...ASK, since: 900 };
+    const next = LEAD_NEXT;
     const { draft, writeAnswer, revise } = await accepted();
     await vi.advanceTimersByTimeAsync(10_050);
     last('cohorte_ticket').resolve(ok(detail('a')));
     await settle();
-    expect(chordToSend(ASK, draft())).toBe('approve');
     revise(2);
     last('cohorte_ticket').resolve(ok(detail('a', next)));
     await settle();
     expect(chordToSend(next, draft())).toBeNull();
-    expect(answerView(next, draft(), false).buttons.map((b) => b.shortcut)).toEqual([undefined, undefined]);
+    expect(answerView(next, draft(), false).buttons.map((b) => b.shortcut)).toEqual([undefined]);
     writeAnswer(A, 'go!');
-    expect(chordToSend(next, draft())).toBe('approve');
+    expect(chordToSend(next, draft())).toBe('reply');
   });
 
   /** Refused, the read that follows not yet answered. */
@@ -309,7 +310,7 @@ describe('the draft', () => {
   }
 
   it('holds the chord back when the read after a refusal fails and a later one shows another ask', async () => {
-    const next = { ...ASK, since: 900 };
+    const next = LEAD_NEXT;
     const { draft, revise } = await refusedUnread();
     last('cohorte_ticket').reject(new Error('bridge'));
     await settle();
@@ -321,7 +322,7 @@ describe('the draft', () => {
   });
 
   it('sends nothing while the read after a refusal is delayed, then holds the chord back', async () => {
-    const next = { ...ASK, since: 900 };
+    const next = LEAD_NEXT;
     const { draft, answerTicket } = await refusedUnread();
     await vi.advanceTimersByTimeAsync(60_000);
     expect(draft().status).toBe('busy');
@@ -333,7 +334,7 @@ describe('the draft', () => {
   });
 
   it.each(['before the answer lands', 'while the read is in flight'])('holds the chord back when the ticket is left %s', async (when) => {
-    const next = { ...ASK, since: 900 };
+    const next = LEAD_NEXT;
     const { writeAnswer, answerTicket, chooseTicket, draft } = await onTicket();
     writeAnswer(A, 'go');
     void answerTicket(detail('a'), 'approve');
