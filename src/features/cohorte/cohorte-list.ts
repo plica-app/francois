@@ -11,6 +11,7 @@ import {
 } from '../../../contract/cohorte-tickets';
 import type { ProjectId } from '../../../contract/common';
 import { formatRelativeTime } from '../../../contract/fleet-board';
+import { abbreviate } from '../../lib/path';
 import type { StateKind } from '../../ui/state-kind';
 
 export const LANE_LABELS: Record<CohorteLane, string> = {
@@ -69,9 +70,9 @@ export function waitingLabel(waiting: number): string {
 }
 
 /** The header's second line (frames 85 / 88): the project's folder, or the all-projects count. */
-export function headerScope(rootPath: string | null, projectCount: number): string {
+export function headerScope(rootPath: string | null, projectCount: number, home: string): string {
   if (rootPath === null) return `All projects · ${projectCount} with a pipeline`;
-  return rootPath.replace(/^\/(Users|home)\/[^/]+/, '~');
+  return abbreviate(rootPath, home);
 }
 
 /** The badge's text; `null` hides it (FR-9). */

@@ -14,6 +14,12 @@ const PROGRAM: &str = "cohorte";
 const WATCH: [&str; 3] = ["watch", "--all", "--json"];
 const CONFIG_DIR: &str = "CLAUDE_CONFIG_DIR";
 const RUN_ID: &str = "COHORTE_RUN_ID";
+/// The private name a Windows folder crosses into a distro under.
+const PRIVATE_DIR: &str = "FRANCOIS_COHORTE_DIR";
+/// Run inside the distro, after the login shell has read the profile, so that the profile's own
+/// `CLAUDE_CONFIG_DIR` cannot win. A folder that did not cross ends it rather than let `cohorte`
+/// read another one.
+const WINDOWS_FOLDER: &str = r#"export CLAUDE_CONFIG_DIR="${FRANCOIS_COHORTE_DIR:?}"; unset FRANCOIS_COHORTE_DIR; exec "$@""#;
 
 /// The command of one `cohorte watch`, run for the stream and for each re-read.
 pub(super) type Launch = Arc<dyn Fn() -> CommandBuilder + Send + Sync>;
@@ -75,9 +81,21 @@ pub(super) fn watch_command(key: &GroupKey) -> CommandBuilder {
     cohorte_command(key, &WATCH.map(String::from))
 }
 
+/// [`watch_command`], given the command that starts the resolved `cohorte` on this host.
+#[cfg(test)]
+pub(super) fn watch_command_with(key: &GroupKey, native: CommandBuilder) -> CommandBuilder {
+    cohorte_command_with(key, &WATCH.map(String::from), native)
+}
+
 /// Any `cohorte` run of a group. FR-3: argv only, `cohorte`'s stdin closed, `COHORTE_RUN_ID`
 /// removed; FR-2 for `CLAUDE_CONFIG_DIR`.
 pub(super) fn cohorte_command(key: &GroupKey, args: &[String]) -> CommandBuilder {
+    cohorte_command_with(key, args, spawn(program()))
+}
+
+/// [`cohorte_command`], given the command that starts the resolved `cohorte` on this host. A WSL
+/// run does not use it: the distro finds its own.
+fn cohorte_command_with(key: &GroupKey, args: &[String], native: CommandBuilder) -> CommandBuilder {
     let folder = key.folder.as_deref();
     let command = match key.distro.as_deref() {
         Some(distro) => {
@@ -85,22 +103,23 @@ pub(super) fn cohorte_command(key: &GroupKey, args: &[String]) -> CommandBuilder
             let command = spawn("wsl.exe")
                 .args(wsl_args(distro, folder, args))
                 .stdin(Stdio::piped());
+            let command = command.configure(|c| {
+                c.env_remove(CONFIG_DIR);
+            });
             // A Windows folder crosses the boundary through WSLENV (`/p` translates it).
-            match folder.filter(|f| !crate::wsl::is_wsl_unc_path(f)) {
-                Some(dir) => command.env(CONFIG_DIR, dir).env(
+            match windows_folder(folder) {
+                Some(dir) => command.env(PRIVATE_DIR, dir).env(
                     "WSLENV",
                     crate::wsl::merge_wsl_env(
                         std::env::var("WSLENV").ok().as_deref(),
-                        &["CLAUDE_CONFIG_DIR/up"],
+                        &[&format!("{PRIVATE_DIR}/up")],
                     ),
                 ),
-                None => command.configure(|c| {
-                    c.env_remove(CONFIG_DIR);
-                }),
+                None => command,
             }
         }
         None => {
-            let command = spawn(program()).args(args);
+            let command = native.args(args);
             match folder {
                 Some(dir) => command.env(CONFIG_DIR, dir),
                 None => command.configure(|c| {
@@ -123,6 +142,11 @@ fn program() -> std::path::PathBuf {
         }
     }
     PROGRAM.into()
+}
+
+/// The folder when it is a Windows one, not one inside a distro.
+fn windows_folder(folder: Option<&str>) -> Option<&str> {
+    folder.filter(|f| !crate::wsl::is_wsl_unc_path(f))
 }
 
 /// The `wsl.exe` argv running `cohorte <command>` inside `distro`.
@@ -149,6 +173,9 @@ pub(super) fn wsl_args(distro: &str, folder: Option<&str>, command: &[String]) -
                 args.push(format!("{CONFIG_DIR}={linux}"));
             }
         }
+    }
+    if windows_folder(folder).is_some() {
+        args.extend(["sh", "-c", WINDOWS_FOLDER, "_"].map(String::from));
     }
     args.push(PROGRAM.into());
     args.extend_from_slice(command);
@@ -412,7 +439,6 @@ fn is_read(read: &Option<(Watch, Instant)>, generation: u64) -> bool {
 
 #[cfg(test)]
 mod tests {
-    #[cfg(unix)]
     use super::super::testutil::*;
     use super::*;
 
@@ -434,9 +460,12 @@ mod tests {
         assert_eq!(value(&env, "COHORTE_RUN_ID"), Some(&None));
     }
 
+    fn wsl_watch_args(distro: &str, folder: Option<&str>) -> Vec<String> {
+        wsl_args(distro, folder, &WATCH.map(String::from))
+    }
+
     #[test]
     fn inside_wsl_the_distro_login_shell_runs_cohorte() {
-        let wsl_watch_args = |distro, folder| wsl_args(distro, folder, &WATCH.map(String::from));
         let args = wsl_watch_args("Ubuntu", None);
         assert_eq!(
             args[..6],
@@ -467,18 +496,101 @@ mod tests {
         // A folder inside the distro is passed in its own dialect.
         let args = wsl_watch_args("Ubuntu", Some("\\\\wsl$\\Ubuntu\\home\\u\\.claude"));
         assert!(args.contains(&"CLAUDE_CONFIG_DIR=/home/u/.claude".to_string()));
-        // A Windows folder crosses through WSLENV, so the argv does not carry it.
+        // A Windows folder crosses through WSLENV under a private name, and the script exports
+        // it after the login shell has read the profile. The folder is never in the argv.
         let args = wsl_watch_args("Ubuntu", Some("C:\\cfg"));
-        assert!(!args.iter().any(|a| a.contains("CLAUDE_CONFIG_DIR")));
-        let env = overrides(&GroupKey::new(Some("C:\\cfg"), Some("Ubuntu")));
         assert_eq!(
-            value(&env, "CLAUDE_CONFIG_DIR"),
-            Some(&Some("C:\\cfg".into()))
+            args[6..],
+            [
+                "_",
+                "env",
+                "-u",
+                "COHORTE_RUN_ID",
+                "sh",
+                "-c",
+                WINDOWS_FOLDER,
+                "_",
+                "cohorte",
+                "watch",
+                "--all",
+                "--json"
+            ]
         );
+        assert!(!args.iter().any(|a| a.contains("cfg")));
+        let env = overrides(&GroupKey::new(Some("C:\\cfg"), Some("Ubuntu")));
+        assert_eq!(value(&env, "CLAUDE_CONFIG_DIR"), Some(&None));
+        assert_eq!(value(&env, PRIVATE_DIR), Some(&Some("C:\\cfg".into())));
         let wslenv = value(&env, "WSLENV").cloned().flatten().unwrap();
-        assert!(wslenv
-            .split(':')
-            .any(|e| e.starts_with("CLAUDE_CONFIG_DIR/")));
+        assert!(wslenv.split(':').any(|e| e == "FRANCOIS_COHORTE_DIR/up"));
+    }
+
+    /// Runs what `wsl.exe` is asked to run, from `bash` onwards, under a login profile that
+    /// names another folder. `private` is `FRANCOIS_COHORTE_DIR` as it arrives in the distro.
+    /// Returns the exit success and what `cohorte` received, if it started.
+    fn in_distro(folder: &str, private: Option<&str>) -> (bool, Option<String>) {
+        let home = TempDir::new("home");
+        home.write(
+            ".bash_profile",
+            "export CLAUDE_CONFIG_DIR=/from/profile\nexport PATH=\"$HOME/bin:$PATH\"\n",
+        );
+        // Written by a child: a write handle of ours, inherited by another test's fork, would
+        // make the exec fail with ETXTBSY.
+        let stand_in = r#"#!/bin/sh
+printf %s "$CLAUDE_CONFIG_DIR|${FRANCOIS_COHORTE_DIR-unset}" > "$HOME/got"
+"#;
+        let written = crate::process_util::spawn(bash())
+            .args([
+                "-c",
+                r#"mkdir -p bin && printf %s "$1" > bin/cohorte && chmod +x bin/cohorte"#,
+                "_",
+                stand_in,
+            ])
+            .current_dir(home.path(""))
+            .status()
+            .unwrap();
+        assert!(written.success());
+
+        let argv = wsl_watch_args("Ubuntu", Some(folder));
+        assert_eq!(argv[3], "bash");
+        let command = crate::process_util::spawn(bash())
+            .args(&argv[4..])
+            .env("HOME", home.path(""))
+            .stdin(Stdio::piped())
+            .configure(|c| {
+                c.env_remove("NVM_DIR");
+                c.env_remove("FRANCOIS_COHORTE_DIR");
+            });
+        let command = match private {
+            Some(value) => command.env("FRANCOIS_COHORTE_DIR", value),
+            None => command,
+        };
+        let child = command.start_owned().unwrap();
+        // Held open: its end is what stops the watch.
+        let _stdin = child.take_stdin();
+        eventually(|| child.try_wait().unwrap().is_some());
+        let success = child.wait().unwrap().success();
+        (success, std::fs::read_to_string(home.path("got")).ok())
+    }
+
+    #[test]
+    fn in_the_distro_a_windows_folder_wins_over_the_login_profile() {
+        let (success, got) = in_distro("C:\\cfg", Some("/mnt/c/cfg"));
+        assert!(success);
+        assert_eq!(got.as_deref(), Some("/mnt/c/cfg|unset"));
+    }
+
+    #[test]
+    fn a_folder_inside_the_distro_wins_over_the_login_profile() {
+        let (success, got) = in_distro("\\\\wsl$\\Ubuntu\\home\\u\\.claude", None);
+        assert!(success);
+        assert_eq!(got.as_deref(), Some("/home/u/.claude|unset"));
+    }
+
+    #[test]
+    fn a_windows_folder_that_did_not_cross_starts_no_cohorte() {
+        for private in [Some(""), None] {
+            assert_eq!(in_distro("C:\\cfg", private), (false, None), "{private:?}");
+        }
     }
 
     #[test]
@@ -491,7 +603,6 @@ mod tests {
         assert_eq!(backoff.step().as_secs(), 5);
     }
 
-    #[cfg(unix)]
     mod processes {
         use super::*;
 
@@ -504,7 +615,7 @@ mod tests {
         }
 
         fn next(rx: &Receiver<Report>) -> Report {
-            rx.recv_timeout(Duration::from_secs(5)).expect("a report")
+            rx.recv_timeout(WAIT).expect("a report")
         }
 
         fn ready_ids(report: Report) -> Vec<String> {
@@ -523,7 +634,7 @@ mod tests {
             fake.set_hello(&hello("/w", &["b"]));
             fake.touch("trigger");
             assert_eq!(ready_ids(next(&rx)), ["b"]);
-            assert!(rx.recv_timeout(Duration::from_millis(300)).is_err());
+            assert!(rx.recv_timeout(QUIET).is_err());
             assert_eq!(fake.runs(), 2);
             worker.stop();
         }
@@ -540,7 +651,7 @@ mod tests {
             fake.touch("again");
             next(&rx);
             next(&rx);
-            assert!(rx.recv_timeout(Duration::from_millis(600)).is_err());
+            assert!(rx.recv_timeout(2 * QUIET).is_err());
             assert_eq!(fake.runs(), 3);
             worker.stop();
         }
@@ -596,19 +707,25 @@ mod tests {
             fake.set_hello(r#"{"schema":"cohorte.watch-event/2","type":"hello"}"#);
             let (worker, rx) = start(&fake);
             assert!(matches!(next(&rx), Report::Unsupported));
-            assert!(rx.recv_timeout(Duration::from_millis(300)).is_err());
+            assert!(rx.recv_timeout(QUIET).is_err());
             assert_eq!(fake.runs(), 1);
             worker.stop();
         }
 
+        // The `in_the_distro_*` tests are Unix-only: they are the Linux half of a WSL stop
+        // (process groups and signals), which Git Bash does not reproduce. Their helpers are
+        // therefore unused on Windows.
+
         /// The in-distro half of a WSL watch, run by the host's `bash`: `body` stands in for
         /// `cohorte`, and the host's piped stdin for what `wsl.exe` relays.
+        #[cfg_attr(windows, allow(dead_code))]
         fn wsl_watch(body: &str) -> CommandBuilder {
-            crate::process_util::spawn("bash")
+            crate::process_util::spawn(bash())
                 .args(["-c", crate::wsl::WSL_EXEC_UNTIL_EOF, "_", "sh", "-c", body])
                 .stdin(Stdio::piped())
         }
 
+        #[cfg_attr(windows, allow(dead_code))]
         fn piped(command: CommandBuilder) -> (crate::process_util::OwnedChild, Receiver<String>) {
             let child = command.stdout(Stdio::piped()).start_owned().unwrap();
             let mut frames = FrameReader::new(BufReader::new(child.take_stdout().unwrap()));
@@ -621,35 +738,42 @@ mod tests {
             (child, rx)
         }
 
+        #[cfg_attr(windows, allow(dead_code))]
         fn line(rx: &Receiver<String>) -> Result<String, RecvTimeoutError> {
             rx.recv_timeout(Duration::from_secs(5))
         }
 
+        // Unix-only: relies on `kill` of a process group inside the distro.
+        #[cfg(unix)]
         #[test]
         fn in_the_distro_a_closed_host_stdin_ends_the_watch_and_its_children() {
             let (child, rx) = piped(wsl_watch("sleep 30 & echo $!; echo $$; wait"));
-            let pids: Vec<i32> = (0..2)
-                .map(|_| line(&rx).unwrap().parse().unwrap())
+            let processes: Vec<Proc> = (0..2)
+                .map(|_| Proc::open(line(&rx).unwrap().parse().unwrap()))
                 .collect();
-            assert!(pids.iter().all(|p| alive(*p)), "{pids:?}");
+            assert!(processes.iter().all(Proc::alive), "{processes:?}");
             drop(child.take_stdin());
-            for pid in pids {
-                wait_until_dead(pid);
+            for process in processes {
+                process.wait_until_dead();
             }
         }
 
+        // Unix-only: the Linux side of a killed `wsl.exe`.
+        #[cfg(unix)]
         #[test]
         fn in_the_distro_the_watch_survives_the_host_tree_only_until_stdin_closes() {
             // What a killed `wsl.exe` leaves behind: the wrapper dies, the watch does not.
             // Behind `wsl.exe` the distro holds no host pipe; here stderr must be let go.
             let (child, rx) = piped(wsl_watch("echo $$; exec sleep 30 2>/dev/null"));
-            let pid: i32 = line(&rx).unwrap().parse().unwrap();
+            let process = Proc::open(line(&rx).unwrap().parse().unwrap());
             let stdin = child.take_stdin();
             child.terminate().unwrap();
             drop(stdin);
-            wait_until_dead(pid);
+            process.wait_until_dead();
         }
 
+        // Unix-only: the in-distro script's handling of a closed stdin.
+        #[cfg(unix)]
         #[test]
         fn in_the_distro_cohorte_reads_a_closed_stdin_and_ends_the_stream_by_itself() {
             let (child, rx) = piped(wsl_watch("read x || echo closed; exit 3"));
@@ -668,12 +792,13 @@ mod tests {
             dir.write(
                 "script",
                 &format!(
-                    "echo '{}'; while read -r _; do :; done; : > '{marker}'\n",
-                    hello("/w", &["a"])
+                    "echo '{}'; while read -r _; do :; done; : > '{}'\n",
+                    hello("/w", &["a"]),
+                    marker.replace('\\', "/")
                 ),
             );
             let launch: Launch = Arc::new(move || {
-                crate::process_util::spawn("/bin/sh")
+                crate::process_util::spawn(sh())
                     .arg(&script)
                     .stdin(Stdio::piped())
             });
@@ -692,11 +817,11 @@ mod tests {
             fake.set_hello(&hello("/w", &["a"]));
             let (worker, rx) = start(&fake);
             next(&rx);
-            let pids = fake.pids();
-            assert!(pids.iter().all(|p| alive(*p)), "{pids:?}");
+            let processes = fake.processes();
+            assert!(processes.iter().all(Proc::alive), "{processes:?}");
             worker.stop();
-            for pid in pids {
-                wait_until_dead(pid);
+            for process in processes {
+                process.wait_until_dead();
             }
         }
     }

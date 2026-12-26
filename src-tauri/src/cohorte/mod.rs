@@ -383,7 +383,7 @@ impl Hub {
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::testutil::*;
     use super::*;
@@ -471,13 +471,90 @@ mod tests {
             [("other", CohorteProjectRead::Ready)]
         );
         assert_eq!(fakes.healthy.runs(), 1);
-        let pids = fakes.healthy.pids();
+        let processes = fakes.healthy.processes();
+        assert!(processes.iter().all(Proc::alive), "{processes:?}");
         hub.apply(BTreeMap::new());
-        for pid in pids {
-            wait_until_dead(pid);
+        for process in processes {
+            process.wait_until_dead();
         }
         assert_eq!(hub.snapshot(), CohorteSnapshot::default());
         assert_eq!(rx.try_iter().last(), Some(CohorteSnapshot::default()));
+    }
+
+    #[test]
+    fn quitting_leaves_no_process_of_the_stand_in() {
+        let fakes = fakes("quit");
+        let (hub, _rx) = hub(&fakes);
+        hub.apply(plan(&[("/ok", &[("a", "/w/a")])]));
+        eventually(|| hub.snapshot().tickets.len() == 1);
+        // The stand-in's shell and the child it started.
+        let processes = fakes.healthy.processes();
+        assert_eq!(processes.len(), 2);
+        assert!(processes.iter().all(Proc::alive), "{processes:?}");
+        hub.stop_all();
+        for process in processes {
+            process.wait_until_dead();
+        }
+    }
+
+    #[test]
+    fn a_hello_read_through_the_launcher_fills_the_lanes() {
+        let project = TempDir::new("root");
+        let root = std::fs::canonicalize(project.path("")).unwrap();
+        // As Cohorte reports it: without Windows' verbatim prefix.
+        let root = root
+            .to_string_lossy()
+            .trim_start_matches(r"\\?\")
+            .to_string();
+        let ticket = |id: &str, status: &str| serde_json::json!({"project": {"root": root}, "id": id, "status": status});
+        let waiting = |id: &str, at: &str| serde_json::json!({"project": {"root": root}, "ref": id, "at": at});
+        let line = serde_json::json!({
+            "schema": "cohorte.watch-event/1",
+            "type": "hello",
+            "tickets": [
+                ticket("done-1", "done"),
+                ticket("back-1", "backlog"),
+                ticket("late", "validate"),
+                ticket("run-1", "building"),
+                ticket("early", "checkpoint"),
+                ticket("pr-1", "pr"),
+            ],
+            "waiting": [
+                waiting("late", "2026-12-26T10:05:00Z"),
+                waiting("early", "2026-12-26T10:00:00Z"),
+            ],
+        });
+        let fake = FakeCohorte::new("lanes", SERVE);
+        fake.set_hello(&line.to_string());
+        let folder = project.path("claude");
+        let launcher_fake = [fake.launch_for(&GroupKey::new(Some(&folder), None))];
+        let hub = Hub::new(
+            Box::new(move |_| launcher_fake[0].clone()),
+            Box::new(|_| {}),
+            fast_timing(),
+        );
+        hub.apply(plan(&[(&folder, &[("a", &root)])]));
+        eventually(|| !hub.snapshot().tickets.is_empty());
+
+        use CohorteLane as L;
+        let tickets = hub.snapshot().tickets;
+        let got: Vec<_> = tickets.iter().map(|t| (t.id.as_str(), t.lane)).collect();
+        assert_eq!(
+            got,
+            [
+                ("early", L::NeedsYou),
+                ("late", L::NeedsYou),
+                ("run-1", L::Running),
+                ("pr-1", L::ReadyToMerge),
+                ("back-1", L::Backlog),
+                ("done-1", L::Done),
+            ]
+        );
+        assert_eq!(tickets.iter().filter(|t| t.lane == L::NeedsYou).count(), 2);
+        assert_eq!(fake.read("args").trim(), "watch --all --json");
+        assert_eq!(fake.read("config_dir"), folder);
+        assert_eq!(fake.read("run_id"), "unset");
+        hub.stop_all();
     }
 
     #[test]
@@ -539,7 +616,7 @@ mod tests {
         let (hub, _rx) = hub(&fakes);
         hub.stop_all();
         hub.apply(plan(&[("/ok", &[("a", "/w/a")])]));
-        std::thread::sleep(std::time::Duration::from_millis(100));
+        std::thread::sleep(QUIET);
         assert_eq!(fakes.healthy.runs(), 0);
         assert!(hub.snapshot().projects.is_empty());
     }

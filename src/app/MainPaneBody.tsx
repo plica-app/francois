@@ -131,7 +131,7 @@ function MainPaneBranchBody({
     panel: () => null,
     overview: () => <OverviewView home={home} />,
     github: () => <GitHubView />,
-    cohorte: () => <CohorteView />,
+    cohorte: () => <CohorteView home={home} />,
     // code-editor FR-2: App.tsx renders the Code view in place of the whole grid.
     code: () => null,
     // SESSION/SHELL: the body itself is the host's (see MainPaneBody above) —

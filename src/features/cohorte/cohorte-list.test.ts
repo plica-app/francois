@@ -260,11 +260,29 @@ describe('header', () => {
     expect(waitingLabel(3)).toBe('3 wait for you');
   });
 
-  it('names the project’s folder, or how many projects have a pipeline', () => {
-    expect(headerScope('/Users/ada/code/clinic', 1)).toBe('~/code/clinic');
-    expect(headerScope('/home/ada/code/clinic', 1)).toBe('~/code/clinic');
-    expect(headerScope('C:\\code\\clinic', 1)).toBe('C:\\code\\clinic');
-    expect(headerScope(null, 3)).toBe('All projects · 3 with a pipeline');
+  it('shortens a Windows home', () => {
+    expect(headerScope('C:\\Users\\ada\\code\\clinic', 1, 'C:\\Users\\ada')).toBe('~\\code\\clinic');
+  });
+
+  it('shortens a macOS home and a Linux home', () => {
+    expect(headerScope('/Users/ada/code/clinic', 1, '/Users/ada')).toBe('~/code/clinic');
+    expect(headerScope('/home/ada/code/clinic', 1, '/home/ada')).toBe('~/code/clinic');
+  });
+
+  it('shows a root outside the home whole', () => {
+    expect(headerScope('C:\\code\\clinic', 1, 'C:\\Users\\ada')).toBe('C:\\code\\clinic');
+  });
+
+  it('does not shorten a sibling whose name starts like the home', () => {
+    expect(headerScope('C:\\Users\\ada2\\clinic', 1, 'C:\\Users\\ada')).toBe('C:\\Users\\ada2\\clinic');
+  });
+
+  it('shows the root whole when the home is unknown', () => {
+    expect(headerScope('/Users/ada/code/clinic', 1, '')).toBe('/Users/ada/code/clinic');
+  });
+
+  it('says how many projects have a pipeline when all are shown', () => {
+    expect(headerScope(null, 3, '/Users/ada')).toBe('All projects · 3 with a pipeline');
   });
 });
 

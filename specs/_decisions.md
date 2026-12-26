@@ -112,6 +112,8 @@
 - 2026-12-23 · data · A project's Cohorte folder is its account's config dir unless the project names another — because accounts cannot point at an existing folder · see-my-cohorte-tickets-and-how-many-wait-for-me
 - 2026-12-25 · api · The one open Cohorte ticket is also read on demand (`autopilot --status`, else `ticket show`); list, lanes and count stay on `watch` — because the feed has no plan or stages · amends 2026-12-23 api · see-where-a-ticket-stands-and-what-it-asks-of-me
 - 2026-12-25 · ui · A Cohorte step is `done` only with a published trace, else "Not available" — because a later phase does not prove an earlier step ran · see-where-a-ticket-stands-and-what-it-asks-of-me
+- 2026-12-26 · surfaces · On Windows a supervised child (`start_owned`) starts suspended and is resumed only once it is in its job object — because a process its launcher starts earlier would survive the stop · be-sure-on-windows-that-the-cohorte-view-starts
+- 2026-12-26 · tests · Cohorte's process tests run on Windows through a real `.cmd` and Git Bash, and a missing Git Bash fails them, never skips them — because a skipped check reads as a pass · be-sure-on-windows-that-the-cohorte-view-starts
 
 ## Superseded
 
