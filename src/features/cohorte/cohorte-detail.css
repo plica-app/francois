@@ -149,6 +149,11 @@
 .cohorte-line--current.cohorte-line--failed .cohorte-line__figure {
   color: var(--state-danger-text);
 }
+.cohorte-line--lost .cohorte-line__name,
+.cohorte-line--lost .cohorte-line__words,
+.cohorte-line--lost .cohorte-line__figure {
+  color: var(--state-danger-text);
+}
 
 /* ── ask ── */
 /* Two classes, so these win over `.attention-block` whatever the order of the stylesheets. */

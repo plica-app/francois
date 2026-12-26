@@ -31,7 +31,7 @@ const need = (id: string, over: Partial<CohorteTicketRow> = {}) => row(id, { lan
 
 const project = (projectId: string, read: CohorteSnapshot['projects'][number]['read'] = 'ready') => ({ projectId, read, revision: 1 });
 
-const snapshot = (tickets: CohorteTicketRow[], projects: CohorteSnapshot['projects'] = [project('p1'), project('p2')]): CohorteSnapshot => ({ projects, tickets });
+const snapshot = (tickets: CohorteTicketRow[], projects: CohorteSnapshot['projects'] = [project('p1'), project('p2')]): CohorteSnapshot => ({ planned: true, projects, tickets });
 
 const SNAP = snapshot([
   need('a'),
@@ -81,14 +81,22 @@ describe('cohorteList', () => {
     expect(cohorteList(snapshot([], [project('p1', 'loading')]), null).status).toBe('loading');
   });
 
+  it('is loading, never "no Cohorte", until the core has worked out which projects use it', () => {
+    const unplanned = { ...snapshot([], []), planned: false };
+    expect(cohorteList(unplanned, null).status).toBe('loading');
+    expect(cohorteList(unplanned, 'p1').status).toBe('loading');
+  });
+
   it('shows the tickets already read while another project still loads', () => {
     const list = cohorteList(snapshot([row('c')], [project('p1'), project('p2', 'loading')]), null);
     expect(list.status).toBe('list');
   });
 
-  it('is empty when no project uses Cohorte, or a read one holds no ticket', () => {
-    expect(cohorteList(snapshot([], []), null).status).toBe('empty');
-    expect(cohorteList(SNAP, 'not-cohorte').status).toBe('empty');
+  it('says when no project in view uses Cohorte, and is empty when a read one holds no ticket', () => {
+    expect(cohorteList(snapshot([], []), null).status).toBe('noCohorte');
+    expect(cohorteList(SNAP, 'not-cohorte').status).toBe('noCohorte');
+    expect(cohorteList(snapshot([]), null).status).toBe('empty');
+    expect(cohorteList(snapshot([]), 'p1').status).toBe('empty');
   });
 
   it('keeps an unreadable project out of the list and the count, beside the healthy one', () => {
@@ -97,19 +105,55 @@ describe('cohorteList', () => {
       [project('p1'), project('p2', 'unavailable')],
     );
     const list = cohorteList(snap, null);
-    expect(list.unavailable).toEqual(['p2']);
+    expect(list.status).toBe('list');
+    expect(list.problems.map((p) => p.projectId)).toEqual(['p2']);
     expect(list.waiting).toBe(1);
     expect(list.groups.flatMap((g) => g.rows.map((r) => r.id))).toEqual(['a']);
   });
 
-  it('claims no empty state when every project in view is unreadable', () => {
-    const list = cohorteList(snapshot([], [project('p1', 'unavailable')]), null);
-    expect(list.status).toBe('unreadable');
+  it('shows the problems, not an empty state, when there is nothing to list', () => {
+    const newer = { kind: 'newer' as const, schema: 'x/2' };
+    const snap = snapshot([], [{ ...project('p1', 'unavailable'), problem: newer }, project('p2')]);
+    expect(cohorteList(snap, null)).toMatchObject({ status: 'problems', problems: [{ projectId: 'p1', problem: newer }] });
+    expect(cohorteList(snap, 'p1').status).toBe('problems');
   });
 
-  it('only reports unreadable projects in view', () => {
+  it('lists tickets above which another account’s project is reported', () => {
+    const other = { kind: 'otherAccount' as const, accountId: 'perso' };
+    const snap = snapshot([row('c')], [project('p1'), { ...project('p2'), problem: other }]);
+    expect(cohorteList(snap, null)).toMatchObject({ status: 'list', problems: [{ projectId: 'p2', problem: other }] });
+    expect(cohorteList(snap, 'p2')).toMatchObject({ status: 'problems' });
+  });
+
+  it('shows a known problem rather than the loader, and the loader only without one', () => {
+    const loading = project('p2', 'loading');
+    const broken = { ...project('p1', 'unavailable'), problem: { kind: 'noAnswer' as const } };
+    expect(cohorteList(snapshot([], [broken, loading]), null).status).toBe('problems');
+    expect(cohorteList(snapshot([], [project('p1'), loading]), null).status).toBe('loading');
+  });
+
+  it('never reads an unavailable project without a problem as empty', () => {
+    expect(cohorteList(snapshot([], [project('p1', 'unavailable')]), null).problems).toEqual([{ projectId: 'p1', problem: { kind: 'unreadable' } }]);
+  });
+
+  it('only reports problems of projects in view', () => {
     const snap = snapshot([], [project('p1'), project('p2', 'unavailable')]);
-    expect(cohorteList(snap, 'p1').unavailable).toEqual([]);
+    expect(cohorteList(snap, 'p1').problems).toEqual([]);
+  });
+
+  it('counts a lost ticket as waiting', () => {
+    expect(cohorteList(snapshot([need('a', { ask: 'lost' })]), null).waiting).toBe(1);
+  });
+});
+
+describe('lost ticket row', () => {
+  const lost = need('a', { ask: 'lost', state: 'autopilot', detail: 'The terminal was closed' });
+
+  it('says nobody is driving it, in the danger tone, with Cohorte’s reason', () => {
+    expect(askLabel(lost)).toBe('Lost · nobody is driving it');
+    expect(rowTone(lost)).toBe('danger');
+    expect(rowStateKind(lost)).toBe('failed');
+    expect(rowDetail(lost)).toBe('The terminal was closed');
   });
 });
 
@@ -283,6 +327,11 @@ describe('header', () => {
 
   it('says how many projects have a pipeline when all are shown', () => {
     expect(headerScope(null, 3, '/Users/ada')).toBe('All projects · 3 with a pipeline');
+  });
+
+  it('gives no all-projects count while it is unknown, and still names a chosen folder', () => {
+    expect(headerScope(null, null, '/Users/ada')).toBeNull();
+    expect(headerScope('/Users/ada/code/clinic', null, '/Users/ada')).toBe('~/code/clinic');
   });
 });
 

@@ -343,8 +343,23 @@ fn pull_request(value: &Value) -> Option<CohortePullRequest> {
     })
 }
 
-/// One answer of [`parse_answer`] as the contract's detail.
-pub(super) fn read_detail(value: &Value, project_id: &str, id: &str) -> CohorteTicketDetail {
+/// The answer's own `lost` wait: its words and date.
+fn lost_wait(waiting: &Value) -> (Option<String>, Option<u64>) {
+    let Some(wait) = items(waiting).find(|w| w["kind"].as_str() == Some("lost")) else {
+        return (None, None);
+    };
+    let reason = prose(&wait["detail"], MAX_REASON).or_else(|| prose(&wait["what"], MAX_REASON));
+    (reason, at(&wait["at"]))
+}
+
+/// One answer of [`parse_answer`] as the contract's detail. `lost`: what the last known feed state
+/// said of this ticket (`autopilot --status` may not repeat it).
+pub(super) fn read_detail(
+    value: &Value,
+    project_id: &str,
+    id: &str,
+    lost: bool,
+) -> CohorteTicketDetail {
     let (ticket, feature) = (&value["ticket"], &value["feature"]);
     let (checkpoint, rest) = (&feature["checkpoint"], &value["rest"]);
     let phase = feature["phase"].as_str();
@@ -376,12 +391,24 @@ pub(super) fn read_detail(value: &Value, project_id: &str, id: &str) -> CohorteT
         checkpoint: !checkpoint.is_null(),
         waits,
         driver: !feature["driver"].is_null(),
+        lost,
     };
 
     let current = flow::current(&published);
-    let ask = classify(&facts)
-        .and_then(|(_, ask)| ask)
-        .map(|kind| CohorteTicketAsk {
+    let ask = classify(&facts).and_then(|(_, ask)| ask).map(|kind| {
+        // Nobody drives a lost ticket: it wins over a checkpoint and a question.
+        if kind == CohorteAsk::Lost {
+            let (reason, since) = lost_wait(&value["waiting"]);
+            return CohorteTicketAsk {
+                kind,
+                line: current,
+                checkpoint: None,
+                reason,
+                since,
+                questions: Vec::new(),
+            };
+        }
+        CohorteTicketAsk {
             kind,
             line: current,
             checkpoint: match checkpoint["kind"].as_str().or(phase) {
@@ -395,7 +422,8 @@ pub(super) fn read_detail(value: &Value, project_id: &str, id: &str) -> CohorteT
                 .find_map(|text| prose(text, MAX_REASON)),
             since: at(&checkpoint["openedAt"]),
             questions: questions(&value["waiting"]),
-        });
+        }
+    });
     let flow = flow::flow(&published, Some(flow::state_in_hand(&facts)));
 
     let id = sanitize(id, MAX_FACT);
@@ -451,7 +479,7 @@ mod tests {
     }
 
     fn detail(text: &str) -> CohorteTicketDetail {
-        read_detail(&value(text), "p1", "asked")
+        read_detail(&value(text), "p1", "asked", false)
     }
 
     fn line(d: &CohorteTicketDetail, id: Id) -> &CohorteFlowLine {
@@ -506,7 +534,7 @@ mod tests {
 
         let mut waiting = value(FRAMING);
         waiting["feature"]["driver"] = Value::Null;
-        let d = read_detail(&waiting, "p1", "export-csv");
+        let d = read_detail(&waiting, "p1", "export-csv", false);
         assert_eq!(line(&d, Id::Plan).state, State::Waiting);
         let ask = d.ask.unwrap();
         assert_eq!(ask.kind, CohorteAsk::Lead);
@@ -578,13 +606,13 @@ mod tests {
         odd["feature"]["phase"] = json!("acceptance");
         odd["feature"]["checkpoint"] = Value::Null;
         odd["rest"] = Value::Null;
-        let d = read_detail(&odd, "p1", "export-csv");
+        let d = read_detail(&odd, "p1", "export-csv", false);
         assert_eq!((d.current, d.ask.as_ref()), (None, None));
         assert_eq!(d.state, "acceptance");
 
         odd["feature"]["phase"] = json!("autopilot");
         odd["feature"]["stages"] = json!([{"stage": "dance", "status": "done"}, 4, {}]);
-        let d = read_detail(&odd, "p1", "export-csv");
+        let d = read_detail(&odd, "p1", "export-csv", false);
         assert_eq!(d.current, None);
         assert_eq!(line(&d, Id::Build).state, State::Unknown);
     }
@@ -596,7 +624,7 @@ mod tests {
         failed["feature"]["checkpoint"] = Value::Null;
         failed["feature"]["error"] = json!("the build broke");
         failed["rest"] = Value::Null;
-        let d = read_detail(&failed, "p1", "export-csv");
+        let d = read_detail(&failed, "p1", "export-csv", false);
         let ask = d.ask.as_ref().unwrap();
         assert_eq!(ask.kind, CohorteAsk::Failed);
         assert_eq!(ask.line, Some(Id::Review));
@@ -613,7 +641,7 @@ mod tests {
         let options: Vec<_> = (0..30).map(|_| json!({"label": "o".repeat(400)})).collect();
         hostile["waiting"][0]["questions"][0] =
             json!({"question": "q".repeat(2_000), "options": options});
-        let d = read_detail(&hostile, "p1", "add-login");
+        let d = read_detail(&hostile, "p1", "add-login", false);
         assert!(d.title.starts_with("a bx"));
         assert_eq!(d.title.chars().count(), 200);
         assert_eq!(d.need.as_deref(), Some("one\n two"));
@@ -622,6 +650,42 @@ mod tests {
         assert_eq!(ask.questions[0].question.len(), 1_000);
         assert_eq!(ask.questions[0].options.len(), 20);
         assert_eq!(ask.questions[0].options[0].len(), 300);
+    }
+
+    const LOST: &str = include_str!("fixtures/v1.9.0/status-lost.synthetic.json");
+
+    #[test]
+    fn a_lost_ticket_is_known_from_the_answers_wait_or_from_the_feed() {
+        let d = detail(LOST);
+        let ask = d.ask.as_ref().unwrap();
+        assert_eq!(ask.kind, CohorteAsk::Lost);
+        assert_eq!(ask.line, Some(Id::Build));
+        assert_eq!(
+            ask.reason.as_deref(),
+            Some("The process driving this ticket is gone")
+        );
+        assert!(ask.since.is_some() && ask.questions.is_empty());
+        assert_eq!(line(&d, Id::Build).state, State::Failed);
+
+        // Only the feed says it: no wait in the answer.
+        let mut unflagged = value(LOST);
+        unflagged["waiting"] = json!([]);
+        assert_eq!(read_detail(&unflagged, "p1", "export-csv", false).ask, None);
+        let d = read_detail(&unflagged, "p1", "export-csv", true);
+        let ask = d.ask.unwrap();
+        assert_eq!(ask.kind, CohorteAsk::Lost);
+        assert_eq!((ask.reason, ask.since), (None, None));
+
+        // It wins over the question and the checkpoint.
+        let d = read_detail(&value(QUESTION), "p1", "add-login", true);
+        let ask = d.ask.unwrap();
+        assert_eq!(ask.kind, CohorteAsk::Lost);
+        assert_eq!((ask.checkpoint, ask.questions.len()), (None, 0));
+        assert_eq!(serde_json::to_value(ask).unwrap()["kind"], "lost");
+
+        // A finished ticket is never lost.
+        let d = read_detail(&value(MERGED), "p1", "add-login", true);
+        assert_eq!(d.ask, None);
     }
 
     #[test]

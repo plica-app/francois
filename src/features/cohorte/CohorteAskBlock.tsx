@@ -10,7 +10,7 @@ import './cohorte-detail.css';
 export default function CohorteAskBlock({ ask, plan }: { ask: CohorteTicketAsk; plan: CohortePlan | undefined }) {
   const title = askTitle(ask);
   return (
-    <AttentionBlock label={title} className={ask.kind === 'failed' ? 'cohorte-ask cohorte-ask--danger' : 'cohorte-ask'}>
+    <AttentionBlock label={title} className={ask.kind === 'failed' || ask.kind === 'lost' ? 'cohorte-ask cohorte-ask--danger' : 'cohorte-ask'}>
       <h3 className="attention-block__title cohorte-ask__title">{title}</h3>
       {!!ask.reason && <p className="cohorte-ask__reason">{ask.reason}</p>}
       {noReasonText(ask).map((text) => (

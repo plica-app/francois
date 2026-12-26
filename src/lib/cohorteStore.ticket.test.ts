@@ -22,6 +22,7 @@ const A = { projectId: 'p1', id: 'a' };
 const B = { projectId: 'p1', id: 'b' };
 
 const snap = (revision: number, ids = ['a', 'b']): CohorteSnapshot => ({
+  planned: true,
   projects: [{ projectId: 'p1', read: 'ready', revision }],
   tickets: ids.map((id) => ({ id, projectId: 'p1', title: id, lane: 'running', state: 'autopilot' })),
 });

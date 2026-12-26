@@ -1,25 +1,15 @@
 //! FR-3..FR-6: one worker thread per group. It owns the long `cohorte watch` stream and, on any
 //! later line, a second short one whose `hello` replaces the state.
 
+use super::command::PROGRAM;
 use super::document::{parse_hello, Document, Hello};
-use super::GroupKey;
-use crate::process_util::{spawn, CommandBuilder, FrameReader, OwnedChild};
+use super::problem::{self, CohorteProblem};
+use crate::process_util::{CommandBuilder, FrameReader, OwnedChild};
 use std::io::BufReader;
 use std::process::{ChildStdin, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-
-const PROGRAM: &str = "cohorte";
-const WATCH: [&str; 3] = ["watch", "--all", "--json"];
-const CONFIG_DIR: &str = "CLAUDE_CONFIG_DIR";
-const RUN_ID: &str = "COHORTE_RUN_ID";
-/// The private name a Windows folder crosses into a distro under.
-const PRIVATE_DIR: &str = "FRANCOIS_COHORTE_DIR";
-/// Run inside the distro, after the login shell has read the profile, so that the profile's own
-/// `CLAUDE_CONFIG_DIR` cannot win. A folder that did not cross ends it rather than let `cohorte`
-/// read another one.
-const WINDOWS_FOLDER: &str = r#"export CLAUDE_CONFIG_DIR="${FRANCOIS_COHORTE_DIR:?}"; unset FRANCOIS_COHORTE_DIR; exec "$@""#;
 
 /// The command of one `cohorte watch`, run for the stream and for each re-read.
 pub(super) type Launch = Arc<dyn Fn() -> CommandBuilder + Send + Sync>;
@@ -45,10 +35,30 @@ impl Default for Timing {
 
 pub(super) enum Report {
     Ready(Document),
-    Unavailable,
-    /// Unavailable, and not retried.
-    Unsupported,
+    /// The read failed; `Newer` is retried only on demand, the others on their own too.
+    Failed(CohorteProblem),
 }
+
+/// How one group reads Cohorte: its command and what a failure to run it means.
+pub(super) struct Source {
+    pub(super) launch: Launch,
+    pub(super) distro: Option<String>,
+    /// Whether the program is on the PATH the spawn searches.
+    pub(super) on_path: fn() -> bool,
+}
+
+impl From<Launch> for Source {
+    fn from(launch: Launch) -> Self {
+        Source {
+            launch,
+            distro: None,
+            on_path: || crate::process_util::resolve_program(PROGRAM).is_some(),
+        }
+    }
+}
+
+/// How long a process whose output closed gets to exit and to say why.
+const EXIT_GRACE: Duration = Duration::from_secs(1);
 
 /// FR-5: 5 s, doubling to 60 s.
 pub(super) struct Backoff {
@@ -77,111 +87,6 @@ impl Backoff {
     }
 }
 
-pub(super) fn watch_command(key: &GroupKey) -> CommandBuilder {
-    cohorte_command(key, &WATCH.map(String::from))
-}
-
-/// [`watch_command`], given the command that starts the resolved `cohorte` on this host.
-#[cfg(test)]
-pub(super) fn watch_command_with(key: &GroupKey, native: CommandBuilder) -> CommandBuilder {
-    cohorte_command_with(key, &WATCH.map(String::from), native)
-}
-
-/// Any `cohorte` run of a group. FR-3: argv only, `cohorte`'s stdin closed, `COHORTE_RUN_ID`
-/// removed; FR-2 for `CLAUDE_CONFIG_DIR`.
-pub(super) fn cohorte_command(key: &GroupKey, args: &[String]) -> CommandBuilder {
-    cohorte_command_with(key, args, spawn(program()))
-}
-
-/// [`cohorte_command`], given the command that starts the resolved `cohorte` on this host. A WSL
-/// run does not use it: the distro finds its own.
-fn cohorte_command_with(key: &GroupKey, args: &[String], native: CommandBuilder) -> CommandBuilder {
-    let folder = key.folder.as_deref();
-    let command = match key.distro.as_deref() {
-        Some(distro) => {
-            // Piped and held open: its EOF is what ends the program inside the distro.
-            let command = spawn("wsl.exe")
-                .args(wsl_args(distro, folder, args))
-                .stdin(Stdio::piped());
-            let command = command.configure(|c| {
-                c.env_remove(CONFIG_DIR);
-            });
-            // A Windows folder crosses the boundary through WSLENV (`/p` translates it).
-            match windows_folder(folder) {
-                Some(dir) => command.env(PRIVATE_DIR, dir).env(
-                    "WSLENV",
-                    crate::wsl::merge_wsl_env(
-                        std::env::var("WSLENV").ok().as_deref(),
-                        &[&format!("{PRIVATE_DIR}/up")],
-                    ),
-                ),
-                None => command,
-            }
-        }
-        None => {
-            let command = native.args(args);
-            match folder {
-                Some(dir) => command.env(CONFIG_DIR, dir),
-                None => command.configure(|c| {
-                    c.env_remove(CONFIG_DIR);
-                }),
-            }
-        }
-    };
-    command.configure(|c| {
-        c.env_remove(RUN_ID);
-    })
-}
-
-/// On Windows an npm CLI is a `.cmd` shim, which a bare name does not find. Resolved on every
-/// spawn, so installing Cohorte later is picked up by the next retry.
-fn program() -> std::path::PathBuf {
-    if cfg!(windows) {
-        if let Some(path) = crate::process_util::resolve_program(PROGRAM) {
-            return path;
-        }
-    }
-    PROGRAM.into()
-}
-
-/// The folder when it is a Windows one, not one inside a distro.
-fn windows_folder(folder: Option<&str>) -> Option<&str> {
-    folder.filter(|f| !crate::wsl::is_wsl_unc_path(f))
-}
-
-/// The `wsl.exe` argv running `cohorte <command>` inside `distro`.
-pub(super) fn wsl_args(distro: &str, folder: Option<&str>, command: &[String]) -> Vec<String> {
-    let mut args: Vec<String> = [
-        "-d",
-        distro,
-        "--exec",
-        "bash",
-        "-lc",
-        crate::wsl::WSL_EXEC_UNTIL_EOF,
-        "_",
-        "env",
-        "-u",
-        RUN_ID,
-    ]
-    .map(String::from)
-    .to_vec();
-    match folder {
-        None => args.extend(["-u".into(), CONFIG_DIR.into()]),
-        // A folder inside a distro, in that distro's own dialect.
-        Some(dir) => {
-            if let Some((_, linux)) = crate::wsl::wsl_unc_to_linux(dir) {
-                args.push(format!("{CONFIG_DIR}={linux}"));
-            }
-        }
-    }
-    if windows_folder(folder).is_some() {
-        args.extend(["sh", "-c", WINDOWS_FOLDER, "_"].map(String::from));
-    }
-    args.push(PROGRAM.into());
-    args.extend_from_slice(command);
-    args
-}
-
 pub(super) struct Worker {
     tx: Sender<Msg>,
     thread: std::thread::JoinHandle<()>,
@@ -189,6 +94,8 @@ pub(super) struct Worker {
 
 enum Msg {
     Stop,
+    /// Read again now.
+    Retry,
     /// A child's first line.
     First(u64, String),
     /// Any later line: only that something changed.
@@ -198,13 +105,13 @@ enum Msg {
 
 impl Worker {
     pub(super) fn start(
-        launch: Launch,
+        source: impl Into<Source>,
         timing: Timing,
         report: impl Fn(Report) + Send + 'static,
     ) -> Worker {
         let (tx, rx) = std::sync::mpsc::channel();
         let runner = Runner {
-            launch,
+            source: source.into(),
             timing,
             report: Box::new(report),
             tx: tx.clone(),
@@ -213,6 +120,11 @@ impl Worker {
         };
         let thread = std::thread::spawn(move || runner.run());
         Worker { tx, thread }
+    }
+
+    /// Ends the wait before the next try; ignored by a stream that is running.
+    pub(super) fn retry(&self) {
+        let _ = self.tx.send(Msg::Retry);
     }
 
     /// Kills the children and returns once they are gone.
@@ -238,8 +150,8 @@ impl Running {
 
 struct Watch {
     generation: u64,
-    /// Held for its drop.
-    _running: Running,
+    /// Killed on drop.
+    running: Running,
 }
 
 impl Drop for Running {
@@ -260,12 +172,11 @@ impl Drop for Running {
 
 enum End {
     Stopped,
-    Failed,
-    Unsupported,
+    Failed(CohorteProblem),
 }
 
 struct Runner {
-    launch: Launch,
+    source: Source,
     timing: Timing,
     report: Box<dyn Fn(Report) + Send>,
     tx: Sender<Msg>,
@@ -279,14 +190,12 @@ impl Runner {
         loop {
             match self.follow(&mut backoff) {
                 End::Stopped => return,
-                End::Unsupported => {
-                    (self.report)(Report::Unsupported);
-                    while !matches!(self.rx.recv(), Ok(Msg::Stop) | Err(_)) {}
-                    return;
-                }
-                End::Failed => {
-                    (self.report)(Report::Unavailable);
-                    if self.stopped_within(backoff.step()) {
+                End::Failed(problem) => {
+                    // A later schema does not fix itself: it waits to be asked again.
+                    let on_demand = matches!(problem, CohorteProblem::Newer { .. });
+                    (self.report)(Report::Failed(problem));
+                    let wait = (!on_demand).then(|| backoff.step());
+                    if self.stopped_within(wait) {
                         return;
                     }
                 }
@@ -294,26 +203,60 @@ impl Runner {
         }
     }
 
-    fn stopped_within(&self, wait: Duration) -> bool {
-        let until = Instant::now() + wait;
+    /// Waits for the next try (`None`: until asked); `true` when stopped instead.
+    fn stopped_within(&self, wait: Option<Duration>) -> bool {
+        let until = wait.map(|wait| Instant::now() + wait);
         loop {
-            match self
-                .rx
-                .recv_timeout(until.saturating_duration_since(Instant::now()))
-            {
+            let message = match until {
+                Some(at) => self
+                    .rx
+                    .recv_timeout(at.saturating_duration_since(Instant::now())),
+                None => self.rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
+            };
+            match message {
                 Ok(Msg::Stop) | Err(RecvTimeoutError::Disconnected) => return true,
-                Err(RecvTimeoutError::Timeout) => return false,
+                Ok(Msg::Retry) | Err(RecvTimeoutError::Timeout) => return false,
                 // Late lines of the child that just ended.
                 Ok(_) => {}
             }
         }
     }
 
-    fn open(&mut self) -> Option<Watch> {
-        let child = (self.launch)().stdout(Stdio::piped()).start_owned().ok()?;
+    /// Why the stream's output closed.
+    fn why_closed(&self, stream: &Watch) -> CohorteProblem {
+        let child = &stream.running.child;
+        let deadline = Instant::now() + EXIT_GRACE;
+        loop {
+            match child.try_wait() {
+                Ok(Some(status)) => {
+                    return problem::ended(
+                        self.source.distro.as_deref(),
+                        status.code(),
+                        child.exit_diagnostic(EXIT_GRACE),
+                    )
+                }
+                Ok(None) if Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(10))
+                }
+                _ => return CohorteProblem::Unreadable,
+            }
+        }
+    }
+
+    fn open(&mut self) -> Result<Watch, CohorteProblem> {
+        let child = (self.source.launch)()
+            .stdout(Stdio::piped())
+            .start_owned()
+            .map_err(|error| {
+                problem::not_started(
+                    error.kind(),
+                    self.source.distro.as_deref(),
+                    self.source.on_path,
+                )
+            })?;
         self.generation += 1;
         let (generation, tx) = (self.generation, self.tx.clone());
-        let stdout = child.take_stdout()?;
+        let stdout = child.take_stdout().ok_or(CohorteProblem::Unreadable)?;
         std::thread::spawn(move || {
             let mut frames = FrameReader::new(BufReader::new(stdout));
             let mut first = true;
@@ -333,16 +276,17 @@ impl Runner {
             }
             let _ = tx.send(Msg::Closed(generation));
         });
-        Some(Watch {
+        Ok(Watch {
             generation,
-            _running: Running::new(child),
+            running: Running::new(child),
         })
     }
 
     /// One life of the stream: its `hello`, then a re-read after every batch of changes.
     fn follow(&mut self, backoff: &mut Backoff) -> End {
-        let Some(stream) = self.open() else {
-            return End::Failed;
+        let stream = match self.open() {
+            Ok(stream) => stream,
+            Err(problem) => return End::Failed(problem),
         };
         let timing = self.timing;
         let mut hello_by = Some(Instant::now() + timing.read_timeout);
@@ -374,8 +318,8 @@ impl Runner {
                             backoff.reset();
                             (self.report)(Report::Ready(document));
                         }
-                        Hello::Unsupported => return End::Unsupported,
-                        Hello::Invalid => return End::Failed,
+                        Hello::Newer(schema) => return End::Failed(problem::newer(&schema)),
+                        Hello::Invalid => return End::Failed(CohorteProblem::Unreadable),
                     }
                 }
                 Ok(Msg::Changed(generation)) if generation == stream.generation => {
@@ -386,7 +330,7 @@ impl Runner {
                     }
                 }
                 Ok(Msg::Closed(generation)) if generation == stream.generation => {
-                    return End::Failed
+                    return End::Failed(self.why_closed(&stream))
                 }
                 Ok(Msg::First(generation, line)) if is_read(&read, generation) => {
                     read = None;
@@ -398,7 +342,7 @@ impl Runner {
                                 read_due = Some(Instant::now() + timing.debounce);
                             }
                         }
-                        Hello::Unsupported => return End::Unsupported,
+                        Hello::Newer(schema) => return End::Failed(problem::newer(&schema)),
                         Hello::Invalid => read_failed = true,
                     }
                 }
@@ -409,7 +353,7 @@ impl Runner {
 
             let now = Instant::now();
             if hello_by.is_some_and(|by| now >= by) {
-                return End::Failed;
+                return End::Failed(CohorteProblem::NoAnswer);
             }
             if read.as_ref().is_some_and(|(_, by)| now >= *by) {
                 read_failed = true;
@@ -418,8 +362,8 @@ impl Runner {
                 read_due = None;
                 changed_again = false;
                 match self.open() {
-                    Some(watch) => read = Some((watch, now + timing.read_timeout)),
-                    None => read_failed = true,
+                    Ok(watch) => read = Some((watch, now + timing.read_timeout)),
+                    Err(_) => read_failed = true,
                 }
             }
             // The last state stands; the read is tried again.
@@ -442,157 +386,6 @@ mod tests {
     use super::super::testutil::*;
     use super::*;
 
-    fn overrides(key: &GroupKey) -> Vec<(String, Option<String>)> {
-        watch_command(key).env_overrides()
-    }
-
-    fn value<'a>(env: &'a [(String, Option<String>)], name: &str) -> Option<&'a Option<String>> {
-        env.iter().find(|(k, _)| k == name).map(|(_, v)| v)
-    }
-
-    #[test]
-    fn a_folder_sets_the_config_dir_and_the_built_in_account_removes_it() {
-        let env = overrides(&GroupKey::new(Some("/cfg"), None));
-        assert_eq!(value(&env, "CLAUDE_CONFIG_DIR"), Some(&Some("/cfg".into())));
-        assert_eq!(value(&env, "COHORTE_RUN_ID"), Some(&None));
-        let env = overrides(&GroupKey::new(None, None));
-        assert_eq!(value(&env, "CLAUDE_CONFIG_DIR"), Some(&None));
-        assert_eq!(value(&env, "COHORTE_RUN_ID"), Some(&None));
-    }
-
-    fn wsl_watch_args(distro: &str, folder: Option<&str>) -> Vec<String> {
-        wsl_args(distro, folder, &WATCH.map(String::from))
-    }
-
-    #[test]
-    fn inside_wsl_the_distro_login_shell_runs_cohorte() {
-        let args = wsl_watch_args("Ubuntu", None);
-        assert_eq!(
-            args[..6],
-            [
-                "-d",
-                "Ubuntu",
-                "--exec",
-                "bash",
-                "-lc",
-                crate::wsl::WSL_EXEC_UNTIL_EOF
-            ]
-        );
-        assert_eq!(
-            args[6..],
-            [
-                "_",
-                "env",
-                "-u",
-                "COHORTE_RUN_ID",
-                "-u",
-                "CLAUDE_CONFIG_DIR",
-                "cohorte",
-                "watch",
-                "--all",
-                "--json"
-            ]
-        );
-        // A folder inside the distro is passed in its own dialect.
-        let args = wsl_watch_args("Ubuntu", Some("\\\\wsl$\\Ubuntu\\home\\u\\.claude"));
-        assert!(args.contains(&"CLAUDE_CONFIG_DIR=/home/u/.claude".to_string()));
-        // A Windows folder crosses through WSLENV under a private name, and the script exports
-        // it after the login shell has read the profile. The folder is never in the argv.
-        let args = wsl_watch_args("Ubuntu", Some("C:\\cfg"));
-        assert_eq!(
-            args[6..],
-            [
-                "_",
-                "env",
-                "-u",
-                "COHORTE_RUN_ID",
-                "sh",
-                "-c",
-                WINDOWS_FOLDER,
-                "_",
-                "cohorte",
-                "watch",
-                "--all",
-                "--json"
-            ]
-        );
-        assert!(!args.iter().any(|a| a.contains("cfg")));
-        let env = overrides(&GroupKey::new(Some("C:\\cfg"), Some("Ubuntu")));
-        assert_eq!(value(&env, "CLAUDE_CONFIG_DIR"), Some(&None));
-        assert_eq!(value(&env, PRIVATE_DIR), Some(&Some("C:\\cfg".into())));
-        let wslenv = value(&env, "WSLENV").cloned().flatten().unwrap();
-        assert!(wslenv.split(':').any(|e| e == "FRANCOIS_COHORTE_DIR/up"));
-    }
-
-    /// Runs what `wsl.exe` is asked to run, from `bash` onwards, under a login profile that
-    /// names another folder. `private` is `FRANCOIS_COHORTE_DIR` as it arrives in the distro.
-    /// Returns the exit success and what `cohorte` received, if it started.
-    fn in_distro(folder: &str, private: Option<&str>) -> (bool, Option<String>) {
-        let home = TempDir::new("home");
-        home.write(
-            ".bash_profile",
-            "export CLAUDE_CONFIG_DIR=/from/profile\nexport PATH=\"$HOME/bin:$PATH\"\n",
-        );
-        // Written by a child: a write handle of ours, inherited by another test's fork, would
-        // make the exec fail with ETXTBSY.
-        let stand_in = r#"#!/bin/sh
-printf %s "$CLAUDE_CONFIG_DIR|${FRANCOIS_COHORTE_DIR-unset}" > "$HOME/got"
-"#;
-        let written = crate::process_util::spawn(bash())
-            .args([
-                "-c",
-                r#"mkdir -p bin && printf %s "$1" > bin/cohorte && chmod +x bin/cohorte"#,
-                "_",
-                stand_in,
-            ])
-            .current_dir(home.path(""))
-            .status()
-            .unwrap();
-        assert!(written.success());
-
-        let argv = wsl_watch_args("Ubuntu", Some(folder));
-        assert_eq!(argv[3], "bash");
-        let command = crate::process_util::spawn(bash())
-            .args(&argv[4..])
-            .env("HOME", home.path(""))
-            .stdin(Stdio::piped())
-            .configure(|c| {
-                c.env_remove("NVM_DIR");
-                c.env_remove("FRANCOIS_COHORTE_DIR");
-            });
-        let command = match private {
-            Some(value) => command.env("FRANCOIS_COHORTE_DIR", value),
-            None => command,
-        };
-        let child = command.start_owned().unwrap();
-        // Held open: its end is what stops the watch.
-        let _stdin = child.take_stdin();
-        eventually(|| child.try_wait().unwrap().is_some());
-        let success = child.wait().unwrap().success();
-        (success, std::fs::read_to_string(home.path("got")).ok())
-    }
-
-    #[test]
-    fn in_the_distro_a_windows_folder_wins_over_the_login_profile() {
-        let (success, got) = in_distro("C:\\cfg", Some("/mnt/c/cfg"));
-        assert!(success);
-        assert_eq!(got.as_deref(), Some("/mnt/c/cfg|unset"));
-    }
-
-    #[test]
-    fn a_folder_inside_the_distro_wins_over_the_login_profile() {
-        let (success, got) = in_distro("\\\\wsl$\\Ubuntu\\home\\u\\.claude", None);
-        assert!(success);
-        assert_eq!(got.as_deref(), Some("/home/u/.claude|unset"));
-    }
-
-    #[test]
-    fn a_windows_folder_that_did_not_cross_starts_no_cohorte() {
-        for private in [Some(""), None] {
-            assert_eq!(in_distro("C:\\cfg", private), (false, None), "{private:?}");
-        }
-    }
-
     #[test]
     fn the_backoff_doubles_to_its_ceiling_and_resets() {
         let timing = Timing::default();
@@ -607,8 +400,12 @@ printf %s "$CLAUDE_CONFIG_DIR|${FRANCOIS_COHORTE_DIR-unset}" > "$HOME/got"
         use super::*;
 
         fn start(fake: &FakeCohorte) -> (Worker, Receiver<Report>) {
+            start_with(fake, fast_timing())
+        }
+
+        fn start_with(fake: &FakeCohorte, timing: Timing) -> (Worker, Receiver<Report>) {
             let (tx, rx) = std::sync::mpsc::channel();
-            let worker = Worker::start(fake.launch(), fast_timing(), move |r| {
+            let worker = Worker::start(fake.launch(), timing, move |r| {
                 let _ = tx.send(r);
             });
             (worker, rx)
@@ -671,44 +468,153 @@ printf %s "$CLAUDE_CONFIG_DIR|${FRANCOIS_COHORTE_DIR-unset}" > "$HOME/got"
             worker.stop();
         }
 
+        fn problem_of(report: Report) -> CohorteProblem {
+            match report {
+                Report::Failed(problem) => problem,
+                Report::Ready(_) => panic!("expected a failure"),
+            }
+        }
+
+        fn missing(on_path: fn() -> bool, distro: Option<&str>) -> Source {
+            Source {
+                launch: Arc::new(|| crate::process_util::spawn("francois-no-such-cohorte-1a2b")),
+                distro: distro.map(String::from),
+                on_path,
+            }
+        }
+
+        /// The first failure of a read that ends by itself, not on the read timeout.
+        fn first_problem(source: Source) -> CohorteProblem {
+            first_problem_within(source, patient_timing())
+        }
+
+        fn first_problem_within(source: Source, timing: Timing) -> CohorteProblem {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let worker = Worker::start(source, timing, move |r| {
+                let _ = tx.send(r);
+            });
+            let problem = problem_of(next(&rx));
+            worker.stop();
+            problem
+        }
+
         #[test]
-        fn a_stream_that_ends_is_unavailable_and_retried() {
-            let fake = FakeCohorte::new("ends", "exit 1");
-            let (worker, rx) = start(&fake);
-            assert!(matches!(next(&rx), Report::Unavailable));
-            assert!(matches!(next(&rx), Report::Unavailable));
+        fn a_stream_that_ends_is_stopped_with_its_last_lines_and_retried() {
+            let fake = FakeCohorte::new("ends", "echo one >&2; echo two >&2; exit 1");
+            let (worker, rx) = start_with(&fake, patient_timing());
+            for _ in 0..2 {
+                assert_eq!(
+                    problem_of(next(&rx)),
+                    CohorteProblem::Stopped {
+                        detail: Some("one\ntwo".into())
+                    }
+                );
+            }
             assert!(fake.runs() >= 2);
             worker.stop();
         }
 
         #[test]
-        fn a_missing_program_is_unavailable() {
-            let launch: Launch =
-                Arc::new(|| crate::process_util::spawn("francois-no-such-cohorte-1a2b"));
-            let (tx, rx) = std::sync::mpsc::channel();
-            let worker = Worker::start(launch, fast_timing(), move |r| {
-                let _ = tx.send(r);
-            });
-            assert!(matches!(next(&rx), Report::Unavailable));
-            worker.stop();
+        fn a_native_127_is_stopped_and_inside_wsl_it_is_not_installed() {
+            let fake = FakeCohorte::new("code127", "exit 127");
+            assert_eq!(
+                first_problem(fake.launch().into()),
+                CohorteProblem::Stopped { detail: None }
+            );
+            let source = Source {
+                distro: Some("Ubuntu".into()),
+                ..Source::from(fake.launch())
+            };
+            assert_eq!(
+                first_problem(source),
+                CohorteProblem::NotInstalled {
+                    distro: Some("Ubuntu".into())
+                }
+            );
         }
 
         #[test]
-        fn a_silent_stream_is_bounded() {
+        fn a_missing_program_is_not_installed() {
+            assert_eq!(
+                first_problem(missing(|| false, None)),
+                CohorteProblem::NotInstalled { distro: None }
+            );
+            // Present on the PATH, or `wsl.exe` itself missing: not a claim about Cohorte.
+            assert_eq!(
+                first_problem(missing(|| true, None)),
+                CohorteProblem::Unreadable
+            );
+            assert_eq!(
+                first_problem(missing(|| false, Some("Ubuntu"))),
+                CohorteProblem::Unreadable
+            );
+        }
+
+        #[test]
+        fn a_silent_stream_does_not_answer() {
             let fake = FakeCohorte::new("silent", "exec sleep 30");
-            let (worker, rx) = start(&fake);
-            assert!(matches!(next(&rx), Report::Unavailable));
-            worker.stop();
+            assert_eq!(
+                first_problem_within(fake.launch().into(), fast_timing()),
+                CohorteProblem::NoAnswer
+            );
         }
 
         #[test]
-        fn an_unsupported_schema_is_not_retried() {
+        fn noise_another_schema_and_a_closed_output_are_unreadable() {
+            // The closed output is Unix-only: on Windows the `.cmd` shim's `cmd.exe` (and Git's
+            // bash launcher) still holds the pipe, so the stream never sees it close.
+            let closed = (!cfg!(windows)).then_some("exec sleep 30 >&-");
+            for body in [
+                "echo 'unknown command: watch'; exec sleep 30",
+                r#"echo '{"schema":"other/2","type":"hello"}'; exec sleep 30"#,
+            ]
+            .into_iter()
+            .chain(closed)
+            {
+                let fake = FakeCohorte::new("noise", body);
+                assert_eq!(
+                    first_problem(fake.launch().into()),
+                    CohorteProblem::Unreadable,
+                    "{body}"
+                );
+            }
+        }
+
+        #[test]
+        fn a_later_schema_waits_to_be_asked_again() {
             let fake = FakeCohorte::new("schema", SERVE);
             fake.set_hello(r#"{"schema":"cohorte.watch-event/2","type":"hello"}"#);
-            let (worker, rx) = start(&fake);
-            assert!(matches!(next(&rx), Report::Unsupported));
+            let (worker, rx) = start_with(&fake, patient_timing());
+            let newer = CohorteProblem::Newer {
+                schema: "cohorte.watch-event/2".into(),
+            };
+            assert_eq!(problem_of(next(&rx)), newer);
             assert!(rx.recv_timeout(QUIET).is_err());
             assert_eq!(fake.runs(), 1);
+            worker.retry();
+            assert_eq!(problem_of(next(&rx)), newer);
+            fake.set_hello(&hello("/w", &["a"]));
+            worker.retry();
+            assert_eq!(ready_ids(next(&rx)), ["a"]);
+            worker.stop();
+        }
+
+        #[test]
+        fn a_retry_does_not_wait_for_the_backoff() {
+            let fake = FakeCohorte::new("retry-now", "exit 1");
+            let timing = Timing {
+                backoff_first: Duration::from_secs(60),
+                backoff_max: Duration::from_secs(60),
+                ..fast_timing()
+            };
+            let (tx, rx) = std::sync::mpsc::channel();
+            let worker = Worker::start(fake.launch(), timing, move |r| {
+                let _ = tx.send(r);
+            });
+            next(&rx);
+            worker.retry();
+            next(&rx);
+            assert_eq!(fake.runs(), 2);
             worker.stop();
         }
 

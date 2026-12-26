@@ -83,7 +83,9 @@ pub(super) fn current(published: &Published) -> Option<LineId> {
 pub(super) fn state_in_hand(facts: &Facts) -> LineState {
     let at = facts.phase.or(facts.status);
     match classify(facts) {
-        Some((CohorteLane::NeedsYou, Some(CohorteAsk::Failed))) => LineState::Failed,
+        Some((CohorteLane::NeedsYou, Some(CohorteAsk::Failed | CohorteAsk::Lost))) => {
+            LineState::Failed
+        }
         Some((CohorteLane::NeedsYou, _)) => LineState::Waiting,
         Some((CohorteLane::Running, _)) => LineState::Running,
         Some((CohorteLane::Unknown, _)) | None => LineState::Unknown,
@@ -489,6 +491,7 @@ mod tests {
                 checkpoint: false,
                 waits,
                 driver,
+                lost: false,
             })
         };
         assert_eq!(of(Some("cp1"), None, vec![], false), State::Waiting);

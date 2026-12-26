@@ -53,6 +53,13 @@ fn anchor(env: &TestEnv) -> Option<String> {
         .with_session("s1", |s| s.claude_session_id.clone())
         .flatten()
 }
+/// A failed start publishes `failed`, then closes the connection: `closed` may
+/// or may not have landed by the time the waiter looks.
+fn assert_failed(effects: &Effects) {
+    let terminals = effects.wait_terminal();
+    assert_eq!(terminals.first(), Some(&"failed"), "{terminals:?}");
+    assert!(!terminals.contains(&"finished"), "{terminals:?}");
+}
 fn streamed(env: &TestEnv) -> bool {
     env.session_events
         .lock()
@@ -117,7 +124,7 @@ fn an_invalid_native_reference_fails_without_a_fresh_thread() {
     // `plain` would happily start a fresh thread if the adapter asked for one.
     let (native, spawns) = runtime("plain");
     start(&env, &effects, &native, HOME);
-    assert_eq!(effects.wait_terminal(), vec!["failed"]);
+    assert_failed(&effects);
     assert_eq!(spawns.load(Ordering::SeqCst), 1);
     assert!(!streamed(&env));
     assert_eq!(anchor(&env).as_deref(), Some("invalid-anchor"));
@@ -138,7 +145,7 @@ fn a_failed_anchor_write_blocks_the_dependent_turn_and_keeps_the_file() {
     ));
     let (native, _) = runtime("plain");
     start(&env, &effects, &native, HOME);
-    assert_eq!(effects.wait_terminal(), vec!["failed"]);
+    assert_failed(&effects);
     // turn/start never ran on an unsaved thread, and nothing was published as saved.
     assert!(!streamed(&env));
     assert_eq!(anchor(&env), None);

@@ -15,6 +15,13 @@ describe('demo ticket details', () => {
     }
   });
 
+  it('has one failing project beside healthy ones, and one lost ticket', () => {
+    const snapshot = cohorteSnapshot();
+    expect(snapshot.projects.filter((p) => p.problem)).toHaveLength(1);
+    expect(snapshot.projects.filter((p) => p.read === 'ready').length).toBeGreaterThan(1);
+    expect(snapshot.tickets.filter((t) => t.ask === 'lost')).toHaveLength(1);
+  });
+
   it('fails the read of one, and refuses an unknown ticket', () => {
     expect(cohorteDetail('nope', UNREADABLE)).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
     const row = cohorteSnapshot().tickets.find((t) => t.id === UNREADABLE);

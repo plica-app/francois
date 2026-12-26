@@ -1,0 +1,19 @@
+{
+  "schema": "cohorte.autopilot-status/1",
+  "ticket": { "id": "export-csv", "title": "Export to CSV", "type": "feature", "status": "building" },
+  "feature": {
+    "id": "export-csv",
+    "ticketId": "export-csv",
+    "title": "Export to CSV",
+    "phase": "autopilot",
+    "stage": "build",
+    "stages": [{ "stage": "build", "status": "running", "startedAt": "2026-12-20T09:00:00.000Z" }],
+    "checkpoint": null,
+    "driver": { "pid": 4242, "by": "autopilot" },
+    "control": null
+  },
+  "waiting": [
+    { "kind": "lost", "what": "The process driving this ticket is gone", "at": "2026-12-20T11:00:00.000Z" }
+  ],
+  "rest": null
+}
