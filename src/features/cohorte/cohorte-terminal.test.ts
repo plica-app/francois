@@ -270,6 +270,22 @@ describe('the replies xterm makes by itself', () => {
     expect(s.on.typed).toHaveBeenCalled();
   });
 
+  // The language of the dropped reports: CSI reports, then at most one OSC or DCS string, which
+  // takes all that follows it. The first input is the one CodeQL names.
+  it.each([
+    '\x1bP' + 'a\x1bP'.repeat(30),
+    '\x1b[I\x1b[O\x1b[8;24;80t',
+    '\x1b[I\x1b]11;rgb:0000/0000/0000\x07\r\n',
+    '\x1bPq\x1b[A\r',
+    '\x1b]\x1b]',
+  ])('takes %j for a report to drop', (data) => {
+    expect(reportKind(data)).toBe('drop');
+  });
+
+  it.each(['', '\x1b[I\x1b]', '\x1b[I\x1bP', '\x1b[I\r', '\x1b[I\x1b[A', 'a\x1bPq', '\r\x1b[I'])('does not take %j for a report', (data) => {
+    expect(reportKind(data)).toBeNull();
+  });
+
   it('can never forward an Enter or a control key in a reply', () => {
     // Every control byte, put before, inside and after each forwarded report.
     const controls = [...Array(32).keys(), 127].map((c) => String.fromCharCode(c));

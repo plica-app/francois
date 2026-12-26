@@ -20,8 +20,9 @@ export const DECISIONS_HINT = 'Opens a terminal, where you type the decision';
 export const ANSWER_ELSEWHERE = 'Answer in the terminal that runs this ticket';
 export const CLOSING_QUESTION = 'Closing stops what runs here';
 
-/** `attention`: inside an ask. `neutral`: the pull request block, or no block of its own. */
-export type DecisionTone = 'attention' | 'neutral';
+/** `attention`: inside an ask. `quiet`: beside an answer, which holds the filled button.
+    `neutral`: the pull request block, or no block of its own. */
+export type DecisionTone = 'attention' | 'quiet' | 'neutral';
 
 export interface DecisionButton {
   decision: CohorteDecision;
@@ -29,10 +30,19 @@ export interface DecisionButton {
   variant: ButtonKind;
 }
 
-/** The core's order; only the first one stands out. */
+/** The first one's look; *Abandon* is never filled. */
+function leadVariant(decision: CohorteDecision, tone: DecisionTone): ButtonKind {
+  if (tone === 'neutral') return 'secondary';
+  return tone === 'attention' && decision !== 'abandon' ? 'attention' : 'ghost';
+}
+
+/** The core's order; only the first one may stand out. */
 export function decisionButtons(decisions: CohorteDecision[], tone: DecisionTone): DecisionButton[] {
-  const first: ButtonKind = tone === 'attention' ? 'attention' : 'secondary';
-  return decisions.map((decision, i) => ({ decision, label: DECISION_LABELS[decision], variant: i === 0 ? first : 'ghost' }));
+  return decisions.map((decision, i) => ({
+    decision,
+    label: DECISION_LABELS[decision],
+    variant: i === 0 ? leadVariant(decision, tone) : 'ghost',
+  }));
 }
 
 /** FR-12: asked, but nothing to choose or to type here: another terminal runs the ticket. A

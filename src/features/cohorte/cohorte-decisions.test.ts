@@ -58,6 +58,11 @@ describe('decision buttons', () => {
     expect(decisionButtons(['ship', 'abandon'], 'attention').map((b) => b.variant)).toEqual(['attention', 'ghost']);
     expect(decisionButtons(['merge'], 'neutral').map((b) => b.variant)).toEqual(['secondary']);
   });
+
+  it('keeps every decision quiet beside an answer, and never fills Abandon', () => {
+    expect(decisionButtons(['defer', 'abandon'], 'quiet').map((b) => b.variant)).toEqual(['ghost', 'ghost']);
+    expect(decisionButtons(['abandon'], 'attention').map((b) => b.variant)).toEqual(['ghost']);
+  });
 });
 
 describe('answered elsewhere (FR-12)', () => {

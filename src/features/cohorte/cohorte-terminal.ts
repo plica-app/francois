@@ -32,9 +32,11 @@ export interface CohorteTerminalDeps {
 const FORWARDED_REPORTS = /^(\x1b\[[?>]?\d+(;\d+)*[Rnc])+$/;
 
 // Anything else xterm says on its own: focus, window (t) and mode ($y) reports, and OSC or DCS
-// strings. `ESC ]` and `ESC P` alone are the user's Alt keys, hence the `+`.
+// strings. `ESC ]` and `ESC P` alone are the user's Alt keys, hence the `+`. A string takes all
+// that follows it, so it comes once, last, outside the repetition: nothing to backtrack over. The
+// lookahead keeps the empty string out.
 // eslint-disable-next-line no-control-regex -- same
-const OTHER_REPORTS = /^(\x1b\[([IO]|[?>]?\d+(;\d+)*([Rnct]|\$y))|\x1b[\]P][\s\S]+)+$/;
+const OTHER_REPORTS = /^(?=\x1b)(?:\x1b\[(?:[IO]|[?>]?\d+(?:;\d+)*(?:[Rnct]|\$y)))*(?:\x1b[\]P][\s\S]+)?$/;
 
 /** Sorts what xterm emits: a reply to forward, one to drop, or `null` for what the user typed. */
 export function reportKind(data: string): 'reply' | 'drop' | null {

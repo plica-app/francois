@@ -1,12 +1,12 @@
 ---
 feature_id: type-my-own-decisions-in-a-terminal-inside-the-v
 title: Type my own decisions in a terminal inside the view
-status: in-review
+status: shipped
 branch: feat/type-my-own-decisions-in-a-terminal-inside-the-v
 created: 2026-12-26
 migrations: false
-reviewed_base: 0ed888435cd6b46d0908052636b2c066d595de73
-reviewed_digest: 730eaaafd1548abd
+reviewed_base: 4ea9ce2d978699b79d5e4e155c1c3a084439c318
+reviewed_digest: a7c7c3c755f14c74
 design_files:
   - https://www.figma.com/design/YEY4c6AiWq1bKYuaju9qdV/?node-id=508-64829
   - https://www.figma.com/design/YEY4c6AiWq1bKYuaju9qdV/?node-id=509-65512
@@ -246,8 +246,11 @@ this spec wins on content and scope. The lead opened the six dark ones.
 
 - **Decisions:** a row at the foot of the ask block (frames 90, 91), or of the pull request block for *Merge…*
   (frame 92). Labels: *Validate… · Reject… · Ship… · Merge… · Defer… · Reframe… · Abandon… · Take over… · Open the
-  terminal* (for `answer`, frame 95). The first is filled violet, or outlined in the neutral merge block; the
-  others are quiet. Under them, one line: *Opens a terminal, where you type the decision*.
+  terminal* (for `answer`, frame 95). Where the ask takes an answer in words, every decision is quiet and the only
+  filled button is the last answer (frame 90): decisions on the left, answers on the right, in one row under the
+  field, which may wrap at 720px. Elsewhere the first is filled violet, or outlined in the neutral merge block, and
+  the others are quiet; *Abandon…* is never filled. Under the row, on its own line: *Opens a terminal, where you type
+  the decision*. Tab order: field, decisions, answers.
 - **Terminal:** the frames' recessed block: the command after `$`, then the live terminal, 12.5px Geist Mono on a
   22px line (measured on the drawn row), 6 rows to confirm, 10 for `reframe`, which asks for words, 16 for
   `answer`. Under it, on the left *Esc closes the terminal and changes nothing* while
@@ -343,3 +346,15 @@ this spec wins on content and scope. The lead opened the six dark ones.
 ### Merge with main — 2026-12-26 (conflicts with approve-a-plan-reply-to-the-lead-and-answer-chec)
 
 - 2026-12-26 — 2 items (core and frontend conflicts), all fixed: both features kept, decision buttons left, answer buttons right
+
+### PR checks 1 — 2026-12-26 (CodeQL red on PR #336)
+
+- [x] HIGH · src/features/cohorte/cohorte-terminal.ts:37 · ci · CodeQL "Inefficient regular expression": `OTHER_REPORTS` may backtrack exponentially on `ESC P` followed by many `a ESC P` (`[\s\S]+` inside the outer `+`). Make it linear and keep exactly the same accepted language: CSI reports repeated, then at most one final `ESC ]`/`ESC P` + one or more characters of anything, never the empty string. — fixed: the OSC/DCS string is now matched once, last, outside the repetition (same accepted language, tests pin it). Fixed from the CI alert, not reproduced here: CodeQL does not run locally and no input made the old regex slow; the CI's next run is the proof.
+
+### Seen on screen — 2026-12-26 (after the merge with approve-a-plan, 1280 and 720; frame 90)
+
+- [x] MEDIUM · src/features/cohorte/CohorteAskBlock.tsx:43 · quality · When `ask.answers` is not empty, every decision that opens a terminal is quiet (ghost, as Abandon, Reframe and Defer in frame 90, node 513:47298); the only filled button is the last answer. Without an answer (checkpoint 3: Ship; a lost run: Take over) the first decision keeps its emphasis, unless it is Abandon: Abandon is never the filled button, even alone. Test: exactly one `attention` button for checkpoint 1, checkpoint 2 and checkpoint 3. — fixed: `quiet` tone in `cohorte-decisions.ts`, tested
+- [x] MEDIUM · src/features/cohorte/CohorteAskBlock.tsx:43 · quality · Layout of frame 90: under the field, ONE row with the decisions on the left and the answers on the right, then *Opens a terminal, where you type the decision* on its own line UNDER that row (today it sits inside the decisions' block and pushes the answers to a second row, 66px lower). At 720px the row may wrap, no text cut. — fixed: `CohorteAnswer.tsx` hosts the decisions, `cohorte-detail.css`; not looked at on screen
+- [x] LOW · src/features/cohorte/CohorteAskBlock.tsx:43 · quality · Tab order follows the screen: field, decisions, answers (DOM order), without moving a mounted terminal in the tree. — fixed: DOM order, tested; an open terminal takes the decisions' place, above the answers
+- [x] LOW · src-tauri/src/shell/program_tests.rs:238 · test · Make the position test independent of where a PTY read cuts the final characters. — fixed: every line carries the multi-byte characters
+- [x] LOW · origin/main · merge · Merge origin/main (#338: ⌘⏎ only where there is one answer button; keep its behaviour and spec text exactly as on main) — done by hand by Enzo's Claude session (merge commit, no conflict)

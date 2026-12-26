@@ -52,7 +52,32 @@ describe('the ask block', () => {
     const out = html(detail({ ask: { ...checkpoint, checkpoint: 2, answers: ['correct', 'continue'] }, decisions: ['reframe', 'abandon'] }));
     expect(out).toContain('cohorte-ask__foot');
     expect(buttons(out)).toEqual(['Reframe…', 'Abandon…', 'Correct', 'Continue']);
+    expect(out).toMatch(/btn--ghost[^>]*>Reframe…/);
     expect(out).not.toContain('Answer in the terminal that runs this ticket');
+  });
+
+  const filled = (markup: string) => [...markup.matchAll(/<button[^>]*btn--attention[^>]*>([^<]*)/g)].map((m) => m[1]);
+
+  it.each([
+    [1, ['approve', 'reply'], ['defer', 'abandon'], ['Reply to the lead']],
+    [2, ['correct', 'continue'], ['abandon', 'reframe', 'defer'], ['Continue']],
+    [3, [], ['ship', 'abandon'], ['Ship…']],
+  ] as const)('fills exactly one button at checkpoint %i', (n, answers, decisions, expected) => {
+    const out = html(detail({ ask: { ...checkpoint, checkpoint: n, answers: [...answers] }, decisions: [...decisions] }));
+    expect(filled(out)).toEqual(expected);
+  });
+
+  it('fills the first decision of a lost run, and never Abandon', () => {
+    const lost = { kind: 'lost' as const, line: 'ship' as const, questions: [], answers: [] };
+    expect(filled(html(detail({ ask: lost, decisions: ['takeOver', 'abandon'] })))).toEqual(['Take over…']);
+    expect(filled(html(detail({ ask: lost, decisions: ['abandon'] })))).toEqual([]);
+  });
+
+  it('follows the screen in the tree: field, decisions, answers', () => {
+    const out = html(detail({ ask: { ...checkpoint, checkpoint: 2, answers: ['correct', 'continue'] }, decisions: ['defer'] }));
+    const at = ['<textarea', 'Defer…', '>Correct', '>Continue'].map((part) => out.indexOf(part));
+    expect(at.every((i) => i >= 0)).toBe(true);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
   });
 
   it('says once that an answer is taken in a terminal only', () => {

@@ -232,10 +232,11 @@ mod processes {
 
     #[test]
     fn every_event_and_the_replay_give_their_position_in_utf16_units() {
-        // Enough lines for the ring to evict, then 2- and 4-byte characters (1 and 2 units).
+        // Enough lines for the ring to evict, each with 2- and 4-byte characters (1 and 2 units).
+        // A read may cut any one of them, so no single occurrence is relied on.
         let stand = Stand::open(
-            "echo $$ > pid; : > ready; i=0; while [ $i -lt 3000 ]; do echo line$i; i=$((i+1)); \
-             done; printf 'é😀'",
+            "echo $$ > pid; : > ready; i=0; while [ $i -lt 3000 ]; do echo \"é😀$i\"; \
+             i=$((i+1)); done",
         );
         let mut output = String::new();
         let mut position = 0u64;
@@ -248,7 +249,8 @@ mod processes {
         let data = answer(attach(&stand.reg, &ticket(), Some(&stand.id)).unwrap());
         assert_eq!(data["data"]["replayEnd"], position);
         let replay = data["data"]["scrollbackReplay"].as_str().unwrap();
-        assert!(output.ends_with("é😀") && output.ends_with(replay));
+        assert!(output.contains("é😀") && output.ends_with("2999\r\n"));
+        assert!(output.ends_with(replay));
         assert!((replay.encode_utf16().count() as u64) < position);
     }
 

@@ -1,6 +1,6 @@
 // What the chosen ticket asks: its title, Cohorte's reason, then the questions or the plan, what
-// the lead asks, and at the foot the decisions that open a terminal (left) and the answer in the
-// user's words (right). No Allow or Deny: nothing is granted by a click.
+// the lead asks, and at the foot the field for the user's words, then one row: the decisions that
+// open a terminal (left) and the answers (right). No Allow or Deny: nothing is granted by a click.
 
 import type { CohorteTicketAsk, CohorteTicketDetail } from '../../../contract/cohorte-tickets';
 import { AttentionBlock } from '../../ui/StepRow';
@@ -39,10 +39,7 @@ export default function CohorteAskBlock({ detail, ask }: { detail: CohorteTicket
       {ask.answers.includes('approve') && <p className="cohorte-ask__reason">{ANSWER_WORDS.planIntro}</p>}
       {ask.checkpoint === 1 && (plan ? <CohortePlanView plan={plan} /> : <p className="cohorte-ask__missing">The plan is not available</p>)}
       {ask.lead && <CohorteLeadAsk lead={ask.lead} />}
-      <div className="cohorte-ask__foot">
-        <CohorteDecisions detail={detail} tone="attention" />
-        <CohorteAnswer detail={detail} />
-      </div>
+      <CohorteAnswer detail={detail} decisions={<CohorteDecisions detail={detail} tone={ask.answers.length > 0 ? 'quiet' : 'attention'} />} />
     </AttentionBlock>
   );
 }
