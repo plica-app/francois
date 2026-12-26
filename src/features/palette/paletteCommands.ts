@@ -10,6 +10,7 @@ import type { PanelTab } from '../../app/appShell';
 import { agentsKill, sessionClearAttachments, sessionCompact, skillsRun } from '../../lib/api';
 import { canOpenShellPane, paneCount, shellPaneEligibleProjects } from '../../lib/layoutStore';
 import { useNotificationsStore } from '../../lib/notificationsStore';
+import { NOTIFY_CLASS_LABEL } from '../../../contract/notifications';
 import { pendingOrchestratorIds, sessionNeedsYou } from '../../lib/orchestrator-attention';
 import { useOrchestratorStore } from '../../lib/orchestratorStore';
 import { permissionRulesCapability, sessionCapability, sessionIsRetired } from '../../lib/runtimeCapability';
@@ -724,7 +725,7 @@ export function registerBuiltinCommands(): void {
   registerPaletteCommand({
     id: 'toggle-notify-attention',
     glyph: '◈',
-    name: 'Notifications: approvals & questions',
+    name: `Notifications: ${NOTIFY_CLASS_LABEL.attention}`,
     hint: () => (useNotificationsStore.getState().enabled.attention ? 'on' : 'off'),
     run: () => {
       const st = useNotificationsStore.getState();

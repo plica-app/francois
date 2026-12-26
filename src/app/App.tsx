@@ -13,6 +13,7 @@ import { detectionRoot, initExtensionEvents, refreshExtensions } from '../featur
 import McpPanel from '../features/mcp/McpPanel';
 import { initNotifications } from '../features/notifications/notifications';
 import { initAudioCues } from '../features/notifications/sound';
+import { initCohorteNotifications } from './cohorte-notifications';
 import { initOrchestratorFeed } from './orchestrator-feed';
 import PaletteRoot from '../features/palette/PaletteView';
 import { registerBuiltinCommands } from '../features/palette/paletteCommands';
@@ -199,6 +200,9 @@ function AppShell() {
     // only to actually hear the first tone (FR-10).
     initAudioCues();
     initJiraFeed();
+    // a ticket that starts waiting notifies: after the sinks and before the feed, so the
+    // first read is seen (and stays silent).
+    initCohorteNotifications();
     // see-my-cohorte-tickets: one app-wide subscription, so the app bar's count is right
     // before the screen is ever opened.
     initCohorteFeed();

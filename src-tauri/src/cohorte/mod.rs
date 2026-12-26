@@ -107,6 +107,8 @@ pub struct CohorteProjectState {
     pub revision: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub problem: Option<CohorteProblem>,
+    /// Which stream the project is read from: its group's id. Only its change has a meaning.
+    pub source: u64,
 }
 
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
@@ -193,7 +195,8 @@ enum Read {
 }
 
 struct Group {
-    /// Tells a replaced worker's late report from the current one's.
+    /// Tells a replaced worker's late report from the current one's. Never reused, so it is
+    /// also the `source` its projects report.
     id: u64,
     members: Vec<Member>,
     read: Read,
@@ -437,6 +440,7 @@ impl Hub {
                     read,
                     revision: group.revision,
                     problem,
+                    source: group.id,
                 }
             }));
         }
@@ -718,6 +722,66 @@ mod tests {
         hub.stop_all();
     }
 
+    fn source_of(hub: &Hub, project_id: &str) -> u64 {
+        let snapshot = hub.snapshot();
+        let project = snapshot
+            .projects
+            .iter()
+            .find(|p| p.project_id == project_id);
+        project.expect("the project").source
+    }
+
+    #[test]
+    fn source_is_stable_across_reads_and_member_changes() {
+        let fakes = fakes("source-stable");
+        let (hub, _rx) = hub(&fakes);
+        hub.apply(plan(&[("/ok", &[("a", "/w/a")])]), Vec::new());
+        let source = source_of(&hub, "a");
+        eventually(|| hub.snapshot().tickets.len() == 1);
+        assert_eq!(source_of(&hub, "a"), source);
+        let (key, id) = {
+            let groups = hub.lock();
+            let (key, group) = groups.by_key.iter().next().unwrap();
+            (key.clone(), group.id)
+        };
+        let line = hello("/w/a", &["a-1"]);
+        let super::document::Hello::Read(document) = super::document::parse_hello(&line) else {
+            panic!("not a hello");
+        };
+        hub.record(&key, id, Report::Ready(document));
+        assert_eq!(source_of(&hub, "a"), source);
+        hub.apply(
+            plan(&[("/ok", &[("a", "/w/a"), ("b", "/w/b")])]),
+            Vec::new(),
+        );
+        assert_eq!(source_of(&hub, "a"), source);
+        assert_eq!(source_of(&hub, "b"), source);
+        hub.stop_all();
+    }
+
+    #[test]
+    fn source_differs_once_a_project_is_read_from_another_stream() {
+        let fakes = fakes("source-moves");
+        let (hub, _rx) = hub(&fakes);
+        let a = ("a", "/w/a");
+        let b = ("b", "/w/b");
+        hub.apply(plan(&[("/ok", &[a]), ("/other", &[b])]), Vec::new());
+        let first = source_of(&hub, "a");
+        // To a folder that already has a stream.
+        hub.apply(plan(&[("/other", &[a, b])]), Vec::new());
+        let joined = source_of(&hub, "a");
+        assert_ne!(joined, first);
+        // To a folder that has none yet.
+        hub.apply(plan(&[("/new", &[a]), ("/other", &[b])]), Vec::new());
+        let moved = source_of(&hub, "a");
+        assert!(moved != first && moved != joined);
+        // The group is removed, then made again.
+        hub.apply(plan(&[("/other", &[b])]), Vec::new());
+        hub.apply(plan(&[("/new", &[a]), ("/other", &[b])]), Vec::new());
+        assert_ne!(source_of(&hub, "a"), moved);
+        hub.stop_all();
+    }
+
     #[test]
     fn a_ticket_is_located_only_in_a_ready_project() {
         let fakes = fakes("locate");
@@ -801,12 +865,14 @@ mod tests {
                         read: CohorteProjectRead::Loading,
                         revision: 3,
                         problem: None,
+                        source: 1,
                     },
                     CohorteProjectState {
                         project_id: "p2".into(),
                         read: CohorteProjectRead::Unavailable,
                         revision: 0,
                         problem: Some(CohorteProblem::NoAnswer),
+                        source: 2,
                     },
                 ],
                 tickets: Vec::new(),
@@ -819,9 +885,9 @@ mod tests {
                 "snapshot": {
                     "planned": true,
                     "projects": [
-                        {"projectId": "p1", "read": "loading", "revision": 3},
+                        {"projectId": "p1", "read": "loading", "revision": 3, "source": 1},
                         {"projectId": "p2", "read": "unavailable", "revision": 0,
-                         "problem": {"kind": "noAnswer"}}
+                         "problem": {"kind": "noAnswer"}, "source": 2}
                     ],
                     "tickets": []
                 }
