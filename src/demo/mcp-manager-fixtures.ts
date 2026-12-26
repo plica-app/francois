@@ -17,6 +17,7 @@ import type {
   McpSnapshot,
   McpTarget,
 } from '../../contract/mcp-manager';
+import { routeMcpForm } from './mcp-form-fixtures';
 
 const ANSWER_MS = 9_000;
 const SIGN_IN_MS = 5 * 60_000;
@@ -248,6 +249,6 @@ export function routeMcpManager(st: McpManagerDemoState, emit: (e: McpEvent) => 
       return ok(null);
     }
     default:
-      return undefined;
+      return routeMcpForm(cmd, input, here, () => void publish(here()));
   }
 }
