@@ -210,12 +210,15 @@ export function registerBuiltinCommands(): void {
     id: 'attach-mcp-server',
     glyph: '⊞',
     name: 'Attach MCP server',
-    hint: () => 'from registry',
+    hint: () => 'catalog, address or command',
     enabled: (ctx) => ctx.activeSessionId !== null,
     run: () => {
       const st = useStore.getState();
+      // Settings covers the session's tabs, and the form is in one of them.
+      st.setProjectsOpen(false);
+      st.setAccountsOpen(false);
       st.setFocusedPane('main');
-      st.setMainTab('mcp'); // the attach overlay lives inside McpPanel — open its tab first
+      st.setMainTab('mcp'); // the form lives inside McpPanel — open its tab first
       st.setMcpAttachOpen(true);
     },
   });
