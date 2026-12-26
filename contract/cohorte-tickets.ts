@@ -4,6 +4,9 @@
 // type-my-own-decisions-in-a-terminal-inside-the-v and write-a-new-ticket-with-the-product-owner-from-t.
 // Imports shared vocabulary from common.ts; never redefines it.
 //
+// Also specs/start-pause-or-stop-an-epic-run-from-the-view.md (francois:cohorte:epic → cohorte_epic;
+// francois:cohorte:epicAct → cohorte_epic_act).
+//
 // Physical Tauri binding: francois:cohorte:tickets → command cohorte_tickets;
 // francois:cohorte:act → command cohorte_act; francois:cohorte:answer → command cohorte_answer;
 // francois:cohorte:decide → command cohorte_decide; francois:cohorte:startTalk → command
@@ -105,6 +108,30 @@ export interface CohorteSnapshot {
   tickets: CohorteTicketRow[];
   /** In Cohorte's order, newest first. Of the `filed` ones, the 20 newest per project, without questions or message. */
   talks: CohorteTalk[];
+  /** Sorted: lane order, then Cohorte's order. */
+  epics: CohorteEpicRow[];
+}
+
+// ---------- epics (specs/start-pause-or-stop-an-epic-run-from-the-view.md §5) ----------
+
+/** Counted on the states Cohorte's run gives its tickets, never worked out another way. */
+export interface CohorteEpicFigures {
+  total: number;
+  merged: number; // state `done`
+  active: number; // state `running`
+  waiting: number; // state `you`
+}
+
+/** An epic of the list. Never in `CohorteSnapshot.tickets`: it is not counted, notified or listed with the sessions. */
+export interface CohorteEpicRow {
+  id: string;
+  projectId: ProjectId;
+  title: string; // sanitized, ≤ 200
+  key?: string; // ≤ 40
+  lane: 'running' | 'backlog' | 'done' | 'unknown';
+  state: string; // Cohorte's status word, ≤ 40
+  /** The run of the epic that the feed names. */
+  run?: { running: boolean } & CohorteEpicFigures;
 }
 
 // ---------- conversations with the product owner (specs/write-a-new-ticket-with-the-product-owner-from-t.md §5) ----------
@@ -425,3 +452,73 @@ export interface CohorteTicketRequest {
  * 'INTERNAL'.
  */
 export type CohorteTicketResponse = Result<CohorteTicketDetail>;
+
+// ---------- one epic and its run (specs/start-pause-or-stop-an-epic-run-from-the-view.md §5) ----------
+
+/** `resume` lifts a pause or a stop. It answers no checkpoint: it is only offered with Cohorte ≥ 1.12. */
+export type CohorteEpicAction = 'start' | 'pause' | 'resume' | 'stop';
+
+/** Why an action one could expect is not offered. */
+export type CohorteEpicHold =
+  | 'nothingLeft' // no ticket, or every ticket is over
+  | 'notValidated' // every ticket left still waits for its validation
+  | 'resumeNeeds112' // paused or stopped, and this Cohorte is older than 1.12
+  | 'noControl'; // this Cohorte does not say whether its run is paused: too old to hold it
+
+export interface CohorteEpicTicket {
+  id: string;
+  title: string; // ≤ 200
+  state: string; // the phase, else the status, ≤ 40; shown only for a ticket the snapshot does not list
+  dependsOn: string[]; // ticket ids
+  /** Part of the run. False: added to the epic since. True everywhere when there is no run. */
+  inRun: boolean;
+  error?: string; // the run's own words about this ticket, ≤ 300
+}
+
+/** What the run has used so far, over its tickets. A figure Cohorte does not publish is absent, never 0. */
+export interface CohorteEpicTotals {
+  decisions?: number;
+  permissions?: number;
+  reviewRounds?: number;
+  costUsd?: number;
+  durationMs?: number;
+  waitedMs?: number; // the part of durationMs spent waiting for the user
+}
+
+export interface CohorteEpicDetail {
+  id: string;
+  projectId: ProjectId;
+  title: string;
+  state: string;
+  key?: string;
+  goal?: string; // the epic's need, ≤ 4000
+  /** In the run's order, then the others in Cohorte's. A rejected ticket outside the run is left out. */
+  tickets: CohorteEpicTicket[];
+  run?: { running: boolean; paused: boolean; startedAt?: number; totals: CohorteEpicTotals } & CohorteEpicFigures;
+  /** Tickets not over yet, and those of them still to validate. */
+  left: number;
+  notValidated: number;
+  /** Tickets at a time: the run's own number, else 2. */
+  parallel: number;
+  actions: CohorteEpicAction[]; // in the order of CohorteEpicAction; [] when nothing. Decided by the core.
+  hold?: CohorteEpicHold;
+}
+
+// francois:cohorte:epic — reads one epic now (two short processes, ≤ 10 s each).
+//   invoke('cohorte_epic', payload) → Promise<Result<CohorteEpicDetail>>
+export interface CohorteEpicRequest {
+  projectId: ProjectId;
+  id: string;
+}
+/** ok:false codes: 'INVALID_INPUT' (no such epic in the last known state) · 'COHORTE_READ_FAILED' · 'INTERNAL'. */
+export type CohorteEpicResponse = Result<CohorteEpicDetail>;
+
+// francois:cohorte:epicAct — runs one action. Resolves when Cohorte has answered (≤ 60 s).
+//   invoke('cohorte_epic_act', payload) → Promise<Result<null>>
+export interface CohorteEpicActRequest {
+  projectId: ProjectId;
+  id: string;
+  action: CohorteEpicAction;
+}
+/** ok: Cohorte accepted; the state is read from Cohorte, never from this answer. Codes as for CohorteActResponse. */
+export type CohorteEpicActResponse = Result<null>;

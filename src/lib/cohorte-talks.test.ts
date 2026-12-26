@@ -38,6 +38,7 @@ const snap = (talks: CohorteTalk[] = [talk()], tickets: CohorteTicketRow[] = [])
   projects: [{ projectId: 'p1', read: 'ready', revision: 1, source: 1, talks: true }],
   tickets,
   talks,
+  epics: [],
 });
 
 const sent = (cmd: string) => calls.filter((c) => c.cmd === cmd);

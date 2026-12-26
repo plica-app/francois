@@ -22,6 +22,7 @@ const snap = (): CohorteSnapshot => ({
   projects: [{ projectId: 'p1', read: 'ready', revision: 1, source: 1 }],
   tickets: ['a', 'b'].map((id) => ({ id, projectId: 'p1', title: id, lane: 'needsYou', state: 'cp3' })),
   talks: [],
+  epics: [],
 });
 const detail = (over: Partial<CohorteTicketDetail> = {}): CohorteTicketDetail => ({
   id: 'a',

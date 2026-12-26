@@ -1,0 +1,31 @@
+{
+  "schema": "cohorte.watch-event/1",
+  "type": "hello",
+  "features": [
+    { "project": { "root": "/sandbox/app" }, "id": "invoice-model", "ticketId": "invoice-model", "title": "Invoice model", "phase": "cp1", "checkpoint": { "kind": "cp1", "reason": "the plan is ready" }, "pr": null, "driver": null, "lost": false }
+  ],
+  "tickets": [
+    { "project": { "root": "/sandbox/app" }, "id": "invoice-model", "title": "Invoice model", "type": "tech", "status": "framing" },
+    { "project": { "root": "/sandbox/app" }, "id": "customer-emails", "title": "Customer emails", "type": "tech", "status": "framing" },
+    { "project": { "root": "/sandbox/app" }, "id": "send-invoices", "title": "Send invoices", "type": "tech", "status": "backlog" },
+    { "project": { "root": "/sandbox/app" }, "id": "billing", "title": "Billing", "type": "epic", "status": "backlog" }
+  ],
+  "waiting": [
+    { "project": { "root": "/sandbox/app" }, "kind": "cp1", "ref": "invoice-model", "feature": "invoice-model", "detail": "the plan is ready", "at": "2026-12-14T14:17:45.301Z" }
+  ],
+  "runs": [
+    {
+      "project": { "root": "/sandbox/app" },
+      "key": "billing",
+      "epic": { "id": "billing", "title": "Billing" },
+      "state": "waiting",
+      "running": false,
+      "order": ["customer-emails", "invoice-model", "send-invoices"],
+      "tickets": [
+        { "id": "customer-emails", "state": "you", "phase": "cp1" },
+        { "id": "invoice-model", "state": "you", "phase": "cp1" },
+        { "id": "send-invoices", "state": "waiting", "phase": null }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "schema": "cohorte.run/1",
+  "run": {
+    "key": "billing",
+    "project": { "root": "/sandbox/app" },
+    "epic": { "id": "billing", "title": "Billing" },
+    "order": ["customer-emails", "invoice-model", "send-invoices"],
+    "parallel": 2,
+    "startedAt": "2026-12-14T14:17:43.055Z",
+    "pid": 6288,
+    "running": true,
+    "state": "running",
+    "tickets": [
+      { "id": "customer-emails", "status": "framing", "phase": "framing", "checkpoint": null, "state": "running", "error": null },
+      { "id": "invoice-model", "status": "framing", "phase": "provisioning", "checkpoint": null, "state": "running", "error": null },
+      { "id": "send-invoices", "status": "backlog", "phase": null, "checkpoint": null, "state": "waiting", "error": null }
+    ]
+  }
+}

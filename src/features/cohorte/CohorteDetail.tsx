@@ -47,10 +47,14 @@ export default function CohorteDetail() {
     if (!atList && button && button.offsetParent !== null) button.focus();
   }, [atList]);
 
-  // FR-11: only right after a choice, never on a refresh.
+  // FR-11: only right after a choice, never on a refresh. A choice made on the epic page also
+  // hands the focus to the panel.
   useEffect(() => {
     if (!reveal || !detail) return;
     root.current?.querySelector('.cohorte-ask')?.scrollIntoView({ block: 'nearest' });
+    if (useCohorteStore.getState().focusPanel) {
+      root.current?.querySelector<HTMLElement>('.cohorte-detail__main')?.focus({ preventScroll: true });
+    }
     consumeReveal();
   }, [reveal, detail]);
 

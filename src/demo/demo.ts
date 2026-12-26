@@ -66,11 +66,14 @@ import type {
   CohorteAnswerRequest,
   CohorteDecision,
   CohorteDropTalkRequest,
+  CohorteEpicActRequest,
+  CohorteEpicRequest,
   CohorteReplyTalkRequest,
   CohorteStartTalkRequest,
 } from '../../contract/cohorte-tickets';
 import { cohorteDemoAdvance, cohorteDemoDrop, cohorteDemoReply, cohorteDemoStart } from './cohorte-talk-fixtures';
 import { cohorteAct, cohorteAnswer, cohorteDemoState, cohorteDetail, cohorteSnapshot, type CohorteDemoState } from './cohorte-fixtures';
+import { cohorteEpic, cohorteEpicAct } from './cohorte-epic-fixtures';
 import { cohorteDemoDecide, cohorteDemoShell, cohorteDemoTerminal } from './cohorte-terminal-demo';
 
 // Every guard here and at the call sites tests the `__FRANCOIS_DEMO__` literal
@@ -312,6 +315,14 @@ function route(cmd: string, a: Args): unknown {
       const read = cohorteDetail(String(a?.projectId), String(a?.id), cohorteState());
       if (!read.ok) return read;
       return ok({ ...read.data, terminal: cohorteDemoTerminal(String(a?.projectId), String(a?.id)) });
+    }
+    case 'cohorte_epic':
+      return cohorteEpic(cohorteState(), a as unknown as CohorteEpicRequest);
+    case 'cohorte_epic_act': {
+      const state = cohorteState();
+      const response = cohorteEpicAct(state, a as unknown as CohorteEpicActRequest);
+      if (response.ok) emit('francois://cohorte/event', { type: 'cohorte.snapshot', snapshot: cohorteSnapshot(state) });
+      return response;
     }
     case 'cohorte_act':
     case 'cohorte_answer': {

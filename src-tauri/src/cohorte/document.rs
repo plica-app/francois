@@ -71,6 +71,24 @@ pub(super) struct Wait {
     pub(super) at: Option<String>,
 }
 
+#[derive(Deserialize, Clone, Debug)]
+pub(super) struct RunEpic {
+    pub(super) id: String,
+}
+
+/// A run of an epic. Untyped beyond what names it, so that a wrong type never drops it.
+#[derive(Deserialize, Clone, Debug)]
+pub(super) struct Run {
+    pub(super) project: ProjectRef,
+    pub(super) epic: RunEpic,
+    #[serde(default)]
+    pub(super) state: Value,
+    #[serde(default)]
+    pub(super) running: Value,
+    #[serde(default)]
+    pub(super) tickets: Value,
+}
+
 #[derive(Clone, Debug, Default)]
 pub(super) struct Document {
     pub(super) features: Vec<Feature>,
@@ -78,6 +96,7 @@ pub(super) struct Document {
     pub(super) waiting: Vec<Wait>,
     /// Read by `talk`. `None`: not published (before 1.12), which an empty list is not.
     pub(super) talks: Option<Vec<Value>>,
+    pub(super) runs: Vec<Run>,
 }
 
 #[derive(Debug)]
@@ -112,6 +131,7 @@ pub(super) fn parse_hello(line: &str) -> Hello {
         tickets: entries(&value, "tickets"),
         waiting: entries(&value, "waiting"),
         talks: value.get("talks").and_then(Value::as_array).cloned(),
+        runs: entries(&value, "runs"),
     })
 }
 

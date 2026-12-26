@@ -49,6 +49,7 @@ const snap = (tickets: CohorteTicketRow[]): CohorteSnapshot => ({
   projects: [{ projectId: 'p1', read: 'ready', revision: 1, source: 1 }],
   tickets,
   talks: [],
+  epics: [],
 });
 
 async function setup() {

@@ -26,6 +26,7 @@ const snap = (revision: number, ids = ['a', 'b']): CohorteSnapshot => ({
   projects: [{ projectId: 'p1', read: 'ready', revision, source: 1 }],
   tickets: ids.map((id) => ({ id, projectId: 'p1', title: id, lane: 'running', state: 'autopilot' })),
   talks: [],
+  epics: [],
 });
 const detail = (id: string): CohorteTicketDetail => ({ id, projectId: 'p1', title: id, state: 'autopilot', criteria: [], dependsOn: [], flow: [], actions: [], decisions: [] });
 const ok = (id: string) => ({ ok: true, data: detail(id) });
@@ -172,6 +173,16 @@ describe('choosing', () => {
     calls[1].resolve(ok('a'));
     await settle();
     expect(state().reveal).toBe(false);
+  });
+
+  it('asks for the panel to take the focus only when the choice says so, until it is revealed', async () => {
+    const { chooseTicket, consumeReveal, state } = await fresh();
+    chooseTicket(A);
+    expect(state().focusPanel).toBe(false);
+    chooseTicket(B, { focusPanel: true });
+    expect(state().focusPanel).toBe(true);
+    consumeReveal();
+    expect(state().focusPanel).toBe(false);
   });
 
   it('keeps the detail when the same ticket is chosen again after Back', async () => {

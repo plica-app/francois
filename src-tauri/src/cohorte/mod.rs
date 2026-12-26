@@ -10,6 +10,7 @@
 //!  * read     — the one short command for the chosen ticket.
 //!  * detail   — its answer, as the contract's types.
 //!  * flow     — the steps and where the ticket stands.
+//!  * epic     — epics: their rows, one epic read on demand, what is asked of its run.
 //!  * folder   — which projects use Cohorte, which folder, grouping (FR-1..FR-3).
 //!  * command  — the argv and environment of every `cohorte` run (FR-2, FR-3).
 //!  * stream   — one worker per group, its processes and retries (FR-3..FR-6).
@@ -28,6 +29,7 @@ mod decide;
 mod detail;
 mod document;
 mod elsewhere;
+mod epic;
 mod flow;
 mod folder;
 mod lane;
@@ -43,6 +45,7 @@ pub use answer::CohorteAnswer;
 pub use commands::*;
 pub use decide::{CohorteDecision, CohorteTerminal};
 pub use detail::*;
+pub use epic::{CohorteEpicAction, CohorteEpicDetail, CohorteEpicRow};
 pub use lead_ask::{CohorteLeadAsk, CohorteLeadOption, CohorteLeadQuestion};
 pub use problem::CohorteProblem;
 pub use talk::CohorteTalk;
@@ -140,6 +143,7 @@ pub struct CohorteSnapshot {
     pub tickets: Vec<CohorteTicketRow>,
     /// Newest first.
     pub talks: Vec<CohorteTalk>,
+    pub epics: Vec<CohorteEpicRow>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -450,6 +454,7 @@ impl Hub {
         let mut projects = Vec::new();
         let mut rows = Vec::new();
         let mut talks = Vec::new();
+        let mut epics = Vec::new();
         for (key, group) in &groups.by_key {
             let document = match &group.read {
                 Read::Ready(document) => Some(document),
@@ -458,6 +463,7 @@ impl Hub {
             if let Some(document) = document {
                 rows.extend(lane::rows(document, &group.members));
                 talks.extend(talk::talks(document, &group.members));
+                epics.extend(epic::rows(document, &group.members));
             }
             projects.extend(group.members.iter().map(|m| {
                 let (read, problem) = match &group.read {
@@ -487,7 +493,27 @@ impl Hub {
             projects,
             tickets: lane::ordered(rows),
             talks,
+            epics: epic::ordered(epics),
         }
+    }
+
+    /// The epic in the last known state of a `ready` project, and whether the feed names a run
+    /// of it.
+    fn locate_epic(&self, project_id: &str, id: &str) -> Option<(Located, bool)> {
+        let groups = self.lock();
+        groups.by_key.iter().find_map(|(key, group)| {
+            let Read::Ready(document) = &group.read else {
+                return None;
+            };
+            let (member, has_run) = epic::named(document, &group.members, project_id, id)?;
+            let found = Located {
+                key: key.clone(),
+                root: member.written.clone(),
+                feature_id: None,
+                lost: false,
+            };
+            Some((found, has_run))
+        })
     }
 
     /// The ticket in the last known state of a `ready` project; an epic is not one.
@@ -938,6 +964,7 @@ mod tests {
                 ],
                 tickets: Vec::new(),
                 talks: Vec::new(),
+                epics: Vec::new(),
             },
         };
         assert_eq!(
@@ -952,7 +979,8 @@ mod tests {
                          "problem": {"kind": "noAnswer"}, "source": 2, "talks": false}
                     ],
                     "tickets": [],
-                    "talks": []
+                    "talks": [],
+                    "epics": []
                 }
             })
         );

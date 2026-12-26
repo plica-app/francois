@@ -30,6 +30,22 @@ pub(super) struct Ranked {
     project_name: String,
 }
 
+/// A status the list spec names.
+pub(super) fn is_named_status(status: &str) -> bool {
+    matches!(
+        status,
+        "validate"
+            | "discussion"
+            | "backlog"
+            | "framing"
+            | "building"
+            | "checkpoint"
+            | "pr"
+            | "done"
+            | "rejected"
+    )
+}
+
 /// FR-7, first match wins. `None` = dropped.
 pub(super) fn classify(facts: &Facts) -> Option<(CohorteLane, Option<CohorteAsk>)> {
     use CohorteAsk as Ask;
@@ -56,20 +72,7 @@ pub(super) fn classify(facts: &Facts) -> Option<(CohorteLane, Option<CohorteAsk>
                 | "done"
                 | "abandoned"
         ),
-        None => matches!(
-            facts.status,
-            Some(
-                "validate"
-                    | "discussion"
-                    | "backlog"
-                    | "framing"
-                    | "building"
-                    | "checkpoint"
-                    | "pr"
-                    | "done"
-                    | "rejected"
-            )
-        ),
+        None => facts.status.is_some_and(is_named_status),
     };
     if !named {
         return Some((Lane::Unknown, None));
@@ -155,7 +158,7 @@ pub(super) fn millis(text: &str) -> Option<u64> {
 }
 
 /// `text` sanitized, or nothing when that leaves it blank.
-fn quoted(text: Option<&str>, max: usize) -> Option<String> {
+pub(super) fn quoted(text: Option<&str>, max: usize) -> Option<String> {
     text.map(|t| sanitize(t, max)).filter(|t| !t.is_empty())
 }
 
@@ -198,6 +201,7 @@ pub(super) fn entries<'a>(
     for root in (document.tickets.iter().map(|t| &t.project.root))
         .chain(document.features.iter().map(|f| &f.project.root))
         .chain(document.waiting.iter().map(|w| &w.project.root))
+        .chain(document.runs.iter().map(|r| &r.project.root))
     {
         roots
             .entry(root)

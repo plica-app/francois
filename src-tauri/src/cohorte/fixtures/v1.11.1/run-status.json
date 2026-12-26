@@ -1,0 +1,104 @@
+{
+  "schema": "cohorte.run/1",
+  "run": {
+    "key": "follow-and-answer",
+    "project": { "id": "b896873310", "root": "/sandbox/app" },
+    "epic": { "id": "follow-and-answer", "title": "Follow and answer tickets" },
+    "order": ["see-my-tickets", "see-where-it-stands", "write-a-new-ticket", "start-an-epic-run"],
+    "parallel": 2,
+    "startedAt": "2026-12-23T13:38:05.633Z",
+    "updatedAt": "2026-12-26T19:14:22.936Z",
+    "pid": 42595,
+    "running": true,
+    "paused": false,
+    "state": "running",
+    "counts": { "done": 2, "running": 1, "you": 1 },
+    "tickets": [
+      {
+        "id": "see-my-tickets",
+        "title": "See my tickets",
+        "dependsOn": [],
+        "status": "done",
+        "phase": "done",
+        "checkpoint": null,
+        "pr": "https://github.com/example/app/pull/305",
+        "state": "done",
+        "error": null,
+        "autonomy": {
+          "decisions": { "total": 17 },
+          "permissions": { "asked": 2 },
+          "rounds": { "build": 1, "fix": 4, "review": 6, "blocks": 1 },
+          "cost": { "totalUsd": 16.9477 },
+          "duration": { "totalMs": 80542132, "waitingOnHumanMs": 11709739 }
+        }
+      },
+      {
+        "id": "see-where-it-stands",
+        "title": "See where it stands",
+        "dependsOn": ["see-my-tickets"],
+        "status": "done",
+        "phase": "done",
+        "checkpoint": null,
+        "pr": "https://github.com/example/app/pull/330",
+        "state": "done",
+        "error": null,
+        "autonomy": {
+          "decisions": { "total": 15 },
+          "permissions": { "asked": 3 },
+          "rounds": { "build": 1, "fix": 3, "review": 2, "blocks": 0 },
+          "cost": { "totalUsd": 10.9644 },
+          "duration": { "totalMs": 178177756, "waitingOnHumanMs": 125170267 }
+        }
+      },
+      {
+        "id": "write-a-new-ticket",
+        "title": "Write a new ticket",
+        "dependsOn": ["see-where-it-stands"],
+        "status": "building",
+        "phase": "autopilot",
+        "checkpoint": null,
+        "pr": null,
+        "state": "running",
+        "error": null,
+        "autonomy": {
+          "decisions": { "total": 2 },
+          "permissions": { "asked": 2 },
+          "rounds": { "build": 1, "fix": 0, "review": 0, "blocks": 0 },
+          "cost": { "totalUsd": 0 },
+          "duration": { "totalMs": 767306, "waitingOnHumanMs": 156902 }
+        }
+      },
+      {
+        "id": "start-an-epic-run",
+        "title": "Start an epic run",
+        "dependsOn": ["see-where-it-stands"],
+        "status": "framing",
+        "phase": "cp1",
+        "checkpoint": { "kind": "cp1", "reason": "the plan is ready" },
+        "pr": null,
+        "state": "you",
+        "error": null,
+        "autonomy": {
+          "decisions": { "total": 2 },
+          "permissions": { "asked": 4 },
+          "rounds": { "build": 0, "fix": 0, "review": 0, "blocks": 0 },
+          "cost": { "totalUsd": 0 },
+          "duration": { "totalMs": 767647, "waitingOnHumanMs": 18065 }
+        }
+      }
+    ],
+    "waiting": [{ "kind": "cp1", "ticket": "start-an-epic-run", "reason": "the plan is ready" }],
+    "events": [],
+    "autonomy": {
+      "tickets": 12,
+      "closed": 10,
+      "totals": {
+        "decisions": 108,
+        "permissions": 29,
+        "costUsd": 119.5213,
+        "durationMs": 472589592,
+        "waitingOnHumanMs": 145887376
+      }
+    }
+  }
+}

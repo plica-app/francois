@@ -2,7 +2,13 @@
 // "a ticket starts waiting for me", and the banner words of the contract (§5).
 
 import { describe, expect, it } from 'vitest';
-import type { CohorteAsk, CohorteCheckpoint, CohorteSnapshot, CohorteTicketRow } from '../../../contract/cohorte-tickets';
+import type {
+  CohorteAsk,
+  CohorteCheckpoint,
+  CohorteEpicRow,
+  CohorteSnapshot,
+  CohorteTicketRow,
+} from '../../../contract/cohorte-tickets';
 import { notificationBody, ticketReason } from '../../../contract/notifications';
 import type { NotifyTrigger } from '../../../contract/notifications';
 import { deriveTicketTriggers, type TicketDeriveState } from './ticket-trigger';
@@ -28,6 +34,7 @@ const snap = (tickets: CohorteTicketRow[], projects: ProjectSpec[] = [{}], plann
   projects: projects.map((p) => ({ projectId: p.id ?? 'p1', read: p.read ?? 'ready', revision: 1, source: p.source ?? 1 })),
   tickets,
   talks: [],
+  epics: [],
 });
 
 const fresh = (): TicketDeriveState => new Map();
@@ -150,6 +157,25 @@ describe('deriveTicketTriggers', () => {
     deriveTicketTriggers(snap([row('a')]), state);
     deriveTicketTriggers(snap([], []), state);
     expect(deriveTicketTriggers(snap([row('a'), row('b')]), state)).toEqual([]);
+  });
+
+  it('§6: an epic notifies nothing, appearing or changing its lane and run figures', () => {
+    const state = fresh();
+    const epic = (over: Partial<CohorteEpicRow> = {}): CohorteEpicRow => ({
+      id: 'e1',
+      projectId: 'p1',
+      title: 'an epic',
+      lane: 'backlog',
+      state: 'backlog',
+      ...over,
+    });
+    const withEpics = (...epics: CohorteEpicRow[]): CohorteSnapshot => ({ ...snap([]), epics });
+    expect(deriveTicketTriggers(withEpics(), state)).toEqual([]);
+    expect(deriveTicketTriggers(withEpics(epic()), state)).toEqual([]);
+    const run = { running: true, total: 3, merged: 0, active: 1, waiting: 0 };
+    expect(deriveTicketTriggers(withEpics(epic({ lane: 'running', state: 'running', run })), state)).toEqual([]);
+    const waits = { ...run, merged: 1, active: 0, waiting: 2 };
+    expect(deriveTicketTriggers(withEpics(epic({ lane: 'running', state: 'running', run: waits })), state)).toEqual([]);
   });
 
   it('keeps two projects apart, the same ticket id included', () => {

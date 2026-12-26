@@ -56,6 +56,24 @@ fn failed(why: &str) -> AppError {
 
 /// One run: its whole stdout, only when it exited 0 within the limits.
 fn run(command: CommandBuilder, limits: Limits) -> Result<Vec<u8>, AppError> {
+    match bounded(command, limits)? {
+        (out, true) => Ok(out),
+        (_, false) => Err(failed("Cohorte failed")),
+    }
+}
+
+/// [`run`] under the read limits, for the chosen epic's two reads.
+pub(super) fn succeeded(command: CommandBuilder) -> Result<Vec<u8>, AppError> {
+    run(command, LIMITS)
+}
+
+/// The same run, whatever it exited with: for an answer that is read by its content.
+pub(super) fn answered(command: CommandBuilder) -> Result<Vec<u8>, AppError> {
+    bounded(command, LIMITS).map(|(out, _)| out)
+}
+
+/// One run within the limits: its whole stdout, and whether it exited 0.
+fn bounded(command: CommandBuilder, limits: Limits) -> Result<(Vec<u8>, bool), AppError> {
     let deadline = Instant::now() + limits.timeout;
     let child = command
         .stdout(Stdio::piped())
@@ -84,10 +102,10 @@ fn run(command: CommandBuilder, limits: Limits) -> Result<Vec<u8>, AppError> {
     }
     loop {
         match running.child.try_wait() {
-            Ok(Some(status)) if status.success() => return Ok(out),
+            Ok(Some(status)) => return Ok((out, status.success())),
             Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(10)),
             Ok(None) => return Err(timed_out()),
-            _ => return Err(failed("Cohorte failed")),
+            Err(_) => return Err(failed("Cohorte failed")),
         }
     }
 }

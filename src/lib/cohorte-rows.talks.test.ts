@@ -39,6 +39,7 @@ const snap: CohorteSnapshot = {
   ],
   tickets: [ticket('t1'), ticket('t2', { lane: 'running', ask: undefined })],
   talks: [talk('r1'), talk('r2', { state: 'writing', lane: 'running' }), talk('r3', { state: 'filed', lane: undefined }), talk('r4', { projectId: 'p2' })],
+  epics: [],
 };
 
 describe('rows in scope', () => {

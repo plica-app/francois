@@ -1,5 +1,5 @@
-//! `francois:cohorte:tickets`, `check`, `ticket`, `act`, `answer`, `decide`, `startTalk`,
-//! `replyTalk`, `dropTalk`, the event, and the app wiring (start, refresh, stop).
+//! `francois:cohorte:tickets`, `check`, `ticket`, `act`, `answer`, `decide`, `epic`, `epicAct`,
+//! `startTalk`, `replyTalk`, `dropTalk`, the event, and the app wiring (start, refresh, stop).
 
 use super::act::{self, Acting, CohorteAction};
 use super::answer::{self, CohorteAnswer};
@@ -9,8 +9,8 @@ use super::decide::{CohorteDecision, CohorteTerminal, Found, Offer, Shells};
 use super::elsewhere::Candidate;
 use super::folder::{self, AccountFolder, ProjectInput};
 use super::{
-    command, read, stream, CohorteEvent, CohorteSnapshot, CohorteTicketDetail, GroupKey, Hub,
-    Member,
+    command, epic, read, stream, CohorteEpicAction, CohorteEpicDetail, CohorteEvent,
+    CohorteSnapshot, CohorteTicketDetail, GroupKey, Hub, Member,
 };
 use crate::ipc::{err, ok, AppError, ErrorCode, IpcResult};
 use crate::shell::ShellOwner;
@@ -113,6 +113,36 @@ pub async fn cohorte_act(
     crate::ipc::blocking(move || match found {
         Some((hub, acting)) => act::act(&hub, &acting, &project_id, &id, action).into(),
         None => err(ErrorCode::InvalidInput, "no such Cohorte ticket"),
+    })
+    .await
+}
+
+/// francois:cohorte:epic — two short `cohorte` runs for the chosen epic.
+#[tauri::command]
+pub async fn cohorte_epic(
+    app: AppHandle,
+    project_id: String,
+    id: String,
+) -> IpcResult<CohorteEpicDetail> {
+    crate::ipc::blocking(move || match hub_of(&app) {
+        Some(hub) => epic::epic(&hub, &project_id, &id).into(),
+        None => err(ErrorCode::InvalidInput, "no such Cohorte epic"),
+    })
+    .await
+}
+
+/// francois:cohorte:epicAct — one action on the epic's run; answers when Cohorte has.
+#[tauri::command]
+pub async fn cohorte_epic_act(
+    app: AppHandle,
+    project_id: String,
+    id: String,
+    action: CohorteEpicAction,
+) -> IpcResult<()> {
+    let found = running_of(&app);
+    crate::ipc::blocking(move || match found {
+        Some((hub, acting)) => epic::epic_act(&hub, &acting, &project_id, &id, action).into(),
+        None => err(ErrorCode::InvalidInput, "no such Cohorte epic"),
     })
     .await
 }
