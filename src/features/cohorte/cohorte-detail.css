@@ -80,7 +80,8 @@
   padding: 0;
   list-style: none;
 }
-.cohorte-flow__above {
+.cohorte-flow__above,
+.cohorte-flow__orphan:not(:empty) {
   margin-bottom: var(--space-16);
 }
 /* The ask keeps the calm transcript's wash and rule, without its step indent. */
@@ -158,6 +159,7 @@
 /* ── ask ── */
 /* Two classes, so these win over `.attention-block` whatever the order of the stylesheets. */
 .attention-block.cohorte-ask {
+  gap: var(--space-14);
   padding: var(--space-16) var(--space-18);
 }
 .attention-block.cohorte-ask--danger {
@@ -174,6 +176,43 @@
   color: var(--text-secondary);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+/* The foot: the field on its own line, then the decisions on the left and the answers on the
+   right of one row. `contents` puts the answer's parts in the same wrapping row without moving a
+   mounted terminal in the tree. */
+.cohorte-ask__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-14) var(--space-8);
+  min-width: 0;
+}
+.cohorte-ask__foot:empty {
+  display: none;
+}
+.cohorte-ask__foot > .cohorte-answer {
+  display: contents;
+}
+.cohorte-ask__foot .cohorte-answer > * {
+  order: 1;
+  flex-basis: 100%;
+  min-width: 0;
+}
+.cohorte-ask__foot > .cohorte-decisions,
+.cohorte-ask__foot .cohorte-answer > .cohorte-answer__row {
+  order: 2;
+  flex-basis: auto;
+}
+.cohorte-ask__foot .cohorte-answer > .cohorte-answer__row {
+  margin-left: auto;
+}
+.cohorte-ask__foot .cohorte-answer > [role] {
+  order: 3;
+}
+/* A terminal takes the whole width, under the answer. */
+.cohorte-ask__foot > .cohorte-decisions--terminal {
+  order: 4;
+  flex-basis: 100%;
 }
 .cohorte-ask__code {
   margin: 0;

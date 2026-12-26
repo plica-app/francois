@@ -8,6 +8,7 @@ import { actionsLine } from './cohorte-actions';
 import { showsDecisionBox } from './cohorte-decisions';
 import { askLine, isLostLine, LINE_NAMES, lineFigure, lineGlyph, lineWords, STATE_LABELS } from './cohorte-flow';
 import CohorteActions from './CohorteActions';
+import CohorteAnswer from './CohorteAnswer';
 import CohorteAskBlock from './CohorteAskBlock';
 import CohorteDecisions from './CohorteDecisions';
 import './cohorte-detail.css';
@@ -58,7 +59,13 @@ export default function CohorteFlow({ detail, now }: { detail: CohorteTicketDeta
     <>
       {detail.ask && askAt === null && (
         <div className="cohorte-flow__above">
-          <CohorteAskBlock ask={detail.ask} detail={detail} />
+          <CohorteAskBlock detail={detail} ask={detail.ask} />
+        </div>
+      )}
+      {/* The ticket moved on: a refused answer's words and reason stay in view. */}
+      {!detail.ask && (
+        <div className="cohorte-flow__orphan">
+          <CohorteAnswer detail={detail} />
         </div>
       )}
       {boxed && boxLine === null && <div className="cohorte-flow__above">{box}</div>}
@@ -81,7 +88,7 @@ export default function CohorteFlow({ detail, now }: { detail: CohorteTicketDeta
                 <span className="cohorte-line__figure">{lineFigure(line, detail, now)}</span>
               </div>
               {detail.ask && askAt === line.id ? (
-                <CohorteAskBlock ask={detail.ask} detail={detail} />
+                <CohorteAskBlock detail={detail} ask={detail.ask} />
               ) : (
                 current && line.id === 'merge' && detail.pr && <PullRequest detail={detail} pr={detail.pr} />
               )}

@@ -18,7 +18,7 @@ const NOW = at(25, 17);
 
 const line = (id: CohorteFlowLine['id'], state: CohorteFlowLine['state'], over: Partial<CohorteFlowLine> = {}): CohorteFlowLine => ({ id, state, ...over });
 
-const ask = (over: Partial<CohorteTicketAsk> = {}): CohorteTicketAsk => ({ kind: 'checkpoint', questions: [], ...over });
+const ask = (over: Partial<CohorteTicketAsk> = {}): CohorteTicketAsk => ({ kind: 'checkpoint', questions: [], answers: [], ...over });
 
 const detail = (over: Partial<CohorteTicketDetail> = {}): CohorteTicketDetail => ({
   id: 't-1',

@@ -1,7 +1,8 @@
-//! `francois:cohorte:tickets`, `check`, `ticket`, `act`, `decide`, the event, and the app wiring
-//! (start, refresh, stop).
+//! `francois:cohorte:tickets`, `check`, `ticket`, `act`, `answer`, `decide`, the event, and the app
+//! wiring (start, refresh, stop).
 
 use super::act::{self, Acting, CohorteAction};
+use super::answer::{self, CohorteAnswer};
 use super::command::Host;
 use super::decide::{CohorteDecision, CohorteTerminal, Found, Offer, Shells};
 use super::elsewhere::Candidate;
@@ -171,6 +172,29 @@ pub async fn cohorte_decide(
                 })
             })
             .into()
+    })
+    .await
+}
+
+/// francois:cohorte:answer — one answer in the user's words; answers when Cohorte has.
+#[tauri::command]
+pub async fn cohorte_answer(
+    app: AppHandle,
+    project_id: String,
+    id: String,
+    answer: CohorteAnswer,
+    words: String,
+    asked_at: Option<u64>,
+) -> IpcResult<()> {
+    let found = app
+        .try_state::<CohorteState>()
+        .and_then(|s| Some((s.0.get()?.hub.clone(), s.1.clone())));
+    crate::ipc::blocking(move || match found {
+        Some((hub, acting)) => {
+            let ticket = (project_id.as_str(), id.as_str());
+            answer::answer(&hub, &acting, ticket, answer, &words, asked_at).into()
+        }
+        None => err(ErrorCode::InvalidInput, "no such Cohorte ticket"),
     })
     .await
 }

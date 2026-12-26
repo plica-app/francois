@@ -5,8 +5,11 @@ import type {
   CohorteActRequest,
   CohorteActResponse,
   CohorteAction,
+  CohorteAnswerRequest,
+  CohorteAnswerResponse,
   CohorteDecision,
   CohorteFlowLine,
+  CohorteLeadAsk,
   CohorteLineId,
   CohorteSnapshot,
   CohorteTicketDetail,
@@ -19,7 +22,7 @@ const HOUR = 3_600_000;
 const MINUTE = 60_000;
 
 /** Where the demo's actions have left a ticket. */
-type Acted = 'taken' | 'pausing' | 'held' | 'stopped';
+type Acted = 'taken' | 'pausing' | 'held' | 'stopped' | 'answered';
 
 export interface CohorteDemoState {
   /** Bumped by every action, as a project's revision is. */
@@ -32,6 +35,9 @@ export const cohorteDemoState = (): CohorteDemoState => ({ revision: 0, tickets:
 /** What an action leaves behind: the ticket's row in the list. */
 function actedRow(row: CohorteTicketRow, acted: Acted | undefined): CohorteTicketRow {
   if (acted === 'taken') return { ...row, lane: 'running', state: 'autopilot' };
+  if (acted === 'answered') {
+    return { id: row.id, key: row.key, projectId: row.projectId, title: row.title, lane: 'running', state: 'autopilot' };
+  }
   if (acted === 'stopped') return { ...row, lane: 'needsYou', ask: 'checkpoint', checkpoint: 2, state: 'cp2', detail: 'Stopped from the view' };
   return row;
 }
@@ -61,7 +67,10 @@ function demoSnapshot(): CohorteSnapshot {
       { id: 'freeze-contract', key: 'ORB-418', projectId: PROJECT_ORBIT, title: 'Freeze the session contract', lane: 'needsYou', ask: 'checkpoint', checkpoint: 1, state: 'cp1', detail: 'The plan is ready to approve', waitingSince: T0 - 2 * HOUR },
       { id: 'reconcile-the-supplier-invoices-imported-twice', projectId: PROJECT_LEDGER, title: 'Reconcile invoices imported twice', lane: 'needsYou', ask: 'checkpoint', checkpoint: 2, state: 'cp2', detail: 'The review does not converge: the same finding comes back', waitingSince: T0 - 90 * 60_000 },
       { id: 'public-api-limit', key: 'ORB-420', projectId: PROJECT_ORBIT, title: 'Rate limit the public API', lane: 'needsYou', ask: 'checkpoint', checkpoint: 3, state: 'cp3', detail: 'Ready to ship', waitingSince: T0 - HOUR },
-      { id: 'audit-export', key: 'ORB-424', projectId: PROJECT_ORBIT, title: 'Export the audit log', lane: 'needsYou', ask: 'permission', state: 'autopilot', waitingSince: T0 - 4 * MINUTE },
+      { id: 'audit-export', key: 'ORB-425', projectId: PROJECT_ORBIT, title: 'Export the audit log', lane: 'needsYou', ask: 'permission', state: 'autopilot', waitingSince: T0 - 4 * MINUTE },
+      { id: 'export-timezones', key: 'ORB-424', projectId: PROJECT_ORBIT, title: 'Show times in the patient’s zone', lane: 'needsYou', ask: 'lead', state: 'framing', waitingSince: T0 - 40 * MINUTE },
+      { id: 'audit-retention', key: 'ORB-426', projectId: PROJECT_ORBIT, title: 'Keep audit entries for a year', lane: 'needsYou', ask: 'lead', state: 'framing', waitingSince: T0 - 30 * MINUTE },
+      { id: 'sync-calendar', key: 'ORB-428', projectId: PROJECT_ORBIT, title: 'Sync the practitioners’ calendar', lane: 'needsYou', ask: 'lead', state: 'framing', waitingSince: T0 - 20 * MINUTE },
       { id: 'csv-export', key: 'LED-91', projectId: PROJECT_LEDGER, title: 'Export the ledger as CSV', lane: 'needsYou', ask: 'validate', state: 'validate' },
       { id: 'virtual-roster', key: 'ORB-415', projectId: PROJECT_ORBIT, title: 'Move the roster to virtual rows', lane: 'running', state: 'autopilot' },
       { id: 'manual-entry-audit', key: 'LED-90', projectId: PROJECT_LEDGER, title: 'Audit log for manual entries', lane: 'readyToMerge', state: 'pr', pr: 214 },
@@ -149,19 +158,28 @@ const base = (need: string, criteria: string[], over: Partial<Ticket>): Ticket =
   ...over,
 });
 
+/** A ticket whose lead waits while it frames the plan. */
+function leadTicket(need: string, lead?: CohorteLeadAsk): Ticket {
+  return base(need, [], {
+    flow: flow({ id: 'plan', state: 'waiting' }),
+    current: 'plan',
+    ask: { kind: 'lead', line: 'plan', since: T0 - 30 * MINUTE, questions: [], answers: ['reply'], lead },
+  });
+}
+
 function tickets(): Record<string, Ticket> {
   return {
     'retry-webhooks': base('A webhook that fails once is lost.', ['A failed delivery is retried', 'The retries stop after five'], {
       ...taken('retry-webhooks', 4.1),
       flow: flow({ id: 'review', state: 'failed', verdict: 'BLOCK', round: 3, durationMs: 1_320_000, costUsd: 2.5 }, 'go'),
       current: 'review',
-      ask: { kind: 'failed', line: 'review', reason: 'The gate failed three times on the same test', since: T0 - 26 * HOUR, questions: [] },
+      ask: { kind: 'failed', line: 'review', reason: 'The gate failed three times on the same test', since: T0 - 26 * HOUR, questions: [], answers: [] },
     }),
     'sms-provider': base('Patients miss appointments they booked long ago.', ['A reminder goes out the day before'], {
       ...taken('sms-provider', 1.8),
       flow: flow({ id: 'review', state: 'failed', round: 1, startedAt: T0 - 3 * HOUR, costUsd: 0.4 }, 'go'),
       current: 'review',
-      ask: { kind: 'lost', line: 'review', reason: 'The terminal that drove it was closed', since: T0 - 3 * HOUR, questions: [] },
+      ask: { kind: 'lost', line: 'review', reason: 'The terminal that drove it was closed', since: T0 - 3 * HOUR, questions: [], answers: [] },
     }),
     'round-currency': base('Refunds and invoices round differently.', ['One rounding rule for every amount'], {
       ...taken('round-currency', 1.12),
@@ -172,6 +190,7 @@ function tickets(): Record<string, Ticket> {
         kind: 'question',
         line: 'build',
         since: T0 - 5 * HOUR,
+        answers: [],
         questions: [{ question: 'Which rounding mode should refunds use?', options: ['Half up, like the invoices', 'Half even', 'Toward zero'] }],
       },
     }),
@@ -185,13 +204,13 @@ function tickets(): Record<string, Ticket> {
       ],
       current: 'checkpoint1',
       plan: PLAN,
-      ask: { kind: 'checkpoint', checkpoint: 1, line: 'checkpoint1', reason: 'The lead wrote the plan.', since: T0 - 2 * HOUR, questions: [] },
+      ask: { kind: 'checkpoint', checkpoint: 1, line: 'checkpoint1', reason: 'The lead wrote the plan.', since: T0 - 2 * HOUR, questions: [], answers: ['reply', 'approve'] },
     }),
     'public-api-limit': base('One client can exhaust the public API.', ['A client over the limit gets a 429'], {
       ...taken('public-api-limit', 0.2),
       flow: flow({ id: 'ship', state: 'waiting' }, 'go'),
       current: 'ship',
-      ask: { kind: 'checkpoint', checkpoint: 3, line: 'ship', reason: 'Ready to ship', since: T0 - HOUR, questions: [] },
+      ask: { kind: 'checkpoint', checkpoint: 3, line: 'ship', reason: 'Ready to ship', since: T0 - HOUR, questions: [], answers: [] },
     }),
     'reconcile-the-supplier-invoices-imported-twice': base('Some supplier invoices are booked twice.', ['An invoice imported again is ignored'], {
       ...taken('reconcile-the-supplier-invoices-imported-twice', 3.2),
@@ -200,19 +219,34 @@ function tickets(): Record<string, Ticket> {
         l.id === 'review' ? [l, { id: 'checkpoint2', state: 'waiting' }] : [l],
       ),
       current: 'checkpoint2',
-      ask: { kind: 'checkpoint', checkpoint: 2, line: 'checkpoint2', reason: 'The review does not converge: the same finding comes back', since: T0 - 90 * MINUTE, questions: [] },
+      ask: { kind: 'checkpoint', checkpoint: 2, line: 'checkpoint2', reason: 'The review does not converge: the same finding comes back', since: T0 - 90 * MINUTE, questions: [], answers: ['correct', 'continue'] },
     }),
     'audit-export': base('The auditors want the log as a file.', ['The log downloads as CSV'], {
       ...taken('audit-export', 0.9),
       flow: flow({ id: 'build', state: 'waiting', costUsd: 0.4 }, 'go'),
       current: 'build',
-      ask: { kind: 'permission', line: 'build', reason: 'git push origin feat/audit-export', since: T0 - 4 * MINUTE, questions: [] },
+      ask: { kind: 'permission', line: 'build', reason: 'git push origin feat/audit-export', since: T0 - 4 * MINUTE, questions: [], answers: [] },
     }),
     'csv-export': base('The accountant wants the ledger in a spreadsheet.', ['One CSV per month'], {
       flow: flow({ id: 'ticket', state: 'waiting' }),
       current: 'ticket',
-      ask: { kind: 'validate', line: 'ticket', questions: [] },
+      ask: { kind: 'validate', line: 'ticket', questions: [], answers: [] },
     }),
+    'export-timezones': leadTicket('A patient abroad reads the clinic’s hours as their own.', {
+      questions: [
+        {
+          header: 'Time zone',
+          question: 'Which zone should the reminder show?',
+          multiSelect: false,
+          options: [{ label: 'The clinic’s', description: 'As the agenda does today' }, { label: 'The patient’s', description: 'Read from their profile' }],
+        },
+        { question: 'Which channels need it?', multiSelect: true, options: [{ label: 'Email' }, { label: 'SMS' }] },
+      ],
+    }),
+    'audit-retention': leadTicket('Audit entries are deleted after a month.', {
+      message: 'I can keep the entries for a year in the same table, or move them to an archive.\n\nWhich do you prefer?',
+    }),
+    'sync-calendar': leadTicket('Practitioners copy their appointments by hand.'),
     'virtual-roster': base('The roster slows down past a hundred sessions.', ['Only visible rows are mounted'], {
       ...taken('virtual-roster', 2.1),
       dependsOn: ['retry-webhooks'],
@@ -264,8 +298,12 @@ function actedTicket(ticket: Ticket, acted: Acted | undefined): Ticket {
       ...ticket,
       flow: ticket.flow.flatMap(held),
       current: 'checkpoint2',
-      ask: { kind: 'checkpoint', checkpoint: 2, line: 'checkpoint2', reason: 'Stopped from the view', since: T0, questions: [] },
+      ask: { kind: 'checkpoint', checkpoint: 2, line: 'checkpoint2', reason: 'Stopped from the view', since: T0, questions: [], answers: ['correct', 'continue'] },
     };
+  }
+  if (acted === 'answered') {
+    const flowed = ticket.flow.map((l): CohorteFlowLine => (l.state === 'waiting' ? { ...l, state: 'running', startedAt: T0 } : l));
+    return { ...ticket, flow: flowed, ask: undefined };
   }
   return ticket;
 }
@@ -277,11 +315,26 @@ export function cohorteDetail(projectId: string, id: string, state: CohorteDemoS
   const ticket = tickets()[id];
   if (!ticket) return { ok: false, error: { code: 'COHORTE_READ_FAILED', message: 'Cohorte answered with another schema.' } };
   const acted = state.tickets[id];
-  const decisions = DECISIONS[id] ?? [];
+  const decisions = acted === 'answered' ? [] : (DECISIONS[id] ?? []);
   return {
     ok: true,
     data: { id, projectId, title: row.title, state: row.state, key: row.key, decisions, ...actedTicket(ticket, acted), ...offered(row, acted) },
   };
+}
+
+/** The demo's lead that says no, so a refusal can be seen. */
+const REFUSES = 'sync-calendar';
+
+/** The four answers, without Cohorte: only what the ask offers moves the ticket. */
+export function cohorteAnswer(state: CohorteDemoState, { projectId, id, answer }: CohorteAnswerRequest): CohorteAnswerResponse {
+  const detail = cohorteDetail(projectId, id, state);
+  if (!detail.ok || !detail.data.ask?.answers.includes(answer)) {
+    return { ok: false, error: { code: 'COHORTE_ACTION_FAILED', message: 'The ticket has moved on. Nothing was done.' } };
+  }
+  if (id === REFUSES) return { ok: false, error: { code: 'COHORTE_REFUSED', message: 'Only a person at a terminal can answer this lead.' } };
+  state.tickets[id] = 'answered';
+  state.revision += 1;
+  return { ok: true, data: null };
 }
 
 const AFTER: Record<CohorteAction, Acted> = { take: 'taken', pause: 'pausing', resume: 'held', stop: 'stopped' };

@@ -25,7 +25,7 @@ export default function CohorteDecisions({ detail, tone }: { detail: CohorteTick
   if (!terminal && buttons.length === 0 && !elsewhere && error === null) return null;
 
   return (
-    <div className="cohorte-decisions">
+    <div className={terminal ? 'cohorte-decisions cohorte-decisions--terminal' : 'cohorte-decisions'}>
       {terminal && (
         <CohorteTerminal
           key={terminal.shellId}

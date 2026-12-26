@@ -1,14 +1,18 @@
-// What the chosen ticket asks: its title, Cohorte's reason, then the questions or the plan, and the
-// decisions that open a terminal. No Allow or Deny, and no field: nothing is answered by a click.
+// What the chosen ticket asks: its title, Cohorte's reason, then the questions or the plan, what
+// the lead asks, and at the foot the decisions that open a terminal (left) and the answer in the
+// user's words (right). No Allow or Deny: nothing is granted by a click.
 
 import type { CohorteTicketAsk, CohorteTicketDetail } from '../../../contract/cohorte-tickets';
 import { AttentionBlock } from '../../ui/StepRow';
-import CohorteDecisions from './CohorteDecisions';
+import { ANSWER_WORDS } from './cohorte-answer';
 import { askTitle, noReasonText } from './cohorte-flow';
+import CohorteAnswer from './CohorteAnswer';
+import CohorteDecisions from './CohorteDecisions';
+import CohorteLeadAsk from './CohorteLeadAsk';
 import CohortePlanView from './CohortePlanView';
 import './cohorte-detail.css';
 
-export default function CohorteAskBlock({ ask, detail }: { ask: CohorteTicketAsk; detail: CohorteTicketDetail }) {
+export default function CohorteAskBlock({ detail, ask }: { detail: CohorteTicketDetail; ask: CohorteTicketAsk }) {
   const title = askTitle(ask);
   const { plan } = detail;
   return (
@@ -32,8 +36,13 @@ export default function CohorteAskBlock({ ask, detail }: { ask: CohorteTicketAsk
           )}
         </div>
       ))}
+      {ask.answers.includes('approve') && <p className="cohorte-ask__reason">{ANSWER_WORDS.planIntro}</p>}
       {ask.checkpoint === 1 && (plan ? <CohortePlanView plan={plan} /> : <p className="cohorte-ask__missing">The plan is not available</p>)}
-      <CohorteDecisions detail={detail} tone="attention" />
+      {ask.lead && <CohorteLeadAsk lead={ask.lead} />}
+      <div className="cohorte-ask__foot">
+        <CohorteDecisions detail={detail} tone="attention" />
+        <CohorteAnswer detail={detail} />
+      </div>
     </AttentionBlock>
   );
 }

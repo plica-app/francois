@@ -1,7 +1,7 @@
 ---
 feature_id: type-my-own-decisions-in-a-terminal-inside-the-v
 title: Type my own decisions in a terminal inside the view
-status: shipped
+status: in-review
 branch: feat/type-my-own-decisions-in-a-terminal-inside-the-v
 created: 2026-12-26
 migrations: false
@@ -339,3 +339,7 @@ this spec wins on content and scope. The lead opened the six dark ones.
 ### Review 3 — 2026-12-26 (the four findings and the deferred one; every item with its test)
 
 - 2026-12-26 — 6 items (the four findings, the core half of the first, the deferred one), all fixed
+
+### Merge with main — 2026-12-26 (conflicts with approve-a-plan-reply-to-the-lead-and-answer-chec)
+
+- 2026-12-26 — 2 items (core and frontend conflicts), all fixed: both features kept, decision buttons left, answer buttons right

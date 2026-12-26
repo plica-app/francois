@@ -35,11 +35,12 @@ export function decisionButtons(decisions: CohorteDecision[], tone: DecisionTone
   return decisions.map((decision, i) => ({ decision, label: DECISION_LABELS[decision], variant: i === 0 ? first : 'ghost' }));
 }
 
-/** FR-12: asked, but nothing to choose here: another terminal runs the ticket. */
+/** FR-12: asked, but nothing to choose or to type here: another terminal runs the ticket. A
+    `terminalOnly` ask already has its own sentence. */
 export function answeredElsewhere(detail: CohorteTicketDetail): boolean {
-  const kind = detail.ask?.kind;
-  if (kind !== 'question' && kind !== 'permission' && kind !== 'checkpoint') return false;
-  return detail.decisions.length === 0 && !detail.terminal;
+  const ask = detail.ask;
+  if (!ask || (ask.kind !== 'question' && ask.kind !== 'permission' && ask.kind !== 'checkpoint')) return false;
+  return ask.answers.length === 0 && !ask.terminalOnly && detail.decisions.length === 0 && !detail.terminal;
 }
 
 /** The box of a ticket with neither an ask nor a pull request block to hold it (FR-7). A refusal

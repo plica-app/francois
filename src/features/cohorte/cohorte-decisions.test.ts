@@ -36,7 +36,7 @@ const terminal = (over: Partial<CohorteTerminal> = {}): CohorteTerminal => ({
   follows: false,
   ...over,
 });
-const ask = (kind: CohorteAsk) => ({ kind, questions: [] });
+const ask = (kind: CohorteAsk) => ({ kind, questions: [], answers: [] });
 
 describe('decision buttons', () => {
   it('labels each decision, in the core order', () => {
@@ -69,6 +69,14 @@ describe('answered elsewhere (FR-12)', () => {
 
   it.each(['validate', 'lead', 'failed', 'lost'] as const)('stays silent for %s', (kind) => {
     expect(answeredElsewhere(detail({ ask: ask(kind) }))).toBe(false);
+  });
+
+  it('stays silent when the ask can be answered from here', () => {
+    expect(answeredElsewhere(detail({ ask: { ...ask('checkpoint'), answers: ['correct'] } }))).toBe(false);
+  });
+
+  it('stays silent where the ask already says it is taken in a terminal only', () => {
+    expect(answeredElsewhere(detail({ ask: { ...ask('checkpoint'), terminalOnly: true } }))).toBe(false);
   });
 
   it('stays silent with no ask', () => {

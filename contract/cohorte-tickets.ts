@@ -1,11 +1,11 @@
 // contract/cohorte-tickets.ts — the tickets Cohorte handles: reading them and acting on them.
 // Authored from specs/see-my-cohorte-tickets-and-how-many-wait-for-me.md §5 and the specs
-// that amend it, up to take-pause-or-stop-a-ticket-from-the-view and
+// that amend it, up to approve-a-plan-reply-to-the-lead-and-answer-chec and
 // type-my-own-decisions-in-a-terminal-inside-the-v.
 // Imports shared vocabulary from common.ts; never redefines it.
 //
 // Physical Tauri binding: francois:cohorte:tickets → command cohorte_tickets;
-// francois:cohorte:act → command cohorte_act;
+// francois:cohorte:act → command cohorte_act; francois:cohorte:answer → command cohorte_answer;
 // francois:cohorte:decide → command cohorte_decide;
 // francois:cohorte:event → event francois://cohorte/event.
 
@@ -165,6 +165,27 @@ export interface CohorteTicketAsk {
   reason?: string;
   since?: number; // epoch ms
   questions: CohorteQuestion[]; // [] when none is published
+  /** What can be answered from here, in the order of CohorteAnswer. [] when nothing. Decided by the core. */
+  answers: CohorteAnswer[];
+  /** Cohorte takes the answer to this one only in a terminal; `answers` is then []. */
+  terminalOnly?: true;
+  /** What the lead asks. Only for kind 'lead', and absent when Cohorte publishes neither form. */
+  lead?: CohorteLeadAsk;
+}
+
+/** Exactly one of the two: `questions` when there are any, else `message`. Sanitized plain text, line breaks kept. */
+export interface CohorteLeadAsk {
+  questions?: CohorteLeadQuestion[]; // 1 to 20
+  message?: string; // ≤ 8000
+  /** Something was left out or shortened to fit these limits. */
+  cut?: true;
+}
+
+export interface CohorteLeadQuestion {
+  question: string; // ≤ 4000
+  header?: string; // ≤ 200
+  multiSelect: boolean;
+  options: { label: string; description?: string }[]; // ≤ 20; label ≤ 300, description ≤ 2000
 }
 
 /** The published plan. Every text is sanitized plain text, line breaks kept, ≤ 4000 chars; lists ≤ 100. */
@@ -293,6 +314,37 @@ export interface CohorteDecideRequest {
  * 'COHORTE_READ_FAILED' · 'PTY_ERROR' (the terminal or `cohorte` did not start) · 'INTERNAL'.
  */
 export type CohorteDecideResponse = Result<CohorteTerminal>;
+
+// ---------- answering a ticket (specs/approve-a-plan-reply-to-the-lead-and-answer-chec.md §5) ----------
+
+/** What the user can answer. `reply` goes to the lead, whether it waits or its plan does. */
+export type CohorteAnswer = 'reply' | 'approve' | 'correct' | 'continue';
+
+/** The longest text that can be sent, in UTF-16 code units (`string.length`). */
+export const COHORTE_WORDS_MAX = 6000;
+
+// francois:cohorte:answer — sends one answer in the user's words. Resolves when Cohorte has answered (≤ 60 s).
+//   invoke('cohorte_answer', payload) → Promise<Result<null>>
+export interface CohorteAnswerRequest {
+  projectId: ProjectId;
+  id: string;
+  answer: CohorteAnswer;
+  /** Sent as they are: never trimmed, cut or completed. */
+  words: string;
+  /** `ask.since` of the ask on screen, absent when it has none. Another value in the fresh read: nothing is sent. */
+  askedAt?: number;
+}
+
+/**
+ * ok: Cohorte took the answer; the new state is read from Cohorte, never from this answer. ok:false codes, as for
+ * CohorteActResponse:
+ * 'INVALID_INPUT' (no such ticket; words blank, too long, or holding a control character other than a line break or
+ * a tab; nothing was read or sent) ·
+ * 'COHORTE_REFUSED' (Cohorte's words, sanitized, ≤ 1000) ·
+ * 'COHORTE_ACTION_FAILED' (message: one sentence of spec §8) · 'COHORTE_READ_FAILED' (nothing was sent) · 'INTERNAL'.
+ * No message ever repeats `words`.
+ */
+export type CohorteAnswerResponse = Result<null>;
 
 // francois:cohorte:ticket — reads one ticket now (one short process, ≤ 10 s).
 //   invoke('cohorte_ticket', payload) → Promise<Result<CohorteTicketDetail>>

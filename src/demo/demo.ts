@@ -61,8 +61,8 @@ import {
   githubRerunDemo,
   githubStepLogFor,
 } from './github-fixtures';
-import type { CohorteActRequest, CohorteDecision } from '../../contract/cohorte-tickets';
-import { cohorteAct, cohorteDemoState, cohorteDetail, cohorteSnapshot, type CohorteDemoState } from './cohorte-fixtures';
+import type { CohorteActRequest, CohorteAnswerRequest, CohorteDecision } from '../../contract/cohorte-tickets';
+import { cohorteAct, cohorteAnswer, cohorteDemoState, cohorteDetail, cohorteSnapshot, type CohorteDemoState } from './cohorte-fixtures';
 import { cohorteDemoDecide, cohorteDemoShell, cohorteDemoTerminal } from './cohorte-terminal-demo';
 
 // Every guard here and at the call sites tests the `__FRANCOIS_DEMO__` literal
@@ -284,9 +284,11 @@ function route(cmd: string, a: Args): unknown {
       if (!read.ok) return read;
       return ok({ ...read.data, terminal: cohorteDemoTerminal(String(a?.projectId), String(a?.id)) });
     }
-    case 'cohorte_act': {
+    case 'cohorte_act':
+    case 'cohorte_answer': {
       const state = cohorteState();
-      const response = cohorteAct(state, a as unknown as CohorteActRequest);
+      const response =
+        cmd === 'cohorte_act' ? cohorteAct(state, a as unknown as CohorteActRequest) : cohorteAnswer(state, a as unknown as CohorteAnswerRequest);
       if (response.ok) emit('francois://cohorte/event', { type: 'cohorte.snapshot', snapshot: cohorteSnapshot(state) });
       return response;
     }

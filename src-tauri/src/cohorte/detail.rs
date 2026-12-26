@@ -1,9 +1,11 @@
 //! The contract's one-ticket types, and one `cohorte` answer read into them (FR-8, FR-9).
 
 use super::act::{CohorteAction, CohortePending};
+use super::answer::{self, CohorteAnswer};
 use super::decide::{self, CohorteDecision, CohorteTerminal};
 use super::flow::{self, Approval, Published, Run};
 use super::lane::{classify, millis, sanitize, sanitize_lines, Facts};
+use super::lead_ask::{lead_ask, CohorteLeadAsk};
 use super::CohorteAsk;
 use serde::Serialize;
 use serde_json::Value;
@@ -100,6 +102,13 @@ pub struct CohorteTicketAsk {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub since: Option<u64>,
     pub questions: Vec<CohorteQuestion>,
+    /// What can be answered from here (FR-1 of approve-a-plan).
+    pub answers: Vec<CohorteAnswer>,
+    #[serde(rename = "terminalOnly", skip_serializing_if = "std::ops::Not::not")]
+    pub terminal_only: bool,
+    /// What a waiting lead asks; only on a `lead` ask.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lead: Option<CohorteLeadAsk>,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -444,6 +453,9 @@ pub(super) fn read_detail(
                 reason,
                 since,
                 questions: Vec::new(),
+                answers: Vec::new(),
+                terminal_only: false,
+                lead: None,
             };
         }
         // What the agent asks to run, in Cohorte's words.
@@ -456,17 +468,27 @@ pub(super) fn read_detail(
                 reason: wait.and_then(|w| prose(&w["what"], MAX_REASON)),
                 since: wait.and_then(|w| at(&w["at"])),
                 questions: Vec::new(),
+                answers: Vec::new(),
+                terminal_only: false,
+                lead: None,
             };
         }
+        let number = match checkpoint["kind"].as_str().or(phase) {
+            Some("cp1") => Some(1),
+            Some("cp2") => Some(2),
+            Some("cp3") => Some(3),
+            _ => None,
+        };
+        let (answers, terminal_only) = answer::offered(value, kind, number);
         CohorteTicketAsk {
             kind,
             line: current,
-            checkpoint: match checkpoint["kind"].as_str().or(phase) {
-                Some("cp1") => Some(1),
-                Some("cp2") => Some(2),
-                Some("cp3") => Some(3),
-                _ => None,
-            },
+            checkpoint: number,
+            answers,
+            terminal_only,
+            lead: (kind == CohorteAsk::Lead)
+                .then(|| lead_ask(value))
+                .flatten(),
             reason: [&checkpoint["reason"], &rest["reason"], &feature["error"]]
                 .into_iter()
                 .find_map(|text| prose(text, MAX_REASON)),

@@ -14,6 +14,7 @@ export default function CohorteActions({ detail }: { detail: CohorteTicketDetail
   const key = ticketKey(detail);
   const acting = useCohorteStore((s) => s.acting[key]);
   const failure = useCohorteStore((s) => s.failures[key]);
+  const answering = useCohorteStore((s) => s.answers[key]?.status === 'busy');
   const confirming = useCohorteStore((s) => s.confirming);
   const snapshot = useCohorteStore((s) => s.snapshot);
   const block = actionsBlock(detail, snapshot, confirming);
@@ -40,7 +41,7 @@ export default function CohorteActions({ detail }: { detail: CohorteTicketDetail
 
   const run = (action: CohorteAction) => void actOnTicket(detail, action);
   const button = (label: string, onClick: () => void, variant: ButtonKind = 'secondary', action?: CohorteAction) => (
-    <Button size="sm" variant={variant} busy={action !== undefined && acting === action} disabled={!!acting} onClick={onClick}>
+    <Button size="sm" variant={variant} busy={action !== undefined && acting === action} disabled={!!acting || answering} onClick={onClick}>
       {label}
     </Button>
   );

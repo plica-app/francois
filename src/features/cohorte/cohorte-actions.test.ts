@@ -77,7 +77,7 @@ describe('the block of §8', () => {
   });
 
   it('adds nothing to a ticket that waits for the user, whatever the list still says', () => {
-    const d = detail({ current: 'review', ask: { kind: 'failed', questions: [] } });
+    const d = detail({ current: 'review', ask: { kind: 'failed', questions: [], answers: [] } });
     expect(actionsBlock(d, running, false)).toBeNull();
   });
 });
@@ -109,7 +109,7 @@ describe('a failure', () => {
 
   describe('Keep going that came too late (FR-10)', () => {
     const late = [failure('COHORTE_REFUSED', 'needs a note', 'resume'), failure('COHORTE_ACTION_FAILED', WORDS.movedOn, 'resume')];
-    const checkpoint2 = detail({ ask: { kind: 'checkpoint', checkpoint: 2, questions: [] } });
+    const checkpoint2 = detail({ ask: { kind: 'checkpoint', checkpoint: 2, questions: [], answers: [] } });
 
     it.each(late)('says it has paused at checkpoint 2 ($code)', (f) => {
       expect(failureView(f, checkpoint2)).toEqual({ kind: 'paused' });

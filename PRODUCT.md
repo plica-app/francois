@@ -93,6 +93,10 @@ There are no accounts, roles or permissions inside Francois: it is a single-pers
 - Validate, reject, ship, merge, defer, reframe, abandon or take over a Cohorte ticket from its page, by typing the decision in a terminal that opens there.
 - Answer the question a Cohorte step asks in that same terminal.
 - See that an agent of a Cohorte ticket asks for a permission, and go to the terminal where it is answered.
+- Approve a Cohorte ticket's plan, or reply to the lead to change it, in your own words, without a terminal.
+- Read the questions the lead asks when it waits for you, and reply in your own words.
+- At checkpoint 2, tell a Cohorte ticket to continue, or what to correct, in your own words.
+- When Cohorte refuses an answer, read why and find your text as you left it.
 
 
 ### Accounts and usage

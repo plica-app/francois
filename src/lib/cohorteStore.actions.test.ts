@@ -199,7 +199,7 @@ describe('acting on a ticket', () => {
 
   describe('a late Keep going (FR-10)', () => {
     const pausing = () => detail('a', { pending: 'pause', actions: ['resume', 'stop'] });
-    const checkpoint2 = () => detail('a', { actions: [], ask: { kind: 'checkpoint', checkpoint: 2, questions: [] } });
+    const checkpoint2 = () => detail('a', { actions: [], ask: { kind: 'checkpoint', checkpoint: 2, questions: [], answers: [] } });
 
     async function resumedLate(read: CohorteTicketDetail) {
       const s = await onTicket();
