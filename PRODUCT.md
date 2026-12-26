@@ -97,6 +97,10 @@ There are no accounts, roles or permissions inside Francois: it is a single-pers
 - Read the questions the lead asks when it waits for you, and reply in your own words.
 - At checkpoint 2, tell a Cohorte ticket to continue, or what to correct, in your own words.
 - When Cohorte refuses an answer, read why and find your text as you left it.
+- Describe an idea or a bug to Cohorte's product owner from the Cohorte view, in your own words, for the project you choose; the N key opens it there, instead of a new task.
+- Answer the product owner's questions one at a time, by choosing an answer or in your own words, or reply freely.
+- See the conversations with the product owner that wait for you next to the tickets that do.
+- Drop a conversation with the product owner, after a confirmation.
 
 
 ### Accounts and usage
@@ -107,7 +111,7 @@ There are no accounts, roles or permissions inside Francois: it is a single-pers
 ### The app itself
 - Reach every action from a command palette, and work entirely from the keyboard.
 - Get a notification and a sound when a session is blocked, finishes or fails; mute each kind.
-- Get a notification and a sound when a Cohorte ticket starts waiting for you; muting approvals and questions mutes them too.
+- Get a notification and a sound when a Cohorte ticket or a conversation with the product owner starts waiting for you; muting approvals and questions mutes them too.
 - Switch between dark and light themes.
 - Update from inside the app.
 - Install extensions that add information tabs, and switch each one on or off.

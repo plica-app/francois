@@ -27,6 +27,7 @@ const snap = (tickets: CohorteTicketRow[], projects: ProjectSpec[] = [{}], plann
   planned,
   projects: projects.map((p) => ({ projectId: p.id ?? 'p1', read: p.read ?? 'ready', revision: 1, source: p.source ?? 1 })),
   tickets,
+  talks: [],
 });
 
 const fresh = (): TicketDeriveState => new Map();

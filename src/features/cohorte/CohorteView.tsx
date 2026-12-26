@@ -1,15 +1,19 @@
 // The Cohorte screen: the tickets in scope, lane by lane, ordered by what they ask.
 
 import { useEffect, useRef, useState } from 'react';
-import { lookAgain, useCohorteStore } from '../../lib/cohorteStore';
+import { cohorteInView } from '../../lib/cohorte-talks';
+import { lookAgain, openNewTicket, useCohorteStore } from '../../lib/cohorteStore';
+import { Button } from '../../ui/Button';
 import { useElapsedClock } from '../../lib/hooks/useElapsedClock';
 import { useStore } from '../../lib/store';
 import { EmptyPane } from '../../ui/EmptyPane';
 import { LoaderPane } from '../../ui/Loaders';
-import { isTicket } from '../../lib/cohorte-rows';
+import { isTalk, isTalkOf, isTicket, itemCursorId } from '../../lib/cohorte-rows';
 import { cohorteList, DEFAULT_FOLDED, headerScope, LANE_LABELS, toggleLane, waitingLabel } from './cohorte-list';
 import { noCohorteCard, problemCards, problemLines, type ProblemCard } from './cohorte-problems';
 import CohorteDetail from './CohorteDetail';
+import CohorteNewTicket from './CohorteNewTicket';
+import CohorteTalk from './CohorteTalk';
 import CohorteProblems from './CohorteProblems';
 import CohorteRow from './CohorteRow';
 import './cohorte.css';
@@ -34,8 +38,21 @@ export default function CohorteView({ home }: { home: string }) {
   const scope = headerScope(activeRoot, snapshot?.planned ? snapshot.projects.length : null, home);
   const chosen = useCohorteStore((s) => s.chosen);
   const atList = useCohorteStore((s) => s.atList);
+  const chosenTalk = useCohorteStore((s) => s.talk);
+  const composing = useCohorteStore((s) => s.composing);
+  const canStart = cohorteInView(snapshot, activeProjectId);
   // FR-10: a choice that left the list in view shows the prompt, and comes back with its row.
-  const shown = chosen !== null && groups.some((g) => g.rows.some((r) => isTicket(r, chosen)));
+  const rows = groups.flatMap((g) => g.rows);
+  const ticketShown = chosen !== null && rows.some((r) => isTicket(r, chosen));
+  // A conversation without a row (filed, its tickets elsewhere) is no longer on screen.
+  const talkRow = chosenTalk ? rows.find((r) => isTalkOf(r, chosenTalk)) : undefined;
+  const talk = talkRow && isTalk(talkRow) ? talkRow : null;
+  const form = composing && canStart;
+  const shown = form || talk !== null || ticketShown;
+  let panel = <EmptyPane>Choose a ticket to see where it stands</EmptyPane>;
+  if (form) panel = <CohorteNewTicket />;
+  else if (talk) panel = <CohorteTalk key={itemCursorId(talk)} talk={talk} projectName={projectName(talk.projectId)} now={now} />;
+  else if (ticketShown && chosen) panel = <CohorteDetail key={`${chosen.projectId}/${chosen.id}`} />;
   const list = useRef<HTMLDivElement>(null);
 
   // A new look each time the screen opens (FR-5).
@@ -63,6 +80,11 @@ export default function CohorteView({ home }: { home: string }) {
           </span>
         )}
         {running > 0 && <span className="cohorte__running">{running} running</span>}
+        {canStart && (
+          <Button size="sm" shortcut="N" onClick={openNewTicket}>
+            New ticket
+          </Button>
+        )}
       </header>
       <div className={shown && !atList ? 'cohorte__body cohorte__body--ticket' : 'cohorte__body'}>
         <div ref={list} className="cohorte__scroll" tabIndex={0} role="region" aria-label="Cohorte tickets">
@@ -86,11 +108,11 @@ export default function CohorteView({ home }: { home: string }) {
                   <ul className="cohorte-lane__rows">
                     {rows.map((row) => (
                       <CohorteRow
-                        key={`${row.projectId}/${row.id}`}
+                        key={itemCursorId(row)}
                         row={row}
                         projectName={activeProjectId === null ? projectName(row.projectId) : null}
                         now={now}
-                        chosen={chosen !== null && isTicket(row, chosen)}
+                        chosen={(chosen !== null && isTicket(row, chosen)) || (chosenTalk !== null && isTalkOf(row, chosenTalk))}
                       />
                     ))}
                   </ul>
@@ -99,9 +121,7 @@ export default function CohorteView({ home }: { home: string }) {
             );
           })}
         </div>
-        <div className="cohorte__ticket">
-          {shown ? <CohorteDetail key={`${chosen.projectId}/${chosen.id}`} /> : <EmptyPane>Choose a ticket to see where it stands</EmptyPane>}
-        </div>
+        <div className="cohorte__ticket">{panel}</div>
       </div>
     </div>
   );

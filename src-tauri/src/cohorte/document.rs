@@ -76,6 +76,8 @@ pub(super) struct Document {
     pub(super) features: Vec<Feature>,
     pub(super) tickets: Vec<Ticket>,
     pub(super) waiting: Vec<Wait>,
+    /// Read by `talk`. `None`: not published (before 1.12), which an empty list is not.
+    pub(super) talks: Option<Vec<Value>>,
 }
 
 #[derive(Debug)]
@@ -109,6 +111,7 @@ pub(super) fn parse_hello(line: &str) -> Hello {
         features: entries(&value, "features"),
         tickets: entries(&value, "tickets"),
         waiting: entries(&value, "waiting"),
+        talks: value.get("talks").and_then(Value::as_array).cloned(),
     })
 }
 

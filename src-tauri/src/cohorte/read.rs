@@ -92,6 +92,11 @@ fn run(command: CommandBuilder, limits: Limits) -> Result<Vec<u8>, AppError> {
     }
 }
 
+/// One read within the usual limits, as [`run`] does them.
+pub(super) fn read_once(command: CommandBuilder) -> Result<Vec<u8>, AppError> {
+    run(command, LIMITS)
+}
+
 /// How one `cohorte` run of a group is built.
 pub(super) type Commands<'a> = &'a dyn Fn(Kind, &GroupKey, &[String]) -> CommandBuilder;
 

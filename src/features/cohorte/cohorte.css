@@ -188,6 +188,11 @@
   white-space: nowrap;
   font: var(--type-small);
 }
+/* A conversation's words are longer than a ticket's: they wrap rather than being cut. */
+.cohorte-row__meta--wrap {
+  flex-wrap: wrap;
+  white-space: normal;
+}
 /* What is asked stays whole. The detail gives way first down to its minimum width, then the name:
    a long name cannot hide why a ticket waits. */
 .cohorte-row__id {

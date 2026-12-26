@@ -1,7 +1,7 @@
 // What every roster row needs whatever its shape — built once in Sidebar.tsx, handed down whole.
 
 import type { PickMode } from './bulk-removal';
-import type { CohorteTicketRow } from '../../../contract/cohorte-tickets';
+import type { CohorteRowItem } from '../../lib/cohorte-rows';
 import type { ProjectId, SessionId, SessionMeta } from '../../../contract/common';
 import type { SessionDerived } from '../../../contract/fleet-board';
 import type { PullSummary } from '../../../contract/github-page';
@@ -58,7 +58,7 @@ export interface RosterRowContext {
   projectNameOf: (projectId: ProjectId) => string | null;
   /** The cursor id of the chosen ticket while the Cohorte view is up, else null. */
   openTicketId: string | null;
-  onOpenTicket: (ticket: CohorteTicketRow) => void;
+  onOpenTicket: (ticket: CohorteRowItem) => void;
   /** FRAN-72: what just happened to a row, for its one-off animation. */
   motionOf: (id: string) => RosterMotionKind | null;
 }

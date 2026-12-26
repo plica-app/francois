@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { dismissPalette, isPaletteOpen, showToast, togglePalette } from '../features/palette/palette';
 import { clampPaneIndex, focusedSessionId, focusedTab, paneCount } from '../lib/layoutStore';
+import { takeNewTicketKey } from '../lib/cohorte-talks';
 import { pendingOrchestratorIds } from '../lib/orchestrator-attention';
 import { useOrchestratorStore } from '../lib/orchestratorStore';
 import { sessionCapability } from '../lib/runtimeCapability';
@@ -199,6 +200,7 @@ export function useAppShortcuts(state: AppShortcutState): void {
         toggleDensity: (sessionId) => {
           useDensityStore.getState().toggleSessionDensity(sessionId);
         },
+        takeNewTicketKey,
       });
       const action = actions[e.key];
       if (action) action();

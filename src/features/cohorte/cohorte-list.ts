@@ -13,7 +13,7 @@ import {
 } from '../../../contract/cohorte-tickets';
 import type { ProjectId } from '../../../contract/common';
 import { formatRelativeTime } from '../../../contract/fleet-board';
-import { ticketsInScope } from '../../lib/cohorte-rows';
+import { rowsInScope, type CohorteRowItem } from '../../lib/cohorte-rows';
 import { abbreviate } from '../../lib/path';
 
 export const LANE_LABELS: Record<CohorteLane, string> = {
@@ -45,7 +45,7 @@ export interface CohorteProjectProblem {
 
 export interface CohorteList {
   status: CohorteStatus;
-  groups: { lane: CohorteLane; rows: CohorteTicketRow[] }[];
+  groups: { lane: CohorteLane; rows: CohorteRowItem[] }[];
   problems: CohorteProjectProblem[];
   waiting: number;
   running: number;
@@ -61,17 +61,17 @@ export function cohorteList(snapshot: CohorteSnapshot | null, activeProjectId: P
     if (problem) return [{ projectId, problem }];
     return read === 'unavailable' ? [{ projectId, problem: { kind: 'unreadable' } }] : [];
   });
-  const tickets = ticketsInScope(snapshot, activeProjectId);
-  const groups = COHORTE_LANES.map((lane) => ({ lane, rows: tickets.filter((t) => t.lane === lane) })).filter((g) => g.rows.length > 0);
+  const rows = rowsInScope(snapshot, activeProjectId);
+  const groups = COHORTE_LANES.map((lane) => ({ lane, rows: rows.filter((r) => r.lane === lane) })).filter((g) => g.rows.length > 0);
 
   // FR-8: a known problem comes before the loader.
   let status: CohorteStatus = 'empty';
-  if (tickets.length > 0) status = 'list';
+  if (rows.length > 0) status = 'list';
   else if (problems.length > 0) status = 'problems';
   else if (projects.length === 0) status = 'noCohorte';
   else if (projects.some((p) => p.read === 'loading')) status = 'loading';
 
-  const count = (lane: CohorteLane) => tickets.filter((t) => t.lane === lane).length;
+  const count = (lane: CohorteLane) => rows.filter((r) => r.lane === lane).length;
   return { status, groups, problems, waiting: count('needsYou'), running: count('running') };
 }
 

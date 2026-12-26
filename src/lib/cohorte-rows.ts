@@ -1,30 +1,46 @@
-// Pure facts about one Cohorte ticket row, read by the Cohorte screen, the app bar's count and the
-// sessions list alike. It lives in lib so that `sessions` takes no import from `cohorte`.
+// Pure facts about one Cohorte row, a ticket or a conversation with the product owner, read by the
+// Cohorte screen, the app bar's count and the sessions list alike: the one rule for "waits for me"
+// (write-a-new-ticket FR-3). It lives in lib so that `sessions` takes no import from `cohorte`.
 
-import type { CohorteAsk, CohorteLane, CohorteSnapshot, CohorteTicketRow } from '../../contract/cohorte-tickets';
+import type { CohorteAsk, CohorteLane, CohorteSnapshot, CohorteTalk, CohorteTalkState, CohorteTicketRow } from '../../contract/cohorte-tickets';
 import type { ProjectId } from '../../contract/common';
 import type { StateKind } from '../ui/state-kind';
 
-/**
- * The tickets of the projects in view (`null`: every project), in the core's order, without those of
- * a project whose read is `unavailable`. A missing or unplanned snapshot gives none.
- */
-export function ticketsInScope(snapshot: CohorteSnapshot | null, activeProjectId: ProjectId | null): CohorteTicketRow[] {
-  if (!snapshot?.planned) return [];
-  const unavailable = new Set(snapshot.projects.filter((p) => p.read === 'unavailable').map((p) => p.projectId));
-  return snapshot.tickets.filter(
-    (t) => (activeProjectId === null || t.projectId === activeProjectId) && !unavailable.has(t.projectId),
-  );
+/** A conversation that has a row: the core gave it a lane. */
+export type CohorteTalkRow = CohorteTalk & { lane: CohorteLane };
+
+export type CohorteRowItem = CohorteTicketRow | CohorteTalkRow;
+
+export function isTalk<T extends CohorteRowItem | CohorteTalk>(row: T): row is Extract<T, CohorteTalk> {
+  return 'runId' in row;
 }
 
-/** The tickets that wait for the developer: what the app bar counts and the sessions list draws. */
-export function waitingTickets(snapshot: CohorteSnapshot | null, activeProjectId: ProjectId | null): CohorteTicketRow[] {
-  return ticketsInScope(snapshot, activeProjectId).filter((t) => t.lane === 'needsYou');
+/**
+ * The rows of the projects in view (`null`: every project), conversations before tickets and each in
+ * the core's order, without those of a project whose read is `unavailable`. A missing or unplanned
+ * snapshot gives none. A conversation without a lane has no row.
+ */
+export function rowsInScope(snapshot: CohorteSnapshot | null, activeProjectId: ProjectId | null): CohorteRowItem[] {
+  if (!snapshot?.planned) return [];
+  const unavailable = new Set(snapshot.projects.filter((p) => p.read === 'unavailable').map((p) => p.projectId));
+  const inView = (row: { projectId: ProjectId }) =>
+    (activeProjectId === null || row.projectId === activeProjectId) && !unavailable.has(row.projectId);
+  const talks = snapshot.talks.filter((t): t is CohorteTalkRow => t.lane !== undefined);
+  return [...talks, ...snapshot.tickets].filter(inView);
+}
+
+/** The rows that wait for the developer: what the app bar counts and the sessions list draws. */
+export function waitingRows(snapshot: CohorteSnapshot | null, activeProjectId: ProjectId | null): CohorteRowItem[] {
+  return rowsInScope(snapshot, activeProjectId).filter((r) => r.lane === 'needsYou');
 }
 
 /** A ticket id is only unique inside its project. */
-export function isTicket(row: CohorteTicketRow, ref: { projectId: ProjectId; id: string }): boolean {
-  return row.projectId === ref.projectId && row.id === ref.id;
+export function isTicket(row: CohorteRowItem, ref: { projectId: ProjectId; id: string }): boolean {
+  return !isTalk(row) && row.projectId === ref.projectId && row.id === ref.id;
+}
+
+export function isTalkOf(row: CohorteRowItem, ref: { projectId: ProjectId; runId: string }): boolean {
+  return isTalk(row) && row.projectId === ref.projectId && row.runId === ref.runId;
 }
 
 /** The sessions list's cursor id for a ticket. No session id carries the prefix. */
@@ -32,15 +48,22 @@ export function ticketCursorId(ref: { projectId: ProjectId; id: string }): strin
   return `cohorte:${ref.projectId}/${ref.id}`;
 }
 
-/** The tracker key, else the ticket's id (FR-5). */
-export function rowName(row: CohorteTicketRow): string {
-  return row.key || row.id;
+export function talkCursorId(ref: { projectId: ProjectId; runId: string }): string {
+  return `cohorte-talk:${ref.projectId}/${ref.runId}`;
+}
+
+export const itemCursorId = (row: CohorteRowItem): string => (isTalk(row) ? talkCursorId(row) : ticketCursorId(row));
+
+/** The tracker key, else the ticket's id (FR-5). A conversation is a new ticket. */
+export function rowName(row: CohorteRowItem): string {
+  return isTalk(row) ? 'new ticket' : row.key || row.id;
 }
 
 export type CohorteTone = 'attention' | 'danger' | 'running' | 'success' | 'neutral';
 
-export function rowTone(row: CohorteTicketRow): CohorteTone {
-  if (row.ask === 'failed' || row.ask === 'lost') return 'danger';
+export function rowTone(row: CohorteRowItem): CohorteTone {
+  const gone = isTalk(row) ? row.state : row.ask;
+  if (gone === 'failed' || gone === 'lost') return 'danger';
   if (row.lane === 'needsYou') return 'attention';
   if (row.lane === 'readyToMerge') return 'success';
   return row.lane === 'running' ? 'running' : 'neutral';
@@ -56,6 +79,16 @@ const ASK_KINDS: Record<CohorteAsk, StateKind> = {
   lost: 'failed',
 };
 
+const TALK_KINDS: Record<CohorteTalkState, StateKind> = {
+  writing: 'running',
+  asks: 'question',
+  waits: 'question',
+  filed: 'done',
+  failed: 'failed',
+  lost: 'failed',
+  unknown: 'idle',
+};
+
 const LANE_KINDS: Record<CohorteLane, StateKind> = {
   needsYou: 'approval',
   running: 'running',
@@ -65,6 +98,7 @@ const LANE_KINDS: Record<CohorteLane, StateKind> = {
   unknown: 'idle',
 };
 
-export function rowStateKind(row: CohorteTicketRow): StateKind {
+export function rowStateKind(row: CohorteRowItem | CohorteTalk): StateKind {
+  if (isTalk(row)) return TALK_KINDS[row.state];
   return row.ask ? ASK_KINDS[row.ask] : LANE_KINDS[row.lane];
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { SessionMeta, SessionStatus } from '../../../contract/common';
 import type { CohorteAsk, CohorteTicketRow } from '../../../contract/cohorte-tickets';
 import type { ProjectGroup, ProjectMeta } from '../../../contract/projects';
+import { isTalk } from '../../lib/cohorte-rows';
 import { fleetPulse } from './fleet-pulse';
 import { withGroupTiers } from './group-tier';
 import { filterTickets, ticketLine, ticketTooltip, withWaitingTickets } from './roster-tickets';
@@ -63,7 +64,7 @@ describe('ticketTooltip (FR-5)', () => {
 
 describe('filterTickets (FR-10)', () => {
   const tickets = [ticket('retry', { title: 'Export CSV', key: 'ORB-1' }), ticket('billing', { title: 'Remind patients' })];
-  const ids = (q: string | null) => filterTickets(tickets, q).map((t) => t.id);
+  const ids = (q: string | null) => filterTickets(tickets, q).map((t) => (isTalk(t) ? t.runId : t.id));
 
   it('matches the title, the key or the id, whatever the case', () => {
     expect(ids('csv')).toEqual(['retry']);
@@ -117,7 +118,7 @@ describe('tickets in group tiers (FR-3)', () => {
 
   it('a ticket alone in a second group makes two tiers, each after its own sessions', () => {
     const nodes = tiered([session('s', 'awaiting_input', 'p1')], [ticket('a', { projectId: 'p2' }), ticket('b')]);
-    expect(nodes[0].tiers?.map((t) => [t.label, t.sessions.map((s) => s.id), t.tickets?.map((x) => x.id)])).toEqual([
+    expect(nodes[0].tiers?.map((t) => [t.label, t.sessions.map((s) => s.id), t.tickets?.map((x) => (isTalk(x) ? x.runId : x.id))])).toEqual([
       ['alpha', ['s'], ['b']],
       ['beta', [], ['a']],
     ]);

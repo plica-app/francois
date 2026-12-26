@@ -11,7 +11,7 @@ const MAX_HEADER: usize = 200;
 const MAX_OPTIONS: usize = 20;
 const MAX_LABEL: usize = 300;
 const MAX_DESCRIPTION: usize = 2_000;
-const MAX_MESSAGE: usize = 8_000;
+pub(super) const MAX_MESSAGE: usize = 8_000;
 
 /// Exactly one of `questions` and `message`.
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
@@ -50,18 +50,28 @@ pub(super) fn lead_ask(value: &Value) -> Option<CohorteLeadAsk> {
 /// Every question of the lead's unanswered entries, in Cohorte's order.
 fn questions(entries: &Value) -> Option<CohorteLeadAsk> {
     let mut cut = false;
-    let mut questions: Vec<_> = items(entries)
-        .filter(|e| e["stage"].as_str() == Some("lead") && e["answers"].is_null())
-        .flat_map(|e| items(&e["questions"]))
-        .filter_map(|q| question(q, &mut cut))
-        .collect();
-    cut |= questions.len() > MAX_QUESTIONS;
-    questions.truncate(MAX_QUESTIONS);
+    let unanswered =
+        items(entries).filter(|e| e["stage"].as_str() == Some("lead") && e["answers"].is_null());
+    let questions = all_questions(unanswered, &mut cut);
     (!questions.is_empty()).then_some(CohorteLeadAsk {
         questions: Some(questions),
         message: None,
         cut,
     })
+}
+
+/// Every question of these entries, in order, within the limits.
+pub(super) fn all_questions<'a>(
+    entries: impl Iterator<Item = &'a Value>,
+    cut: &mut bool,
+) -> Vec<CohorteLeadQuestion> {
+    let mut questions: Vec<_> = entries
+        .flat_map(|e| items(&e["questions"]))
+        .filter_map(|q| question(q, cut))
+        .collect();
+    *cut |= questions.len() > MAX_QUESTIONS;
+    questions.truncate(MAX_QUESTIONS);
+    questions
 }
 
 fn message(value: &Value) -> Option<CohorteLeadAsk> {
@@ -94,7 +104,7 @@ fn question(value: &Value, cut: &mut bool) -> Option<CohorteLeadQuestion> {
     })
 }
 
-fn items(value: &Value) -> impl Iterator<Item = &Value> {
+pub(super) fn items(value: &Value) -> impl Iterator<Item = &Value> {
     value.as_array().into_iter().flatten()
 }
 
@@ -104,7 +114,7 @@ fn line(value: &Value, max: usize, cut: &mut bool) -> Option<String> {
 }
 
 /// The same, line breaks kept.
-fn prose(value: &Value, max: usize, cut: &mut bool) -> Option<String> {
+pub(super) fn prose(value: &Value, max: usize, cut: &mut bool) -> Option<String> {
     fit(sanitize_lines(value.as_str()?, usize::MAX), max, cut)
 }
 

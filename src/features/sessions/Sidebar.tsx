@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isBusyStatus } from '../../../contract/fleet-board';
-import type { CohorteTicketRow } from '../../../contract/cohorte-tickets';
 import type { SessionMeta } from '../../../contract/common';
-import { ticketCursorId, waitingTickets } from '../../lib/cohorte-rows';
-import { chooseTicket, useCohorteStore } from '../../lib/cohorteStore';
+import { isTalk, talkCursorId, ticketCursorId, waitingRows, type CohorteRowItem } from '../../lib/cohorte-rows';
+import { chooseTalk, chooseTicket, useCohorteStore } from '../../lib/cohorteStore';
 import type { EditorId } from '../../../contract/open-in-vscode';
 import { filterSessionsInProject } from '../../lib/session-scope';
 import { sessionOpenInEditor, sessionRemove, sessionWorktreeStatus } from '../../lib/api';
@@ -168,7 +167,7 @@ export default function Sidebar({ home }: { home: string }) {
   const cohorteSnapshot = useCohorteStore((s) => s.snapshot);
   const waiting = useMemo(
     () =>
-      gatedTickets(waitingTickets(cohorteSnapshot, activeProjectId), {
+      gatedTickets(waitingRows(cohorteSnapshot, activeProjectId), {
         hydrationError: fleet.hydrationError,
         hydrated: sessionsHydrated,
         sessionCount: sessions.length,
@@ -334,11 +333,13 @@ export default function Sidebar({ home }: { home: string }) {
   };
 
   // A ticket opens in the Cohorte view; the active session, the panes and the scope stay as they are.
-  const openTicket = (ticket: CohorteTicketRow) => {
-    chooseTicket(ticket);
+  const openTicket = (ticket: CohorteRowItem) => {
+    if (isTalk(ticket)) chooseTalk(ticket);
+    else chooseTicket(ticket);
     setMainTab('cohorte');
   };
   const chosenTicket = useCohorteStore((s) => s.chosen);
+  const chosenTalk = useCohorteStore((s) => s.talk);
   const cohorteUp = useStore((s) => s.mainTab === 'cohorte');
 
   // Enter on the cursored row: a fold opens in place (and keeps the keyboard), a ticket opens in the
@@ -605,7 +606,7 @@ export default function Sidebar({ home }: { home: string }) {
     ticketMode,
     motionOf,
     projectNameOf: (projectId) => projects.find((p) => p.id === projectId)?.name ?? null,
-    openTicketId: cohorteUp && chosenTicket ? ticketCursorId(chosenTicket) : null,
+    openTicketId: !cohorteUp ? null : chosenTicket ? ticketCursorId(chosenTicket) : chosenTalk ? talkCursorId(chosenTalk) : null,
     // A click, modified or not, opens the ticket like a plain click on a session: picks are dropped.
     onOpenTicket: (ticket) => {
       setFocusedPane('sidebar');
