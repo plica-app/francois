@@ -10,7 +10,8 @@
 // groups — this feature restores it, nested inside every state band rather
 // than replacing it.
 
-import type { SessionMeta } from '../../../contract/common';
+import type { CohorteTicketRow } from '../../../contract/cohorte-tickets';
+import type { ProjectId, SessionMeta } from '../../../contract/common';
 import type { ProjectGroup, ProjectMeta } from '../../../contract/projects';
 import type { RosterFold } from './idle-fold';
 import type { RosterStateNode } from './state-groups';
@@ -27,7 +28,8 @@ export const UNGROUPED_TIER_LABEL = 'elsewhere';
  * `undefined`.
  */
 export function tierOf(
-  session: SessionMeta,
+  /** A session, or a Cohorte ticket: only its project is read. */
+  session: { projectId?: ProjectId },
   projects: readonly ProjectMeta[],
   groups: readonly ProjectGroup[],
 ): { key: string; label: string } {
@@ -50,6 +52,8 @@ export interface RosterGroupTier {
   sessions: SessionMeta[];
   /** FRAN-69: this tier's `N older` row (IDLE only). */
   fold?: RosterFold | null;
+  /** The waiting Cohorte tickets of this group's projects, after its sessions. */
+  tickets?: CohorteTicketRow[];
 }
 
 /**
@@ -81,15 +85,17 @@ export function groupTiersOf(
   groups: readonly ProjectGroup[],
 ): RosterGroupTier[] | null {
   const byGroupKey = new Map<string, RosterGroupTier>();
-  for (const session of node.sessions) {
-    const { key: groupKey, label } = tierOf(session, projects, groups);
+  const tierFor = (of: { projectId?: ProjectId }): RosterGroupTier => {
+    const { key: groupKey, label } = tierOf(of, projects, groups);
     let tier = byGroupKey.get(groupKey);
     if (!tier) {
       tier = { key: `gtier:${node.key}:${groupKey}`, groupKey, label, sessions: [] };
       byGroupKey.set(groupKey, tier);
     }
-    tier.sessions.push(session);
-  }
+    return tier;
+  };
+  for (const session of node.sessions) tierFor(session).sessions.push(session);
+  for (const ticket of node.tickets ?? []) (tierFor(ticket).tickets ??= []).push(ticket);
   if (byGroupKey.size <= 1) return null;
   return sortTiers([...byGroupKey.values()]);
 }
