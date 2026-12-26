@@ -61,7 +61,7 @@ import {
   githubRerunDemo,
   githubStepLogFor,
 } from './github-fixtures';
-import { cohorteSnapshot } from './cohorte-fixtures';
+import { cohorteDetail, cohorteSnapshot } from './cohorte-fixtures';
 
 // Every guard here and at the call sites tests the `__FRANCOIS_DEMO__` literal
 // DIRECTLY, never an exported `DEMO` const. Vite's `define` substitutes the
@@ -270,6 +270,8 @@ function route(cmd: string, a: Args): unknown {
       return ok({ projects: PROJECTS, groups: [] });
     case 'cohorte_tickets':
       return ok(cohorteSnapshot());
+    case 'cohorte_ticket':
+      return cohorteDetail(String(a?.projectId), String(a?.id));
     // The SESSION welcome header's repo facts — a plausible repo, so the capture
     // shows the header populated rather than half-empty.
     case 'project_repo_brief':

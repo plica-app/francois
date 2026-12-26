@@ -77,21 +77,31 @@ impl Backoff {
     }
 }
 
-/// FR-3: argv only, `cohorte`'s stdin closed, `COHORTE_RUN_ID` removed; FR-2 for
-/// `CLAUDE_CONFIG_DIR`.
 pub(super) fn watch_command(key: &GroupKey) -> CommandBuilder {
-    watch_command_with(key, spawn(program()))
+    cohorte_command(key, &WATCH.map(String::from))
 }
 
-/// [`watch_command`], given the command that starts the resolved `cohorte` on this host. A WSL
-/// watch does not use it: the distro finds its own.
+/// [`watch_command`], given the command that starts the resolved `cohorte` on this host.
+#[cfg(test)]
 pub(super) fn watch_command_with(key: &GroupKey, native: CommandBuilder) -> CommandBuilder {
+    cohorte_command_with(key, &WATCH.map(String::from), native)
+}
+
+/// Any `cohorte` run of a group. FR-3: argv only, `cohorte`'s stdin closed, `COHORTE_RUN_ID`
+/// removed; FR-2 for `CLAUDE_CONFIG_DIR`.
+pub(super) fn cohorte_command(key: &GroupKey, args: &[String]) -> CommandBuilder {
+    cohorte_command_with(key, args, spawn(program()))
+}
+
+/// [`cohorte_command`], given the command that starts the resolved `cohorte` on this host. A WSL
+/// run does not use it: the distro finds its own.
+fn cohorte_command_with(key: &GroupKey, args: &[String], native: CommandBuilder) -> CommandBuilder {
     let folder = key.folder.as_deref();
     let command = match key.distro.as_deref() {
         Some(distro) => {
-            // Piped and held open: its EOF is what ends the watch inside the distro.
+            // Piped and held open: its EOF is what ends the program inside the distro.
             let command = spawn("wsl.exe")
-                .args(wsl_watch_args(distro, folder))
+                .args(wsl_args(distro, folder, args))
                 .stdin(Stdio::piped());
             let command = command.configure(|c| {
                 c.env_remove(CONFIG_DIR);
@@ -109,7 +119,7 @@ pub(super) fn watch_command_with(key: &GroupKey, native: CommandBuilder) -> Comm
             }
         }
         None => {
-            let command = native.args(WATCH);
+            let command = native.args(args);
             match folder {
                 Some(dir) => command.env(CONFIG_DIR, dir),
                 None => command.configure(|c| {
@@ -139,8 +149,8 @@ fn windows_folder(folder: Option<&str>) -> Option<&str> {
     folder.filter(|f| !crate::wsl::is_wsl_unc_path(f))
 }
 
-/// The `wsl.exe` argv running the watch inside `distro`.
-pub(super) fn wsl_watch_args(distro: &str, folder: Option<&str>) -> Vec<String> {
+/// The `wsl.exe` argv running `cohorte <command>` inside `distro`.
+pub(super) fn wsl_args(distro: &str, folder: Option<&str>, command: &[String]) -> Vec<String> {
     let mut args: Vec<String> = [
         "-d",
         distro,
@@ -168,7 +178,7 @@ pub(super) fn wsl_watch_args(distro: &str, folder: Option<&str>) -> Vec<String> 
         args.extend(["sh", "-c", WINDOWS_FOLDER, "_"].map(String::from));
     }
     args.push(PROGRAM.into());
-    args.extend(WATCH.map(String::from));
+    args.extend_from_slice(command);
     args
 }
 
@@ -212,15 +222,27 @@ impl Worker {
     }
 }
 
-/// A running `cohorte watch`. Dropping it kills its whole process tree.
-struct Watch {
-    generation: u64,
-    child: OwnedChild,
+/// A running `cohorte`. Dropping it kills its whole process tree.
+pub(super) struct Running {
+    pub(super) child: OwnedChild,
     /// Only piped for WSL.
     stdin: Option<ChildStdin>,
 }
 
-impl Drop for Watch {
+impl Running {
+    pub(super) fn new(child: OwnedChild) -> Self {
+        let stdin = child.take_stdin();
+        Running { child, stdin }
+    }
+}
+
+struct Watch {
+    generation: u64,
+    /// Held for its drop.
+    _running: Running,
+}
+
+impl Drop for Running {
     fn drop(&mut self) {
         match self.stdin.take() {
             // EOF first, while `wsl.exe` can still relay it; `close` waits briefly, then kills.
@@ -311,11 +333,9 @@ impl Runner {
             }
             let _ = tx.send(Msg::Closed(generation));
         });
-        let stdin = child.take_stdin();
         Some(Watch {
             generation,
-            child,
-            stdin,
+            _running: Running::new(child),
         })
     }
 
@@ -438,6 +458,10 @@ mod tests {
         let env = overrides(&GroupKey::new(None, None));
         assert_eq!(value(&env, "CLAUDE_CONFIG_DIR"), Some(&None));
         assert_eq!(value(&env, "COHORTE_RUN_ID"), Some(&None));
+    }
+
+    fn wsl_watch_args(distro: &str, folder: Option<&str>) -> Vec<String> {
+        wsl_args(distro, folder, &WATCH.map(String::from))
     }
 
     #[test]

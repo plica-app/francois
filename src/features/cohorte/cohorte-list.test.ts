@@ -7,6 +7,7 @@ import {
   badgeTitle,
   cohorteList,
   headerScope,
+  isTicket,
   rowDetail,
   rowFigure,
   rowName,
@@ -28,7 +29,9 @@ const row = (id: string, over: Partial<CohorteTicketRow> = {}): CohorteTicketRow
 
 const need = (id: string, over: Partial<CohorteTicketRow> = {}) => row(id, { lane: 'needsYou', ask: 'validate', state: 'validate', ...over });
 
-const snapshot = (tickets: CohorteTicketRow[], projects: CohorteSnapshot['projects'] = [{ projectId: 'p1', read: 'ready' }, { projectId: 'p2', read: 'ready' }]): CohorteSnapshot => ({ projects, tickets });
+const project = (projectId: string, read: CohorteSnapshot['projects'][number]['read'] = 'ready') => ({ projectId, read, revision: 1 });
+
+const snapshot = (tickets: CohorteTicketRow[], projects: CohorteSnapshot['projects'] = [project('p1'), project('p2')]): CohorteSnapshot => ({ projects, tickets });
 
 const SNAP = snapshot([
   need('a'),
@@ -39,6 +42,13 @@ const SNAP = snapshot([
   row('f', { lane: 'done' }),
   row('g', { lane: 'unknown', state: 'teleporting' }),
 ]);
+
+describe('isTicket', () => {
+  it('needs both the project and the id (FR-10)', () => {
+    expect(isTicket(row('a'), { projectId: 'p1', id: 'a' })).toBe(true);
+    expect(isTicket(row('a'), { projectId: 'p2', id: 'a' })).toBe(false);
+  });
+});
 
 describe('cohorteList', () => {
   it('draws the lanes in contract order, with the core order kept inside each', () => {
@@ -68,11 +78,11 @@ describe('cohorteList', () => {
 
   it('is loading before the first read, and while projects in view still load with nothing to show', () => {
     expect(cohorteList(null, null)).toMatchObject({ status: 'loading', waiting: 0, groups: [] });
-    expect(cohorteList(snapshot([], [{ projectId: 'p1', read: 'loading' }]), null).status).toBe('loading');
+    expect(cohorteList(snapshot([], [project('p1', 'loading')]), null).status).toBe('loading');
   });
 
   it('shows the tickets already read while another project still loads', () => {
-    const list = cohorteList(snapshot([row('c')], [{ projectId: 'p1', read: 'ready' }, { projectId: 'p2', read: 'loading' }]), null);
+    const list = cohorteList(snapshot([row('c')], [project('p1'), project('p2', 'loading')]), null);
     expect(list.status).toBe('list');
   });
 
@@ -84,7 +94,7 @@ describe('cohorteList', () => {
   it('keeps an unreadable project out of the list and the count, beside the healthy one', () => {
     const snap = snapshot(
       [need('a'), need('b', { projectId: 'p2' })],
-      [{ projectId: 'p1', read: 'ready' }, { projectId: 'p2', read: 'unavailable' }],
+      [project('p1'), project('p2', 'unavailable')],
     );
     const list = cohorteList(snap, null);
     expect(list.unavailable).toEqual(['p2']);
@@ -93,12 +103,12 @@ describe('cohorteList', () => {
   });
 
   it('claims no empty state when every project in view is unreadable', () => {
-    const list = cohorteList(snapshot([], [{ projectId: 'p1', read: 'unavailable' }]), null);
+    const list = cohorteList(snapshot([], [project('p1', 'unavailable')]), null);
     expect(list.status).toBe('unreadable');
   });
 
   it('only reports unreadable projects in view', () => {
-    const snap = snapshot([], [{ projectId: 'p1', read: 'ready' }, { projectId: 'p2', read: 'unavailable' }]);
+    const snap = snapshot([], [project('p1'), project('p2', 'unavailable')]);
     expect(cohorteList(snap, 'p1').unavailable).toEqual([]);
   });
 });

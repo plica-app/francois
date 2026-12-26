@@ -22,7 +22,7 @@ vi.mock('@tauri-apps/api/event', () => ({
 }));
 
 const snap = (id: string): CohorteSnapshot => ({
-  projects: [{ projectId: 'p1', read: 'ready' }],
+  projects: [{ projectId: 'p1', read: 'ready', revision: 1 }],
   tickets: [{ id, projectId: 'p1', title: id, lane: 'running', state: 'autopilot' }],
 });
 const push = (s: CohorteSnapshot) => listener?.({ payload: { type: 'cohorte.snapshot', snapshot: s } });

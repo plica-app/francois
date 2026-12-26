@@ -1,0 +1,370 @@
+/* The chosen ticket — Figma frames 85–92 (505:64440 …, light twins in the same file): the flow
+   column, fluid, beside 320px of facts. The breakpoints read the Cohorte screen's own width
+   (container `cohorte`, cohorte.css): the area right of the roster. */
+.cohorte-detail {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+.cohorte-detail__main {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding: var(--space-24) var(--space-32) var(--space-32);
+}
+.cohorte-detail__main:focus-visible {
+  outline: 1px solid var(--line-strong);
+  outline-offset: -1px;
+}
+.cohorte-detail__back {
+  display: none;
+}
+.cohorte-detail__failed {
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-10);
+  padding: var(--space-24);
+  font: var(--type-ui);
+  color: var(--text-muted);
+}
+.cohorte-detail__failed p {
+  margin: 0;
+}
+.cohorte-detail > .fr-pane {
+  flex: 1;
+}
+.cohorte-detail__stale {
+  margin: 0 0 var(--space-12);
+  font: var(--type-small);
+  color: var(--text-muted);
+}
+
+.cohorte-detail__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  margin-bottom: var(--space-20);
+}
+.cohorte-detail__ids {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+}
+.cohorte-detail__id {
+  font: var(--type-mono);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.cohorte-detail__branch {
+  margin-left: auto;
+  font: var(--type-mono-small);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.cohorte-detail__title {
+  margin: 0;
+  font: var(--type-heading);
+  letter-spacing: var(--tracking-heading);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+/* ── flow ── */
+.cohorte-flow {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cohorte-flow__above {
+  margin-bottom: var(--space-16);
+}
+/* The ask keeps the calm transcript's wash and rule, without its step indent. */
+.cohorte-flow .step-indent,
+.cohorte-flow__above .step-indent {
+  padding: var(--space-10) 0 0;
+}
+.cohorte-line {
+  position: relative;
+  padding: 0 0 var(--space-16) var(--space-28);
+}
+.cohorte-line:last-child {
+  padding-bottom: 0;
+}
+/* The spine, from under this glyph to the next one. */
+.cohorte-line:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 7.5px;
+  top: 22px;
+  bottom: var(--space-2);
+  width: 1px;
+  background: var(--line-default);
+}
+/* Two classes: `.live-dot` (the running glyph) sets its own position. */
+.cohorte-line > .cohorte-line__glyph {
+  position: absolute;
+  left: 0;
+  top: var(--space-1);
+}
+.cohorte-line__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+  min-width: 0;
+}
+.cohorte-line__name {
+  flex-shrink: 0;
+  font: var(--type-ui-medium);
+  color: var(--text-primary);
+}
+.cohorte-line__words {
+  flex: 1;
+  min-width: 0;
+  font: var(--type-mono);
+  color: var(--text-muted);
+}
+.cohorte-line__figure {
+  flex-shrink: 0;
+  font: var(--type-mono-small);
+  color: var(--text-muted);
+}
+.cohorte-line--todo .cohorte-line__name,
+.cohorte-line--unknown .cohorte-line__name {
+  color: var(--text-muted);
+}
+.cohorte-line--current.cohorte-line--waiting .cohorte-line__name,
+.cohorte-line--current.cohorte-line--waiting .cohorte-line__figure {
+  color: var(--state-attention-text);
+}
+.cohorte-line--current.cohorte-line--running .cohorte-line__name,
+.cohorte-line--current.cohorte-line--running .cohorte-line__figure {
+  color: var(--state-running);
+}
+.cohorte-line--current.cohorte-line--failed .cohorte-line__name,
+.cohorte-line--current.cohorte-line--failed .cohorte-line__figure {
+  color: var(--state-danger-text);
+}
+
+/* ── ask ── */
+/* Two classes, so these win over `.attention-block` whatever the order of the stylesheets. */
+.attention-block.cohorte-ask {
+  padding: var(--space-16) var(--space-18);
+}
+.attention-block.cohorte-ask--danger {
+  border-left-color: var(--state-danger);
+  background: var(--tint-danger);
+}
+.cohorte-ask__title,
+.cohorte-ask__reason,
+.cohorte-ask__missing {
+  margin: 0;
+}
+.cohorte-ask__reason {
+  font: var(--type-ui);
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cohorte-ask__missing {
+  font: var(--type-small);
+  color: var(--text-muted);
+}
+.cohorte-ask__question {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.cohorte-ask__options {
+  margin: 0;
+  padding-left: var(--space-18);
+  font: var(--type-ui);
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ── plan ── */
+.cohorte-plan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-14);
+}
+.cohorte-plan__part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.cohorte-plan__label,
+.cohorte-facts__label {
+  margin: 0;
+  font: var(--type-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.cohorte-plan__text {
+  margin: 0;
+  font: var(--type-ui);
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cohorte-plan__list {
+  margin: 0;
+  padding-left: var(--space-18);
+  font: var(--type-ui);
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cohorte-plan__criteria {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cohorte-plan__criteria li {
+  display: flex;
+  gap: var(--space-10);
+  padding: var(--space-6) 0;
+  border-top: 1px solid var(--line-subtle);
+}
+.cohorte-plan__criteria li:first-child {
+  border-top: 0;
+}
+.cohorte-plan__id {
+  flex-shrink: 0;
+  min-width: 4ch;
+  font: var(--type-mono);
+  color: var(--text-muted);
+}
+
+/* ── merge in hand (frame 92) ── */
+.cohorte-pr {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-6) var(--space-16);
+  margin: var(--space-10) 0 0;
+  padding: var(--space-14) var(--space-16);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-6);
+  background: var(--bg-card);
+  font: var(--type-small);
+}
+.cohorte-pr dt {
+  color: var(--text-muted);
+}
+.cohorte-pr dd {
+  margin: 0;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+/* ── facts ── */
+.cohorte-facts {
+  flex-shrink: 0;
+  width: 320px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-14);
+  padding: var(--space-24) var(--space-20);
+  border-left: 1px solid var(--line-subtle);
+}
+.cohorte-facts__text,
+.cohorte-facts__missing {
+  margin: 0 0 var(--space-4);
+  font: var(--type-ui);
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cohorte-facts__missing {
+  color: var(--text-muted);
+}
+.cohorte-facts__criteria {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: var(--type-ui);
+  color: var(--text-primary);
+}
+.cohorte-facts__criteria li {
+  display: flex;
+  gap: var(--space-10);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cohorte-facts__number {
+  flex-shrink: 0;
+  min-width: 1ch;
+  font: var(--type-mono-small);
+  color: var(--text-faint);
+}
+.cohorte-facts__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  margin: var(--space-4) 0 0;
+  padding-top: var(--space-16);
+  border-top: 1px solid var(--line-subtle);
+  font: var(--type-small);
+}
+.cohorte-facts__row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-12);
+}
+.cohorte-facts__row dt {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+.cohorte-facts__row dd {
+  min-width: 0;
+  margin: 0;
+  text-align: right;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.cohorte-facts__row dd.cohorte-facts__mono {
+  font: var(--type-mono-small);
+}
+
+/* Under 1060px the facts go under the flow, and the two scroll as one. */
+@container cohorte (max-width: 1059px) {
+  .cohorte-detail {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .cohorte-detail__main,
+  .cohorte-facts {
+    flex: none;
+    width: auto;
+    overflow: visible;
+  }
+  .cohorte-facts {
+    border-left: 0;
+    border-top: 1px solid var(--line-subtle);
+    padding-inline: var(--space-32);
+  }
+}
+
+/* Under 760px the list and the ticket replace each other. */
+@container cohorte (max-width: 759px) {
+  .cohorte-detail__back {
+    display: flex;
+    flex-shrink: 0;
+    padding: var(--space-10) var(--space-20) 0;
+  }
+  .cohorte-detail__main,
+  .cohorte-facts {
+    padding-inline: var(--space-20);
+  }
+}

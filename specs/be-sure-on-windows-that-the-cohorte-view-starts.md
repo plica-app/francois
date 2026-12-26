@@ -1,7 +1,7 @@
 ---
 feature_id: be-sure-on-windows-that-the-cohorte-view-starts
 title: Be sure on Windows that the Cohorte view starts, stops and leaves nothing running
-status: shipped
+status: in-review
 branch: feat/be-sure-on-windows-that-the-cohorte-view-starts
 created: 2026-12-26
 migrations: false
@@ -188,3 +188,7 @@ touches `cohorte/`); that merge commit has no Windows run of its own.
 - **Migration down:** none.
 
 ## Remediation
+
+### 2026-12-26 — merge with origin/main
+
+- 2026-12-26 — 3 findings, all fixed

@@ -1,8 +1,8 @@
 //! `francois:cohorte:tickets`, the event, and the app wiring (start, refresh, stop).
 
 use super::folder::{self, AccountFolder, ProjectInput};
-use super::{stream, CohorteEvent, CohorteSnapshot, Hub};
-use crate::ipc::{ok, IpcResult};
+use super::{read, stream, CohorteEvent, CohorteSnapshot, CohorteTicketDetail, Hub};
+use crate::ipc::{err, ok, ErrorCode, IpcResult};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, OnceLock};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -26,6 +26,23 @@ pub fn cohorte_tickets(state: State<'_, CohorteState>) -> IpcResult<CohorteSnaps
         .get()
         .map(|running| running.hub.snapshot())
         .unwrap_or_default())
+}
+
+/// francois:cohorte:ticket — one short `cohorte` run for the chosen ticket.
+#[tauri::command]
+pub async fn cohorte_ticket(
+    app: AppHandle,
+    project_id: String,
+    id: String,
+) -> IpcResult<CohorteTicketDetail> {
+    let hub = app
+        .try_state::<CohorteState>()
+        .and_then(|s| s.0.get().map(|running| running.hub.clone()));
+    crate::ipc::blocking(move || match hub {
+        Some(hub) => read::ticket(&hub, &project_id, &id).into(),
+        None => err(ErrorCode::InvalidInput, "no such Cohorte ticket"),
+    })
+    .await
 }
 
 fn projects_of(app: &AppHandle) -> Vec<ProjectInput> {
