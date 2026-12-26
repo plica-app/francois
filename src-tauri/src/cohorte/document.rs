@@ -41,6 +41,9 @@ pub(super) struct Ticket {
     pub(super) kind: Option<String>,
     #[serde(default)]
     pub(super) status: Option<String>,
+    /// The tracker's key. Untyped so that a wrong type never drops the ticket.
+    #[serde(default)]
+    pub(super) key: Value,
 }
 
 #[derive(Deserialize, Clone, Debug)]

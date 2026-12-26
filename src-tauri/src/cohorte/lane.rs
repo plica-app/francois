@@ -2,11 +2,13 @@
 
 use super::document::{Document, Feature, Ticket, Wait};
 use super::{comparable_root, CohorteAsk, CohorteLane, CohorteTicketRow, Member};
+use serde_json::Value;
 use std::collections::HashMap;
 
 const MAX_TITLE: usize = 200;
 const MAX_STATE: usize = 40;
 const MAX_DETAIL: usize = 300;
+const MAX_KEY: usize = 40;
 
 /// What the FR-7 table reads about one ticket.
 pub(super) struct Facts<'a> {
@@ -113,6 +115,21 @@ pub(super) fn sanitize(text: &str, max: usize) -> String {
         .collect::<String>()
         .trim()
         .to_string()
+}
+
+/// `text` sanitized, or nothing when that leaves it blank.
+fn quoted(text: Option<&str>, max: usize) -> Option<String> {
+    text.map(|t| sanitize(t, max)).filter(|t| !t.is_empty())
+}
+
+/// The number in Cohorte's `cp1` / `cp2` / `cp3`; anything else names none.
+fn checkpoint_number(word: Option<&str>) -> Option<u8> {
+    match word? {
+        "cp1" => Some(1),
+        "cp2" => Some(2),
+        "cp3" => Some(3),
+        _ => None,
+    }
 }
 
 /// One ticket as the document spreads it over `tickets[]` and `features[]`.
@@ -223,6 +240,15 @@ fn ranked(document: &Document, roots: &Roots, position: usize, entry: &Entry) ->
         .map(|t| sanitize(t, MAX_TITLE))
         .filter(|t| !t.is_empty())
         .unwrap_or_else(|| id_text.clone());
+    let at_checkpoint = ask == Some(CohorteAsk::Checkpoint);
+    let checkpoint = feature.filter(|_| at_checkpoint).map(|f| &f.checkpoint);
+    let number = checkpoint
+        .and_then(|c| checkpoint_number(c.get("kind").and_then(Value::as_str)))
+        .or_else(|| checkpoint_number(phase.filter(|_| at_checkpoint)));
+    // The checkpoint's own reason first, else the wait's.
+    let detail = checkpoint
+        .and_then(|c| quoted(c.get("reason").and_then(Value::as_str), MAX_DETAIL))
+        .or_else(|| quoted(wait.and_then(|w| w.detail.as_deref()), MAX_DETAIL));
 
     Some(Ranked {
         position,
@@ -234,10 +260,9 @@ fn ranked(document: &Document, roots: &Roots, position: usize, entry: &Entry) ->
             lane,
             ask,
             state: sanitize(phase.or(status).unwrap_or_default(), MAX_STATE),
-            detail: wait
-                .and_then(|w| w.detail.as_deref())
-                .map(|d| sanitize(d, MAX_DETAIL))
-                .filter(|d| !d.is_empty()),
+            key: quoted(ticket.and_then(|t| t.key.as_str()), MAX_KEY),
+            checkpoint: number,
+            detail,
             pr: feature.and_then(|f| f.pr.get("number")?.as_u64()),
             waiting_since: wait
                 .and_then(|w| w.at.as_deref())
@@ -272,6 +297,7 @@ pub(super) fn ordered(mut rows: Vec<Ranked>) -> Vec<CohorteTicketRow> {
 mod tests {
     use super::super::document::{parse_hello, Hello};
     use super::*;
+    use serde_json::{json, Value};
     use CohorteAsk as A;
     use CohorteLane as L;
 
@@ -499,6 +525,141 @@ mod tests {
         ));
         let ids: Vec<_> = ordered(all).into_iter().map(|t| t.id).collect();
         assert_eq!(ids, ["b", "a"]);
+    }
+
+    /// The row a hand-written document gives for ticket `t`, as the webview receives it.
+    fn row(ticket: Value, feature: Option<Value>, waits: Vec<Value>) -> Value {
+        let at_root = |mut entry: Value| {
+            entry["project"] = json!({"root": "/w/app"});
+            entry
+        };
+        let mut ticket = at_root(ticket);
+        ticket["id"] = json!("t");
+        let features: Vec<Value> = feature
+            .into_iter()
+            .map(|f| {
+                let mut f = at_root(f);
+                f["id"] = json!("t");
+                f
+            })
+            .collect();
+        let waits: Vec<Value> = waits
+            .into_iter()
+            .map(|w| {
+                let mut w = at_root(w);
+                w["ref"] = json!("t");
+                w
+            })
+            .collect();
+        let line = json!({
+            "schema": "cohorte.watch-event/1",
+            "type": "hello",
+            "tickets": [ticket],
+            "features": features,
+            "waiting": waits,
+        });
+        let document = read(&line.to_string());
+        let mut tickets = ordered(rows(&document, &[member("p1", "app", "/w/app")]));
+        assert_eq!(tickets.len(), 1);
+        serde_json::to_value(tickets.remove(0)).unwrap()
+    }
+
+    fn at_checkpoint(phase: &str, checkpoint: Value) -> Value {
+        row(
+            json!({"status": "building"}),
+            Some(json!({"phase": phase, "checkpoint": checkpoint})),
+            Vec::new(),
+        )
+    }
+
+    #[test]
+    fn the_checkpoint_number_is_its_kind_else_the_phase_and_never_guessed() {
+        let number = |phase, checkpoint| at_checkpoint(phase, checkpoint)["checkpoint"].clone();
+        // `kind` wins over `phase`.
+        assert_eq!(number("cp1", json!({"kind": "cp3"})), 3);
+        assert_eq!(number("autopilot", json!({"kind": "cp2"})), 2);
+        // `phase` alone.
+        for (phase, n) in [("cp1", 1), ("cp2", 2), ("cp3", 3)] {
+            assert_eq!(number(phase, Value::Null), n, "{phase}");
+        }
+        // An unknown or ill-typed `kind` falls back to the phase, else says nothing.
+        for kind in [json!("cp4"), json!(2), Value::Null] {
+            assert_eq!(number("cp2", json!({ "kind": kind })), 2, "{kind}");
+            let unnumbered = at_checkpoint("autopilot", json!({ "kind": kind }));
+            assert_eq!(unnumbered["ask"], "checkpoint");
+            assert!(unnumbered.get("checkpoint").is_none(), "{kind}");
+        }
+    }
+
+    #[test]
+    fn only_a_checkpoint_ask_carries_a_number() {
+        let status_only = row(json!({"status": "checkpoint"}), None, Vec::new());
+        assert_eq!(status_only["ask"], "checkpoint");
+        assert!(status_only.get("checkpoint").is_none());
+
+        let question = row(
+            json!({}),
+            Some(json!({"phase": "cp2", "checkpoint": {"kind": "cp2", "reason": "why"}})),
+            vec![json!({"kind": "question", "detail": "Which one?"})],
+        );
+        assert_eq!(question["ask"], "question");
+        assert!(question.get("checkpoint").is_none());
+        assert_eq!(question["detail"], "Which one?");
+    }
+
+    #[test]
+    fn a_checkpoint_quotes_its_own_reason_then_the_waits() {
+        let detail = |reason: Value| {
+            row(
+                json!({}),
+                Some(json!({"phase": "cp2", "checkpoint": {"reason": reason}})),
+                vec![json!({"kind": "gate", "detail": "the wait's"})],
+            )["detail"]
+                .clone()
+        };
+        assert_eq!(detail(json!("tests\nfail\u{1b}")), "tests fail");
+        for none in [json!(" \n "), json!(""), Value::Null, json!(7)] {
+            assert_eq!(detail(none.clone()), "the wait's", "{none}");
+        }
+        let cut = detail(json!("é".repeat(400)));
+        assert_eq!(cut.as_str().unwrap().chars().count(), 300);
+        // With no wait at all, the reason is still there, or nothing is.
+        let alone = at_checkpoint("cp2", json!({"reason": "alone"}));
+        assert_eq!(alone["detail"], "alone");
+        let silent = at_checkpoint("cp2", json!({"reason": "  "}));
+        assert!(silent.get("detail").is_none());
+    }
+
+    #[test]
+    fn the_key_is_sanitized_and_a_bad_one_never_drops_the_ticket() {
+        let of = |ticket| row(ticket, None, Vec::new());
+        assert_eq!(
+            of(json!({"status": "backlog", "key": "FRAN-133"}))["key"],
+            "FRAN-133"
+        );
+        assert_eq!(
+            of(json!({"status": "backlog", "key": " FRAN\u{202e}-1\u{0} "}))["key"],
+            "FRAN-1"
+        );
+        let cut = of(json!({"status": "backlog", "key": "k".repeat(60)}));
+        assert_eq!(cut["key"], "k".repeat(40));
+        assert!(of(json!({"status": "backlog"})).get("key").is_none());
+        for bad in [Value::Null, json!(" \t "), json!(133), json!({"id": 1})] {
+            let row = of(json!({"status": "backlog", "key": bad}));
+            assert!(row.get("key").is_none(), "{bad}");
+            assert_eq!(row["lane"], "backlog", "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_captured_feed_has_no_keys() {
+        let document = read(CAPTURE.lines().next().unwrap());
+        let members = [member("p1", "app", "/tmp/cohorte-sandbox/app43/")];
+        let tickets = ordered(rows(&document, &members));
+        assert_eq!(tickets.len(), 5);
+        assert!(tickets
+            .iter()
+            .all(|t| t.key.is_none() && t.checkpoint.is_none()));
     }
 
     #[test]

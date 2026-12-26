@@ -4,6 +4,7 @@
 import {
   COHORTE_LANES,
   type CohorteAsk,
+  type CohorteCheckpoint,
   type CohorteLane,
   type CohorteSnapshot,
   type CohorteTicketRow,
@@ -79,11 +80,41 @@ export function badgeTitle(waiting: number): string {
   return `${waiting} Cohorte ticket${waiting === 1 ? '' : 's'} waiting on you`;
 }
 
-/** The coloured words of a row's second line: what is asked, the PR, else Cohorte's own word. */
-export function askLabel(row: CohorteTicketRow): string {
+/** Checkpoints 1 and 3 always ask the same thing, so their words are fixed (FR-4). */
+const FIXED_CHECKPOINTS: Partial<Record<CohorteCheckpoint, string>> = {
+  1: 'Checkpoint 1 · the plan is ready',
+  3: 'Checkpoint 3 · ready to ship',
+};
+
+const fixedCheckpoint = (row: CohorteTicketRow): string | undefined =>
+  row.checkpoint === undefined ? undefined : FIXED_CHECKPOINTS[row.checkpoint];
+
+/** The tracker key, else the ticket's id (FR-5). */
+export function rowName(row: CohorteTicketRow): string {
+  return row.key || row.id;
+}
+
+/** The coloured words of a row's second line: what is asked, the PR, else Cohorte's own word
+    unless it only repeats the group's name (FR-6). `null` draws nothing. */
+export function askLabel(row: CohorteTicketRow): string | null {
+  if (row.ask === 'checkpoint') {
+    return fixedCheckpoint(row) ?? (row.checkpoint === 2 ? 'Checkpoint 2' : ASK_LABELS.checkpoint);
+  }
   if (row.ask) return ASK_LABELS[row.ask];
   if (row.lane === 'readyToMerge' && row.pr !== undefined) return `PR #${row.pr}`;
-  return row.state;
+  const state = row.state.trim();
+  return state === '' || state.toLowerCase() === LANE_LABELS[row.lane].toLowerCase() ? null : row.state;
+}
+
+/** What is drawn after the ask. Nothing where the words are fixed: it would repeat them. */
+export function rowDetail(row: CohorteTicketRow): string | null {
+  if (row.lane !== 'needsYou' || fixedCheckpoint(row) !== undefined) return null;
+  return row.detail || null;
+}
+
+/** The reason behind fixed words, which the line does not draw. */
+export function askTooltip(row: CohorteTicketRow): string | undefined {
+  return fixedCheckpoint(row) === undefined ? undefined : row.detail;
 }
 
 export type CohorteTone = 'attention' | 'danger' | 'running' | 'success' | 'neutral';
