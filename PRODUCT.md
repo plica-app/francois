@@ -75,6 +75,9 @@ There are no accounts, roles or permissions inside Francois: it is a single-pers
 - See in the app bar how many Cohorte tickets wait for you.
 - See, on each Cohorte ticket that waits at a checkpoint, which checkpoint it is and what it waits for: the plan to approve, the reason the work stopped, or the go-ahead to ship.
 - Recognise a Cohorte ticket by its short tracker key when it has one, by its name otherwise.
+- Choose a Cohorte ticket to see its flow from Ticket to Merge, with the current step.
+- Read what a waiting ticket asks and the reason Cohorte gives, without opening a terminal.
+- Read the plan of a ticket that waits for your approval, and any ticket's need and acceptance criteria.
 - Say, per project, which folder holds its Cohorte tickets when it is not the one of the project's account.
 
 

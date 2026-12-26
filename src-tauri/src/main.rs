@@ -227,6 +227,7 @@ fn main() {
             project::project_set_standards,
             project::project_repo_brief,
             cohorte::cohorte_tickets,
+            cohorte::cohorte_ticket,
             profiles::profiles_list,
             profiles::profiles_create,
             profiles::profiles_update,

@@ -71,15 +71,19 @@ impl Backoff {
     }
 }
 
-/// FR-3: argv only, `cohorte`'s stdin closed, `COHORTE_RUN_ID` removed; FR-2 for
-/// `CLAUDE_CONFIG_DIR`.
 pub(super) fn watch_command(key: &GroupKey) -> CommandBuilder {
+    cohorte_command(key, &WATCH.map(String::from))
+}
+
+/// Any `cohorte` run of a group. FR-3: argv only, `cohorte`'s stdin closed, `COHORTE_RUN_ID`
+/// removed; FR-2 for `CLAUDE_CONFIG_DIR`.
+pub(super) fn cohorte_command(key: &GroupKey, args: &[String]) -> CommandBuilder {
     let folder = key.folder.as_deref();
     let command = match key.distro.as_deref() {
         Some(distro) => {
-            // Piped and held open: its EOF is what ends the watch inside the distro.
+            // Piped and held open: its EOF is what ends the program inside the distro.
             let command = spawn("wsl.exe")
-                .args(wsl_watch_args(distro, folder))
+                .args(wsl_args(distro, folder, args))
                 .stdin(Stdio::piped());
             // A Windows folder crosses the boundary through WSLENV (`/p` translates it).
             match folder.filter(|f| !crate::wsl::is_wsl_unc_path(f)) {
@@ -96,7 +100,7 @@ pub(super) fn watch_command(key: &GroupKey) -> CommandBuilder {
             }
         }
         None => {
-            let command = spawn(program()).args(WATCH);
+            let command = spawn(program()).args(args);
             match folder {
                 Some(dir) => command.env(CONFIG_DIR, dir),
                 None => command.configure(|c| {
@@ -121,8 +125,8 @@ fn program() -> std::path::PathBuf {
     PROGRAM.into()
 }
 
-/// The `wsl.exe` argv running the watch inside `distro`.
-pub(super) fn wsl_watch_args(distro: &str, folder: Option<&str>) -> Vec<String> {
+/// The `wsl.exe` argv running `cohorte <command>` inside `distro`.
+pub(super) fn wsl_args(distro: &str, folder: Option<&str>, command: &[String]) -> Vec<String> {
     let mut args: Vec<String> = [
         "-d",
         distro,
@@ -147,7 +151,7 @@ pub(super) fn wsl_watch_args(distro: &str, folder: Option<&str>) -> Vec<String> 
         }
     }
     args.push(PROGRAM.into());
-    args.extend(WATCH.map(String::from));
+    args.extend_from_slice(command);
     args
 }
 
@@ -191,15 +195,27 @@ impl Worker {
     }
 }
 
-/// A running `cohorte watch`. Dropping it kills its whole process tree.
-struct Watch {
-    generation: u64,
-    child: OwnedChild,
+/// A running `cohorte`. Dropping it kills its whole process tree.
+pub(super) struct Running {
+    pub(super) child: OwnedChild,
     /// Only piped for WSL.
     stdin: Option<ChildStdin>,
 }
 
-impl Drop for Watch {
+impl Running {
+    pub(super) fn new(child: OwnedChild) -> Self {
+        let stdin = child.take_stdin();
+        Running { child, stdin }
+    }
+}
+
+struct Watch {
+    generation: u64,
+    /// Held for its drop.
+    _running: Running,
+}
+
+impl Drop for Running {
     fn drop(&mut self) {
         match self.stdin.take() {
             // EOF first, while `wsl.exe` can still relay it; `close` waits briefly, then kills.
@@ -290,11 +306,9 @@ impl Runner {
             }
             let _ = tx.send(Msg::Closed(generation));
         });
-        let stdin = child.take_stdin();
         Some(Watch {
             generation,
-            child,
-            stdin,
+            _running: Running::new(child),
         })
     }
 
@@ -422,6 +436,7 @@ mod tests {
 
     #[test]
     fn inside_wsl_the_distro_login_shell_runs_cohorte() {
+        let wsl_watch_args = |distro, folder| wsl_args(distro, folder, &WATCH.map(String::from));
         let args = wsl_watch_args("Ubuntu", None);
         assert_eq!(
             args[..6],

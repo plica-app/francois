@@ -1,5 +1,5 @@
 /* Cohorte screen — Figma frames 85 / 88 (505:64440, 511:67815): a 48px view header over a
-   400px ticket column. The column to its right is left for the ticket itself (FRAN-134). */
+   400px ticket column, the chosen ticket to its right (cohorte-detail.css). */
 .cohorte {
   flex: 1;
   min-height: 0;
@@ -8,6 +8,20 @@
   display: flex;
   flex-direction: column;
   background: var(--bg-canvas);
+  container: cohorte / inline-size;
+}
+
+.cohorte__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.cohorte__ticket {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .cohorte__head {
@@ -56,7 +70,7 @@
 
 /* The rows drop their detail by the column's own width, not the window's. */
 .cohorte__scroll {
-  flex: 1;
+  flex-shrink: 0;
   min-height: 0;
   width: 400px;
   max-width: 100%;
@@ -126,7 +140,25 @@
   display: flex;
   align-items: flex-start;
   gap: var(--space-10);
+  width: 100%;
   padding: 9px var(--space-12);
+  border: 0;
+  border-radius: var(--radius-6);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cohorte-row:hover {
+  background: var(--bg-card);
+}
+.cohorte-row[aria-current='true'] {
+  background: var(--bg-selected);
+}
+.cohorte-row:focus-visible {
+  outline: 1px solid var(--line-strong);
+  outline-offset: -1px;
 }
 .cohorte-row__tile {
   display: flex;
@@ -198,5 +230,21 @@
 @container (max-width: 340px) {
   .cohorte-row__detail {
     display: none;
+  }
+}
+
+/* Under 760px the list and the ticket replace each other. */
+@container cohorte (max-width: 759px) {
+  .cohorte__scroll {
+    flex: 1;
+    width: auto;
+    border-right: 0;
+  }
+  .cohorte__ticket,
+  .cohorte__body--ticket .cohorte__scroll {
+    display: none;
+  }
+  .cohorte__body--ticket .cohorte__ticket {
+    display: flex;
   }
 }

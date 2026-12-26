@@ -1,5 +1,9 @@
 //! The `cohorte` domain (contract/cohorte-tickets.ts): a read-only list of the tickets Cohorte
-//! handles, fed by `cohorte watch --json` alone. Nothing of Cohorte's is opened or saved.
+//! handles, fed by `cohorte watch --json` alone, and one ticket read on demand. Nothing of
+//! Cohorte's is opened or saved.
+//!  * read     — the one short command for the chosen ticket.
+//!  * detail   — its answer, as the contract's types.
+//!  * flow     — the steps and where the ticket stands.
 //!  * folder   — which projects use Cohorte, which folder, grouping (FR-1..FR-3).
 //!  * stream   — one worker per group, its processes and retries (FR-3..FR-6).
 //!  * document — the `hello` line (FR-4).
@@ -7,14 +11,18 @@
 //!  * commands — the Tauri surface and the app wiring.
 
 mod commands;
+mod detail;
 mod document;
+mod flow;
 mod folder;
 mod lane;
+mod read;
 mod stream;
 #[cfg(test)]
 mod testutil;
 
 pub use commands::*;
+pub use detail::*;
 
 use document::Document;
 use serde::Serialize;
@@ -82,6 +90,8 @@ pub enum CohorteProjectRead {
 pub struct CohorteProjectState {
     pub project_id: String,
     pub read: CohorteProjectRead,
+    /// Goes up each time this project's state has been read again.
+    pub revision: u64,
 }
 
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
@@ -124,6 +134,8 @@ struct Member {
     name: String,
     /// The root in comparable form, in the dialect Cohorte reports it in.
     root: Vec<String>,
+    /// The root as the project has it, for `--project`.
+    written: String,
     /// Not inside WSL: its roots can be resolved on this host.
     local: bool,
 }
@@ -136,6 +148,7 @@ impl Member {
             project_id: project_id.into(),
             name: name.into(),
             root: comparable_root(linux.as_deref().unwrap_or(root), local),
+            written: root.into(),
             local,
         }
     }
@@ -167,14 +180,26 @@ struct Group {
     id: u64,
     members: Vec<Member>,
     read: Read,
+    /// 0 until a first read; then unique across groups, so a replaced group moves it too.
+    revision: u64,
     unsupported: bool,
     worker: Option<Worker>,
+}
+
+/// What reading one ticket needs from the last known state.
+struct Located {
+    key: GroupKey,
+    /// As the project has it.
+    root: String,
+    /// Set once the ticket was taken.
+    feature_id: Option<String>,
 }
 
 #[derive(Default)]
 struct Groups {
     by_key: BTreeMap<GroupKey, Group>,
     next_id: u64,
+    revisions: u64,
     closed: bool,
 }
 
@@ -242,6 +267,7 @@ impl Hub {
                         id,
                         members,
                         read: Read::Loading,
+                        revision: 0,
                         unsupported: false,
                         worker: Some(worker),
                     };
@@ -268,10 +294,15 @@ impl Hub {
 
     fn record(&self, key: &GroupKey, id: u64, report: Report) {
         {
-            let mut groups = self.lock();
+            let mut guard = self.lock();
+            let groups = &mut *guard;
             let Some(group) = groups.by_key.get_mut(key).filter(|g| g.id == id) else {
                 return;
             };
+            if matches!(report, Report::Ready(_)) {
+                groups.revisions += 1;
+                group.revision = groups.revisions;
+            }
             group.unsupported = matches!(report, Report::Unsupported);
             group.read = match report {
                 Report::Ready(document) => Read::Ready(document),
@@ -306,6 +337,7 @@ impl Hub {
             projects.extend(group.members.iter().map(|m| CohorteProjectState {
                 project_id: m.project_id.clone(),
                 read,
+                revision: group.revision,
             }));
         }
         projects.sort_by(|a, b| a.project_id.cmp(&b.project_id));
@@ -313,6 +345,26 @@ impl Hub {
             projects,
             tickets: lane::ordered(rows),
         }
+    }
+
+    /// The ticket in the last known state of a `ready` project; an epic is not one.
+    fn locate(&self, project_id: &str, id: &str) -> Option<Located> {
+        let groups = self.lock();
+        groups.by_key.iter().find_map(|(key, group)| {
+            let Read::Ready(document) = &group.read else {
+                return None;
+            };
+            let entry = lane::entries(document, &group.members)
+                .1
+                .into_iter()
+                .filter(|e| e.ticket.and_then(|t| t.kind.as_deref()) != Some("epic"))
+                .find(|e| e.member.project_id == project_id && e.id == id)?;
+            Some(Located {
+                key: key.clone(),
+                root: entry.member.written.clone(),
+                feature_id: entry.feature.map(|f| f.id.clone()),
+            })
+        })
     }
 
     /// FR-6: every stream and its children stop; no group starts afterwards.
@@ -429,6 +481,59 @@ mod tests {
     }
 
     #[test]
+    fn a_new_read_that_changes_no_row_is_still_sent() {
+        let fakes = fakes("revision");
+        let (hub, rx) = hub(&fakes);
+        hub.apply(plan(&[("/ok", &[("a", "/w/a")])]));
+        eventually(|| hub.snapshot().tickets.len() == 1);
+        let before = hub.snapshot();
+        assert!(before.projects[0].revision > 0);
+        let (key, id) = {
+            let groups = hub.lock();
+            let (key, group) = groups.by_key.iter().next().unwrap();
+            (key.clone(), group.id)
+        };
+        let _ = rx.try_iter().count();
+        let line = hello("/w/a", &["a-1"]);
+        let super::document::Hello::Read(document) = super::document::parse_hello(&line) else {
+            panic!("not a hello");
+        };
+        hub.record(&key, id, Report::Ready(document));
+        let sent = rx.try_iter().last().expect("a snapshot");
+        assert_eq!(sent.tickets, before.tickets);
+        assert!(sent.projects[0].revision > before.projects[0].revision);
+        // A failed read is not a read.
+        hub.record(&key, id, Report::Unavailable);
+        assert_eq!(
+            hub.snapshot().projects[0].revision,
+            sent.projects[0].revision
+        );
+        hub.stop_all();
+    }
+
+    #[test]
+    fn a_ticket_is_located_only_in_a_ready_project() {
+        let fakes = fakes("locate");
+        let (hub, _rx) = hub(&fakes);
+        assert!(hub.locate("a", "a-1").is_none());
+        hub.apply(plan(&[
+            ("/ok", &[("a", "/w/a")]),
+            ("/broken", &[("b", "/w/b")]),
+        ]));
+        eventually(|| hub.locate("a", "a-1").is_some());
+        let found = hub.locate("a", "a-1").unwrap();
+        assert_eq!((found.root.as_str(), found.feature_id), ("/w/a", None));
+        assert_eq!(found.key.folder.as_deref(), Some("/ok"));
+        assert!(hub.locate("a", "a-2").is_none());
+        assert!(hub.locate("b", "a-1").is_none());
+        let refused = super::read::ticket(&hub, "a", "a-2").unwrap_err();
+        assert_eq!(refused.code, crate::ipc::ErrorCode::InvalidInput);
+        let option = super::read::ticket(&hub, "a", "--help").unwrap_err();
+        assert_eq!(option.code, crate::ipc::ErrorCode::InvalidInput);
+        hub.stop_all();
+    }
+
+    #[test]
     fn nothing_starts_after_stop_all() {
         let fakes = fakes("closed");
         let (hub, _rx) = hub(&fakes);
@@ -446,6 +551,7 @@ mod tests {
                 projects: vec![CohorteProjectState {
                     project_id: "p1".into(),
                     read: CohorteProjectRead::Loading,
+                    revision: 3,
                 }],
                 tickets: Vec::new(),
             },
@@ -455,7 +561,7 @@ mod tests {
             serde_json::json!({
                 "type": "cohorte.snapshot",
                 "snapshot": {
-                    "projects": [{"projectId": "p1", "read": "loading"}],
+                    "projects": [{"projectId": "p1", "read": "loading", "revision": 3}],
                     "tickets": []
                 }
             })

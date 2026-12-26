@@ -147,4 +147,5 @@ export type ErrorCode =
   | 'JIRA_TICKET_NOT_FOUND' // jira-tickets: deleted, or no permission
   | 'JIRA_WRITE_FAILED' // jira-tickets: detail: { kind, message }
   | 'JIRA_OUTPUT_INVALID' // jira-tickets: a response over 4 MiB, or missing a required field
-  | 'JIRA_CONNECTION_NOT_FOUND'; // jira-multi-account: no such Jira connection (detail: { connectionId, jiraProjectKey? })
+  | 'JIRA_CONNECTION_NOT_FOUND' // jira-multi-account: no such Jira connection (detail: { connectionId, jiraProjectKey? })
+  | 'COHORTE_READ_FAILED'; // see-where-a-ticket-stands-and-what-it-asks-of-me: reading one ticket did not start, timed out, exited non-zero, was too large, unreadable, or of another schema major

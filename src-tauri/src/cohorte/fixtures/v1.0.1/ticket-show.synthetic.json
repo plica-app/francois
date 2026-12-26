@@ -1,0 +1,20 @@
+{
+  "schema": "cohorte.ticket-show/1",
+  "ticket": {
+    "id": "reset-password",
+    "title": "Reset password",
+    "type": "feature",
+    "status": "validate",
+    "requester": "Product",
+    "priority": "high",
+    "size": "?",
+    "created": "2026-12-14",
+    "updated": "2026-12-14T14:17:18.461Z",
+    "parent": null,
+    "pr": null,
+    "need": "A user who forgot it is locked out\nThey call support",
+    "value": "",
+    "criteria": ["a reset link is emailed", 3],
+    "dependsOn": ["add-login"]
+  }
+}
