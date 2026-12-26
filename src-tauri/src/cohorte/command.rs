@@ -3,6 +3,7 @@
 
 use super::GroupKey;
 use crate::process_util::{spawn, CommandBuilder};
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 pub(super) const PROGRAM: &str = "cohorte";
@@ -70,6 +71,60 @@ pub(super) fn command_with(
             #[cfg(unix)]
             std::os::unix::process::CommandExt::process_group(c, 0);
         }
+    })
+}
+
+/// An action that carries free text. `None`: this install cannot receive it unchanged.
+pub(super) fn words_command(key: &GroupKey, args: &[String]) -> Option<CommandBuilder> {
+    words_command_from(
+        key,
+        args,
+        &program(),
+        crate::process_util::resolve_program("node"),
+    )
+}
+
+/// [`words_command`], given the resolved `cohorte` and `node` of this host. Inside WSL neither is
+/// used: `--exec` and `"$@"` hand the argv over with no shell reading it.
+pub(super) fn words_command_from(
+    key: &GroupKey,
+    args: &[String],
+    program: &Path,
+    node: Option<PathBuf>,
+) -> Option<CommandBuilder> {
+    let native = if key.distro.is_some() {
+        spawn(program)
+    } else {
+        match direct(program, node, Path::is_file)? {
+            (start, Some(entry)) => spawn(start).arg(entry),
+            (start, None) => spawn(start),
+        }
+    };
+    Some(command_with(Kind::Action, key, args, native))
+}
+
+/// FR-5: what to start, and the script to hand it, so that no `cmd.exe` reads the arguments. An
+/// npm shim is replaced by `node` and the entry it would have run; `None` when either is missing.
+fn direct(
+    program: &Path,
+    node: Option<PathBuf>,
+    exists: impl Fn(&Path) -> bool,
+) -> Option<(PathBuf, Option<PathBuf>)> {
+    if !is_batch(program) {
+        return Some((program.to_path_buf(), None));
+    }
+    // A relative path would be read from the current folder.
+    let entry = ["node_modules", "@plica", "cohorte", "bin", "cli.js"]
+        .iter()
+        .fold(program.parent()?.to_path_buf(), |dir, part| dir.join(part));
+    let node = node.filter(|node| node.is_absolute() && !is_batch(node))?;
+    (program.is_absolute() && exists(&entry)).then_some((node, Some(entry)))
+}
+
+/// A file `cmd.exe` reads.
+fn is_batch(path: &Path) -> bool {
+    path.extension().is_some_and(|extension| {
+        extension.eq_ignore_ascii_case("cmd") || extension.eq_ignore_ascii_case("bat")
     })
 }
 
@@ -186,6 +241,57 @@ mod tests {
 
     fn action(key: &GroupKey) -> CommandBuilder {
         command(Kind::Action, key, &["take".to_string()])
+    }
+
+    #[test]
+    fn a_shim_is_replaced_by_node_and_its_entry_or_by_nothing() {
+        let npm = std::env::temp_dir().join("npm");
+        let node = std::env::temp_dir().join("node").join("node.exe");
+        let entry = npm
+            .join("node_modules")
+            .join("@plica")
+            .join("cohorte")
+            .join("bin")
+            .join("cli.js");
+        let there = |path: &Path| path == entry;
+        for shim in ["cohorte.cmd", "cohorte.CMD", "cohorte.bat"] {
+            let shim = npm.join(shim);
+            assert_eq!(
+                direct(&shim, Some(node.clone()), there),
+                Some((node.clone(), Some(entry.clone())))
+            );
+            assert_eq!(direct(&shim, Some(node.clone()), |_| false), None);
+            // No node, one from the current folder, or one that is a shim itself.
+            for unfit in [
+                None,
+                Some(PathBuf::from("node.exe")),
+                Some(npm.join("node.cmd")),
+                Some(npm.join("node.BAT")),
+            ] {
+                assert_eq!(direct(&shim, unfit, there), None);
+            }
+        }
+        // Anything else is started as it is.
+        for program in [npm.join("cohorte.exe"), PathBuf::from(PROGRAM)] {
+            assert_eq!(
+                direct(&program, None, |_| false),
+                Some((program.clone(), None))
+            );
+        }
+    }
+
+    /// A distro finds its own `cohorte`: a shim on this host and a missing `node` change nothing.
+    #[test]
+    fn words_reach_a_distro_without_a_host_node_or_entry() {
+        let key = GroupKey::new(None, Some("Ubuntu"));
+        let words = "--note=%PATH% & \"quoted\" $(x)\nsecond line".to_string();
+        let shim = std::env::temp_dir().join("npm").join("cohorte.cmd");
+        let built = words_command_from(&key, std::slice::from_ref(&words), &shim, None)
+            .expect("a WSL answer needs nothing from this host");
+        let argv = built.argv();
+        assert_eq!(argv[0], "wsl.exe");
+        assert!(argv.ends_with(&[PROGRAM.to_string(), words]), "{argv:?}");
+        assert!(!argv.iter().any(|a| a.contains("cli.js")), "{argv:?}");
     }
 
     #[test]

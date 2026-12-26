@@ -61,8 +61,8 @@ import {
   githubRerunDemo,
   githubStepLogFor,
 } from './github-fixtures';
-import type { CohorteActRequest } from '../../contract/cohorte-tickets';
-import { cohorteAct, cohorteDemoState, cohorteDetail, cohorteSnapshot, type CohorteDemoState } from './cohorte-fixtures';
+import type { CohorteActRequest, CohorteAnswerRequest } from '../../contract/cohorte-tickets';
+import { cohorteAct, cohorteAnswer, cohorteDemoState, cohorteDetail, cohorteSnapshot, type CohorteDemoState } from './cohorte-fixtures';
 
 // Every guard here and at the call sites tests the `__FRANCOIS_DEMO__` literal
 // DIRECTLY, never an exported `DEMO` const. Vite's `define` substitutes the
@@ -276,9 +276,11 @@ function route(cmd: string, a: Args): unknown {
       return ok(cohorteSnapshot(cohorteState()));
     case 'cohorte_ticket':
       return cohorteDetail(String(a?.projectId), String(a?.id), cohorteState());
-    case 'cohorte_act': {
+    case 'cohorte_act':
+    case 'cohorte_answer': {
       const state = cohorteState();
-      const response = cohorteAct(state, a as unknown as CohorteActRequest);
+      const response =
+        cmd === 'cohorte_act' ? cohorteAct(state, a as unknown as CohorteActRequest) : cohorteAnswer(state, a as unknown as CohorteAnswerRequest);
       if (response.ok) emit('francois://cohorte/event', { type: 'cohorte.snapshot', snapshot: cohorteSnapshot(state) });
       return response;
     }

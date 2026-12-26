@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { PROJECT_ORBIT } from './fixtures';
-import { cohorteAct, cohorteDemoState, cohorteDetail, cohorteSnapshot } from './cohorte-fixtures';
+import { PROJECT_LEDGER, PROJECT_ORBIT } from './fixtures';
+import { cohorteAct, cohorteAnswer, cohorteDemoState, cohorteDetail, cohorteSnapshot } from './cohorte-fixtures';
 
 describe('demo actions', () => {
   const ask = (state: ReturnType<typeof cohorteDemoState>, id: string) => {
@@ -35,6 +35,45 @@ describe('demo actions', () => {
   it('runs nothing the ticket does not offer', () => {
     const state = cohorteDemoState();
     expect(act(state, 'virtual-roster', 'take')).toMatchObject({ ok: false, error: { code: 'COHORTE_ACTION_FAILED' } });
+    expect(state.revision).toBe(0);
+  });
+});
+
+describe('demo answers', () => {
+  const askOf = (id: string, state = cohorteDemoState()) => {
+    const r = cohorteDetail(PROJECT_ORBIT, id, state);
+    if (!r.ok) throw new Error(`no detail for ${id}`);
+    return r.data.ask;
+  };
+  const send = (state: ReturnType<typeof cohorteDemoState>, id: string, answer: 'reply' | 'approve' | 'correct' | 'continue') =>
+    cohorteAnswer(state, { projectId: PROJECT_ORBIT, id, answer, words: 'go' });
+
+  it('offers each of the four answers somewhere', () => {
+    expect(askOf('freeze-contract')?.answers).toEqual(['reply', 'approve']);
+    expect(askOf('public-api-limit')?.answers).toEqual([]);
+    const reconcile = cohorteDetail(PROJECT_LEDGER, 'reconcile-the-supplier-invoices-imported-twice');
+    expect(reconcile.ok && reconcile.data.ask?.answers).toEqual(['correct', 'continue']);
+  });
+
+  it('has a lead with questions, one with a message and one with neither', () => {
+    expect(askOf('export-timezones')?.lead?.questions?.length).toBeGreaterThan(0);
+    expect(askOf('audit-retention')?.lead?.message).toBeTruthy();
+    expect(askOf('sync-calendar')).toMatchObject({ kind: 'lead', answers: ['reply'] });
+    expect(askOf('sync-calendar')?.lead).toBeUndefined();
+  });
+
+  it('moves the ticket once an answer is taken', () => {
+    const state = cohorteDemoState();
+    expect(send(state, 'freeze-contract', 'approve').ok).toBe(true);
+    expect(askOf('freeze-contract', state)).toBeUndefined();
+    expect(cohorteSnapshot(state).tickets.find((t) => t.id === 'freeze-contract')?.lane).toBe('running');
+    expect(state.revision).toBe(1);
+  });
+
+  it('refuses one, and sends nothing the ask does not offer', () => {
+    const state = cohorteDemoState();
+    expect(send(state, 'sync-calendar', 'reply')).toMatchObject({ ok: false, error: { code: 'COHORTE_REFUSED' } });
+    expect(send(state, 'freeze-contract', 'continue')).toMatchObject({ ok: false, error: { code: 'COHORTE_ACTION_FAILED' } });
     expect(state.revision).toBe(0);
   });
 });

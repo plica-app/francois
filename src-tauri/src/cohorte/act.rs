@@ -1,10 +1,12 @@
-//! Take, pause, resume and stop: the only `cohorte` runs that move a ticket (FR-2..FR-5 of
-//! specs/take-pause-or-stop-a-ticket-from-the-view.md). Nothing here ever kills one.
+//! The one runner of the `cohorte` runs that move a ticket (FR-2..FR-5 of
+//! specs/take-pause-or-stop-a-ticket-from-the-view.md), and its actions: take, pause, resume and
+//! stop. Nothing here ever kills one.
 
 use super::command::{self, Kind};
+use super::detail::CohorteTicketDetail;
 use super::lane::sanitize_lines;
 use super::read::{self, Commands};
-use super::Hub;
+use super::{GroupKey, Hub, Located};
 use crate::ipc::{AppError, ErrorCode};
 use crate::process_util::CommandBuilder;
 use serde::{Deserialize, Serialize};
@@ -44,7 +46,7 @@ const UNREAD: &str = "Could not read this ticket. Nothing was done.";
 const MAX_REFUSAL: usize = 1_000;
 
 #[derive(Clone, Copy)]
-struct Limits {
+pub(super) struct Limits {
     /// How long the command's own exit is waited for.
     answer: Duration,
     /// How long its output is still read once it has exited: the process it leaves behind may
@@ -53,7 +55,7 @@ struct Limits {
     max_bytes: usize,
 }
 
-const LIMITS: Limits = Limits {
+pub(super) const LIMITS: Limits = Limits {
     answer: Duration::from_secs(60),
     drain: Duration::from_secs(1),
     max_bytes: 1024 * 1024,
@@ -66,7 +68,7 @@ type Ticket = (String, String);
 pub(super) struct Acting(Arc<Mutex<HashSet<Ticket>>>);
 
 /// One ticket's turn; dropping it frees the ticket.
-struct Claim {
+pub(super) struct Claim {
     acting: Acting,
     ticket: Ticket,
 }
@@ -76,7 +78,7 @@ impl Acting {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn claim(&self, project_id: &str, id: &str) -> Option<Claim> {
+    pub(super) fn claim(&self, project_id: &str, id: &str) -> Option<Claim> {
         let ticket = (project_id.to_string(), id.to_string());
         self.lock().insert(ticket.clone()).then(|| Claim {
             acting: self.clone(),
@@ -91,7 +93,7 @@ impl Drop for Claim {
     }
 }
 
-fn failed(why: &str) -> AppError {
+pub(super) fn failed(why: &str) -> AppError {
     AppError::new(ErrorCode::CohorteActionFailed, why)
 }
 
@@ -113,12 +115,51 @@ pub(super) fn act(
     )
 }
 
-/// FR-2: the action runs only when a read made just now still offers it.
-fn act_with(
+/// What one run asks of Cohorte.
+pub(super) trait Request {
+    /// Its argv, when this read still allows it.
+    fn args(&self, detail: &CohorteTicketDetail, id: &str, found: &Located) -> Option<Vec<String>>;
+
+    /// How that argv is started.
+    fn command(
+        &self,
+        commands: Commands,
+        key: &GroupKey,
+        args: &[String],
+    ) -> Result<CommandBuilder, AppError>;
+
+    /// How what it printed is read.
+    fn answer(&self, out: &[u8]) -> Result<(), AppError>;
+}
+
+impl Request for CohorteAction {
+    fn args(&self, detail: &CohorteTicketDetail, id: &str, found: &Located) -> Option<Vec<String>> {
+        detail.actions.contains(self).then(|| {
+            let root = read::root_argument(found);
+            args(*self, id, found.feature_id.as_deref(), &root)
+        })?
+    }
+
+    fn command(
+        &self,
+        commands: Commands,
+        key: &GroupKey,
+        args: &[String],
+    ) -> Result<CommandBuilder, AppError> {
+        Ok(commands(Kind::Action, key, args))
+    }
+
+    fn answer(&self, out: &[u8]) -> Result<(), AppError> {
+        answer(*self, out)
+    }
+}
+
+/// FR-2: a request runs only when a read made just now still allows it. One at a time per ticket.
+pub(super) fn act_with(
     hub: &Hub,
     acting: &Acting,
     (project_id, id): (&str, &str),
-    action: CohorteAction,
+    request: impl Request,
     commands: Commands,
     limits: Limits,
 ) -> Result<(), AppError> {
@@ -126,17 +167,12 @@ fn act_with(
     let claim = acting.claim(project_id, id).ok_or_else(|| failed(BUSY))?;
     let detail = read::read_found(&found, project_id, id, commands)
         .map_err(|_| AppError::new(ErrorCode::CohorteReadFailed, UNREAD))?;
-    let args = detail
-        .actions
-        .contains(&action)
-        .then(|| {
-            let root = read::root_argument(&found);
-            args(action, id, found.feature_id.as_deref(), &root)
-        })
-        .flatten()
+    let args = request
+        .args(&detail, id, &found)
         .ok_or_else(|| failed(MOVED_ON))?;
-    let out = run(commands(Kind::Action, &found.key, &args), limits, claim)?;
-    answer(action, &out)
+    let command = request.command(commands, &found.key, &args)?;
+    let out = run(command, limits, claim)?;
+    request.answer(&out)
 }
 
 /// FR-3. `None`: a feature is needed and the ticket has none.
@@ -200,15 +236,18 @@ fn run(command: CommandBuilder, limits: Limits, claim: Claim) -> Result<Vec<u8>,
     Ok(std::mem::take(&mut *kept))
 }
 
+/// Whether an answer is of this schema, major 1.
+pub(super) fn is_schema(value: &Value, name: &str) -> bool {
+    value["schema"]
+        .as_str()
+        .and_then(|schema| schema.strip_prefix(name))
+        .is_some_and(|version| version.split('.').next() == Some("1"))
+}
+
 /// FR-5: by the content, not the exit code.
-fn answer(action: CohorteAction, out: &[u8]) -> Result<(), AppError> {
+pub(super) fn answer(action: CohorteAction, out: &[u8]) -> Result<(), AppError> {
     let value: Value = serde_json::from_slice(out).map_err(|_| failed(UNCONFIRMED))?;
-    let is = |name: &str| {
-        value["schema"]
-            .as_str()
-            .and_then(|schema| schema.strip_prefix(name))
-            .is_some_and(|version| version.split('.').next() == Some("1"))
-    };
+    let is = |name: &str| is_schema(&value, name);
     if is("cohorte.error/") {
         let words = value["error"]["message"]
             .as_str()

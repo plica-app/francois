@@ -3,8 +3,9 @@
 // persisted.
 
 import { create } from 'zustand';
-import type { CohorteAction, CohorteSnapshot, CohorteTicketDetail, CohorteTicketRequest } from '../../contract/cohorte-tickets';
-import { cohorteAct, cohorteCheck, cohorteTicket, cohorteTickets, onCohorteEvent } from './api';
+import type { CohorteAction, CohorteAnswer, CohorteSnapshot, CohorteTicketDetail, CohorteTicketRequest } from '../../contract/cohorte-tickets';
+import { cohorteAct, cohorteAnswer, cohorteCheck, cohorteTicket, cohorteTickets, onCohorteEvent } from './api';
+import { askId, canSend, SETTLE_MS, settledDraft, type CohorteAnswerFailure, type CohorteDraft } from './cohorte-answers';
 import { lateResume } from './cohorte-late-resume';
 
 /** Why the last action on a ticket did not go through, as the core said it. */
@@ -15,6 +16,9 @@ export interface CohorteFailure {
 }
 
 const NOT_CONFIRMED = 'Cohorte did not confirm. The ticket shows what it reports.';
+
+/** A timer can fire a little early: the read it starts must still be `SETTLE_MS` after the send. */
+const TIMER_MARGIN_MS = 50;
 
 export const ticketKey = ({ projectId, id }: CohorteTicketRequest): string => `${projectId}\u0000${id}`;
 
@@ -29,6 +33,8 @@ interface CohorteState {
   acting: Record<string, CohorteAction>;
   /** The last failure of each ticket, by `ticketKey`. */
   failures: Record<string, CohorteFailure>;
+  /** The words typed for each ticket and what became of them, by `ticketKey`. In memory only. */
+  answers: Record<string, CohorteDraft>;
   /** *Stop now* was clicked once on the chosen ticket (FR-7). */
   confirming: boolean;
   /** `null` until the first read or event lands. */
@@ -49,6 +55,7 @@ interface CohorteState {
 export const useCohorteStore = create<CohorteState>(() => ({
   acting: {},
   failures: {},
+  answers: {},
   confirming: false,
   snapshot: null,
   error: null,
@@ -131,6 +138,7 @@ function sync(): void {
 
 async function read(ticket: CohorteTicketRequest, waiting: (() => void)[]): Promise<void> {
   let detail: CohorteTicketDetail | null = null;
+  const startedAt = Date.now();
   try {
     const r = await cohorteTicket(ticket);
     if (r.ok) detail = r.data;
@@ -138,6 +146,7 @@ async function read(ticket: CohorteTicketRequest, waiting: (() => void)[]): Prom
     // Reported like any failed read.
   }
   reading = false;
+  if (detail !== null) settleAnswer(ticketKey(ticket), detail, startedAt);
   if (sameTicket(useCohorteStore.getState().chosen, ticket)) {
     useCohorteStore.setState(detail === null ? { failed: true } : { detail, failed: false });
     if (detail !== null && !detail.actions.includes('stop')) useCohorteStore.setState({ confirming: false });
@@ -179,7 +188,9 @@ function forgetMootFailure(): void {
 export async function actOnTicket(ticket: CohorteTicketRequest, action: CohorteAction): Promise<void> {
   const { projectId, id } = ticket;
   const key = ticketKey(ticket);
-  if (useCohorteStore.getState().acting[key]) return;
+  const { acting, answers } = useCohorteStore.getState();
+  // An action and an answer never run at once on one ticket.
+  if (acting[key] || answers[key]?.status === 'busy') return;
   useCohorteStore.setState((s) => ({ acting: { ...s.acting, [key]: action }, failures: without(s.failures, key), confirming: false }));
   let failure: CohorteFailure | null = null;
   try {
@@ -194,6 +205,64 @@ export async function actOnTicket(ticket: CohorteTicketRequest, action: CohorteA
     failures: failure ? { ...s.failures, [key]: failure } : s.failures,
   }));
   forgetMootFailure();
+}
+
+// ---------- answering it (FR-7, FR-8) ----------
+
+function putDraft(key: string, draft: CohorteDraft | null): void {
+  useCohorteStore.setState((s) => ({ answers: draft ? { ...s.answers, [key]: draft } : without(s.answers, key) }));
+}
+
+/** What a read of the ticket, started at `startedAt`, does to the answer sent on it. */
+function settleAnswer(key: string, detail: CohorteTicketDetail, startedAt: number): void {
+  const draft = useCohorteStore.getState().answers[key];
+  if (!draft) return;
+  const settled = settledDraft(draft, detail.ask, startedAt);
+  if (settled !== draft) putDraft(key, settled);
+}
+
+/** What the field holds. Ignored while it is read-only. A failure stays until the next send. */
+export function writeAnswer(ticket: CohorteTicketRequest, words: string): void {
+  const key = ticketKey(ticket);
+  const draft = useCohorteStore.getState().answers[key];
+  if (draft && draft.status !== 'editing') return;
+  putDraft(key, { ...draft, words, status: 'editing', failedOn: undefined });
+}
+
+/**
+ * One click or chord, one send (SEC-1), of the words as they are. Nothing on screen moves before
+ * Cohorte reports it: the ticket is read again whatever the answer.
+ */
+export async function answerTicket(shown: CohorteTicketDetail, answer: CohorteAnswer): Promise<void> {
+  const { projectId, id, ask } = shown;
+  const key = ticketKey(shown);
+  const { acting, answers } = useCohorteStore.getState();
+  const draft = answers[key];
+  if (!ask?.answers.includes(answer) || acting[key] || draft?.status !== 'editing' || !canSend(draft.words)) return;
+  const { words } = draft;
+  putDraft(key, { words, status: 'busy', answer });
+  let failure: CohorteAnswerFailure | null = null;
+  try {
+    const since = ask.since === undefined ? {} : { askedAt: ask.since };
+    const r = await cohorteAnswer({ projectId, id, answer, words, ...since });
+    if (!r.ok) failure = { code: r.error.code, message: r.error.message };
+  } catch {
+    failure = { code: 'INTERNAL', message: NOT_CONFIRMED };
+  }
+  const sent = { ask: askId(ask), at: Date.now() };
+  const ticket = { projectId, id };
+  await readAgain(ticket);
+  if (failure) return putDraft(key, { words, status: 'editing', failure, failedOn: sent.ask });
+  putDraft(key, { words, status: 'sent', sent });
+  const { detail, failed } = useCohorteStore.getState();
+  // The read that just landed, unless the ticket was left or the read failed.
+  if (detail && !failed && ticketKey(detail) === key) settleAnswer(key, detail, sent.at);
+  setTimeout(
+    () => {
+      if (useCohorteStore.getState().answers[key]?.sent === sent) void readAgain(ticket);
+    },
+    Math.max(0, sent.at + SETTLE_MS + TIMER_MARGIN_MS - Date.now()),
+  );
 }
 
 export const askStop = (): void => useCohorteStore.setState({ confirming: true });

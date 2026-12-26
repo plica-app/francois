@@ -1,0 +1,39 @@
+{
+  "schema": "cohorte.autopilot-status/1",
+  "ticket": {
+    "id": "export-csv",
+    "title": "Export CSV",
+    "type": "tech",
+    "status": "framing"
+  },
+  "feature": {
+    "v": 1,
+    "id": "export-csv",
+    "ticketId": "export-csv",
+    "phase": "framing",
+    "checkpoint": null,
+    "driver": null,
+    "questions": [
+      {
+        "stage": "lead",
+        "answers": null,
+        "questions": [
+          {
+            "question": "Which columns go in the file?\nThe office named three.",
+            "header": "Columns",
+            "multiSelect": true,
+            "options": [
+              { "label": "Name", "description": "The patient's name" },
+              { "label": "Balance" }
+            ]
+          },
+          { "question": "Who may export?" }
+        ]
+      }
+    ]
+  },
+  "waiting": [],
+  "drive": null,
+  "rest": { "code": 2, "waiting": "lead", "reason": "the lead waits for your reply" },
+  "control": null
+}

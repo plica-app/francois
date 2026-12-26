@@ -127,6 +127,8 @@ import { demoInvoke, demoListen } from '../demo/demo';
 import type {
   CohorteActRequest,
   CohorteActResponse,
+  CohorteAnswerRequest,
+  CohorteAnswerResponse,
   CohorteCheckResponse,
   CohorteEvent,
   CohorteTicketRequest,
@@ -866,6 +868,8 @@ export const cohorteCheck = () => ipc<CohorteCheckResponse>('cohorte_check');
 export const cohorteTicket = (req: CohorteTicketRequest) => ipc<CohorteTicketResponse>('cohorte_ticket', req);
 /** francois:cohorte:act — runs one action on a ticket; answers once Cohorte has. */
 export const cohorteAct = (req: CohorteActRequest) => ipc<CohorteActResponse>('cohorte_act', req);
+/** francois:cohorte:answer — sends one answer in the user's words; answers once Cohorte has. */
+export const cohorteAnswer = (req: CohorteAnswerRequest) => ipc<CohorteAnswerResponse>('cohorte_answer', req);
 
 /** Subscribe to francois://cohorte/event. */
 export function onCohorteEvent(cb: (e: CohorteEvent) => void): Promise<UnlistenFn> {

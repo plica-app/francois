@@ -1,7 +1,9 @@
 //! The `cohorte` domain (contract/cohorte-tickets.ts): the list of the tickets Cohorte handles,
 //! fed by `cohorte watch --json` alone, one ticket read on demand, and what the user asks of it.
 //! Nothing of Cohorte's is opened or saved.
-//!  * act      — take, pause, resume, stop.
+//!  * act      — the one runner of what moves a ticket; take, pause, resume, stop.
+//!  * answer   — reply, approve, correct, continue, in the user's words.
+//!  * lead_ask — what a waiting lead asks.
 //!  * read     — the one short command for the chosen ticket.
 //!  * detail   — its answer, as the contract's types.
 //!  * flow     — the steps and where the ticket stands.
@@ -15,6 +17,7 @@
 //!  * commands — the Tauri surface and the app wiring.
 
 mod act;
+mod answer;
 mod command;
 mod commands;
 mod detail;
@@ -23,14 +26,17 @@ mod elsewhere;
 mod flow;
 mod folder;
 mod lane;
+mod lead_ask;
 mod problem;
 mod read;
 mod stream;
 #[cfg(test)]
 mod testutil;
 
+pub use answer::CohorteAnswer;
 pub use commands::*;
 pub use detail::*;
+pub use lead_ask::{CohorteLeadAsk, CohorteLeadOption, CohorteLeadQuestion};
 pub use problem::CohorteProblem;
 
 use document::Document;
