@@ -75,6 +75,7 @@ lands outside your tree. Redirect logs outside the repo (`$TMPDIR`) or inside yo
 - Each large domain is a module directory. Its `mod.rs` owns the shared data model; each child owns one concern and its own `#[cfg(test)] mod tests`. Shared fixtures go in `testutil`.
 - Mirror contract shapes with serde exactly. Fallible functions return `Result<T, AppError>` and set the `ErrorCode` where the failure is raised; commands convert with `.into()`.
 - Every child process goes through `process_util` (login-shell PATH). Never a bare `Command::new`.
+- A command that waits on a child process is an `async fn` whose body runs in `ipc::blocking`. `#[tauri::command(async)]` alone runs it on one of the few async workers, and a burst of them holds up every other command.
 - Check the cross-cutting helpers (`fs_util`, `process_util`, `wsl`, `window`, `ids`…) before adding a private copy. No new dependency cycle between domains.
 - Git is the system `git` CLI. The code must work on macOS, Linux and Windows, WSL paths included.
 - Runtime differences live in the `SessionAdapter` overrides and the `ProviderDescriptor` rows, never in a new `match` on `AgentRuntime`.
@@ -107,7 +108,7 @@ lands outside your tree. Redirect logs outside the repo (`$TMPDIR`) or inside yo
 3. On a fix loop: the findings in your dispatch are **self-contained** (`file:line` · concrete fix).
    Read only the files they name — don't re-explore your whole tree. Need the current state of your
    work? Compute it yourself:
-   `<core>/pipeline/scripts/feature-diff.sh --default <default_branch> --patch -- <your surface path>`
+   `node <core>/pipeline/scripts/feature-diff.cjs --default <default_branch> --patch -- <your surface path>`
    — never a bare `git diff`, which hides every file you created (it is untracked until ship), and
    never expect a diff in your dispatch. Fix exactly what's flagged.
 
@@ -147,7 +148,7 @@ with its limit and what would trigger the upgrade — not in a comment, and not 
 
 ## How you work — strict TDD (red → green → refactor)
 
-<!-- SURFACE_TDD_STEP1 is a LEAD-IN paragraph, not a numbered item: it is filled only for a
+<!-- <SURFACE_TDD_STEP1> is a LEAD-IN paragraph, not a numbered item: it is filled only for a
      `uses_design` surface (the design-pull step) and renders as nothing otherwise. As a numbered
      item it left every non-design agent with a blank "1." above the real first step. -->
 
@@ -213,6 +214,10 @@ only acts on mismatches, test failures, remediation ticks, and TODOs; never list
 ## Contract mismatches
 <none, or describe — NEVER edit the contract; report here instead>
 
+## Design files (only if your dispatch's design slot lists links)
+<"all opened" — or, per link you could NOT open: the link · the tool you called (or "no design tool in my
+toolset") · the server's own answer · "screen built from the written brief, not matched to the design">
+
 ## Questions
 <none — or, per decision the spec left open that a person should own: the question, 2–4 options with
 your recommended one FIRST, and its class (reversible · visible · behavior · contract · cost · security ·
@@ -233,6 +238,13 @@ comes back to you as a Remediation item. Never stop and wait.>
 - <a trap you hit that a rule would have prevented: a misleading convention, a tool or environment
   quirk, a pattern of this codebase the spec did not warn about — or "none">
 ```
+
+**A design link that does not open is said first, not last.** When your dispatch's design slot lists links,
+opening them is your first action. No design tool in your toolset, or an error from the server ⇒ the FIRST
+line of your reply is `DESIGN NOT OPENED — <link> — <reason>`, before any other work; you do not try another
+route (a web fetch, another server), you build the behaviour from the spec and the written brief, and the
+handoff's `## Design files` says which screens are not matched to the design. The lead decides what to do
+with that — never report such a screen as built from the frames.
 
 A question is not a blocker: you build your recommendation and say so. Only a contract you believe is
 wrong, or a security choice you cannot make safely, stops your work — report it under Contract

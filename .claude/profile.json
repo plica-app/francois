@@ -142,7 +142,7 @@
     "test": "npm test && cargo test --manifest-path src-tauri/Cargo.toml",
     "test_quiet": "",
     "security": [
-      "P=specs/reports/security-scan.patch; ~/.claude/cohorte/pipeline/scripts/feature-diff.sh --default main --patch > \"$P\" || exit 2; grep '^+' \"$P\" > \"$P.added\"; gitleaks stdin --redact --no-banner < \"$P.added\" && rm -f \"$P\" \"$P.added\""
+      "node ~/.claude/cohorte/pipeline/scripts/secret-scan.cjs gitleaks --default main"
     ],
     "migrate": "",
     "make_migration": "",

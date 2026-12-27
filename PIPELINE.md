@@ -115,7 +115,7 @@ commands:
   test: npm test && cargo test --manifest-path src-tauri/Cargo.toml
   test_quiet: ""
   security:                                   # secrets in the feature diff only; needs gitleaks on PATH
-    - 'P=specs/reports/security-scan.patch; ~/.claude/cohorte/pipeline/scripts/feature-diff.sh --default main --patch > "$P" || exit 2; grep ''^+'' "$P" > "$P.added"; gitleaks stdin --redact --no-banner < "$P.added" && rm -f "$P" "$P.added"'
+    - node ~/.claude/cohorte/pipeline/scripts/secret-scan.cjs gitleaks --default main
   migrate: ""
   make_migration: ""
   migrate_down: ""

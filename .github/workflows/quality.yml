@@ -105,7 +105,7 @@ jobs:
       - name: cohorte doctor
         env:
           COHORTE_NO_VERSION_CHECK: 1
-        run: npx -y @plica/cohorte@1.7.1 install && npx -y @plica/cohorte@1.7.1 doctor
+        run: npx -y @plica/cohorte@1.13.2 install && npx -y @plica/cohorte@1.13.2 doctor
 
   core:
     name: core (clippy · rustfmt)
