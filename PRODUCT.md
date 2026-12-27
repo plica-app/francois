@@ -54,7 +54,7 @@ There are no accounts, roles or permissions inside Francois: it is a single-pers
 
 ### Changes, code and terminal
 - Review a session's changes by file, down to the changed words; stage and commit them.
-- Open several real terminals in the session's folder.
+- Open several real terminals in the session's folder; closing one stops what runs in it and types nothing into it.
 - Browse and edit code, search in files, jump to definitions, see problems; add language support and snippets from the open extension catalogue.
 - See what an agent changed in a file, undo parts of it, and send a selection to a session.
 - Open the session's folder in an external editor.

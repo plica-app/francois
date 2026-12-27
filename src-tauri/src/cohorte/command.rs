@@ -358,7 +358,6 @@ pub(super) fn terminal_program(
         spawn_cwd,
         cwd: root.to_string(),
         env,
-        silent_close: true,
     })
 }
 
@@ -470,7 +469,6 @@ mod tests {
         assert_eq!(program.args, args);
         assert_eq!(program.spawn_cwd, Some(root.path("")));
         assert_eq!(program.cwd, root.path(""));
-        assert!(program.silent_close);
         let env = &program.env;
         assert_eq!(value(env, "CLAUDE_CONFIG_DIR"), Some(&Some("/cfg".into())));
         assert_eq!(value(env, "TERM"), Some(&Some("xterm-256color".into())));

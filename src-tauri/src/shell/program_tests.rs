@@ -65,32 +65,32 @@ mod processes {
     impl Stand {
         /// `sh -c <script>` opened as another domain opens its program.
         fn open(script: &str) -> Stand {
+            let stand = Stand::start(ticket(), &["-c", script]);
+            stand.wait_ready();
+            stand
+        }
+
+        /// `/bin/sh <args>` in a folder of its own, as `owner`'s terminal.
+        fn start(owner: ShellOwner, args: &[&str]) -> Stand {
             let dir = std::env::temp_dir().join(format!("francois-shell-{}", uuid::Uuid::new_v4()));
             std::fs::create_dir_all(&dir).unwrap();
-            let cwd = dir.to_string_lossy().into_owned();
-            let program = Program {
-                exe: "/bin/sh".into(),
-                args: vec!["-c".into(), script.into()],
-                name: "stand-in".into(),
-                spawn_cwd: Some(cwd.clone()),
-                cwd,
-                env: vec![("STAND".into(), Some("set".into())), ("HOME".into(), None)],
-                silent_close: true,
-            };
+            let program = stand_in(&dir, args);
             let reg = Registry::default();
             let (tx, events) = channel();
             let emit = move |event| {
                 let _ = tx.send(event);
             };
-            let id = open_in(&reg, emit, ticket(), program).unwrap();
-            let stand = Stand {
+            let id = open_in(&reg, emit, owner, program).unwrap();
+            Stand {
                 dir,
                 reg,
                 events,
                 id,
-            };
-            eventually(|| stand.dir.join("ready").exists());
-            stand
+            }
+        }
+
+        fn wait_ready(&self) {
+            eventually(|| self.dir.join("ready").exists());
         }
 
         fn read(&self, name: &str) -> String {
@@ -105,6 +105,59 @@ mod processes {
             // SAFETY: signal 0 only tests for existence.
             self.pid()
                 .is_some_and(|pid| unsafe { libc::kill(pid, 0) == 0 })
+        }
+    }
+
+    fn stand_in(dir: &std::path::Path, args: &[&str]) -> Program {
+        let cwd = dir.to_string_lossy().into_owned();
+        Program {
+            exe: "/bin/sh".into(),
+            args: args.iter().map(|arg| arg.to_string()).collect(),
+            name: "stand-in".into(),
+            spawn_cwd: Some(cwd.clone()),
+            cwd,
+            env: vec![
+                ("STAND".into(), Some("set".into())),
+                ("HOME".into(), None),
+                // What an interactive shell would read or write of the developer's.
+                ("ENV".into(), None),
+                ("HISTFILE".into(), Some("/dev/null".into())),
+            ],
+        }
+    }
+
+    fn session_owner() -> ShellOwner {
+        ShellOwner::Session {
+            session_id: "s1".into(),
+        }
+    }
+
+    fn project_owner() -> ShellOwner {
+        ShellOwner::Project {
+            project_id: "p1".into(),
+        }
+    }
+
+    /// The ways a terminal goes away.
+    #[derive(Clone, Copy, Debug)]
+    enum Gone {
+        Dispose,
+        DisposeSession,
+        Restart,
+        Quit,
+    }
+
+    fn take_away(stand: &Stand, how: Gone) {
+        match how {
+            Gone::Dispose => assert!(stand.reg.dispose(&stand.id)),
+            Gone::DisposeSession => assert_eq!(stand.reg.dispose_session("s1"), 1),
+            Gone::Restart => {
+                let next = stand_in(&stand.dir, &["-c", ":"]);
+                let (pty, _reader, mut child) = open_and_spawn(next, 80, 24).unwrap();
+                assert!(stand.reg.restart(&stand.id, pty, fresh_shared()).is_some());
+                let _ = child.wait();
+            }
+            Gone::Quit => stand.reg.kill_all(),
         }
     }
 
@@ -134,6 +187,56 @@ mod processes {
         std::thread::sleep(Duration::from_millis(300));
         // No Enter, no ⌃D: the typed line was never sent.
         assert_eq!(stand.read("got"), "yes");
+    }
+
+    #[test]
+    fn a_session_or_project_terminal_going_away_types_nothing_into_its_program() {
+        let cases = [
+            (session_owner(), Gone::Dispose),
+            (session_owner(), Gone::DisposeSession),
+            (session_owner(), Gone::Restart),
+            (session_owner(), Gone::Quit),
+            (project_owner(), Gone::Dispose),
+            (project_owner(), Gone::Restart),
+            (project_owner(), Gone::Quit),
+        ];
+        // Deaf to the hang-up, so that whatever closing typed would still be recorded.
+        let script = format!("trap '' HUP; {RECORD}");
+        for (owner, how) in cases {
+            for typed in ["yes", ""] {
+                let stand = Stand::start(owner.clone(), &["-c", &script]);
+                stand.wait_ready();
+                if !typed.is_empty() {
+                    assert!(matches!(
+                        stand.reg.write(&stand.id, typed),
+                        WriteOutcome::Ok
+                    ));
+                    eventually(|| stand.read("got") == typed);
+                }
+                take_away(&stand, how);
+                std::thread::sleep(Duration::from_millis(300));
+                assert_eq!(stand.read("got"), typed, "{owner:?} {how:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_hang_up_alone_ends_an_interactive_shell_and_its_foreground_program() {
+        for owner in [session_owner(), project_owner()] {
+            for how in [Gone::Dispose, Gone::Quit] {
+                let stand = Stand::start(owner.clone(), &["-i"]);
+                let line = "echo $$ > pid; \
+                    /bin/sh -c 'echo $$ > program; : > ready; exec cat >/dev/null'\n";
+                assert!(matches!(stand.reg.write(&stand.id, line), WriteOutcome::Ok));
+                stand.wait_ready();
+                let shell = stand.pid().unwrap();
+                let program = Stray(stand.read("program").trim().parse().unwrap());
+                assert_ne!(shell, program.0);
+                assert!(process_exists(shell) && process_exists(program.0));
+                take_away(&stand, how);
+                eventually(|| !process_exists(shell) && !process_exists(program.0));
+            }
+        }
     }
 
     #[test]
