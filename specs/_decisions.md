@@ -131,6 +131,7 @@
 - 2026-12-26 · api · The one open Cohorte epic is also read on demand (`ticket list`, then `run <epic> --status`); rows and lanes stay on `watch` — because the feed has no order, pause or totals · amends 2026-12-23 api · start-pause-or-stop-an-epic-run-from-the-view
 - 2026-12-26 · security · Francois never sends `run --resume` to a Cohorte older than 1.12 — because before it, it also continued every ticket waiting at checkpoint 2 · start-pause-or-stop-an-epic-run-from-the-view
 - 2026-12-26 · ui · A Cohorte epic is never counted, notified or put in Needs you; its tickets are — because the same wait would show twice · start-pause-or-stop-an-epic-run-from-the-view
+- 2026-12-27 · surfaces · Closing a session, project or Cohorte terminal hangs its program up and never types into it — because a waiting program may take an Enter as a yes · close-a-terminal-without-typing-anything-into-it
 
 ## Superseded
 

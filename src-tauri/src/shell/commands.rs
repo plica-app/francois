@@ -45,15 +45,15 @@ struct SpawnedShell {
     child: Box<dyn portable_pty::Child + Send + Sync>,
 }
 
-/// The writer of `master`. `silent`: one whose drop types nothing (see [`Program::silent_close`]);
-/// Windows' own already does not.
-fn writer_of(
+/// The writer of `master`, whose drop types nothing. On Unix it is a plain copy of the descriptor:
+/// the library's own writer types Enter and ⌃D when dropped, which would submit whatever was typed
+/// and not sent. Windows' own types nothing.
+pub(super) fn writer_of(
     master: &(dyn portable_pty::MasterPty + Send),
-    silent: bool,
 ) -> Result<Box<dyn Write + Send>, AppError> {
     let failed = |e: String| pty_error(format!("could not open shell input: {e}"));
     #[cfg(unix)]
-    if silent {
+    {
         let fd = master
             .as_raw_fd()
             .ok_or_else(|| failed("no descriptor".into()))?;
@@ -61,10 +61,9 @@ fn writer_of(
         let fd = unsafe { std::os::fd::BorrowedFd::borrow_raw(fd) }
             .try_clone_to_owned()
             .map_err(|e| failed(e.to_string()))?;
-        return Ok(Box::new(std::fs::File::from(fd)));
+        Ok(Box::new(std::fs::File::from(fd)))
     }
     #[cfg(not(unix))]
-    let _ = silent;
     master.take_writer().map_err(|e| failed(e.to_string()))
 }
 
@@ -96,7 +95,7 @@ fn spawn_shell_child(pair: PtyPair, program: &Program) -> Result<SpawnedShell, A
     drop(pair.slave);
 
     let killer = child.clone_killer();
-    let writer = writer_of(pair.master.as_ref(), program.silent_close)?;
+    let writer = writer_of(pair.master.as_ref())?;
     let reader = pair
         .master
         .try_clone_reader()
@@ -133,7 +132,6 @@ fn shell_program(cwd: &str, runtime: &str, account_config_dir: Option<&str>) -> 
         spawn_cwd, // native only — wsl positions itself via `--cd` (FR-11)
         cwd: cwd.to_string(),
         env,
-        silent_close: false,
     }
 }
 
