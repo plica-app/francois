@@ -132,6 +132,7 @@
 - 2026-12-26 · security · Francois never sends `run --resume` to a Cohorte older than 1.12 — because before it, it also continued every ticket waiting at checkpoint 2 · start-pause-or-stop-an-epic-run-from-the-view
 - 2026-12-26 · ui · A Cohorte epic is never counted, notified or put in Needs you; its tickets are — because the same wait would show twice · start-pause-or-stop-an-epic-run-from-the-view
 - 2026-12-27 · surfaces · Closing a session, project or Cohorte terminal hangs its program up and never types into it — because a waiting program may take an Enter as a yes · close-a-terminal-without-typing-anything-into-it
+- 2026-12-27 · surfaces · Every core terminal takes its writer from `pty_util`, never from `take_writer()`, the account sign-in included — because the library's writer types Enter and ⌃D when dropped · extends 2026-12-27 surfaces · end-an-account-sign-in-without-typing-anything-i
 
 ## Superseded
 

@@ -110,7 +110,7 @@ There are no accounts, roles or permissions inside Francois: it is a single-pers
 
 ### Accounts and usage
 - Use several accounts side by side, with a default per project.
-- Sign in to Claude, ChatGPT (Codex), Google (Gemini) and xAI (Grok), or add a key for another compatible provider.
+- Sign in to Claude, ChatGPT (Codex), Google (Gemini) and xAI (Grok), or add a key for another compatible provider; cancelling a Claude sign-in stops it and types nothing into it.
 - See the plan's usage limits and when they reset.
 
 ### The app itself

@@ -700,7 +700,7 @@ mod testutil {
         let child = pair.slave.spawn_command(cmd).expect("spawn test pty");
         drop(pair.slave);
         let killer = child.clone_killer();
-        let writer = commands::writer_of(pair.master.as_ref()).expect("writer");
+        let writer = crate::pty_util::writer_of(pair.master.as_ref()).expect("writer");
         drop(child); // no reader thread here — tests don't care about output
         (
             PtyHandles {

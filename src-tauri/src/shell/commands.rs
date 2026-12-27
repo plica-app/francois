@@ -7,6 +7,7 @@ use super::{
 };
 use crate::ipc::{err, ok, IpcResult};
 use crate::ipc::{AppError, ErrorCode};
+use crate::pty_util::writer_of;
 use crate::session;
 use portable_pty::{native_pty_system, CommandBuilder, PtyPair, PtySize};
 use std::io::{Read, Write};
@@ -45,28 +46,6 @@ struct SpawnedShell {
     child: Box<dyn portable_pty::Child + Send + Sync>,
 }
 
-/// The writer of `master`, whose drop types nothing. On Unix it is a plain copy of the descriptor:
-/// the library's own writer types Enter and ⌃D when dropped, which would submit whatever was typed
-/// and not sent. Windows' own types nothing.
-pub(super) fn writer_of(
-    master: &(dyn portable_pty::MasterPty + Send),
-) -> Result<Box<dyn Write + Send>, AppError> {
-    let failed = |e: String| pty_error(format!("could not open shell input: {e}"));
-    #[cfg(unix)]
-    {
-        let fd = master
-            .as_raw_fd()
-            .ok_or_else(|| failed("no descriptor".into()))?;
-        // SAFETY: `master` keeps `fd` open for the whole borrow; the clone is our own.
-        let fd = unsafe { std::os::fd::BorrowedFd::borrow_raw(fd) }
-            .try_clone_to_owned()
-            .map_err(|e| failed(e.to_string()))?;
-        Ok(Box::new(std::fs::File::from(fd)))
-    }
-    #[cfg(not(unix))]
-    master.take_writer().map_err(|e| failed(e.to_string()))
-}
-
 /// Build `program`'s command and spawn it on `pair`'s slave side, then take the
 /// master-side writer/reader.
 fn spawn_shell_child(pair: PtyPair, program: &Program) -> Result<SpawnedShell, AppError> {
@@ -95,7 +74,8 @@ fn spawn_shell_child(pair: PtyPair, program: &Program) -> Result<SpawnedShell, A
     drop(pair.slave);
 
     let killer = child.clone_killer();
-    let writer = writer_of(pair.master.as_ref())?;
+    let writer = writer_of(pair.master.as_ref())
+        .map_err(|e| pty_error(format!("could not open shell input: {e}")))?;
     let reader = pair
         .master
         .try_clone_reader()
