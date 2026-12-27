@@ -97,15 +97,6 @@ pub fn spawn_login(
     label: Option<String>,
     existing: bool,
 ) -> Result<LoginSpawn, AppError> {
-    let pair = native_pty_system()
-        .openpty(PtySize {
-            rows: LOGIN_ROWS,
-            cols: LOGIN_COLS,
-            pixel_width: 0,
-            pixel_height: 0,
-        })
-        .map_err(|e| AppError::new(ErrorCode::PtyError, format!("could not open a pty: {e}")))?;
-
     let mut cmd = CommandBuilder::new("claude");
     if existing {
         cmd.args(["auth", "login"]);
@@ -124,6 +115,26 @@ pub fn spawn_login(
         cmd.cwd(home);
     }
 
+    open_login(cmd, account_id, config_dir, label, existing)
+}
+
+/// Open the login PTY, spawn `cmd` on it and hand back both halves of the login.
+fn open_login(
+    cmd: CommandBuilder,
+    account_id: &str,
+    config_dir: Option<&str>,
+    label: Option<String>,
+    existing: bool,
+) -> Result<LoginSpawn, AppError> {
+    let pair = native_pty_system()
+        .openpty(PtySize {
+            rows: LOGIN_ROWS,
+            cols: LOGIN_COLS,
+            pixel_width: 0,
+            pixel_height: 0,
+        })
+        .map_err(|e| AppError::new(ErrorCode::PtyError, format!("could not open a pty: {e}")))?;
+
     let child = pair.slave.spawn_command(cmd).map_err(|e| {
         AppError::new(
             ErrorCode::SpawnFailed,
@@ -133,7 +144,7 @@ pub fn spawn_login(
     drop(pair.slave);
 
     let killer = child.clone_killer();
-    let writer = pair.master.take_writer().map_err(|e| {
+    let writer = crate::pty_util::writer_of(pair.master.as_ref()).map_err(|e| {
         AppError::new(
             ErrorCode::PtyError,
             format!("could not open login input: {e}"),
@@ -567,10 +578,15 @@ pub fn cancel_login_for_account(inner: &mut AccountInner, account_id: &str) {
         .map(|l| l.account_id == account_id)
         .unwrap_or(false);
     if targeted {
-        if let Some(mut handle) = inner.login.take() {
-            handle.settled.store(true, Ordering::SeqCst);
-            discard(&mut handle);
-        }
+        abandon_login(inner);
+    }
+}
+
+/// Take the in-flight login out of the state, mark it settled and discard it.
+fn abandon_login(inner: &mut AccountInner) {
+    if let Some(mut handle) = inner.login.take() {
+        handle.settled.store(true, Ordering::SeqCst);
+        discard(&mut handle);
     }
 }
 
@@ -584,11 +600,13 @@ pub fn cancel_all_logins(app: &AppHandle) {
     let Ok(mut inner) = state.0.lock() else {
         return;
     };
-    if let Some(mut handle) = inner.login.take() {
-        handle.settled.store(true, Ordering::SeqCst);
-        discard(&mut handle);
-    }
+    abandon_login(&mut inner);
 }
+
+// Unix-only: a ConPTY waits for its terminal to answer before the program runs.
+#[cfg(all(test, unix))]
+#[path = "login_process_tests.rs"]
+mod process_tests;
 
 #[cfg(test)]
 mod tests {
