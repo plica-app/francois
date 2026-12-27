@@ -13,7 +13,7 @@ packaging/npm/vendor/
 Thumbs.db
 .serena/
 
-# feature worktree slots (scripts/new-feature.sh)
+# feature worktree slots (scripts/new-feature.cjs)
 .worktrees/
 
 # local review/smoke reports (Cohorte pipeline) — never committed

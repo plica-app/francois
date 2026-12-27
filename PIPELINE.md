@@ -38,7 +38,7 @@ surfaces:
     path: src
     label: frontend (React 18 + Vite + TypeScript)
     agent: frontend
-    tools: [Read, Write, Edit, Bash, Grep, Glob, mcp__serena, mcp__figma__create_session, mcp__figma__get_design_context, mcp__figma__get_screenshot, mcp__figma__get_metadata, mcp__figma__get_variable_defs]
+    tools: [Read, Write, Edit, Bash, PowerShell, Grep, Glob, mcp__serena, mcp__figma__create_session, mcp__figma__get_design_context, mcp__figma__get_screenshot, mcp__figma__get_metadata, mcp__figma__get_variable_defs]
     model: sonnet
     test_cmd: npm test
     test_quiet_cmd: ""
@@ -53,7 +53,7 @@ surfaces:
     owns_also: [scripts/quality, examples/extensions]   # Rust-shape ratchets; manifests loaded as cargo test fixtures
     label: core (Rust / Tauri 2)
     agent: core
-    tools: [Read, Write, Edit, Bash, Grep, Glob, mcp__serena]
+    tools: [Read, Write, Edit, Bash, PowerShell, Grep, Glob, mcp__serena]
     model: sonnet
     test_cmd: cargo test --manifest-path src-tauri/Cargo.toml
     test_quiet_cmd: ""
@@ -68,7 +68,7 @@ surfaces:
     owns_also: [scripts/release]
     label: packaging (npm package + release scripts)
     agent: packaging
-    tools: [Read, Write, Edit, Bash, Grep, Glob, mcp__serena]
+    tools: [Read, Write, Edit, Bash, PowerShell, Grep, Glob, mcp__serena]
     model: sonnet
     test_cmd: npx vitest run packaging scripts/release
     test_quiet_cmd: ""
