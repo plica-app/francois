@@ -1,5 +1,5 @@
 {
   "pipeline": "cohorte",
-  "core_version": "1.13.2",
+  "core_version": "1.14.0",
   "install": "npm i -g @plica/cohorte && cohorte install"
 }

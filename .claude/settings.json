@@ -82,11 +82,14 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash|Task|Agent",
+        "matcher": "Bash|PowerShell|Monitor|Task|Agent",
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/cohorte-gate.py\"",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/cohorte-gate.cjs"
+            ],
             "onFailure": "block"
           }
         ]
@@ -96,7 +99,10 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/cohorte-gate.py\"",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/cohorte-gate.cjs"
+            ],
             "onFailure": "block"
           }
         ]
