@@ -43,3 +43,4 @@ reports/
 specs/journal/
 .claude/product-updates.md
 specs/_product-updates.md
+.claude/settings.local.json
