@@ -10,12 +10,15 @@ import type { PanelTab } from '../../app/appShell';
 import { agentsKill, sessionClearAttachments, sessionCompact, skillsRun } from '../../lib/api';
 import { canOpenShellPane, paneCount, shellPaneEligibleProjects } from '../../lib/layoutStore';
 import { useNotificationsStore } from '../../lib/notificationsStore';
+import { NOTIFY_CLASS_LABEL } from '../../../contract/notifications';
 import { pendingOrchestratorIds, sessionNeedsYou } from '../../lib/orchestrator-attention';
 import { useOrchestratorStore } from '../../lib/orchestratorStore';
 import { permissionRulesCapability, sessionCapability, sessionIsRetired } from '../../lib/runtimeCapability';
 import { filterSessionsInProject } from '../../lib/session-scope';
 import { resolveDensity, useDensityStore } from '../../lib/densityStore';
 import { useStore } from '../../lib/store';
+import { cohorteInView } from '../../lib/cohorte-talks';
+import { openNewTicket, useCohorteStore } from '../../lib/cohorteStore';
 import { listScope, useJiraStore } from '../../lib/jiraStore';
 import { pickUpCountLabel, rosterTicketMode } from '../jira/ticket-roster';
 import { requestTicketTask } from '../jira/ticket-task-request';
@@ -330,6 +333,22 @@ export function registerBuiltinCommands(): void {
       const st = useStore.getState();
       st.setFocusedPane('main');
       st.setMainTab(st.mainTab === 'cohorte' ? 'session' : 'cohorte');
+      requestBodyFocusOnClose(); // FR-16 exception: don't restore into a now-hidden pane
+    },
+  });
+
+  // write-a-new-ticket FR-5 — only where some project in view uses Cohorte, like the button.
+  registerPaletteCommand({
+    id: 'cohorte-new-ticket',
+    glyph: '◇',
+    name: 'Cohorte: New ticket',
+    hint: () => 'describe an idea or a bug',
+    enabled: () => cohorteInView(useCohorteStore.getState().snapshot, useStore.getState().activeProjectId),
+    run: () => {
+      const st = useStore.getState();
+      st.setFocusedPane('main');
+      st.setMainTab('cohorte');
+      openNewTicket();
       requestBodyFocusOnClose(); // FR-16 exception: don't restore into a now-hidden pane
     },
   });
@@ -724,7 +743,7 @@ export function registerBuiltinCommands(): void {
   registerPaletteCommand({
     id: 'toggle-notify-attention',
     glyph: '◈',
-    name: 'Notifications: approvals & questions',
+    name: `Notifications: ${NOTIFY_CLASS_LABEL.attention}`,
     hint: () => (useNotificationsStore.getState().enabled.attention ? 'on' : 'off'),
     run: () => {
       const st = useNotificationsStore.getState();

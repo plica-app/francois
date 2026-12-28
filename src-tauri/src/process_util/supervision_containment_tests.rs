@@ -76,7 +76,8 @@ fn a_pty_child_is_contained_and_still_answers() {
 #[test]
 fn every_pty_launch_of_an_agent_is_contained() {
     // The person's own terminal (SHELL tab): what runs there is theirs, and a Hameau started
-    // there must be able to offer missions (SECURITY.md, accepted risk).
+    // there must be able to offer missions (SECURITY.md, accepted risk). A Cohorte ticket's
+    // terminal opens there too, in no job: a drive it detaches must outlive it (SECURITY.md, R6).
     const OUTSIDE: [&str; 1] = ["shell/commands.rs"];
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut offenders = Vec::new();

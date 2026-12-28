@@ -131,7 +131,29 @@ import type {
     WorkflowScript,
 } from '../../contract/workflow-details';
 import { demoInvoke, demoListen } from '../demo/demo';
-import type { CohorteEvent, CohorteTicketsResponse } from '../../contract/cohorte-tickets';
+import type {
+  CohorteActRequest,
+  CohorteActResponse,
+  CohorteAnswerRequest,
+  CohorteAnswerResponse,
+  CohorteCheckResponse,
+  CohorteDecideRequest,
+  CohorteEpicActRequest,
+  CohorteEpicActResponse,
+  CohorteEpicRequest,
+  CohorteEpicResponse,
+  CohorteDecideResponse,
+  CohorteDropTalkRequest,
+  CohorteDropTalkResponse,
+  CohorteEvent,
+  CohorteReplyTalkRequest,
+  CohorteReplyTalkResponse,
+  CohorteStartTalkRequest,
+  CohorteStartTalkResponse,
+  CohorteTicketRequest,
+  CohorteTicketResponse,
+  CohorteTicketsResponse,
+} from '../../contract/cohorte-tickets';
 // pi-turn-controls §5: session_submit / session_clear_queue payload types.
 import type { AgentEvent, AgentTranscript } from '../../contract/agent-tab';
 import type { DndState } from '../../contract/audio-cues';
@@ -873,6 +895,29 @@ export function onJiraEvent(cb: (e: JiraEvent) => void): Promise<UnlistenFn> {
 
 /** The last known state; the core spawns nothing for it. */
 export const cohorteTickets = () => ipc<CohorteTicketsResponse>('cohorte_tickets');
+/** francois:cohorte:check — the screen opened, or *Look again*. */
+export const cohorteCheck = () => ipc<CohorteCheckResponse>('cohorte_check');
+
+/** francois:cohorte:ticket — reads one ticket now. */
+export const cohorteTicket = (req: CohorteTicketRequest) => ipc<CohorteTicketResponse>('cohorte_ticket', req);
+/** francois:cohorte:act — runs one action on a ticket; answers once Cohorte has. */
+export const cohorteAct = (req: CohorteActRequest) => ipc<CohorteActResponse>('cohorte_act', req);
+/** francois:cohorte:epic — reads one epic and its run now. */
+export const cohorteEpic = (req: CohorteEpicRequest) => ipc<CohorteEpicResponse>('cohorte_epic', req);
+/** francois:cohorte:epicAct — resolves when Cohorte has answered. */
+export const cohorteEpicAct = (req: CohorteEpicActRequest) => ipc<CohorteEpicActResponse>('cohorte_epic_act', req);
+/** francois:cohorte:answer — sends one answer in the user's words; answers once Cohorte has. */
+export const cohorteAnswer = (req: CohorteAnswerRequest) => ipc<CohorteAnswerResponse>('cohorte_answer', req);
+
+/** francois:cohorte:decide — opens the ticket's terminal on a decision. Decides nothing. */
+export const cohorteDecide = (req: CohorteDecideRequest) => ipc<CohorteDecideResponse>('cohorte_decide', req);
+
+/** francois:cohorte:startTalk — sends a need to the product owner. */
+export const cohorteStartTalk = (req: CohorteStartTalkRequest) => ipc<CohorteStartTalkResponse>('cohorte_start_talk', req);
+/** francois:cohorte:replyTalk — one reply to a conversation. */
+export const cohorteReplyTalk = (req: CohorteReplyTalkRequest) => ipc<CohorteReplyTalkResponse>('cohorte_reply_talk', req);
+/** francois:cohorte:dropTalk — drops a conversation. */
+export const cohorteDropTalk = (req: CohorteDropTalkRequest) => ipc<CohorteDropTalkResponse>('cohorte_drop_talk', req);
 
 /** Subscribe to francois://cohorte/event. */
 export function onCohorteEvent(cb: (e: CohorteEvent) => void): Promise<UnlistenFn> {

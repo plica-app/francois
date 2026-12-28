@@ -5,7 +5,7 @@ import '@xterm/xterm/css/xterm.css';
 import type { SessionId } from '../../../contract/common';
 import type { ShellEnsureData, ShellId, ShellOwner } from '../../../contract/shell-terminal';
 import { onShellEvent, shellEnsure, shellResize, shellRestart, shellWrite } from '../../lib/api';
-import { controlCharFor, shellShortcutFor } from './shell';
+import { controlCharFor, isPaletteChord, shellShortcutFor } from './shell';
 import { dispatchShellShortcut } from './shellActions';
 import { useShellStore } from '../../lib/shellStore';
 import { buildTheme } from './xterm-theme';
@@ -207,7 +207,7 @@ export default function ShellTerminal({ owner, shellId, visible, canFocus = true
       if (!canFocusRef.current) return false;
       // ⌘K / Ctrl+K carve-out: don't forward, don't stopPropagation → bubbles
       // to app-shell's global handler (command palette). shell-terminal FR-20.
-      if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) return false;
+      if (isPaletteChord(e)) return false;
       // unbound-panes FR-6: ⌘T/⌘W/⌃⇥/⌃⇧⇥ are no-ops on a project-owned shell
       // pane — it has no chip strip to act on, and it keeps their single
       // meaning (the SESSION tab's strip) rather than growing a carve-out here.

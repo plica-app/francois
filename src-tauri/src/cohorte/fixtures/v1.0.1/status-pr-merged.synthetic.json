@@ -1,0 +1,21 @@
+{
+  "schema": "cohorte.autopilot-status/1",
+  "ticket": { "id": "old-one", "title": "Old one", "type": "feature", "status": "done", "size": "S" },
+  "feature": {
+    "id": "old-one",
+    "ticketId": "old-one",
+    "title": "Old one",
+    "branch": "feature/old-one",
+    "worktree": "/sandbox/app-old-one",
+    "phase": "done",
+    "checkpoint": null,
+    "stages": [],
+    "rounds": 0,
+    "decisions": [],
+    "pr": { "number": 7, "url": "https://example.invalid/pull/7", "state": "MERGED", "checks": "passing" },
+    "plan": null,
+    "costUsd": 1.25
+  },
+  "waiting": [],
+  "rest": null
+}

@@ -23,6 +23,26 @@ fn native_child_fixture() {
             assert!(child.try_wait().unwrap().is_none());
         }
         "sleep" => std::thread::sleep(Duration::from_secs(5)),
+        "long-sleep" => std::thread::sleep(Duration::from_secs(60)),
+        // Says it ran, naming a child of its own, then stays.
+        "tree" => {
+            let mut child = crate::process_util::spawn(std::env::current_exe().unwrap())
+                .args([
+                    "--ignored",
+                    "--exact",
+                    "process_util::supervision::tests::native_child_fixture",
+                ])
+                .env("FRANCOIS_NATIVE_TEST_MODE", "long-sleep")
+                .start()
+                .unwrap();
+            // Deliberately left running: the test's job is what must end it.
+            assert!(child.try_wait().unwrap().is_none());
+            let marker = std::path::PathBuf::from(std::env::var("FRANCOIS_NATIVE_MARKER").unwrap());
+            let draft = marker.with_extension("draft");
+            std::fs::write(&draft, child.id().to_string()).unwrap();
+            std::fs::rename(draft, marker).unwrap();
+            std::thread::sleep(Duration::from_secs(60));
+        }
         "eof" => {
             #[cfg(windows)]
             {
@@ -66,6 +86,54 @@ fn fixture(mode: &str) -> OwnedChild {
         .env("FRANCOIS_NATIVE_TEST_MODE", mode)
         .start_owned()
         .unwrap()
+}
+#[cfg(windows)]
+#[test]
+fn a_child_runs_nothing_before_it_is_resumed_in_its_job() {
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use windows_sys::Win32::Foundation::{WAIT_OBJECT_0, WAIT_TIMEOUT};
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE,
+    };
+
+    let marker = std::env::temp_dir().join(format!("francois-job-{}", uuid::Uuid::new_v4()));
+    let mut builder = crate::process_util::spawn(std::env::current_exe().unwrap())
+        .args([
+            "--ignored",
+            "--exact",
+            "process_util::supervision::tests::native_child_fixture",
+        ])
+        .env("FRANCOIS_NATIVE_TEST_MODE", "tree")
+        .env("FRANCOIS_NATIVE_MARKER", &marker);
+    let (mut child, job) = windows::spawn_suspended(&mut builder.cmd).unwrap();
+    std::thread::sleep(Duration::from_secs(2));
+    assert!(!marker.exists(), "it ran while suspended");
+
+    windows::resume(&child).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !marker.exists() {
+        assert!(Instant::now() < deadline, "it never ran once resumed");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let pid = std::fs::read_to_string(&marker).unwrap().parse().unwrap();
+    std::fs::remove_file(&marker).unwrap();
+    // SAFETY: a plain call; the handle, checked non-null, is owned by nothing else.
+    let grandchild = unsafe {
+        let handle = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
+        assert!(!handle.is_null(), "{}", io::Error::last_os_error());
+        OwnedHandle::from_raw_handle(handle)
+    };
+    // SAFETY: the handle is open.
+    let wait = |ms| unsafe { WaitForSingleObject(grandchild.as_raw_handle(), ms) };
+    assert_eq!(wait(0), WAIT_TIMEOUT);
+
+    job.terminate().unwrap();
+    child.wait().unwrap();
+    assert_eq!(
+        wait(10_000),
+        WAIT_OBJECT_0,
+        "the child's own child survived"
+    );
 }
 #[test]
 fn leader_exit_does_not_leave_stderr_descendant_blocking_cleanup() {

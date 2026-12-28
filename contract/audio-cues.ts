@@ -55,7 +55,7 @@ export type MutedChannel = NotifyClass | 'sound';
 
 /** Chip-title phrase per channel — enumerated so the chip is never a mystery. */
 export const MUTED_CHANNEL_LABEL: Record<MutedChannel, string> = {
-  attention: 'approvals & questions notifications',
+  attention: 'approvals, questions & tickets notifications',
   turnDone: 'turn finished notifications',
   sound: 'audio cues',
 };

@@ -44,7 +44,7 @@ describe('initShellEvents (FR-14)', () => {
     shellStore.initShellEvents();
     seedShell('s1', 'sh1');
     appStore.useStore.setState({ mainTab: 'shell', activeSessionId: 's2' });
-    shellHandler?.({ payload: { type: 'shell.data', shellId: 'sh1', owner: { kind: 'session', sessionId: 's1' }, data: 'hi' } });
+    shellHandler?.({ payload: { type: 'shell.data', shellId: 'sh1', owner: { kind: 'session', sessionId: 's1' }, data: 'hi', end: 2 } });
     expect(shellStore.useShellStore.getState().unread.sh1).toBe(true);
   });
 
@@ -52,7 +52,7 @@ describe('initShellEvents (FR-14)', () => {
     shellStore.initShellEvents();
     seedShell('s1', 'sh1');
     appStore.useStore.setState({ mainTab: 'session', activeSessionId: 's1' });
-    shellHandler?.({ payload: { type: 'shell.data', shellId: 'sh1', owner: { kind: 'session', sessionId: 's1' }, data: 'hi' } });
+    shellHandler?.({ payload: { type: 'shell.data', shellId: 'sh1', owner: { kind: 'session', sessionId: 's1' }, data: 'hi', end: 2 } });
     expect(shellStore.useShellStore.getState().unread.sh1).toBe(true);
   });
 
@@ -64,7 +64,7 @@ describe('initShellEvents (FR-14)', () => {
     ]);
     shellStore.useShellStore.getState().setActiveShellId('s1', 'sh2');
     appStore.useStore.setState({ mainTab: 'shell', activeSessionId: 's1' });
-    shellHandler?.({ payload: { type: 'shell.data', shellId: 'sh1', owner: { kind: 'session', sessionId: 's1' }, data: 'hi' } });
+    shellHandler?.({ payload: { type: 'shell.data', shellId: 'sh1', owner: { kind: 'session', sessionId: 's1' }, data: 'hi', end: 2 } });
     expect(shellStore.useShellStore.getState().unread.sh1).toBe(true);
     expect(shellStore.useShellStore.getState().unread.sh2).toBeUndefined();
   });
@@ -74,7 +74,7 @@ describe('initShellEvents (FR-14)', () => {
     seedShell('s1', 'sh1');
     shellStore.useShellStore.getState().setActiveShellId('s1', 'sh1');
     appStore.useStore.setState({ mainTab: 'shell', activeSessionId: 's1' });
-    shellHandler?.({ payload: { type: 'shell.data', shellId: 'sh1', owner: { kind: 'session', sessionId: 's1' }, data: 'hi' } });
+    shellHandler?.({ payload: { type: 'shell.data', shellId: 'sh1', owner: { kind: 'session', sessionId: 's1' }, data: 'hi', end: 2 } });
     expect(shellStore.useShellStore.getState().unread.sh1).toBeUndefined();
   });
 

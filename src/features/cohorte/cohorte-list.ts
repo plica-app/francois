@@ -1,16 +1,21 @@
 // Pure helpers for the Cohorte screen and its app-bar count. One function derives both the
 // rows and the count, so they cannot disagree (FR-9). The order inside a lane is the core's.
+// What one ticket row says by itself is in lib/cohorte-rows, shared with the sessions list.
 
 import {
   COHORTE_LANES,
   type CohorteAsk,
+  type CohorteCheckpoint,
+  type CohorteEpicRow,
   type CohorteLane,
+  type CohorteProblem,
   type CohorteSnapshot,
   type CohorteTicketRow,
 } from '../../../contract/cohorte-tickets';
 import type { ProjectId } from '../../../contract/common';
 import { formatRelativeTime } from '../../../contract/fleet-board';
-import type { StateKind } from '../../ui/state-kind';
+import { epicsInScope, rowsInScope, type CohorteRowItem } from '../../lib/cohorte-rows';
+import { abbreviate } from '../../lib/path';
 
 export const LANE_LABELS: Record<CohorteLane, string> = {
   needsYou: 'Needs you',
@@ -25,47 +30,67 @@ const ASK_LABELS: Record<CohorteAsk, string> = {
   validate: 'To validate',
   checkpoint: 'Checkpoint',
   question: 'Question',
+  permission: 'Permission',
   lead: 'Lead waits for your reply',
   failed: 'Failed',
+  lost: 'Lost · nobody is driving it',
 };
 
-/** `unreadable`: nothing to list and every project in view failed, so "no ticket" would be a lie. */
-export type CohorteStatus = 'loading' | 'list' | 'empty' | 'unreadable';
+/** `noCohorte`: no project in view uses Cohorte. `problems`: nothing to list, and a known reason. */
+export type CohorteStatus = 'loading' | 'list' | 'noCohorte' | 'problems' | 'empty';
+
+export interface CohorteProjectProblem {
+  projectId: ProjectId;
+  problem: CohorteProblem;
+}
 
 export interface CohorteList {
   status: CohorteStatus;
-  groups: { lane: CohorteLane; rows: CohorteTicketRow[] }[];
-  unavailable: ProjectId[];
+  /** Epics first in their lane; an epic is never in *Needs you*. */
+  groups: { lane: CohorteLane; epics: CohorteEpicRow[]; rows: CohorteRowItem[] }[];
+  problems: CohorteProjectProblem[];
   waiting: number;
   running: number;
 }
 
 /** `activeProjectId === null` is every project (FR-10). */
 export function cohorteList(snapshot: CohorteSnapshot | null, activeProjectId: ProjectId | null): CohorteList {
-  if (!snapshot) return { status: 'loading', groups: [], unavailable: [], waiting: 0, running: 0 };
+  // Unplanned: `projects` says nothing yet, so it is still the first read.
+  if (!snapshot?.planned) return { status: 'loading', groups: [], problems: [], waiting: 0, running: 0 };
   const inScope = (id: ProjectId) => activeProjectId === null || id === activeProjectId;
   const projects = snapshot.projects.filter((p) => inScope(p.projectId));
-  const unavailable = projects.filter((p) => p.read === 'unavailable').map((p) => p.projectId);
-  const tickets = snapshot.tickets.filter((t) => inScope(t.projectId) && !unavailable.includes(t.projectId));
-  const groups = COHORTE_LANES.map((lane) => ({ lane, rows: tickets.filter((t) => t.lane === lane) })).filter((g) => g.rows.length > 0);
+  const problems = projects.flatMap(({ projectId, read, problem }): CohorteProjectProblem[] => {
+    if (problem) return [{ projectId, problem }];
+    return read === 'unavailable' ? [{ projectId, problem: { kind: 'unreadable' } }] : [];
+  });
+  const rows = rowsInScope(snapshot, activeProjectId);
+  const epics = epicsInScope(snapshot, activeProjectId);
+  const groups = COHORTE_LANES.map((lane) => ({
+    lane,
+    epics: epics.filter((e) => e.lane === lane),
+    rows: rows.filter((r) => r.lane === lane),
+  })).filter((g) => g.rows.length + g.epics.length > 0);
 
+  // FR-8: a known problem comes before the loader.
   let status: CohorteStatus = 'empty';
-  if (tickets.length > 0) status = 'list';
+  if (rows.length + epics.length > 0) status = 'list';
+  else if (problems.length > 0) status = 'problems';
+  else if (projects.length === 0) status = 'noCohorte';
   else if (projects.some((p) => p.read === 'loading')) status = 'loading';
-  else if (projects.length > 0 && unavailable.length === projects.length) status = 'unreadable';
 
-  const count = (lane: CohorteLane) => tickets.filter((t) => t.lane === lane).length;
-  return { status, groups, unavailable, waiting: count('needsYou'), running: count('running') };
+  const count = (lane: CohorteLane) => rows.filter((r) => r.lane === lane).length;
+  return { status, groups, problems, waiting: count('needsYou'), running: count('running') };
 }
 
 export function waitingLabel(waiting: number): string {
   return `${waiting} wait${waiting === 1 ? 's' : ''} for you`;
 }
 
-/** The header's second line (frames 85 / 88): the project's folder, or the all-projects count. */
-export function headerScope(rootPath: string | null, projectCount: number): string {
-  if (rootPath === null) return `All projects · ${projectCount} with a pipeline`;
-  return rootPath.replace(/^\/(Users|home)\/[^/]+/, '~');
+/** The header's second line (frames 85 / 88): the project's folder, or the all-projects count.
+    `projectCount` is `null` while unknown: no count then. */
+export function headerScope(rootPath: string | null, projectCount: number | null, home: string): string | null {
+  if (rootPath !== null) return abbreviate(rootPath, home);
+  return projectCount === null ? null : `All projects · ${projectCount} with a pipeline`;
 }
 
 /** The badge's text; `null` hides it (FR-9). */
@@ -78,41 +103,36 @@ export function badgeTitle(waiting: number): string {
   return `${waiting} Cohorte ticket${waiting === 1 ? '' : 's'} waiting on you`;
 }
 
-/** The coloured words of a row's second line: what is asked, the PR, else Cohorte's own word. */
-export function askLabel(row: CohorteTicketRow): string {
+/** Checkpoints 1 and 3 always ask the same thing, so their words are fixed (FR-4). */
+const FIXED_CHECKPOINTS: Partial<Record<CohorteCheckpoint, string>> = {
+  1: 'Checkpoint 1 · the plan is ready',
+  3: 'Checkpoint 3 · ready to ship',
+};
+
+const fixedCheckpoint = (row: CohorteTicketRow): string | undefined =>
+  row.checkpoint === undefined ? undefined : FIXED_CHECKPOINTS[row.checkpoint];
+
+/** The coloured words of a row's second line: what is asked, the PR, else Cohorte's own word
+    unless it only repeats the group's name (FR-6). `null` draws nothing. */
+export function askLabel(row: CohorteTicketRow): string | null {
+  if (row.ask === 'checkpoint') {
+    return fixedCheckpoint(row) ?? (row.checkpoint === 2 ? 'Checkpoint 2' : ASK_LABELS.checkpoint);
+  }
   if (row.ask) return ASK_LABELS[row.ask];
   if (row.lane === 'readyToMerge' && row.pr !== undefined) return `PR #${row.pr}`;
-  return row.state;
+  const state = row.state.trim();
+  return state === '' || state.toLowerCase() === LANE_LABELS[row.lane].toLowerCase() ? null : row.state;
 }
 
-export type CohorteTone = 'attention' | 'danger' | 'running' | 'success' | 'neutral';
-
-export function rowTone(row: CohorteTicketRow): CohorteTone {
-  if (row.ask === 'failed') return 'danger';
-  if (row.lane === 'needsYou') return 'attention';
-  if (row.lane === 'readyToMerge') return 'success';
-  return row.lane === 'running' ? 'running' : 'neutral';
+/** What is drawn after the ask. Nothing where the words are fixed: it would repeat them. */
+export function rowDetail(row: CohorteTicketRow): string | null {
+  if (row.lane !== 'needsYou' || fixedCheckpoint(row) !== undefined) return null;
+  return row.detail || null;
 }
 
-const ASK_KINDS: Record<CohorteAsk, StateKind> = {
-  validate: 'pending',
-  checkpoint: 'approval',
-  question: 'question',
-  lead: 'question',
-  failed: 'failed',
-};
-
-const LANE_KINDS: Record<CohorteLane, StateKind> = {
-  needsYou: 'approval',
-  running: 'running',
-  readyToMerge: 'done',
-  backlog: 'pending',
-  done: 'done',
-  unknown: 'idle',
-};
-
-export function rowStateKind(row: CohorteTicketRow): StateKind {
-  return row.ask ? ASK_KINDS[row.ask] : LANE_KINDS[row.lane];
+/** The reason behind fixed words, which the line does not draw. */
+export function askTooltip(row: CohorteTicketRow): string | undefined {
+  return fixedCheckpoint(row) === undefined ? undefined : row.detail;
 }
 
 /** The row's right-hand figure: how long it has waited, when Cohorte says. */

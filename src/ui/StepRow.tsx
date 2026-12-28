@@ -1,7 +1,8 @@
 // FRAN-51 (Figma T1, outcomes 377:40639) — a step of the calm transcript that is not a tool
 // call: what you decided (`Allowed once`, `Answered`). Same row as a tool step — dot · verb ·
 // target … figure — drawn from the same tokens. What still waits on you is ui/AskReminder, and
-// it is answered in the approval zone (PLIC-31): nothing here grants.
+// it is answered in the approval zone (PLIC-31): nothing here grants. <AttentionBlock> frames what a
+// Cohorte ticket or conversation asks: the person's own words, never a grant.
 //
 //   <StepThread>                 the 1px spine
 //     <StepRow … />              one line
@@ -46,4 +47,26 @@ export function StepRow({ verb, tone = 'settled', prose = false, title, figure, 
 /** What hangs under a row, clear of the spine. */
 export function StepIndent({ children }: { children: ReactNode }): JSX.Element {
   return <div className="step-indent">{children}</div>;
+}
+
+export interface AttentionBlockProps {
+  /** Names the group for a screen reader. */
+  label: string;
+  /** The answer is on the wire: the block dims. */
+  inFlight?: boolean;
+  className?: string;
+  children: ReactNode;
+}
+
+export function AttentionBlock({ label, inFlight = false, className, children }: AttentionBlockProps): JSX.Element {
+  const parts = ['attention-block'];
+  if (inFlight) parts.push('attention-block--inflight');
+  if (className) parts.push(className);
+  return (
+    <StepIndent>
+      <div role="group" aria-label={label} className={parts.join(' ')}>
+        {children}
+      </div>
+    </StepIndent>
+  );
 }

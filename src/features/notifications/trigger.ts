@@ -5,6 +5,7 @@
 // two shipped divergences from notifications.md §5: `isBusyStatus(previous)`
 // (not `previous === 'running'`) and the settle-out-of-park/starting cases.
 
+import type { CohorteSnapshot } from '../../../contract/cohorte-tickets';
 import type { BlockId, SessionEvent, SessionId, SessionStatus } from '../../../contract/common';
 import { isBusyStatus } from '../../../contract/fleet-board';
 import type { NotifyTrigger } from '../../../contract/notifications';
@@ -12,6 +13,8 @@ import { isSettleStatus } from '../../../contract/notifications';
 import type { OrchestratorEvent } from '../../../contract/orchestrator';
 import { spawnPlanLabel } from '../../lib/orchestrator-attention';
 import { subscribeSessionEvents } from '../../lib/session-events';
+import { deriveTicketTriggers, type TicketDeriveState } from './ticket-trigger';
+import { deriveTalkTriggers, type TalkDeriveState } from './talk-trigger';
 
 export interface DeriveState {
   lastStatus: Map<SessionId, SessionStatus>;
@@ -96,6 +99,8 @@ export function derivePlanTrigger(e: OrchestratorEvent, state: PlanDeriveState):
 
 const deriveState: DeriveState = { lastStatus: new Map(), seenAsks: new Set() };
 const planState: PlanDeriveState = { lastRequest: new Map(), notified: new Map() };
+const ticketState: TicketDeriveState = new Map();
+const talkState: TalkDeriveState = new Map();
 const sinks: Array<(t: NotifyTrigger) => void> = [];
 let subscribed = false;
 
@@ -121,6 +126,15 @@ function handleSessionEvent(e: SessionEvent): void {
  */
 export function consumeOrchestratorEvent(e: OrchestratorEvent): void {
   dispatch(derivePlanTrigger(e, planState));
+}
+
+/**
+ * notify-me-when-a-cohorte-ticket-starts-waiting-f: the trigger source's third input. Called by
+ * the app's one subscription to the cohorte store (src/app/cohorte-notifications.ts).
+ */
+export function consumeCohorteSnapshot(snapshot: CohorteSnapshot): void {
+  for (const trigger of deriveTicketTriggers(snapshot, ticketState)) dispatch(trigger);
+  for (const trigger of deriveTalkTriggers(snapshot, talkState)) dispatch(trigger);
 }
 
 /** The orchestrator left the session list: drop what was remembered for it. */

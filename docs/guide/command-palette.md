@@ -77,7 +77,7 @@ The commands that open a view are toggles: run one again and you are back in the
 | Add account | Starts a sign-in for a new Claude Code account |
 | Refresh usage limits | Fetches the plan limits again |
 | Check for updates | Looks for a newer release and offers to install it |
-| Notifications: approvals & questions | Turns those [notifications](/guide/notifications) on or off |
+| Notifications: approvals, questions & tickets | Turns those [notifications](/guide/notifications) on or off |
 | Notifications: turn finished | Turns those notifications on or off |
 | Sound: audio cues | Turns the notification sounds on or off |
 

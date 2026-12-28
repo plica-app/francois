@@ -9,6 +9,7 @@
 // later pick in the nav is never overridden.
 
 import { useEffect, useRef } from 'react';
+import { takeProjectSettingsRequest } from '../../lib/project-settings-request';
 import { useStore } from '../../lib/store';
 import { useProjectMutations, type ProjectMutations } from './useProjectMutations';
 import { useProjectRegistry, type ProjectRegistry } from './useProjectRegistry';
@@ -51,7 +52,9 @@ export function useProjectSettings(): ProjectSettings {
   useEffect(() => {
     if (landed.current || projects.length === 0) return;
     landed.current = true;
-    if (activeProjectId && projects.some((p) => p.id === activeProjectId)) setSelectedId(activeProjectId);
+    // A screen that asked for one project's settings wins over the scope.
+    const want = takeProjectSettingsRequest() ?? activeProjectId;
+    if (want && projects.some((p) => p.id === want)) setSelectedId(want);
   }, [projects, activeProjectId, setSelectedId]);
 
   return { registry, mutations };

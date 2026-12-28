@@ -2,16 +2,17 @@
 // unbound-panes FR-6..FR-11/§5) ----------
 
 use super::{
-    shell_spawn_target, PtyHandles, Registry, Ring, Shared, ShellEnsureData, ShellEvent, ShellInfo,
-    ShellOwner, ShellRestartData, WriteOutcome, EVENT_CHANNEL,
+    group, shell_spawn_target, Program, PtyHandles, Registry, Ring, Shared, ShellEnsureData,
+    ShellEvent, ShellInfo, ShellOwner, ShellRestartData, WriteOutcome, EVENT_CHANNEL,
 };
 use crate::ipc::{err, ok, IpcResult};
 use crate::ipc::{AppError, ErrorCode};
+use crate::pty_util::writer_of;
 use crate::session;
 use portable_pty::{native_pty_system, CommandBuilder, PtyPair, PtySize};
 use std::io::{Read, Write};
 use std::sync::{Arc, Mutex};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 /// Open a PTY pair sized `cols`x`rows`. Split out of the spawn path (FR: keep
 /// the happy-path readable) — the only thing that can fail here is the OS PTY
@@ -45,38 +46,31 @@ struct SpawnedShell {
     child: Box<dyn portable_pty::Child + Send + Sync>,
 }
 
-/// Build the command for (exe, args, spawn_cwd, runtime) and spawn it on `pair`'s
-/// slave side, then take the master-side writer/reader.
-fn spawn_shell_child(
-    pair: PtyPair,
-    exe: &str,
-    args: &[String],
-    spawn_cwd: Option<&str>,
-    runtime: &str,
-    account_config_dir: Option<&str>,
-) -> Result<SpawnedShell, AppError> {
+/// Build `program`'s command and spawn it on `pair`'s slave side, then take the
+/// master-side writer/reader.
+fn spawn_shell_child(pair: PtyPair, program: &Program) -> Result<SpawnedShell, AppError> {
+    let exe = &program.exe;
     let mut cmd = CommandBuilder::new(exe);
-    for a in args {
+    for a in &program.args {
         cmd.arg(a);
     }
-    if let Some(dir) = spawn_cwd {
-        cmd.cwd(dir); // native only — wsl positions itself via `--cd` above (FR-11)
+    if let Some(dir) = &program.spawn_cwd {
+        cmd.cwd(dir);
     }
     for (k, v) in std::env::vars() {
         cmd.env(k, v);
     }
-    cmd.env("TERM", "xterm-256color");
-    // multi-account FR-21: every shell of a session must match that session's
-    // account. FR-14 (unchanged): forward TERM into the distro — `account_env`
-    // merges both entries into the one WSLENV list (multi-account FR-24). A
-    // project-owned shell (unbound-panes FR-6) has no account of its own, so
-    // `account_config_dir` is None and this runs on the default account.
-    for (k, v) in session::account_env(account_config_dir, runtime, &["TERM/u"]) {
-        cmd.env(k, v);
+    for (k, v) in &program.env {
+        match v {
+            Some(v) => cmd.env(k, v),
+            None => cmd.env_remove(k),
+        }
     }
     // PLIC-31: a shell in a mission worktree gets the session's git environment, so a
     // git-aware prompt's `git status` runs none of the repository's programs (fsmonitor, filters).
-    for (k, v) in crate::session::remote_origin::worktrees::git_env_for(spawn_cwd.unwrap_or("")) {
+    for (k, v) in crate::session::remote_origin::worktrees::git_env_for(
+        program.spawn_cwd.as_deref().unwrap_or(""),
+    ) {
         cmd.env(k, v);
     }
 
@@ -87,9 +81,7 @@ fn spawn_shell_child(
     drop(pair.slave);
 
     let killer = child.clone_killer();
-    let writer = pair
-        .master
-        .take_writer()
+    let writer = writer_of(pair.master.as_ref())
         .map_err(|e| pty_error(format!("could not open shell input: {e}")))?;
     let reader = pair
         .master
@@ -105,14 +97,36 @@ fn spawn_shell_child(
     })
 }
 
-/// Open + spawn a shell at (cols, rows) in `cwd`, via the same `shell_spawn_target`
-/// resolution every shell uses (FR-6, wsl-filesystem). Returns the handles the
-/// registry keeps plus the reader/child the caller hands to `run_shell_reader`.
+/// A session's or a project's shell in `cwd`, via the same `shell_spawn_target`
+/// resolution every shell uses (FR-6, wsl-filesystem).
+fn shell_program(cwd: &str, runtime: &str, account_config_dir: Option<&str>) -> Program {
+    let (exe, args, name, spawn_cwd) = shell_spawn_target(runtime, cwd);
+    // multi-account FR-21: every shell of a session must match that session's
+    // account. FR-14 (unchanged): forward TERM into the distro — `account_env`
+    // merges both entries into the one WSLENV list (multi-account FR-24). A
+    // project-owned shell (unbound-panes FR-6) has no account of its own, so
+    // `account_config_dir` is None and this runs on the default account.
+    let mut env = vec![("TERM".to_string(), Some("xterm-256color".to_string()))];
+    env.extend(
+        session::account_env(account_config_dir, runtime, &["TERM/u"])
+            .into_iter()
+            .map(|(k, v)| (k, Some(v))),
+    );
+    Program {
+        exe,
+        args,
+        name,
+        spawn_cwd, // native only — wsl positions itself via `--cd` (FR-11)
+        cwd: cwd.to_string(),
+        env,
+    }
+}
+
+/// Open + spawn `program` at (cols, rows). Returns the handles the registry
+/// keeps plus the reader/child the caller hands to `run_shell_reader`.
 #[allow(clippy::type_complexity)]
 fn open_and_spawn(
-    cwd: &str,
-    runtime: &str,
-    account_config_dir: Option<&str>,
+    program: Program,
     cols: u16,
     rows: u16,
 ) -> Result<
@@ -123,23 +137,15 @@ fn open_and_spawn(
     ),
     AppError,
 > {
-    let (exe, args, shell_name, spawn_cwd) = shell_spawn_target(runtime, cwd);
     let pair = open_session_pty(cols, rows)?;
-    let spawned = spawn_shell_child(
-        pair,
-        &exe,
-        &args,
-        spawn_cwd.as_deref(),
-        runtime,
-        account_config_dir,
-    )?;
+    let spawned = spawn_shell_child(pair, &program)?;
     Ok((
         PtyHandles {
             master: spawned.master,
             writer: spawned.writer,
             killer: spawned.killer,
-            shell_name,
-            cwd: cwd.to_string(),
+            shell_name: program.name,
+            cwd: program.cwd,
             cols,
             rows,
         },
@@ -154,6 +160,8 @@ fn fresh_shared() -> Arc<Mutex<Shared>> {
         exit_code: None,
         disposed: false,
         ring: Ring::new(),
+        group: None,
+        closing: false,
     }))
 }
 
@@ -166,6 +174,8 @@ const SHELL_EMIT_COALESCE: std::time::Duration = std::time::Duration::from_milli
 /// The pending output shared between the PTY read loop and the flusher thread.
 struct PendingOutput {
     data: String,
+    /// The output position after `data`.
+    end: u64,
     reader_done: bool,
     /// Set when the read loop stopped because the shell was disposed: whatever
     /// is still buffered is dropped instead of emitted, so a disposed shell
@@ -208,7 +218,7 @@ impl Drop for ReaderDone {
 /// typing once a few sessions were open. The ring is still fed per chunk, so
 /// scrollback replay is unchanged; only the live event stream is batched.
 fn run_shell_reader(
-    app: AppHandle,
+    emit: impl Fn(ShellEvent) + Clone + Send + 'static,
     shell_id: String,
     owner: ShellOwner,
     mut reader: Box<dyn Read + Send>,
@@ -218,6 +228,7 @@ fn run_shell_reader(
     let pending = Arc::new((
         Mutex::new(PendingOutput {
             data: String::new(),
+            end: 0,
             reader_done: false,
             discarded: false,
         }),
@@ -226,7 +237,7 @@ fn run_shell_reader(
 
     let flusher = {
         let pending = Arc::clone(&pending);
-        let app = app.clone();
+        let emit = emit.clone();
         let shell_id = shell_id.clone();
         let owner = owner.clone();
         std::thread::spawn(move || {
@@ -243,21 +254,19 @@ fn run_shell_reader(
                 // Accumulate window: whatever else the PTY produces in the next
                 // few ms rides in the same event.
                 std::thread::sleep(SHELL_EMIT_COALESCE);
-                let data = {
+                let (data, end) = {
                     let mut guard = lock_pending(lock);
                     if guard.discarded {
                         return;
                     }
-                    std::mem::take(&mut guard.data)
+                    (std::mem::take(&mut guard.data), guard.end)
                 };
-                let _ = app.emit(
-                    EVENT_CHANNEL,
-                    ShellEvent::Data {
-                        shell_id: shell_id.clone(),
-                        owner: owner.clone(),
-                        data,
-                    },
-                );
+                emit(ShellEvent::Data {
+                    shell_id: shell_id.clone(),
+                    owner: owner.clone(),
+                    data,
+                    end,
+                });
             }
         })
     };
@@ -270,16 +279,26 @@ fn run_shell_reader(
             Ok(0) | Err(_) => break,
             Ok(n) => {
                 let chunk = String::from_utf8_lossy(&buf[..n]);
-                {
+                let end = {
                     let mut state = shared.lock().unwrap();
                     if state.disposed {
                         disposed = true;
+                        // Drained until its group is killed, so that what it writes while
+                        // recording does not fail.
+                        if state.closing {
+                            continue;
+                        }
                         break;
                     }
                     state.ring.push(&chunk);
-                }
+                    state.ring.end
+                };
                 let (lock, cvar) = &*pending;
-                lock_pending(lock).data.push_str(&chunk);
+                {
+                    let mut pending = lock_pending(lock);
+                    pending.data.push_str(&chunk);
+                    pending.end = end;
+                }
                 cvar.notify_one();
             }
         }
@@ -294,22 +313,98 @@ fn run_shell_reader(
     drop(reader_done);
     let _ = flusher.join();
 
-    let code = child.wait().map(|s| s.exit_code() as i32).unwrap_or(-1);
-    let mut state = shared.lock().unwrap();
-    state.alive = false;
-    state.exit_code = Some(code);
-    if state.disposed {
+    let code = group::wait_exit(child.as_mut(), &shared);
+    if shared.lock().unwrap().disposed {
         return;
     }
-    drop(state);
-    let _ = app.emit(
-        EVENT_CHANNEL,
-        ShellEvent::Exit {
-            shell_id,
-            owner,
-            exit_code: code,
-        },
-    );
+    emit(ShellEvent::Exit {
+        shell_id,
+        owner,
+        exit_code: code,
+    });
+}
+
+fn emitter(app: &AppHandle) -> impl Fn(ShellEvent) + Clone + Send + 'static {
+    let app = app.clone();
+    move |event| {
+        let _ = app.emit(EVENT_CHANNEL, event);
+    }
+}
+
+/// Start `program` for `owner`, register it and pump its output. The one way another domain
+/// opens a program in a PTY.
+pub(crate) fn open_program(
+    app: &AppHandle,
+    owner: ShellOwner,
+    program: Program,
+) -> Result<String, AppError> {
+    let reg = app
+        .try_state::<Registry>()
+        .ok_or_else(|| pty_error("terminals are not available"))?;
+    open_in(&reg, emitter(app), owner, program)
+}
+
+fn open_in(
+    reg: &Registry,
+    emit: impl Fn(ShellEvent) + Clone + Send + 'static,
+    owner: ShellOwner,
+    program: Program,
+) -> Result<String, AppError> {
+    let (pty, reader, child) = open_and_spawn(program, 80, 24)?;
+    let shell_id = uuid::Uuid::new_v4().to_string();
+    let shared = fresh_shared();
+    if cfg!(unix) && matches!(owner, ShellOwner::Cohorte { .. }) {
+        shared.lock().unwrap().group = child.process_id();
+    }
+    reg.insert(shell_id.clone(), owner.clone(), pty, shared.clone());
+    let id = shell_id.clone();
+    std::thread::spawn(move || run_shell_reader(emit, id, owner, reader, child, shared));
+    Ok(shell_id)
+}
+
+/// A Cohorte ticket's terminal is only attached to, written, resized and disposed of.
+fn refuse_cohorte(owner: &ShellOwner) -> Result<(), AppError> {
+    match owner {
+        ShellOwner::Cohorte { .. } => Err(AppError::new(
+            ErrorCode::InvalidInput,
+            "a Cohorte terminal is opened from its ticket",
+        )),
+        ShellOwner::Session { .. } | ShellOwner::Project { .. } => Ok(()),
+    }
+}
+
+/// The part of `shell_ensure` that attaches. `None`: the owner has no shell and may get one.
+fn attach(
+    reg: &Registry,
+    owner: &ShellOwner,
+    shell_id: Option<&str>,
+) -> Option<IpcResult<ShellEnsureData>> {
+    let missing = || err(ErrorCode::ShellNotFound, "no such shell");
+    let sid = match shell_id {
+        // FR-5: an explicit shellId attaches, never spawns.
+        Some(sid) if reg.belongs_to(sid, owner) == Some(true) => sid.to_string(),
+        Some(_) => return Some(missing()),
+        None if refuse_cohorte(owner).is_err() => return Some(missing()),
+        // No shellId: attach to the owner's first shell, in creation order.
+        None => reg.first_of_owner(owner)?,
+    };
+    Some(attached(reg, owner, sid))
+}
+
+fn attached(reg: &Registry, owner: &ShellOwner, shell_id: String) -> IpcResult<ShellEnsureData> {
+    let Some((cols, rows)) = reg.size(&shell_id) else {
+        return err(ErrorCode::ShellNotFound, "no such shell");
+    };
+    let (replay, replay_end, exit_code) = reg.replay(&shell_id).unwrap_or_default();
+    ok(ShellEnsureData {
+        shell_id,
+        shells: reg.shells_of_owner(owner),
+        cols,
+        rows,
+        scrollback_replay: replay,
+        replay_end,
+        exit_code,
+    })
 }
 
 /// What a shell owner resolves to before it can spawn: the cwd, the claude
@@ -394,6 +489,9 @@ fn resolve_owner_target(
         ShellOwner::Project { project_id } => {
             project_owner_target(crate::project::root_for_shell(app, project_id))
         }
+        ShellOwner::Cohorte { .. } => Err(refuse_cohorte(owner)
+            .err()
+            .unwrap_or_else(|| pty_error("no shell for this owner"))),
     }
 }
 
@@ -412,16 +510,17 @@ fn spawn_shell(
     account_config_dir: Option<&str>,
 ) -> Result<(String, PtyHandles, Arc<Mutex<Shared>>), AppError> {
     let (cols, rows) = (80u16, 24u16);
-    let (pty, reader, child) = open_and_spawn(cwd, runtime, account_config_dir, cols, rows)?;
+    let program = shell_program(cwd, runtime, account_config_dir);
+    let (pty, reader, child) = open_and_spawn(program, cols, rows)?;
 
     let shell_id = uuid::Uuid::new_v4().to_string();
     let shared = fresh_shared();
     {
-        let app = app.clone();
+        let emit = emitter(app);
         let sid = shell_id.clone();
         let owner = owner.clone();
         let shared = shared.clone();
-        std::thread::spawn(move || run_shell_reader(app, sid, owner, reader, child, shared));
+        std::thread::spawn(move || run_shell_reader(emit, sid, owner, reader, child, shared));
     }
     Ok((shell_id, pty, shared))
 }
@@ -451,41 +550,8 @@ pub fn shell_ensure(
     owner: ShellOwner,
     shell_id: Option<String>,
 ) -> IpcResult<ShellEnsureData> {
-    // FR-5: an explicit shellId attaches, never spawns.
-    if let Some(sid) = &shell_id {
-        return match reg.belongs_to(sid, &owner) {
-            Some(true) => {
-                let Some((cols, rows)) = reg.size(sid) else {
-                    return err(ErrorCode::ShellNotFound, "no such shell");
-                };
-                let (replay, exit_code) = reg.replay(sid).unwrap_or_default();
-                ok(ShellEnsureData {
-                    shell_id: sid.clone(),
-                    shells: reg.shells_of_owner(&owner),
-                    cols,
-                    rows,
-                    scrollback_replay: replay,
-                    exit_code,
-                })
-            }
-            _ => err(ErrorCode::ShellNotFound, "no such shell"),
-        };
-    }
-
-    // No shellId: attach to the owner's first shell, in creation order.
-    if let Some(first) = reg.first_of_owner(&owner) {
-        let Some((cols, rows)) = reg.size(&first) else {
-            return err(ErrorCode::ShellNotFound, "no such shell");
-        };
-        let (replay, exit_code) = reg.replay(&first).unwrap_or_default();
-        return ok(ShellEnsureData {
-            shell_id: first,
-            shells: reg.shells_of_owner(&owner),
-            cols,
-            rows,
-            scrollback_replay: replay,
-            exit_code,
-        });
+    if let Some(answer) = attach(&reg, &owner, shell_id.as_deref()) {
+        return answer;
     }
 
     // The owner has none (yet, as far as we've seen): create-if-none (FR-5),
@@ -509,18 +575,7 @@ pub fn shell_ensure(
         Ok(id) => id,
         Err(e) => return e.into(),
     };
-    let Some((cols, rows)) = reg.size(&shell_id) else {
-        return err(ErrorCode::ShellNotFound, "no such shell");
-    };
-    let (replay, exit_code) = reg.replay(&shell_id).unwrap_or_default();
-    ok(ShellEnsureData {
-        shell_id,
-        shells: reg.shells_of_owner(&owner),
-        cols,
-        rows,
-        scrollback_replay: replay,
-        exit_code,
-    })
+    attached(&reg, &owner, shell_id)
 }
 
 #[tauri::command(async)]
@@ -568,8 +623,9 @@ pub fn shell_restart(
     engine: State<'_, session::Engine>,
     shell_id: String,
 ) -> IpcResult<ShellRestartData> {
-    let Some(info) = reg.get_info(&shell_id) else {
-        return err(ErrorCode::ShellNotFound, "no such shell");
+    let info = match changeable(&reg, &shell_id) {
+        Ok(info) => info,
+        Err(e) => return e.into(),
     };
     if let ShellOwner::Session { session_id } = &info.owner {
         if let Err(e) = engine.ensure_available(session_id) {
@@ -591,7 +647,7 @@ pub fn shell_restart(
                 .account_of(session_id)
                 .and_then(|id| crate::account::claude_config_dir_of(&app, &id)),
         ),
-        ShellOwner::Project { .. } => (
+        ShellOwner::Project { .. } | ShellOwner::Cohorte { .. } => (
             if crate::wsl::is_wsl_unc_path(&info.cwd) {
                 "wsl".to_string()
             } else {
@@ -604,13 +660,8 @@ pub fn shell_restart(
         runtime = pinned;
         account_config_dir = None;
     }
-    let (pty, reader, mut child) = match open_and_spawn(
-        &info.cwd,
-        &runtime,
-        account_config_dir.as_deref(),
-        cols,
-        rows,
-    ) {
+    let program = shell_program(&info.cwd, &runtime, account_config_dir.as_deref());
+    let (pty, reader, mut child) = match open_and_spawn(program, cols, rows) {
         Ok(v) => v,
         Err(e) => return e.into(),
     };
@@ -629,10 +680,10 @@ pub fn shell_restart(
         }
     };
     {
-        let app = app.clone();
+        let emit = emitter(&app);
         let sid = shell_id.clone();
         let owner = info.owner.clone();
-        std::thread::spawn(move || run_shell_reader(app, sid, owner, reader, child, shared));
+        std::thread::spawn(move || run_shell_reader(emit, sid, owner, reader, child, shared));
     }
     ok(ShellRestartData { cols, rows })
 }
@@ -643,10 +694,22 @@ pub fn shell_rename(
     shell_id: String,
     name: String,
 ) -> IpcResult<ShellInfo> {
+    if let Err(e) = changeable(&reg, &shell_id) {
+        return e.into();
+    }
     match reg.rename(&shell_id, &name) {
         Some(info) => ok(info),
         None => err(ErrorCode::ShellNotFound, "no such shell"),
     }
+}
+
+/// The shell `shell_restart` and `shell_rename` may act on.
+fn changeable(reg: &Registry, shell_id: &str) -> Result<ShellInfo, AppError> {
+    let info = reg
+        .get_info(shell_id)
+        .ok_or_else(|| AppError::new(ErrorCode::ShellNotFound, "no such shell"))?;
+    refuse_cohorte(&info.owner)?;
+    Ok(info)
 }
 
 #[tauri::command(async)]
@@ -731,6 +794,10 @@ mod tests {
         assert_eq!(err.message, "root not set");
     }
 }
+
+#[cfg(test)]
+#[path = "program_tests.rs"]
+mod program_tests;
 
 #[cfg(test)]
 mod host_override_tests {

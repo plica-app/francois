@@ -321,9 +321,78 @@ impl Drop for OwnedChild {
 #[cfg(windows)]
 mod windows {
     use super::*;
-    use std::os::windows::io::AsRawHandle;
-    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use std::os::windows::process::CommandExt;
+    use std::process::Command;
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32,
+    };
     use windows_sys::Win32::System::JobObjects::*;
+    use windows_sys::Win32::System::Threading::{
+        OpenThread, ResumeThread, CREATE_NO_WINDOW, CREATE_SUSPENDED, THREAD_SUSPEND_RESUME,
+    };
+
+    /// A child that has run nothing yet, already in its job. Killed and reaped on failure.
+    pub(super) fn spawn_suspended(cmd: &mut Command) -> io::Result<(Child, Job)> {
+        // `creation_flags` replaces what `no_window` set, so both are passed.
+        cmd.creation_flags(CREATE_NO_WINDOW | CREATE_SUSPENDED);
+        let mut child = cmd.spawn()?;
+        #[cfg(test)]
+        super::before_attach();
+        match Job::attach(&child) {
+            Ok(job) => Ok((child, job)),
+            Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                Err(error)
+            }
+        }
+    }
+
+    /// Resumes the threads of a suspended child. `std` keeps the main thread's handle to
+    /// itself, so it is found in a snapshot of the system's threads.
+    pub(super) fn resume(child: &Child) -> io::Result<()> {
+        // SAFETY: a valid snapshot handle is owned by nothing else.
+        let snapshot = unsafe {
+            let handle = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+            if handle == INVALID_HANDLE_VALUE {
+                return Err(io::Error::last_os_error());
+            }
+            OwnedHandle::from_raw_handle(handle)
+        };
+        // SAFETY: zero is a valid THREADENTRY32.
+        let mut entry: THREADENTRY32 = unsafe { std::mem::zeroed() };
+        entry.dwSize = std::mem::size_of::<THREADENTRY32>() as u32;
+        let mut resumed = false;
+        // SAFETY: the snapshot is open and `entry` carries its size.
+        let mut more = unsafe { Thread32First(snapshot.as_raw_handle(), &mut entry) };
+        while more != 0 {
+            if entry.th32OwnerProcessID == child.id() {
+                // SAFETY: a plain call; a non-null handle is owned by nothing else.
+                let thread = unsafe {
+                    let handle = OpenThread(THREAD_SUSPEND_RESUME, 0, entry.th32ThreadID);
+                    if handle.is_null() {
+                        return Err(io::Error::last_os_error());
+                    }
+                    OwnedHandle::from_raw_handle(handle)
+                };
+                // SAFETY: the thread handle is open.
+                if unsafe { ResumeThread(thread.as_raw_handle()) } == u32::MAX {
+                    return Err(io::Error::last_os_error());
+                }
+                resumed = true;
+            }
+            // SAFETY: as for `Thread32First`.
+            more = unsafe { Thread32Next(snapshot.as_raw_handle(), &mut entry) };
+        }
+        if resumed {
+            Ok(())
+        } else {
+            Err(io::Error::other("the suspended child has no thread"))
+        }
+    }
+
     pub(crate) struct Job(HANDLE);
     // Job handles are kernel-owned and the APIs used here are thread-safe.
     unsafe impl Send for Job {}
@@ -358,66 +427,14 @@ mod windows {
 
     /// `cmd` created suspended, put in a new job, then resumed: no instruction of the child runs
     /// outside the job. Killed when any step fails.
-    pub(crate) fn spawn_in_job(cmd: &mut std::process::Command) -> io::Result<(Child, Job)> {
-        use std::os::windows::process::CommandExt;
-        use windows_sys::Win32::System::Threading::{CREATE_NO_WINDOW, CREATE_SUSPENDED};
-        cmd.creation_flags(CREATE_NO_WINDOW | CREATE_SUSPENDED);
-        let mut child = cmd.spawn()?;
-        #[cfg(test)]
-        super::before_attach();
-        match Job::attach(&child).and_then(|job| resume(child.id()).map(|()| job)) {
-            Ok(job) => Ok((child, job)),
-            Err(error) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                Err(error)
-            }
+    pub(crate) fn spawn_in_job(cmd: &mut Command) -> io::Result<(Child, Job)> {
+        let (mut child, job) = spawn_suspended(cmd)?;
+        if let Err(error) = resume(&child) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(error);
         }
-    }
-
-    /// Resume every thread of the suspended process `pid` (one, freshly created).
-    fn resume(pid: u32) -> io::Result<()> {
-        use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
-        use windows_sys::Win32::System::Diagnostics::ToolHelp::{
-            CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32,
-        };
-        use windows_sys::Win32::System::Threading::{
-            OpenThread, ResumeThread, THREAD_SUSPEND_RESUME,
-        };
-        // SAFETY: the snapshot and each thread handle are checked, then closed exactly once;
-        // `entry` is sized as the API requires.
-        unsafe {
-            let snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-            if snap == INVALID_HANDLE_VALUE {
-                return Err(io::Error::last_os_error());
-            }
-            let mut entry: THREADENTRY32 = std::mem::zeroed();
-            entry.dwSize = std::mem::size_of::<THREADENTRY32>() as u32;
-            let (mut resumed, mut failed) = (0, None);
-            let mut more = Thread32First(snap, &mut entry) != 0;
-            while more {
-                if entry.th32OwnerProcessID == pid {
-                    let thread = OpenThread(THREAD_SUSPEND_RESUME, 0, entry.th32ThreadID);
-                    if thread.is_null() {
-                        failed = Some(io::Error::last_os_error());
-                    } else {
-                        if ResumeThread(thread) == u32::MAX {
-                            failed = Some(io::Error::last_os_error());
-                        } else {
-                            resumed += 1;
-                        }
-                        CloseHandle(thread);
-                    }
-                }
-                more = Thread32Next(snap, &mut entry) != 0;
-            }
-            CloseHandle(snap);
-            match failed {
-                Some(error) => Err(error),
-                None if resumed == 0 => Err(io::Error::other("no thread to resume")),
-                None => Ok(()),
-            }
-        }
+        Ok((child, job))
     }
 
     impl Job {

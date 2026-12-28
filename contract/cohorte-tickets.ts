@@ -1,18 +1,34 @@
-// contract/cohorte-tickets.ts — read-only list of the tickets Cohorte handles.
-// Authored from specs/see-my-cohorte-tickets-and-how-many-wait-for-me.md §5.
+// contract/cohorte-tickets.ts — the tickets Cohorte handles: reading them and acting on them.
+// Authored from specs/see-my-cohorte-tickets-and-how-many-wait-for-me.md §5 and the specs
+// that amend it, up to approve-a-plan-reply-to-the-lead-and-answer-chec and
+// type-my-own-decisions-in-a-terminal-inside-the-v and write-a-new-ticket-with-the-product-owner-from-t.
 // Imports shared vocabulary from common.ts; never redefines it.
 //
+// Also specs/start-pause-or-stop-an-epic-run-from-the-view.md (francois:cohorte:epic → cohorte_epic;
+// francois:cohorte:epicAct → cohorte_epic_act).
+//
 // Physical Tauri binding: francois:cohorte:tickets → command cohorte_tickets;
+// francois:cohorte:act → command cohorte_act; francois:cohorte:answer → command cohorte_answer;
+// francois:cohorte:decide → command cohorte_decide; francois:cohorte:startTalk → command
+// cohorte_start_talk; francois:cohorte:replyTalk → command cohorte_reply_talk;
+// francois:cohorte:dropTalk → command cohorte_drop_talk;
 // francois:cohorte:event → event francois://cohorte/event.
 
-import type { ProjectId, Result } from './common';
+import type { AccountId, ProjectId, Result } from './common';
+import type { ShellId } from './shell-terminal';
 
 /** Display order. `unknown` comes last and is never counted. */
 export const COHORTE_LANES = ['needsYou', 'running', 'readyToMerge', 'backlog', 'done', 'unknown'] as const;
 export type CohorteLane = (typeof COHORTE_LANES)[number];
 
-/** What a `needsYou` ticket asks. */
-export type CohorteAsk = 'validate' | 'checkpoint' | 'question' | 'lead' | 'failed';
+/**
+ * What a `needsYou` ticket asks. `permission`: an agent asks to run something. `lost`: the process
+ * driving it is gone (only Cohorte says so).
+ */
+export type CohorteAsk = 'validate' | 'checkpoint' | 'question' | 'permission' | 'lead' | 'failed' | 'lost';
+
+/** The checkpoint a ticket waits at. */
+export type CohorteCheckpoint = 1 | 2 | 3;
 
 export interface CohorteTicketRow {
   id: string;
@@ -28,7 +44,14 @@ export interface CohorteTicketRow {
    * ≤ 40 chars. Shown as is on an `unknown` row.
    */
   state: string;
-  /** The reason Cohorte gives for a wait, sanitized, ≤ 300 chars. */
+  /** The ticket's key in the tracker ("FRAN-133"), sanitized, ≤ 40 chars. Absent when it has none. */
+  key?: string;
+  /** Present only when ask === 'checkpoint' and Cohorte says which one. */
+  checkpoint?: CohorteCheckpoint;
+  /**
+   * The reason Cohorte gives for a wait, sanitized, ≤ 300 chars. At a checkpoint: the checkpoint's own
+   * reason first, else the wait's.
+   */
   detail?: string;
   pr?: number;
   /** epoch ms, when Cohorte says it. */
@@ -37,23 +60,465 @@ export interface CohorteTicketRow {
 
 export type CohorteProjectRead = 'loading' | 'ready' | 'unavailable';
 
+/**
+ * Why a project's tickets are not shown
+ * (specs/say-clearly-why-the-cohorte-view-is-empty-or-stu.md §5). Texts are sanitized by the core.
+ */
+export type CohorteProblem =
+  /** `distro`: the WSL distribution that was searched. */
+  | { kind: 'notInstalled'; distro?: string }
+  /** `schema`: the schema it answered in, ≤ 80 chars. */
+  | { kind: 'newer'; schema: string }
+  /**
+   * The account that keeps this project's tickets. `folder`: what *Read them with* writes in
+   * `cohorteDir`; absent when it cannot be written from here (the built-in account of a WSL
+   * distribution).
+   */
+  | { kind: 'otherAccount'; accountId: AccountId; folder?: string }
+  /** Started, nothing within the time limit. */
+  | { kind: 'noAnswer' }
+  /** Ended by itself; `detail`: its last error lines, ≤ 300 chars. */
+  | { kind: 'stopped'; detail?: string }
+  /** Did not start for another reason, or not a Cohorte answer. */
+  | { kind: 'unreadable' };
+
 export interface CohorteProjectState {
   projectId: ProjectId;
   read: CohorteProjectRead;
+  /** Goes up each time the core has read this project's state again. Only its change has a meaning. */
+  revision: number;
+  /** Always present when read === 'unavailable'. With 'ready', only `otherAccount`. */
+  problem?: CohorteProblem;
+  /**
+   * Which stream the project is read from. Only its change has a meaning: its tickets now come from
+   * another place (another folder, another account), so nothing in them "just happened"
+   * (specs/notify-me-when-a-cohorte-ticket-starts-waiting-f.md §5).
+   */
+  source: number;
+  /** Only with read 'ready'. False: this Cohorte is older than 1.12 and publishes no conversation. */
+  talks?: boolean;
 }
 
 /** Only projects that use Cohorte appear in `projects`. The whole state, every time. */
 export interface CohorteSnapshot {
+  /** False until the core has worked out which projects use Cohorte; `projects` says nothing before. */
+  planned: boolean;
   projects: CohorteProjectState[];
   /** Sorted: lane order, then FR-8. */
   tickets: CohorteTicketRow[];
+  /** In Cohorte's order, newest first. Of the `filed` ones, the 20 newest per project, without questions or message. */
+  talks: CohorteTalk[];
+  /** Sorted: lane order, then Cohorte's order. */
+  epics: CohorteEpicRow[];
 }
+
+// ---------- epics (specs/start-pause-or-stop-an-epic-run-from-the-view.md §5) ----------
+
+/** Counted on the states Cohorte's run gives its tickets, never worked out another way. */
+export interface CohorteEpicFigures {
+  total: number;
+  merged: number; // state `done`
+  active: number; // state `running`
+  waiting: number; // state `you`
+}
+
+/** An epic of the list. Never in `CohorteSnapshot.tickets`: it is not counted, notified or listed with the sessions. */
+export interface CohorteEpicRow {
+  id: string;
+  projectId: ProjectId;
+  title: string; // sanitized, ≤ 200
+  key?: string; // ≤ 40
+  lane: 'running' | 'backlog' | 'done' | 'unknown';
+  state: string; // Cohorte's status word, ≤ 40
+  /** The run of the epic that the feed names. */
+  run?: { running: boolean } & CohorteEpicFigures;
+}
+
+// ---------- conversations with the product owner (specs/write-a-new-ticket-with-the-product-owner-from-t.md §5) ----------
+
+/** Cohorte's word. `unknown`: a word this build does not know. */
+export type CohorteTalkState = 'writing' | 'asks' | 'waits' | 'filed' | 'failed' | 'lost' | 'unknown';
+
+/** A conversation with the product owner. Texts are sanitized plain text, line breaks kept. */
+export interface CohorteTalk {
+  runId: string;
+  projectId: ProjectId;
+  title: string; // the first line of `need` that is not blank, one line, ≤ 200; else runId
+  need: string; // the user's first words, ≤ 6000
+  state: CohorteTalkState;
+  /** Where its row goes. Absent: it has no row. Decided by the core. */
+  lane?: CohorteLane;
+  at?: number; // epoch ms, when it was opened
+  since?: number; // epoch ms, when `state` began
+  questions: CohorteLeadQuestion[]; // every question asked, in order, ≤ 20; [] unless state is 'asks'
+  message?: string; // the product owner's last words, ≤ 8000
+  error?: string; // why the turn failed, ≤ 1000
+  tickets: string[]; // ids of the tickets it wrote
+  /** Something was left out or shortened to fit these limits. */
+  cut?: true;
+}
+
+// francois:cohorte:startTalk — sends a need to the product owner. invoke('cohorte_start_talk', payload), ≤ 60 s
+export interface CohorteStartTalkRequest {
+  projectId: ProjectId;
+  need: string; // sent as it is; the limits of COHORTE_WORDS_MAX
+}
+
+/*
+ * ok: Cohorte took it; what is shown is read from Cohorte, never from this answer. ok:false codes, for startTalk,
+ * replyTalk and dropTalk:
+ * 'INVALID_INPUT' (no such project or conversation; words blank, too long, or holding a hidden control character) ·
+ * 'COHORTE_REFUSED' (Cohorte's words, sanitized, ≤ 1000) · 'COHORTE_ACTION_FAILED' (message: one sentence of spec §8) ·
+ * 'COHORTE_READ_FAILED' (nothing was sent) · 'INTERNAL'. No message ever repeats the user's words.
+ */
+
+/** runId: the new conversation, absent when Cohorte does not name it. */
+export type CohorteStartTalkResponse = Result<{ runId?: string }>;
+
+// francois:cohorte:replyTalk — one reply. invoke('cohorte_reply_talk', payload), ≤ 60 s
+export interface CohorteReplyTalkRequest {
+  projectId: ProjectId;
+  runId: string;
+  words: string; // sent as they are
+  /** `since` of the conversation on screen, absent when it has none. Another value in the fresh read: nothing is sent. */
+  askedAt?: number;
+}
+
+export type CohorteReplyTalkResponse = Result<null>;
+
+// francois:cohorte:dropTalk — drops it. invoke('cohorte_drop_talk', payload), ≤ 60 s
+export interface CohorteDropTalkRequest {
+  projectId: ProjectId;
+  runId: string;
+}
+
+export type CohorteDropTalkResponse = Result<null>;
 
 // ---------- francois:cohorte:tickets — frontend -> core ----------
 
 /** No payload. Last known state; spawns nothing, never waits. ok:false codes: 'INTERNAL'. */
 export type CohorteTicketsResponse = Result<CohorteSnapshot>;
 
+// ---------- francois:cohorte:check — frontend -> core ----------
+
+// The screen opened, or *Look again*. Retries now what could not be read and looks for the tickets of
+// projects that have none. Returns at once; results come as snapshots.
+//   invoke('cohorte_check') → Promise<Result<null>>
+
+/** No payload. ok:false codes: 'INTERNAL'. */
+export type CohorteCheckResponse = Result<null>;
+
 // ---------- francois:cohorte:event — core -> frontend ----------
 
 export type CohorteEvent = { type: 'cohorte.snapshot'; snapshot: CohorteSnapshot };
+
+// ---------- one ticket (specs/see-where-a-ticket-stands-and-what-it-asks-of-me.md §5) ----------
+
+/** The seven steps, always present and in this order, plus the checkpoints that have something to show. */
+export type CohorteLineId =
+  | 'ticket'
+  | 'plan'
+  | 'checkpoint1'
+  | 'build'
+  | 'review'
+  | 'checkpoint2'
+  | 'verify'
+  | 'ship'
+  | 'merge';
+
+/** `unknown`: Cohorte publishes nothing that says how this step went. Never a guess. */
+export type CohorteLineState = 'done' | 'running' | 'waiting' | 'failed' | 'todo' | 'unknown';
+
+export interface CohorteFlowLine {
+  id: CohorteLineId;
+  state: CohorteLineState;
+  /** The fields below are absent when Cohorte does not publish them. */
+  model?: string; // of the last run of the step, ≤ 40 chars
+  verdict?: string; // review only, Cohorte's own word (SHIP, REVISE, BLOCK…), ≤ 40
+  round?: number; // review only, when > 0
+  startedAt?: number; // epoch ms, of the last run
+  endedAt?: number; // epoch ms, of the last run; checkpoint1: when it was approved
+  durationMs?: number; // sum of the finished runs of the step
+  costUsd?: number; // sum of the runs of the step
+  note?: string; // ≤ 300; checkpoint1: the recorded rationale; steps: the note of the last run
+}
+
+export interface CohorteQuestion {
+  question: string; // ≤ 1000
+  options: string[]; // labels, ≤ 20 × 300
+}
+
+/** What the ticket asks. Present iff it waits for the user or failed. */
+export interface CohorteTicketAsk {
+  kind: CohorteAsk;
+  /** The line it belongs to. Absent when Cohorte does not say: shown above the flow. */
+  line?: CohorteLineId;
+  checkpoint?: 1 | 2 | 3;
+  /** Cohorte's words, ≤ 2000, line breaks kept. kind 'permission': what the agent asks to run. */
+  reason?: string;
+  since?: number; // epoch ms
+  questions: CohorteQuestion[]; // [] when none is published
+  /** What can be answered from here, in the order of CohorteAnswer. [] when nothing. Decided by the core. */
+  answers: CohorteAnswer[];
+  /** Cohorte takes the answer to this one only in a terminal; `answers` is then []. */
+  terminalOnly?: true;
+  /** What the lead asks. Only for kind 'lead', and absent when Cohorte publishes neither form. */
+  lead?: CohorteLeadAsk;
+}
+
+/** Exactly one of the two: `questions` when there are any, else `message`. Sanitized plain text, line breaks kept. */
+export interface CohorteLeadAsk {
+  questions?: CohorteLeadQuestion[]; // 1 to 20
+  message?: string; // ≤ 8000
+  /** Something was left out or shortened to fit these limits. */
+  cut?: true;
+}
+
+export interface CohorteLeadQuestion {
+  question: string; // ≤ 4000
+  header?: string; // ≤ 200
+  multiSelect: boolean;
+  options: { label: string; description?: string }[]; // ≤ 20; label ≤ 300, description ≤ 2000
+}
+
+/** The published plan. Every text is sanitized plain text, line breaks kept, ≤ 4000 chars; lists ≤ 100. */
+export interface CohortePlan {
+  summary: string;
+  criteria: { id: string; text: string }[];
+  contract?: string;
+  surfaces: { key: string; tasks: string[] }[];
+  risks: string[];
+  assumptions: string[];
+  coherence: string[];
+  questions: string[];
+  size?: string;
+}
+
+export interface CohortePullRequest {
+  number: number;
+  state?: string; // Cohorte's word, ≤ 40
+  checks?: string; // Cohorte's word, ≤ 40
+}
+
+export interface CohorteTicketDetail {
+  id: string;
+  projectId: ProjectId;
+  title: string;
+  /** Cohorte's phase, else its status. */
+  state: string;
+  kind?: string; // ≤ 200 each, down to requester
+  priority?: string;
+  size?: string;
+  key?: string;
+  requester?: string;
+  need?: string; // ≤ 4000
+  value?: string; // ≤ 4000
+  criteria: string[];
+  dependsOn: string[];
+  createdAt?: number; // epoch ms
+  updatedAt?: number; // epoch ms
+  /** The five below need a taken ticket. */
+  branch?: string;
+  worktree?: string;
+  costUsd?: number;
+  rounds?: number;
+  pr?: CohortePullRequest;
+  flow: CohorteFlowLine[];
+  /** The line in hand. Absent when the ticket is over, or Cohorte does not say. */
+  current?: CohorteLineId;
+  ask?: CohorteTicketAsk;
+  plan?: CohortePlan;
+  /** What Cohorte's answer allows now, in the order of CohorteAction. [] when nothing. Decided by the core. */
+  actions: CohorteAction[];
+  /** Asked of Cohorte, not applied yet. */
+  pending?: 'pause' | 'stop';
+  /** What can be decided now, in display order, the main one first. [] when nothing can, or not from here. */
+  decisions: CohorteDecision[];
+  /** The ticket's terminal, still running or ended but not closed. */
+  terminal?: CohorteTerminal;
+}
+
+// ---------- acting on a ticket (specs/take-pause-or-stop-a-ticket-from-the-view.md §5) ----------
+
+/** What the user can ask of a ticket. `resume` only withdraws a pause that is still pending. */
+export type CohorteAction = 'take' | 'pause' | 'resume' | 'stop';
+
+// francois:cohorte:act — runs one action. Resolves when Cohorte has answered (≤ 60 s).
+//   invoke('cohorte_act', payload) → Promise<Result<null>>
+export interface CohorteActRequest {
+  projectId: ProjectId;
+  id: string;
+  action: CohorteAction;
+}
+
+/**
+ * ok: Cohorte accepted; the new state is read from Cohorte, never from this answer. ok:false codes:
+ * 'INVALID_INPUT' (no such ticket in the last known state) ·
+ * 'COHORTE_REFUSED' (Cohorte said no; message: its words, sanitized, line breaks kept, ≤ 1000) ·
+ * 'COHORTE_ACTION_FAILED' (not possible any more, already acting on it, did not start, no answer in time,
+ * unreadable; message: one plain sentence, spec §8) ·
+ * 'COHORTE_READ_FAILED' (the read before the action failed, nothing was asked) · 'INTERNAL'.
+ *
+ * The sentences of spec §8, carried in `message` by the core for 'COHORTE_ACTION_FAILED' and
+ * 'COHORTE_READ_FAILED', shown as is by the frontend (which alone adds "Cohorte refused:" to a refusal):
+ *   not possible any more → "The ticket has moved on. Nothing was done."
+ *   already acting        → "Another action is running on this ticket."
+ *   did not start         → "Cohorte did not start. Nothing was done."
+ *   no answer, unreadable → "Cohorte did not confirm. The ticket shows what it reports."
+ *   take that ended at once (`detached: null`) → "Cohorte stopped right after it started. The ticket shows what it reports."
+ *   read failed           → "Could not read this ticket. Nothing was done."
+ */
+export type CohorteActResponse = Result<null>;
+
+// ---------- decisions (specs/type-my-own-decisions-in-a-terminal-inside-the-v.md §5) ----------
+
+/** What only a person decides, at a terminal. `answer`: a stage's question or an agent's permission request. */
+export type CohorteDecision =
+  | 'validate'
+  | 'reject'
+  | 'ship'
+  | 'merge'
+  | 'defer'
+  | 'reframe'
+  | 'abandon'
+  | 'takeOver'
+  | 'answer';
+
+/** The terminal open on a ticket. Bytes, size, exit and closing go through the `shell` domain. */
+export interface CohorteTerminal {
+  shellId: ShellId;
+  decision: CohorteDecision;
+  /** What runs in it, for display: "cohorte checkpoint export-csv approve --detach". */
+  command: string;
+  /** True: it only follows a run that goes on without it. False: closing it stops what runs in it. */
+  follows: boolean;
+}
+
+// francois:cohorte:decide — opens the ticket's terminal on this decision. Decides nothing.
+//   invoke('cohorte_decide', payload) → Promise<Result<CohorteTerminal>>
+export interface CohorteDecideRequest {
+  projectId: ProjectId;
+  id: string;
+  decision: CohorteDecision;
+}
+
+/**
+ * ok:false codes: 'INVALID_INPUT' (no such ticket, or this decision is not possible now) ·
+ * 'COHORTE_READ_FAILED' · 'PTY_ERROR' (the terminal or `cohorte` did not start) · 'INTERNAL'.
+ */
+export type CohorteDecideResponse = Result<CohorteTerminal>;
+
+// ---------- answering a ticket (specs/approve-a-plan-reply-to-the-lead-and-answer-chec.md §5) ----------
+
+/** What the user can answer. `reply` goes to the lead, whether it waits or its plan does. */
+export type CohorteAnswer = 'reply' | 'approve' | 'correct' | 'continue';
+
+/** The longest text that can be sent, in UTF-16 code units (`string.length`). */
+export const COHORTE_WORDS_MAX = 6000;
+
+// francois:cohorte:answer — sends one answer in the user's words. Resolves when Cohorte has answered (≤ 60 s).
+//   invoke('cohorte_answer', payload) → Promise<Result<null>>
+export interface CohorteAnswerRequest {
+  projectId: ProjectId;
+  id: string;
+  answer: CohorteAnswer;
+  /** Sent as they are: never trimmed, cut or completed. */
+  words: string;
+  /** `ask.since` of the ask on screen, absent when it has none. Another value in the fresh read: nothing is sent. */
+  askedAt?: number;
+}
+
+/**
+ * ok: Cohorte took the answer; the new state is read from Cohorte, never from this answer. ok:false codes, as for
+ * CohorteActResponse:
+ * 'INVALID_INPUT' (no such ticket; words blank, too long, or holding a control character other than a line break or
+ * a tab; nothing was read or sent) ·
+ * 'COHORTE_REFUSED' (Cohorte's words, sanitized, ≤ 1000) ·
+ * 'COHORTE_ACTION_FAILED' (message: one sentence of spec §8) · 'COHORTE_READ_FAILED' (nothing was sent) · 'INTERNAL'.
+ * No message ever repeats `words`.
+ */
+export type CohorteAnswerResponse = Result<null>;
+
+// francois:cohorte:ticket — reads one ticket now (one short process, ≤ 10 s).
+//   invoke('cohorte_ticket', payload) → Promise<Result<CohorteTicketDetail>>
+export interface CohorteTicketRequest {
+  projectId: ProjectId;
+  id: string;
+}
+
+/**
+ * ok:false codes: 'INVALID_INPUT' (no such ticket in the last known state) · 'COHORTE_READ_FAILED'
+ * (did not start, timed out, exited non-zero, too large, unreadable, or another schema major) ·
+ * 'INTERNAL'.
+ */
+export type CohorteTicketResponse = Result<CohorteTicketDetail>;
+
+// ---------- one epic and its run (specs/start-pause-or-stop-an-epic-run-from-the-view.md §5) ----------
+
+/** `resume` lifts a pause or a stop. It answers no checkpoint: it is only offered with Cohorte ≥ 1.12. */
+export type CohorteEpicAction = 'start' | 'pause' | 'resume' | 'stop';
+
+/** Why an action one could expect is not offered. */
+export type CohorteEpicHold =
+  | 'nothingLeft' // no ticket, or every ticket is over
+  | 'notValidated' // every ticket left still waits for its validation
+  | 'resumeNeeds112' // paused or stopped, and this Cohorte is older than 1.12
+  | 'noControl'; // this Cohorte does not say whether its run is paused: too old to hold it
+
+export interface CohorteEpicTicket {
+  id: string;
+  title: string; // ≤ 200
+  state: string; // the phase, else the status, ≤ 40; shown only for a ticket the snapshot does not list
+  dependsOn: string[]; // ticket ids
+  /** Part of the run. False: added to the epic since. True everywhere when there is no run. */
+  inRun: boolean;
+  error?: string; // the run's own words about this ticket, ≤ 300
+}
+
+/** What the run has used so far, over its tickets. A figure Cohorte does not publish is absent, never 0. */
+export interface CohorteEpicTotals {
+  decisions?: number;
+  permissions?: number;
+  reviewRounds?: number;
+  costUsd?: number;
+  durationMs?: number;
+  waitedMs?: number; // the part of durationMs spent waiting for the user
+}
+
+export interface CohorteEpicDetail {
+  id: string;
+  projectId: ProjectId;
+  title: string;
+  state: string;
+  key?: string;
+  goal?: string; // the epic's need, ≤ 4000
+  /** In the run's order, then the others in Cohorte's. A rejected ticket outside the run is left out. */
+  tickets: CohorteEpicTicket[];
+  run?: { running: boolean; paused: boolean; startedAt?: number; totals: CohorteEpicTotals } & CohorteEpicFigures;
+  /** Tickets not over yet, and those of them still to validate. */
+  left: number;
+  notValidated: number;
+  /** Tickets at a time: the run's own number, else 2. */
+  parallel: number;
+  actions: CohorteEpicAction[]; // in the order of CohorteEpicAction; [] when nothing. Decided by the core.
+  hold?: CohorteEpicHold;
+}
+
+// francois:cohorte:epic — reads one epic now (two short processes, ≤ 10 s each).
+//   invoke('cohorte_epic', payload) → Promise<Result<CohorteEpicDetail>>
+export interface CohorteEpicRequest {
+  projectId: ProjectId;
+  id: string;
+}
+/** ok:false codes: 'INVALID_INPUT' (no such epic in the last known state) · 'COHORTE_READ_FAILED' · 'INTERNAL'. */
+export type CohorteEpicResponse = Result<CohorteEpicDetail>;
+
+// francois:cohorte:epicAct — runs one action. Resolves when Cohorte has answered (≤ 60 s).
+//   invoke('cohorte_epic_act', payload) → Promise<Result<null>>
+export interface CohorteEpicActRequest {
+  projectId: ProjectId;
+  id: string;
+  action: CohorteEpicAction;
+}
+/** ok: Cohorte accepted; the state is read from Cohorte, never from this answer. Codes as for CohorteActResponse. */
+export type CohorteEpicActResponse = Result<null>;

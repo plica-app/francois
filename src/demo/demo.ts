@@ -61,7 +61,20 @@ import {
   githubRerunDemo,
   githubStepLogFor,
 } from './github-fixtures';
-import { cohorteSnapshot } from './cohorte-fixtures';
+import type {
+  CohorteActRequest,
+  CohorteAnswerRequest,
+  CohorteDecision,
+  CohorteDropTalkRequest,
+  CohorteEpicActRequest,
+  CohorteEpicRequest,
+  CohorteReplyTalkRequest,
+  CohorteStartTalkRequest,
+} from '../../contract/cohorte-tickets';
+import { cohorteDemoAdvance, cohorteDemoDrop, cohorteDemoReply, cohorteDemoStart } from './cohorte-talk-fixtures';
+import { cohorteAct, cohorteAnswer, cohorteDemoState, cohorteDetail, cohorteSnapshot, type CohorteDemoState } from './cohorte-fixtures';
+import { cohorteEpic, cohorteEpicAct } from './cohorte-epic-fixtures';
+import { cohorteDemoDecide, cohorteDemoShell, cohorteDemoTerminal } from './cohorte-terminal-demo';
 
 // Every guard here and at the call sites tests the `__FRANCOIS_DEMO__` literal
 // DIRECTLY, never an exported `DEMO` const. Vite's `define` substitutes the
@@ -163,8 +176,34 @@ let liveSteps: Record<string, AgentStep[]> = {};
 // shell_ensure/shell_create so the capture always exercises the real flow.
 let demoShells: Record<string, ShellInfo[]> = {};
 let demoShellSeq = 0;
+// Each demo shell's output position (`replayEnd` / `shell.data`'s `end`).
+let demoShellEnd: Record<string, number> = {};
 // orchestrator: the demo orchestrators' fleets and configs (orchestrator-fixtures.ts).
 let orch: OrchestratorDemoState | null = null;
+// cohorte: where the demo's actions have left its tickets; made on first use, like the rest.
+let acted: CohorteDemoState | null = null;
+const cohorteState = () => (acted ??= cohorteDemoState());
+
+const emitCohorte = () => emit('francois://cohorte/event', { type: 'cohorte.snapshot', snapshot: cohorteSnapshot(cohorteState()) });
+
+/** A conversation command, then the product owner's next move a moment later. */
+function cohorteDemoTalk(cmd: string, a: Args): unknown {
+  const state = cohorteState();
+  const response =
+    cmd === 'cohorte_start_talk'
+      ? cohorteDemoStart(state, a as unknown as CohorteStartTalkRequest)
+      : cmd === 'cohorte_reply_talk'
+        ? cohorteDemoReply(state, a as unknown as CohorteReplyTalkRequest)
+        : cohorteDemoDrop(state, a as unknown as CohorteDropTalkRequest);
+  if (!response.ok) return response;
+  emitCohorte();
+  const runId = response.data?.runId ?? String(a?.runId);
+  setTimeout(() => {
+    cohorteDemoAdvance(state, runId);
+    emitCohorte();
+  }, 2500);
+  return response;
+}
 
 const find = (id: string) => sessions.find((s) => s.id === id);
 
@@ -241,6 +280,8 @@ function route(cmd: string, a: Args): unknown {
     );
     if (mine !== undefined) return mine;
   }
+  const ticketShell = cohorteDemoShell(cmd, a, shell);
+  if (ticketShell !== undefined) return ticketShell;
   switch (cmd) {
     // ---- app ----
     case 'app_set_window_theme':
@@ -269,7 +310,34 @@ function route(cmd: string, a: Args): unknown {
       // simply never appears here.
       return ok({ projects: PROJECTS, groups: [] });
     case 'cohorte_tickets':
-      return ok(cohorteSnapshot());
+      return ok(cohorteSnapshot(cohorteState()));
+    case 'cohorte_ticket': {
+      const read = cohorteDetail(String(a?.projectId), String(a?.id), cohorteState());
+      if (!read.ok) return read;
+      return ok({ ...read.data, terminal: cohorteDemoTerminal(String(a?.projectId), String(a?.id)) });
+    }
+    case 'cohorte_epic':
+      return cohorteEpic(cohorteState(), a as unknown as CohorteEpicRequest);
+    case 'cohorte_epic_act': {
+      const state = cohorteState();
+      const response = cohorteEpicAct(state, a as unknown as CohorteEpicActRequest);
+      if (response.ok) emit('francois://cohorte/event', { type: 'cohorte.snapshot', snapshot: cohorteSnapshot(state) });
+      return response;
+    }
+    case 'cohorte_act':
+    case 'cohorte_answer': {
+      const state = cohorteState();
+      const response =
+        cmd === 'cohorte_act' ? cohorteAct(state, a as unknown as CohorteActRequest) : cohorteAnswer(state, a as unknown as CohorteAnswerRequest);
+      if (response.ok) emit('francois://cohorte/event', { type: 'cohorte.snapshot', snapshot: cohorteSnapshot(state) });
+      return response;
+    }
+    case 'cohorte_start_talk':
+    case 'cohorte_reply_talk':
+    case 'cohorte_drop_talk':
+      return cohorteDemoTalk(cmd, a);
+    case 'cohorte_decide':
+      return cohorteDemoDecide(String(a?.projectId), String(a?.id), a?.decision as CohorteDecision);
     // The SESSION welcome header's repo facts — a plausible repo, so the capture
     // shows the header populated rather than half-empty.
     case 'project_repo_brief':
@@ -418,12 +486,14 @@ function route(cmd: string, a: Args): unknown {
         target = newDemoShell(owner); // FR-5 create-if-none
         list = demoShells[key];
       }
+      const scrollbackReplay = list.length === 1 && target.alive ? `${SHELL_BANNER}\r\n` : '';
       return ok({
         shellId: target.id,
         shells: list,
         cols: 120,
         rows: 30,
-        scrollbackReplay: list.length === 1 && target.alive ? `${SHELL_BANNER}\r\n` : '',
+        scrollbackReplay,
+        replayEnd: (demoShellEnd[target.id] ??= scrollbackReplay.length),
         exitCode: target.alive ? undefined : target.exitCode,
       });
     }
@@ -462,11 +532,13 @@ function route(cmd: string, a: Args): unknown {
       const shellId = String(a?.shellId ?? '');
       const found = findDemoShell(shellId);
       const data = String(a?.data ?? '');
+      const echo = data === '\r' ? '\r\n❯ ' : data;
       shell({
         type: 'shell.data',
         shellId,
         owner: found?.owner ?? { kind: 'session', sessionId: '' },
-        data: data === '\r' ? '\r\n❯ ' : data,
+        data: echo,
+        end: (demoShellEnd[shellId] = (demoShellEnd[shellId] ?? 0) + echo.length),
       });
       return ok(null);
     }
@@ -678,6 +750,7 @@ function start() {
   liveSteps = Object.fromEntries(Object.entries(AGENT_STEPS).map(([k, v]) => [k, v.map((s) => ({ ...s }))]));
   demoShells = {};
   demoShellSeq = 0;
+  demoShellEnd = {};
 
   void openingView();
 

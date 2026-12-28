@@ -1,0 +1,192 @@
+/* The conversation with the product owner and the new ticket form — Figma 94 (515:47818) and L94:
+   the turns sit on the ticket flow's spine (cohorte-detail.css), the block is the violet wash, and
+   the chosen option takes its border. */
+.cohorte-talk__need,
+.cohorte-talk__text,
+.cohorte-talk__quiet,
+.cohorte-talk__error,
+.cohorte-question__header,
+.cohorte-question__text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cohorte-talk__need {
+  padding-top: var(--space-10);
+  font: var(--type-body);
+  color: var(--text-primary);
+}
+.cohorte-talk__text {
+  font: var(--type-ui);
+  color: var(--text-primary);
+}
+.cohorte-talk__quiet {
+  padding-top: var(--space-10);
+  font: var(--type-ui);
+  color: var(--text-muted);
+}
+.cohorte-talk__error {
+  font: var(--type-ui);
+  color: var(--state-danger-text);
+}
+
+.cohorte-talk__foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+}
+.cohorte-talk__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+.cohorte-talk__drop {
+  display: flex;
+}
+.cohorte-talk__spacer {
+  flex: 1;
+}
+.cohorte-talk__ask {
+  font: var(--type-small);
+  color: var(--text-primary);
+}
+/* The two answers stay together on the right, also when they wrap under the sentence. */
+.cohorte-talk__choices {
+  display: flex;
+  gap: var(--space-8);
+  margin-left: auto;
+}
+
+.cohorte-question {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  min-width: 0;
+}
+.cohorte-question:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+.cohorte-question__header {
+  font: var(--type-small);
+  color: var(--text-muted);
+}
+.cohorte-question__text {
+  font: var(--type-title);
+  color: var(--text-primary);
+}
+.cohorte-question__choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+/* The native radio or checkbox stays for the keyboard and screen readers, unseen. */
+.cohorte-hidden-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+}
+.cohorte-choice {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-12);
+  padding: 9px var(--space-12);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-6);
+  background: var(--bg-input);
+  cursor: pointer;
+}
+.cohorte-choice:has(input:checked) {
+  border-color: var(--state-attention);
+  background: var(--tint-attention-strong);
+}
+.cohorte-choice:has(input:focus-visible),
+.cohorte-new__option:has(input:focus-visible) {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+.cohorte-choice:has(input:disabled) {
+  cursor: default;
+}
+.cohorte-choice__number {
+  font: var(--type-mono-small);
+  color: var(--text-muted);
+}
+.cohorte-choice__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cohorte-choice__label {
+  font: var(--type-ui-medium);
+  color: var(--text-primary);
+}
+.cohorte-choice__description {
+  font: var(--type-small);
+  color: var(--text-secondary);
+}
+
+.cohorte-new {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-14);
+}
+.cohorte-new__label {
+  padding: 0;
+  font: var(--type-small-medium);
+  color: var(--text-muted);
+}
+.cohorte-new__project,
+.cohorte-new__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.cohorte-new__projects {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.cohorte-new__projects legend {
+  margin-bottom: var(--space-6);
+}
+.cohorte-new__option {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-6) var(--space-8);
+  border-radius: var(--radius-6);
+  cursor: pointer;
+}
+.cohorte-new__option--blocked {
+  cursor: default;
+}
+.cohorte-new__name {
+  font: var(--type-ui);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.cohorte-new__option--blocked .cohorte-new__name {
+  color: var(--text-faint);
+}
+.cohorte-new__reason {
+  font: var(--type-small);
+  color: var(--text-muted);
+}
+.cohorte-new__send {
+  display: flex;
+  justify-content: flex-end;
+}

@@ -169,8 +169,10 @@ Contract: `contract/mission-offer.ts`.
   created **outside** the job by a broker — WMI `Win32_Process.Create`, the Task Scheduler
   (`schtasks`), a running Explorer or shell asked to open a file, a service — and offers from
   there; a client that exits right after connecting and whose id is reused by an older process
-  (bounded by the creation-time check). The only Cohorte
-  launch left, the read-only `cohorte watch`, is in a job. The PTY
+  (bounded by the creation-time check). The Cohorte
+  reads (`cohorte watch`, the ticket details) are in a job; what the person starts from the
+  Cohorte view is not (actions, answers, conversations — they must outlive Francois — and a
+  ticket's terminal), so the agents Cohorte runs from there pass the check too. The PTY
   launches keep a window of a few instructions
   between `spawn_command` and the job (the PTY layer creates the process; the agent CLI has not
   read its arguments yet). Not in a job by design: the SHELL tab (the person's own terminal; a

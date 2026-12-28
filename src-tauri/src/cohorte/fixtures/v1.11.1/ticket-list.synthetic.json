@@ -1,0 +1,15 @@
+{
+  "schema": "cohorte.ticket-list/1",
+  "project": "/sandbox/app",
+  "tickets": [
+    { "id": "added-later", "title": "Added later", "type": "tech", "status": "backlog", "parent": "follow-and-answer", "dependsOn": [], "feature": null },
+    { "id": "given-up", "title": "Given up", "type": "tech", "status": "rejected", "parent": "follow-and-answer", "dependsOn": [], "feature": null },
+    { "id": "start-an-epic-run", "title": "Start an epic run", "type": "feature", "status": "framing", "parent": "follow-and-answer", "dependsOn": ["see-where-it-stands"], "feature": { "phase": "cp1", "checkpoint": { "kind": "cp1", "reason": "the plan is ready" } } },
+    { "id": "write-a-new-ticket", "title": "Write a new ticket", "type": "feature", "status": "building", "parent": "follow-and-answer", "dependsOn": ["see-where-it-stands"], "feature": { "phase": "autopilot", "checkpoint": null } },
+    { "id": "see-where-it-stands", "title": "See where it stands", "type": "feature", "status": "done", "parent": "follow-and-answer", "dependsOn": ["see-my-tickets"], "feature": { "phase": "done", "checkpoint": null } },
+    { "id": "see-my-tickets", "title": "See my tickets", "type": "feature", "status": "done", "parent": "follow-and-answer", "dependsOn": [], "feature": { "phase": "done", "checkpoint": null } },
+    { "id": "follow-and-answer", "title": "Follow and answer tickets", "type": "epic", "status": "backlog", "parent": null, "dependsOn": [], "key": "APP-1", "need": "Answer tickets\nfrom the app", "feature": null },
+    { "id": "elsewhere", "title": "Elsewhere", "type": "tech", "status": "backlog", "parent": null, "dependsOn": [], "feature": null }
+  ],
+  "adoptable": []
+}

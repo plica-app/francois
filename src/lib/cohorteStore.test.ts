@@ -22,8 +22,11 @@ vi.mock('@tauri-apps/api/event', () => ({
 }));
 
 const snap = (id: string): CohorteSnapshot => ({
-  projects: [{ projectId: 'p1', read: 'ready' }],
+  planned: true,
+  projects: [{ projectId: 'p1', read: 'ready', revision: 1, source: 1 }],
   tickets: [{ id, projectId: 'p1', title: id, lane: 'running', state: 'autopilot' }],
+  talks: [],
+  epics: [],
 });
 const push = (s: CohorteSnapshot) => listener?.({ payload: { type: 'cohorte.snapshot', snapshot: s } });
 const settle = () => new Promise((r) => setTimeout(r, 0));
@@ -37,6 +40,17 @@ beforeEach(() => {
   order.length = 0;
   listener = null;
   reply = () => Promise.resolve({ ok: true, data: snap('first') });
+});
+
+describe('lookAgain', () => {
+  it('asks the core to check, and swallows a failure', async () => {
+    const { lookAgain } = await fresh();
+    lookAgain();
+    expect(order).toEqual(['cohorte_check']);
+    reply = () => Promise.reject(new Error('no such command'));
+    lookAgain();
+    await settle();
+  });
 });
 
 describe('initCohorteFeed', () => {

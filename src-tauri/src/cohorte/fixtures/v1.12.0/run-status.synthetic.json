@@ -1,0 +1,25 @@
+{
+  "schema": "cohorte.run/1",
+  "run": {
+    "key": "follow-and-answer",
+    "project": { "id": "b896873310", "root": "/sandbox/app" },
+    "epic": { "id": "follow-and-answer", "title": "Follow and answer tickets" },
+    "order": ["see-my-tickets", "write-a-new-ticket"],
+    "parallel": 2,
+    "startedAt": "2026-12-23T13:38:05.633Z",
+    "running": false,
+    "paused": false,
+    "state": "waiting",
+    "tickets": [
+      { "id": "see-my-tickets", "status": "done", "phase": "done", "checkpoint": null, "state": "done", "error": null },
+      {
+        "id": "write-a-new-ticket",
+        "status": "building",
+        "phase": "cp2",
+        "checkpoint": { "kind": "cp2", "reason": "the stage in flight was stopped", "cause": "interrupted" },
+        "state": "you",
+        "error": null
+      }
+    ]
+  }
+}

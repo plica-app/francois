@@ -54,7 +54,7 @@ There are no accounts, roles or permissions inside Francois: it is a single-pers
 
 ### Changes, code and terminal
 - Review a session's changes by file, down to the changed words; stage and commit them.
-- Open several real terminals in the session's folder.
+- Open several real terminals in the session's folder; closing one stops what runs in it and types nothing into it.
 - Browse and edit code, search in files, jump to definitions, see problems; add language support and snippets from the open extension catalogue.
 - See what an agent changed in a file, undo parts of it, and send a selection to a session.
 - Open the session's folder in an external editor.
@@ -73,17 +73,50 @@ There are no accounts, roles or permissions inside Francois: it is a single-pers
 ### Cohorte
 - See the tickets Cohorte handles, for one project or all of them, grouped by what they ask: needs you, running, ready to merge, backlog, done.
 - See in the app bar how many Cohorte tickets wait for you.
+- See the Cohorte tickets that wait for you in the Needs you group of the sessions list, next to the sessions that do, and open one from there.
+- See, on each Cohorte ticket that waits at a checkpoint, which checkpoint it is and what it waits for: the plan to approve, the reason the work stopped, or the go-ahead to ship.
+- Recognise a Cohorte ticket by its short tracker key when it has one, by its name otherwise.
+- Choose a Cohorte ticket to see its flow from Ticket to Merge, with the current step.
+- Read what a waiting ticket asks and the reason Cohorte gives, without opening a terminal.
+- Read the plan of a ticket that waits for your approval, and any ticket's need and acceptance criteria.
 - Say, per project, which folder holds its Cohorte tickets when it is not the one of the project's account.
+- On Windows, that folder is respected for a project in a Linux environment, even when that environment names another one.
+- On Windows, the Cohorte screen shortens the path of a project in the user's home folder.
+- Read why the Cohorte view is empty: no project uses Cohorte, Cohorte is not installed, it is newer than Francois, or the tickets are kept by another Claude account.
+- See which project's Cohorte tickets cannot be read and why, while the other projects' tickets stay.
+- Read a project's Cohorte tickets with the account that keeps them, in one click.
+- See, among the tickets that need you, that a Cohorte ticket is lost because the process driving it is gone.
+- Take a Cohorte ticket from the backlog, and see which tickets it depends on are not finished.
+- Pause a running Cohorte ticket when its current stage ends, and change your mind while the pause is pending.
+- Stop a running Cohorte ticket at once, after a confirmation.
+- Read why a Cohorte ticket cannot be taken, paused or stopped.
+- Validate, reject, ship, merge, defer, reframe, abandon or take over a Cohorte ticket from its page, by typing the decision in a terminal that opens there.
+- Answer the question a Cohorte step asks in that same terminal.
+- See that an agent of a Cohorte ticket asks for a permission, and go to the terminal where it is answered.
+- Approve a Cohorte ticket's plan, or reply to the lead to change it, in your own words, without a terminal.
+- Read the questions the lead asks when it waits for you, and reply in your own words.
+- At checkpoint 2, tell a Cohorte ticket to continue, or what to correct, in your own words.
+- When Cohorte refuses an answer, read why and find your text as you left it.
+- Describe an idea or a bug to Cohorte's product owner from the Cohorte view, in your own words, for the project you choose; the N key opens it there, instead of a new task.
+- Answer the product owner's questions one at a time, by choosing an answer or in your own words, or reply freely.
+- See the conversations with the product owner that wait for you next to the tickets that do.
+- Drop a conversation with the product owner, after a confirmation.
+- See the epics Cohorte handles, each with its progress and its tickets in order.
+- See what an epic's run has cost, the decisions and permissions it asked, and how long it waited for you.
+- Start the run of a whole Cohorte epic after a confirmation; its plans, ships and merges still wait for you.
+- Pause or stop the run of a Cohorte epic: no other ticket of it starts.
+- Take a paused or stopped epic run up again; a ticket that waits for a decision keeps waiting for you.
 
 
 ### Accounts and usage
 - Use several accounts side by side, with a default per project.
-- Sign in to Claude, ChatGPT (Codex), Google (Gemini) and xAI (Grok), or add a key for another compatible provider.
+- Sign in to Claude, ChatGPT (Codex), Google (Gemini) and xAI (Grok), or add a key for another compatible provider; cancelling a Claude sign-in stops it and types nothing into it.
 - See the plan's usage limits and when they reset.
 
 ### The app itself
 - Reach every action from a command palette, and work entirely from the keyboard.
 - Get a notification and a sound when a session is blocked, finishes or fails; mute each kind.
+- Get a notification and a sound when a Cohorte ticket or a conversation with the product owner starts waiting for you; muting approvals and questions mutes them too.
 - Switch between dark and light themes.
 - Update from inside the app.
 - Install extensions that add information tabs, and switch each one on or off.
@@ -93,6 +126,7 @@ There are no accounts, roles or permissions inside Francois: it is a single-pers
 - **The user decides.** An orchestrator never answers an approval for one of its sessions, and never merges.
 - An orchestrator's plan needs approval before sessions start, unless the user turned that off.
 - Orchestration is one level deep: child sessions cannot start their own.
+- Francois never confirms a Cohorte decision by itself: nothing is confirmed until the user types it.
 - Francois writes to Jira in four ways only — move at start, move at hand-back, comment, log time — always as the user, each can be switched off.
 - It never guesses a Jira status, never creates or edits a ticket, and lists at most 50 tickets per query.
 - A Jira ticket is always read and written with its own account, never another one.

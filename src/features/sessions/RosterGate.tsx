@@ -4,52 +4,32 @@
 // states, which belong to neither of them.
 
 import type { ReactNode } from 'react';
-import type { AppError, ProjectId } from '../../../contract/common';
 import type { ProjectMeta } from '../../../contract/projects';
 import { EmptyPane } from '../../ui/EmptyPane';
 import { filteredEmptyLabel } from '../projects/projects';
+import { rosterGateState, type RosterGateFacts } from './roster-gate';
 import './sidebar.css';
 
-export interface RosterGateProps {
-  hydrationError: AppError | null;
-  /** False until the fleet's first session_list settles — the main pane owns the
-   *  boot loader then, so the roster paints nothing rather than "no sessions yet". */
-  hydrated: boolean;
+export interface RosterGateProps extends RosterGateFacts {
   onRetry: () => void;
-  /** Sessions in the cache, before any filtering. */
-  sessionCount: number;
-  activeProjectId: ProjectId | null;
-  /** Sessions in the active project's scope, before the '/' filter. */
-  inProjectCount: number;
   activeProject: ProjectMeta | null;
-  /** Rows the body would actually paint — 0 with a filter typed means "no matches". */
-  visibleCount: number;
   children: ReactNode;
 }
 
-export function RosterGate({
-  hydrationError,
-  hydrated,
-  onRetry,
-  sessionCount,
-  activeProjectId,
-  inProjectCount,
-  activeProject,
-  visibleCount,
-  children,
-}: RosterGateProps): JSX.Element {
+export function RosterGate({ onRetry, activeProject, children, ...facts }: RosterGateProps): JSX.Element {
+  const state = rosterGateState(facts);
   return (
     <div className="scz sidebar-list">
-      {hydrationError ? (
+      {state === 'error' ? (
         <div className="sidebar-error">
           failed to load sessions
           <div onClick={onRetry} className="sidebar-error__retry">
             retry
           </div>
         </div>
-      ) : sessionCount === 0 ? (
-        hydrated ? <EmptyPane className="sidebar-empty">no sessions yet · press n</EmptyPane> : null
-      ) : activeProjectId !== null && inProjectCount === 0 ? (
+      ) : state === 'loading' ? null : state === 'noSessions' ? (
+        <EmptyPane className="sidebar-empty">no sessions yet · press n</EmptyPane>
+      ) : state === 'projectEmpty' ? (
         // projects FR-29: a project is active and owns no session — distinct
         // from the global "no sessions yet" state.
         //
@@ -62,7 +42,7 @@ export function RosterGate({
           {filteredEmptyLabel(activeProject)}
           <div className="sidebar-empty__hint">press n to start one</div>
         </EmptyPane>
-      ) : visibleCount === 0 ? (
+      ) : state === 'noMatches' ? (
         <EmptyPane className="sidebar-empty">no matches · esc to clear</EmptyPane>
       ) : (
         children

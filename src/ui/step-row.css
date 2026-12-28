@@ -96,3 +96,35 @@
   min-width: 0;
   padding: var(--space-4) 0 var(--space-6) 19px;
 }
+
+/* What a Cohorte ticket or conversation asks: a violet wash and a 2px left rule, no frame. */
+.attention-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  min-width: 0;
+  padding: var(--space-14) var(--space-16);
+  border-left: 2px solid var(--state-attention);
+  border-radius: 0 var(--radius-6) var(--radius-6) 0;
+  background: var(--tint-attention);
+  color: var(--text-primary);
+}
+.attention-block--inflight {
+  opacity: 0.7;
+}
+.attention-block__title {
+  min-width: 0;
+  color: var(--text-primary);
+  font: var(--type-ask-title);
+  overflow-wrap: anywhere;
+}
+.attention-block__note {
+  color: var(--text-faint);
+  font: var(--type-small);
+}
+
+/* FRAN-59: the ask in a narrow split / grid pane — same wash and rule, less air. */
+.split-pane--compact .attention-block {
+  gap: var(--space-8);
+  padding: var(--space-10) var(--space-12);
+}
