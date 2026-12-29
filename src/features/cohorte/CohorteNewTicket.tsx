@@ -1,15 +1,17 @@
 // The new ticket form, in the ticket's place: the project, the need in the user's words, one send
 // (FR-5, FR-6). Opening it focuses the project list, or the field when the project is known.
+// *Close*, or Escape while nothing is typed, brings back what was underneath and keeps the draft.
 
 import { useEffect, useRef, type KeyboardEvent } from 'react';
+import { isCovered } from '../../app/panel-keys';
 import { canSend, wordsProblem } from '../../lib/cohorte-answers';
 import { newTicketProjects, pickProject, sendNeed, writeNeed } from '../../lib/cohorte-talks';
-import { backToTickets, useCohorteStore } from '../../lib/cohorteStore';
+import { closeNewTicket, useCohorteStore } from '../../lib/cohorteStore';
 import { useStore } from '../../lib/store';
 import { Button } from '../../ui/Button';
 import { Radio } from '../../ui/Radio';
 import { isSendChord } from './cohorte-answer';
-import { failureText, projectBlock, TALK_WORDS } from './cohorte-talk';
+import { escapeClosesForm, failureText, formIsEmpty, projectBlock, TALK_WORDS } from './cohorte-talk';
 import { useGrowingField } from './useGrowingField';
 import './cohorte-detail.css';
 import './cohorte-answer.css';
@@ -31,13 +33,37 @@ export default function CohorteNewTicket() {
   const project = selected && !blocked ? selected.projectId : null;
   const editing = draft.status === 'editing';
   const problem = wordsProblem(draft.need);
+  const fieldDrawn = activeProjectId === null || blocked === null;
+  const fieldDrawnRef = useRef(fieldDrawn);
+  fieldDrawnRef.current = fieldDrawn;
+  const close = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (atList) return;
     const own = field.current;
     const first = root.current?.querySelector<HTMLElement>('input:not(:disabled)');
-    (own && !own.disabled ? own : first)?.focus();
+    const target = own && !own.disabled ? own : first;
+    (target ?? close.current?.querySelector('button'))?.focus();
   }, [atList, field]);
+
+  // Bubble phase, not `useDismiss`: the palette and the modals take Escape first.
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      const target = document.activeElement as HTMLElement | null;
+      const closes = escapeClosesForm(e, {
+        need: useCohorteStore.getState().newTicket.need,
+        fieldDrawn: fieldDrawnRef.current,
+        overlayOpen: isCovered(),
+        target,
+        inForm: !!target && !!root.current?.contains(target),
+      });
+      if (!closes) return;
+      e.preventDefault();
+      closeNewTicket();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const send = () => {
     if (project) void sendNeed(project);
@@ -53,13 +79,15 @@ export default function CohorteNewTicket() {
 
   return (
     <section ref={root} className="cohorte-detail" aria-label="New ticket">
-      <div className="cohorte-detail__back">
-        <Button variant="ghost" size="sm" onClick={backToTickets}>
-          Back to tickets
-        </Button>
-      </div>
       <div className="cohorte-detail__main cohorte-new">
-        <h2 className="cohorte-detail__title">New ticket</h2>
+        <div className="cohorte-new__head">
+          <h2 className="cohorte-detail__title">New ticket</h2>
+          <div ref={close}>
+            <Button variant="ghost" size="sm" shortcut={formIsEmpty(draft.need, fieldDrawn) ? 'Esc' : undefined} onClick={closeNewTicket}>
+              Close
+            </Button>
+          </div>
+        </div>
         {activeProjectId !== null ? (
           <div className="cohorte-new__project">
             <span className="cohorte-new__label">Project</span>

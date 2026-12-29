@@ -3,6 +3,7 @@
 
 import type { CohorteLeadQuestion, CohorteProjectState, CohorteTalk } from '../../../contract/cohorte-tickets';
 import type { CohorteFailureText, TalkDraft, TalkPick } from '../../lib/cohorte-talks';
+import { isTypingTarget, type KeyTargetLike } from '../../app/shortcut-guard';
 
 export const TALK_WORDS = {
   field: 'Your reply to the product owner',
@@ -87,6 +88,38 @@ export function replyMode(talk: CohorteTalk, draft: TalkDraft | undefined): Repl
 
 export function failureText({ code, message }: CohorteFailureText): string {
   return code === 'COHORTE_REFUSED' ? `Cohorte refused: ${message}` : message;
+}
+
+/** Nothing is typed: the need is blank, or no field is drawn. Escape closes the form only then. */
+export function formIsEmpty(need: string, fieldDrawn: boolean): boolean {
+  return !fieldDrawn || need.trim() === '';
+}
+
+export type FormEscapeKey = Pick<
+  KeyboardEvent,
+  'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'isComposing' | 'keyCode' | 'defaultPrevented'
+>;
+
+export interface FormEscapeContext {
+  need: string;
+  fieldDrawn: boolean;
+  /** The palette, a modal or Settings is open. */
+  overlayOpen: boolean;
+  /** Where the focus is, and whether that is inside the form. */
+  target: KeyTargetLike | null;
+  inForm: boolean;
+}
+
+/** FR-2, FR-3: whether this keydown closes the new ticket form. */
+export function escapeClosesForm(e: FormEscapeKey, ctx: FormEscapeContext): boolean {
+  if (e.key !== 'Escape' || e.defaultPrevented) return false;
+  if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return false;
+  // 229: the key code a webview gives a keydown that belongs to an IME composition.
+  if (e.isComposing || e.keyCode === 229) return false;
+  if (ctx.overlayOpen || !formIsEmpty(ctx.need, ctx.fieldDrawn)) return false;
+  const { target, inForm } = ctx;
+  if (!target || inForm) return true;
+  return !isTypingTarget(target) && target.closest('[role="dialog"], [role="menu"], [role="listbox"]') === null;
 }
 
 /** A local `HH:MM`. */

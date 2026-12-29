@@ -1,11 +1,16 @@
 // The words and rules of a conversation with the product owner (spec §8, FR-5, FR-7, FR-8, FR-14).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { CohorteLeadQuestion, CohorteProjectState, CohorteTalk, CohorteTalkState } from '../../../contract/cohorte-tickets';
 import { notificationBody, talkReason } from '../../../contract/notifications';
 import type { TalkDraft } from '../../lib/cohorte-talks';
+import { takeEscape } from '../../lib/take-escape';
 import {
   composeReply,
+  escapeClosesForm,
   failureText,
+  formIsEmpty,
+  type FormEscapeContext,
+  type FormEscapeKey,
   hasAnswer,
   ownerLabel,
   projectBlock,
@@ -167,5 +172,85 @@ describe('failures', () => {
   it('only a refusal is prefixed', () => {
     expect(failureText({ code: 'COHORTE_REFUSED', message: 'No.' })).toBe('Cohorte refused: No.');
     expect(failureText({ code: 'COHORTE_ACTION_FAILED', message: 'Another message is being sent.' })).toBe('Another message is being sent.');
+  });
+});
+
+describe('Escape on the new ticket form (FR-2, FR-3)', () => {
+  const key: FormEscapeKey = {
+    key: 'Escape',
+    metaKey: false,
+    ctrlKey: false,
+    altKey: false,
+    shiftKey: false,
+    isComposing: false,
+    keyCode: 27,
+    defaultPrevented: false,
+  };
+  const target = (tagName: string, inside?: string) => ({
+    tagName,
+    closest: (selector: string) => (inside && selector.includes(inside) ? {} : null),
+  });
+  const closes = (over: Partial<FormEscapeContext> = {}, event: Partial<FormEscapeKey> = {}) =>
+    escapeClosesForm({ ...key, ...event }, { need: '', fieldDrawn: true, overlayOpen: false, target: null, inForm: false, ...over });
+
+  it.each<[string, Partial<FormEscapeContext>]>([
+    ['an empty field', {}],
+    ['spaces and line breaks only', { need: '  \n\t ' }],
+    ['no field drawn, whatever the draft holds', { need: 'kept', fieldDrawn: false }],
+    ['the focus on a button of the view', { target: target('BUTTON') }],
+    ['the focus in the field of the form', { target: target('TEXTAREA'), inForm: true }],
+    ['the focus on a radio of the form', { target: target('INPUT'), inForm: true }],
+  ])('closes with %s', (_name, over) => {
+    expect(closes(over)).toBe(true);
+  });
+
+  it.each<[string, Partial<FormEscapeContext>]>([
+    ['text typed', { need: 'x' }],
+    ['text typed, in the field', { need: 'x', target: target('TEXTAREA'), inForm: true }],
+    ['the palette, a modal or Settings', { overlayOpen: true }],
+    ['a text field outside', { target: target('INPUT') }],
+    ['a terminal outside', { target: target('DIV', '.xterm') }],
+    ['a dialog outside', { target: target('BUTTON', '[role="dialog"]') }],
+    ['a menu outside', { target: target('BUTTON', '[role="menu"]') }],
+    ['a listbox outside', { target: target('DIV', '[role="listbox"]') }],
+  ])('stays with %s', (_name, over) => {
+    expect(closes(over)).toBe(false);
+  });
+
+  it.each<[string, Partial<FormEscapeKey>]>([
+    ['another key', { key: 'Enter' }],
+    ['an Escape already handled', { defaultPrevented: true }],
+    ['⌘', { metaKey: true }],
+    ['Ctrl', { ctrlKey: true }],
+    ['Alt', { altKey: true }],
+    ['Shift', { shiftKey: true }],
+    ['an IME composition', { isComposing: true }],
+    ['an IME key code', { keyCode: 229 }],
+  ])('stays on %s', (_name, event) => {
+    expect(closes({}, event)).toBe(false);
+  });
+
+  it('stays on an Escape another layer (Settings, the roster) took', () => {
+    const event = { ...key, preventDefault: () => void (event.defaultPrevented = true) };
+    const act = vi.fn();
+    takeEscape(event, act);
+    expect(act).toHaveBeenCalledOnce();
+    expect(event.defaultPrevented).toBe(true);
+    // The layer is gone by the time the form hears the event: only the flag stops it.
+    expect(closes({}, event)).toBe(false);
+  });
+
+  it('takes no other key', () => {
+    const act = vi.fn();
+    const preventDefault = vi.fn();
+    takeEscape({ key: 'Enter', preventDefault }, act);
+    expect(act).not.toHaveBeenCalled();
+    expect(preventDefault).not.toHaveBeenCalled();
+  });
+
+  it('says whether the form is empty, for the Esc hint', () => {
+    expect(formIsEmpty(' \n', true)).toBe(true);
+    expect(formIsEmpty('x', true)).toBe(false);
+    expect(formIsEmpty('x', false)).toBe(true);
   });
 });

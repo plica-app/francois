@@ -28,6 +28,7 @@ import SettingsProjectPicker from '../../features/projects/SettingsProjectPicker
 import { useProjectSettings } from '../../features/projects/useProjectSettings';
 import { mappingCount, useJiraStore } from '../../lib/jiraStore';
 import { useStore } from '../../lib/store';
+import { takeEscape } from '../../lib/take-escape';
 import { SettingsNavGroup, SettingsNavItem } from '../../ui/Settings';
 import AppearancePage from './AppearancePage';
 import { flagsForPage, resolveSettingsPage, type SettingsFlags, type SettingsPage } from './settings-nav';
@@ -94,7 +95,7 @@ export default function SettingsView({ home, paneSessionId }: SettingsViewProps)
         st.sessionSettingsId !== null
       )
         return;
-      close();
+      takeEscape(e, close);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

@@ -101,6 +101,7 @@ There are no accounts, roles or permissions inside Francois: it is a single-pers
 - At checkpoint 2, tell a Cohorte ticket to continue, or what to correct, in your own words.
 - When Cohorte refuses an answer, read why and find your text as you left it.
 - Describe an idea or a bug to Cohorte's product owner from the Cohorte view, in your own words, for the project you choose; the N key opens it there, instead of a new task.
+- Close the New ticket form of the Cohorte view with a button, or with Escape while nothing is typed; what you were looking at comes back and your text is kept.
 - Answer the product owner's questions one at a time, by choosing an answer or in your own words, or reply freely.
 - See the conversations with the product owner that wait for you next to the tickets that do.
 - Drop a conversation with the product owner, after a confirmation.

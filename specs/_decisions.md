@@ -135,6 +135,7 @@
 - 2026-12-27 · surfaces · Every core terminal takes its writer from `pty_util`, never from `take_writer()`, the account sign-in included — because the library's writer types Enter and ⌃D when dropped · extends 2026-12-27 surfaces · end-an-account-sign-in-without-typing-anything-i
 - 2026-12-29 · data · `~/.claude*` folders that are no account of Francois are also read for a project's Cohorte tickets, only when it has none; selecting one takes a click — because accounts cannot point at an existing folder · extends 2026-12-26 data · say-which-folder-the-cohorte-folder-field-wants
 - 2026-12-29 · surfaces · Never look inside a home folder whose name does not start with `.claude` when searching for Claude folders — because on macOS Documents or Downloads would ask the user · say-which-folder-the-cohorte-folder-field-wants
+- 2026-12-29 · ui · The Cohorte *New ticket* form opens over the current choice and never erases it; Escape closes it only while nothing is typed — because a mistaken key must cost one key · let-me-close-the-new-ticket-form
 
 ## Superseded
 

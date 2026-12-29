@@ -124,21 +124,36 @@ describe('the epic and the ticket', () => {
     expect(s.state().chosen).toBeNull();
   });
 
-  it.each<[string, (s: Awaited<ReturnType<typeof fresh>>) => void]>([
-    ['a conversation', (s) => s.tickets.chooseTalk({ projectId: 'p1', runId: 'r1' })],
-    ['the new ticket form', (s) => s.tickets.openNewTicket()],
-  ])('holds one choice with %s', async (_name, choose) => {
+  it('holds one choice with a conversation', async () => {
     const s = await fresh();
-    const other = () => {
-      const { talk, composing } = s.tickets.useCohorteStore.getState();
-      return talk !== null || composing;
-    };
-    choose(s);
+    const choose = () => s.tickets.chooseTalk({ projectId: 'p1', runId: 'r1' });
+    const talk = () => s.tickets.useCohorteStore.getState().talk;
+    choose();
     s.chooseEpic(A);
-    expect(other()).toBe(false);
-    choose(s);
-    expect(other()).toBe(true);
+    expect(talk()).toBeNull();
+    choose();
+    expect(talk()).not.toBeNull();
     expect(s.state().chosen).toBeNull();
+  });
+
+  it('keeps the epic under the new ticket form, and gives it the list on close', async () => {
+    const s = await onEpic();
+    s.tickets.openNewTicket();
+    expect(s.state()).toMatchObject({ chosen: A, detail: detail('e1'), atList: false });
+    s.tickets.closeNewTicket();
+    expect(s.state()).toMatchObject({ chosen: A, atList: true });
+    expect(s.tickets.useCohorteStore.getState()).toMatchObject({ composing: false, atList: true });
+  });
+
+  it.each<[string, (s: Awaited<ReturnType<typeof fresh>>) => void]>([
+    ['the epic underneath', (s) => s.chooseEpic(A)],
+    ['another epic', (s) => s.chooseEpic(B)],
+  ])('choosing %s closes the form', async (_name, choose) => {
+    const s = await onEpic();
+    s.tickets.openNewTicket();
+    choose(s);
+    expect(s.tickets.useCohorteStore.getState().composing).toBe(false);
+    expect(s.state().atList).toBe(false);
   });
 });
 

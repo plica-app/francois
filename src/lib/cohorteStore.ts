@@ -69,9 +69,9 @@ interface CohorteState {
   /** Why the first read failed; cleared by the next event. */
   error: string | null;
   chosen: CohorteTicketRequest | null;
-  /** The chosen conversation. A ticket, a conversation and the new ticket form exclude each other. */
+  /** The chosen conversation. A ticket and a conversation exclude each other. */
   talk: { projectId: string; runId: string } | null;
-  /** The new ticket form is open. */
+  /** The new ticket form is open, over the choice. */
   composing: boolean;
   /** What is being written to each conversation, and for the new ticket (FR-10). In memory only. */
   talkDrafts: Record<string, TalkDraft>;
@@ -333,7 +333,7 @@ useCohorteStore.subscribe((s, prev) => {
   if (s.snapshot !== prev.snapshot) sync();
 });
 
-/** Leaves what was on screen, ticket, conversation or form, for what `next` chooses. */
+/** Leaves what was chosen, ticket or conversation, and the form, for what `next` chooses. */
 function replaceChoice(next: Partial<CohorteState>): void {
   const { chosen, failures } = useCohorteStore.getState();
   disposeEnded();
@@ -361,7 +361,7 @@ function replaceChoice(next: Partial<CohorteState>): void {
 
 export function chooseTicket({ projectId, id }: CohorteTicketRequest, { focusPanel = false } = {}): void {
   if (sameTicket(useCohorteStore.getState().chosen, { projectId, id })) {
-    useCohorteStore.setState({ atList: false, reveal: true, focusPanel });
+    useCohorteStore.setState({ composing: false, atList: false, reveal: true, focusPanel });
     return;
   }
   replaceChoice({ chosen: { projectId, id }, reveal: true, focusPanel });
@@ -371,15 +371,27 @@ export function chooseTicket({ projectId, id }: CohorteTicketRequest, { focusPan
 export function chooseTalk({ projectId, runId }: { projectId: string; runId: string }): void {
   const { talk } = useCohorteStore.getState();
   if (talk?.projectId === projectId && talk.runId === runId) {
-    useCohorteStore.setState({ atList: false });
+    useCohorteStore.setState({ composing: false, atList: false });
     return;
   }
   replaceChoice({ talk: { projectId, runId } });
 }
 
+/** The ticket takes the place of the choice under the open form, which stays open. */
+export function chooseUnderForm({ projectId, id }: CohorteTicketRequest): void {
+  replaceChoice({ chosen: { projectId, id }, composing: true, atList: useCohorteStore.getState().atList });
+}
+
+/** Opens the form OVER the current choice: `chosen`, `talk`, `detail`, `failures` and `terminals` stay. */
 export function openNewTicket(): void {
-  if (useCohorteStore.getState().composing) useCohorteStore.setState({ atList: false });
-  else replaceChoice({ composing: true });
+  useCohorteStore.setState({ composing: true, atList: false, confirming: false });
+}
+
+/** Closes it. The draft is not touched. No-op while the form is not open. */
+export function closeNewTicket(): void {
+  if (!useCohorteStore.getState().composing) return;
+  // Nothing but the list takes the focus.
+  useCohorteStore.setState({ composing: false, atList: true, reveal: false, focusPanel: false, refocus: false, focusShell: null });
 }
 
 /** An epic was chosen: no ticket, conversation or form stays, and a ticket's failure leaves too. */

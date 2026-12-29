@@ -138,6 +138,16 @@
   flex-direction: column;
   gap: var(--space-14);
 }
+/* The title and *Close*, on one baseline at every width. */
+.cohorte-new__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-12);
+}
+.cohorte-new__head .cohorte-detail__title {
+  min-width: 0;
+}
 .cohorte-new__label {
   padding: 0;
   font: var(--type-small-medium);
