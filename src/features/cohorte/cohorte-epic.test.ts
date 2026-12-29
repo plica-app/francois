@@ -219,6 +219,15 @@ describe('a ticket of the epic', () => {
     expect(views([member('a', { state: 'done' }), member('c', { dependsOn: ['a'] })], [listed('c')])[1].right).toBe('to do');
   });
 
+  it.each(['building', 'framing'])('says a %s ticket Cohorte never took is in progress in the tracker', (state) => {
+    const ticket = listed('b', { state });
+    const alone = views([member('b')], [ticket])[0];
+    expect([alone.right, alone.tone, alone.muted, alone.kind]).toEqual(['in progress in the tracker', 'neutral', true, 'pending']);
+    // A blocker does not take its place.
+    const blocked = views([member('a'), member('b', { dependsOn: ['a'] })], [listed('a'), ticket])[1];
+    expect(blocked.right).toBe('in progress in the tracker');
+  });
+
   it('numbers the tickets of the run, and marks the others', () => {
     const v = views([member('a'), member('b', { inRun: false }), member('c', { dependsOn: ['a'], error: 'gate red' })], []);
     expect(v.map((t) => t.position)).toEqual([1, null, 2]);

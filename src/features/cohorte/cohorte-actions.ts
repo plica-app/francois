@@ -4,6 +4,7 @@
 import type { CohorteLineId, CohorteSnapshot, CohorteTicketDetail } from '../../../contract/cohorte-tickets';
 import { lateResume, MOVED_ON } from '../../lib/cohorte-late-resume';
 import type { CohorteFailure } from '../../lib/cohorteStore';
+import { inTracker } from './cohorte-list';
 
 export const WORDS = {
   takeNote: 'Cohorte writes a plan, then waits for your approval.',
@@ -15,6 +16,7 @@ export const WORDS = {
   onlyDuring: 'A ticket can be paused or stopped only during build, review and verify.',
   notOffered: 'Cohorte does not offer to pause or stop this ticket.',
   discussion: 'Still in discussion. It can be taken once it is in the backlog.',
+  inTracker: 'In progress in the tracker. Cohorte can take it once it is back in the backlog.',
   refused: 'Cohorte refused:',
   movedOn: MOVED_ON,
   alreadyPaused: 'The ticket has already paused.',
@@ -36,10 +38,20 @@ function unfinished(detail: CohorteTicketDetail, snapshot: CohorteSnapshot | nul
   });
 }
 
-/** Why a ticket the list shows as running has nothing to offer. */
+const listed = (detail: CohorteTicketDetail, snapshot: CohorteSnapshot | null) =>
+  snapshot?.tickets.find((t) => t.projectId === detail.projectId && t.id === detail.id);
+
+/** The detail's own state too: the list may be older, from before Cohorte took the ticket. */
+function untaken(detail: CohorteTicketDetail, snapshot: CohorteSnapshot | null): boolean {
+  const row = listed(detail, snapshot);
+  return row !== undefined && inTracker({ lane: row.lane, state: detail.state });
+}
+
+/** Why a ticket the list shows as running, or as in progress elsewhere, has nothing to offer. */
 function reason(detail: CohorteTicketDetail, snapshot: CohorteSnapshot | null): ActionsBlock | null {
   if (detail.state === 'discussion') return { kind: 'reason', text: WORDS.discussion };
-  const lane = snapshot?.tickets.find((t) => t.projectId === detail.projectId && t.id === detail.id)?.lane;
+  if (untaken(detail, snapshot)) return { kind: 'reason', text: WORDS.inTracker };
+  const lane = listed(detail, snapshot)?.lane;
   if (detail.ask || lane !== 'running') return null;
   const stage = detail.current;
   const holdable = stage === undefined || stage === 'build' || stage === 'review' || stage === 'verify';
@@ -57,9 +69,9 @@ export function actionsBlock(detail: CohorteTicketDetail, snapshot: CohorteSnaps
   return reason(detail, snapshot);
 }
 
-/** The line the block sits under: the one in hand, or *Ticket* for one still discussed. */
-export function actionsLine(detail: CohorteTicketDetail): CohorteLineId | undefined {
-  return detail.state === 'discussion' ? 'ticket' : detail.current;
+/** The line the block sits under: the one in hand, or *Ticket* for one still discussed or never taken. */
+export function actionsLine(detail: CohorteTicketDetail, snapshot: CohorteSnapshot | null): CohorteLineId | undefined {
+  return detail.state === 'discussion' || untaken(detail, snapshot) ? 'ticket' : detail.current;
 }
 
 /**

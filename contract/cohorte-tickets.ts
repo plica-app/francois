@@ -34,7 +34,7 @@ export interface CohorteTicketRow {
   id: string;
   /** Francois's project. */
   projectId: ProjectId;
-  /** Sanitized by the core, ≤ 200 chars. */
+  /** Sanitized by the core, without Markdown marks, ≤ 200 chars. */
   title: string;
   lane: CohorteLane;
   /** Present iff lane === 'needsYou'. */
@@ -42,6 +42,7 @@ export interface CohorteTicketRow {
   /**
    * Cohorte's own word for where the ticket is (its phase, else its status), sanitized,
    * ≤ 40 chars. Shown as is on an `unknown` row.
+   * `building` or `framing` on a `backlog` row: in progress in the tracker, never taken by Cohorte.
    */
   state: string;
   /** The ticket's key in the tracker ("FRAN-133"), sanitized, ≤ 40 chars. Absent when it has none. */

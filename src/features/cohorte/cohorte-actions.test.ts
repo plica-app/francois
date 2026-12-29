@@ -65,11 +65,35 @@ describe('the block of §8', () => {
   it('says why a ticket in discussion cannot be taken, under Ticket', () => {
     const d = detail({ state: 'discussion', current: 'plan' });
     expect(actionsBlock(d, snapshot(row('t', { lane: 'backlog' })), false)).toEqual({ kind: 'reason', text: WORDS.discussion });
-    expect(actionsLine(d)).toBe('ticket');
+    expect(actionsLine(d, null)).toBe('ticket');
+  });
+
+  it.each<[string, CohorteLineId | undefined]>([['building', undefined], ['framing', 'plan']])(
+    'says why a %s ticket Cohorte never took has no action, under Ticket',
+    (state, current) => {
+      const d = detail({ state, current });
+      const s = snapshot(row('t', { lane: 'backlog', state }));
+      expect(actionsBlock(d, s, false)).toEqual({ kind: 'reason', text: 'In progress in the tracker. Cohorte can take it once it is back in the backlog.' });
+      expect(actionsLine(d, s)).toBe('ticket');
+    },
+  );
+
+  it('does not say it of a ticket Cohorte has since taken, whatever the list still says', () => {
+    const d = detail({ state: 'autopilot', current: 'build' });
+    const s = snapshot(row('t', { lane: 'backlog', state: 'building' }));
+    expect(actionsBlock(d, s, false)).toBeNull();
+    expect(actionsLine(d, s)).toBe('build');
+  });
+
+  it('keeps a ticket being framed in your own session as running', () => {
+    const d = detail({ state: 'framing', current: 'plan' });
+    const s = snapshot(row('t', { state: 'framing' }));
+    expect(actionsBlock(d, s, false)).toEqual({ kind: 'reason', text: WORDS.onlyDuring });
+    expect(actionsLine(d, s)).toBe('plan');
   });
 
   it('puts the block under the line in hand otherwise', () => {
-    expect(actionsLine(detail({ current: 'review' }))).toBe('review');
+    expect(actionsLine(detail({ current: 'review' }), running)).toBe('review');
   });
 
   it.each(['needsYou', 'readyToMerge', 'done', 'unknown'] as const)('adds nothing to a ticket in %s', (lane) => {

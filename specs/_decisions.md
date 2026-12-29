@@ -136,6 +136,7 @@
 - 2026-12-29 · data · `~/.claude*` folders that are no account of Francois are also read for a project's Cohorte tickets, only when it has none; selecting one takes a click — because accounts cannot point at an existing folder · extends 2026-12-26 data · say-which-folder-the-cohorte-folder-field-wants
 - 2026-12-29 · surfaces · Never look inside a home folder whose name does not start with `.claude` when searching for Claude folders — because on macOS Documents or Downloads would ask the user · say-which-folder-the-cohorte-folder-field-wants
 - 2026-12-29 · ui · The Cohorte *New ticket* form opens over the current choice and never erases it; Escape closes it only while nothing is typed — because a mistaken key must cost one key · let-me-close-the-new-ticket-form
+- 2026-12-29 · api · A Cohorte ticket with no record in the feed is never Running, whatever its tracker status — because a Jira pull marks every issue in progress `building` · show-under-running-only-what-cohorte-is-working
 
 ## Superseded
 

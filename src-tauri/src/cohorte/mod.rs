@@ -42,6 +42,7 @@ mod stream;
 mod talk;
 #[cfg(test)]
 mod testutil;
+mod title;
 
 pub use answer::CohorteAnswer;
 pub use commands::*;

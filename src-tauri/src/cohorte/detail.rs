@@ -6,7 +6,7 @@ use super::decide::{self, CohorteDecision, CohorteTerminal};
 use super::flow::{self, Approval, Published, Run};
 use super::lane::{classify, millis, sanitize, sanitize_lines, Facts};
 use super::lead_ask::{lead_ask, CohorteLeadAsk};
-use super::CohorteAsk;
+use super::{title, CohorteAsk};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -234,6 +234,11 @@ fn word(value: &Value, max: usize) -> Option<String> {
     (!text.is_empty()).then_some(text)
 }
 
+/// A title without its marks; blank reads as absent.
+fn title_of(value: &Value) -> Option<String> {
+    Some(title::plain(value.as_str()?)).filter(|t| !t.is_empty())
+}
+
 /// The same, line breaks kept.
 fn prose(value: &Value, max: usize) -> Option<String> {
     let text = sanitize_lines(value.as_str()?, max);
@@ -435,6 +440,7 @@ pub(super) fn read_detail(
         kind: ticket["type"].as_str(),
         phase,
         status,
+        record: feature.is_object(),
         checkpoint: !checkpoint.is_null(),
         waits,
         driver: !feature["driver"].is_null(),
@@ -503,8 +509,8 @@ pub(super) fn read_detail(
     let fact = |name: &str| word(&ticket[name], MAX_FACT);
     CohorteTicketDetail {
         project_id: project_id.into(),
-        title: word(&ticket["title"], MAX_FACT)
-            .or_else(|| word(&feature["title"], MAX_FACT))
+        title: title_of(&ticket["title"])
+            .or_else(|| title_of(&feature["title"]))
             .unwrap_or_else(|| id.clone()),
         id,
         state: sanitize(phase.or(status).unwrap_or_default(), MAX_WORD),
@@ -815,6 +821,34 @@ mod tests {
         backlog["ticket"]["status"] = json!("backlog");
         backlog["ticket"]["type"] = json!("epic");
         assert_eq!(offered_by(&backlog), (vec![], None));
+    }
+
+    #[test]
+    fn a_ticket_in_progress_that_nobody_took_runs_nothing() {
+        for (status, plan) in [("building", None), ("framing", Some(State::Todo))] {
+            let mut answer = value(SHOW);
+            answer["ticket"]["status"] = json!(status);
+            let d = read_detail(&answer, "p1", "asked", false);
+            assert_eq!(d.state, status);
+            assert_eq!((d.ask.as_ref(), d.actions.as_slice()), (None, &[][..]));
+            assert!(d.flow.iter().all(|l| l.state != State::Running), "{status}");
+            assert_eq!(d.current, plan.map(|_| Id::Plan), "{status}");
+            if let Some(state) = plan {
+                assert_eq!(line(&d, Id::Plan).state, state);
+            }
+        }
+    }
+
+    #[test]
+    fn the_title_is_shown_without_its_marks() {
+        let mut answer = value(SHOW);
+        answer["ticket"]["title"] = json!("**Reset** the `pass_word`");
+        assert_eq!(
+            read_detail(&answer, "p1", "asked", false).title,
+            "Reset the pass_word"
+        );
+        answer["ticket"]["title"] = json!("` `");
+        assert_eq!(read_detail(&answer, "p1", "a_b_c", false).title, "a_b_c");
     }
 
     #[test]

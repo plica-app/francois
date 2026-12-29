@@ -32,6 +32,14 @@ describe('demo actions', () => {
     expect(cohorteSnapshot(state).tickets.find((t) => t.id === 'dark-invoices')?.lane).toBe('running');
   });
 
+  it('has a ticket in progress in the tracker that Cohorte never took', () => {
+    const state = cohorteDemoState();
+    const found = cohorteSnapshot(state).tickets.find((t) => t.lane === 'backlog' && t.state === 'building');
+    expect(found).toMatchObject({ id: 'bulk-edit', projectId: PROJECT_ORBIT });
+    expect(ask(state, 'bulk-edit')).toMatchObject({ actions: [], state: 'building' });
+    expect(ask(state, 'bulk-edit').flow.map((l) => l.state)).not.toContain('running');
+  });
+
   it('runs nothing the ticket does not offer', () => {
     const state = cohorteDemoState();
     expect(act(state, 'virtual-roster', 'take')).toMatchObject({ ok: false, error: { code: 'COHORTE_ACTION_FAILED' } });

@@ -7,6 +7,7 @@ import {
   badgeTitle,
   cohorteList,
   headerScope,
+  inTracker,
   rowDetail,
   rowFigure,
   toggleLane,
@@ -277,6 +278,30 @@ describe('state word', () => {
     expect(askLabel(row('a', { lane: 'done', state: 'rejected' }))).toBe('rejected');
     expect(askLabel(row('a', { lane: 'done', state: 'abandoned' }))).toBe('abandoned');
     expect(askLabel(row('a', { state: 'autopilot' }))).toBe('autopilot');
+  });
+});
+
+describe('in progress in the tracker, never taken by Cohorte', () => {
+  const tracker = (state: string) => row('t', { lane: 'backlog', state });
+
+  it.each(['building', 'framing'])('says so on a %s row of the backlog, neutral and static', (state) => {
+    const one = tracker(state);
+    expect([askLabel(one), rowTone(one), rowStateKind(one)]).toEqual(['in progress in the tracker', 'neutral', 'pending']);
+    expect(inTracker(one)).toBe(true);
+  });
+
+  it('keeps Cohorte’s word outside the backlog', () => {
+    const framing = row('f', { lane: 'running', state: 'framing' });
+    expect(inTracker(framing)).toBe(false);
+    expect(askLabel(framing)).toBe('framing');
+    expect(askLabel(row('b', { lane: 'running', state: 'building' }))).toBe('building');
+  });
+
+  it('is left out of the running count', () => {
+    const list = cohorteList(snapshot([row('c'), tracker('building')]), null);
+    expect(list.running).toBe(1);
+    expect(list.groups.map((g) => g.lane)).toEqual(['running', 'backlog']);
+    expect(cohorteList(snapshot([tracker('framing')]), null).groups.map((g) => g.lane)).toEqual(['backlog']);
   });
 });
 

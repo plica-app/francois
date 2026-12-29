@@ -158,7 +158,10 @@ fn a_hello_read_through_the_launcher_fills_the_lanes() {
             ticket("run-1", "building"),
             ticket("early", "checkpoint"),
             ticket("pr-1", "pr"),
+            // In progress in the tracker, never taken: no record.
+            ticket("idle-1", "building"),
         ],
+        "features": [{"project": {"root": root}, "id": "run-1", "phase": "autopilot"}],
         "waiting": [
             waiting("late", "2026-12-26T10:05:00Z"),
             waiting("early", "2026-12-26T10:00:00Z"),
@@ -187,6 +190,7 @@ fn a_hello_read_through_the_launcher_fills_the_lanes() {
             ("run-1", L::Running),
             ("pr-1", L::ReadyToMerge),
             ("back-1", L::Backlog),
+            ("idle-1", L::Backlog),
             ("done-1", L::Done),
         ]
     );
