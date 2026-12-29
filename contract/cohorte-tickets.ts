@@ -14,6 +14,7 @@
 // francois:cohorte:decide → command cohorte_decide; francois:cohorte:startTalk → command
 // cohorte_start_talk; francois:cohorte:replyTalk → command cohorte_reply_talk;
 // francois:cohorte:dropTalk → command cohorte_drop_talk;
+// francois:cohorte:sync → command cohorte_sync;
 // francois:cohorte:event → event francois://cohorte/event.
 
 import type { AccountId, ProjectId, Result } from './common';
@@ -128,7 +129,40 @@ export interface CohorteProjectState {
   source: number;
   /** Only with read 'ready'. False: this Cohorte is older than 1.12 and publishes no conversation. */
   talks?: boolean;
+  // `tracker` and `sync`: both or neither (specs/sync-the-tickets-with-jira-from-the-cohorte-view.md §5).
+  /** The project's tickets are in this tracker. Absent: they are not, it is not known yet, or a sync cannot be offered. */
+  tracker?: CohorteTracker;
+  sync?: CohorteSync;
 }
+
+// ---------- the tracker (specs/sync-the-tickets-with-jira-from-the-cohorte-view.md §5) ----------
+
+/** A remote tracker Francois knows how to name. */
+export type CohorteTracker = 'jira';
+
+export interface CohorteSync {
+  /** `waiting`: asked, another project is being read first. */
+  state: 'idle' | 'waiting' | 'running';
+  /** epoch ms: end of the last sync started from Francois that succeeded. Kept over restarts. Absent: none. */
+  at?: number;
+  /**
+   * Why the last one failed: Cohorte's words (sanitized, line breaks kept, ≤ 1000) or a sentence of spec §8. Only with
+   * `idle`; gone at the next request for this project, and when the app restarts.
+   */
+  error?: string;
+}
+
+// francois:cohorte:sync — asks Cohorte to read the tracker again. invoke('cohorte_sync', payload)
+export interface CohorteSyncRequest {
+  /** Absent: every project that has a tracker. */
+  projectId?: ProjectId;
+}
+
+/**
+ * Returns at once; progress and results come as snapshots. A project already `waiting` or `running` is skipped: asking
+ * twice starts nothing and is ok. ok:false codes: 'INVALID_INPUT' (no project to sync) · 'INTERNAL'.
+ */
+export type CohorteSyncResponse = Result<null>;
 
 /** Only projects that use Cohorte appear in `projects`. The whole state, every time. */
 export interface CohorteSnapshot {

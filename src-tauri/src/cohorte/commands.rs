@@ -11,7 +11,7 @@ use super::elsewhere::Candidate;
 use super::folder::{self, AccountFolder, ProjectInput};
 use super::offer::Sources;
 use super::{
-    command, epic, read, stream, CohorteEpicAction, CohorteEpicDetail, CohorteEvent,
+    command, epic, read, stream, sync, CohorteEpicAction, CohorteEpicDetail, CohorteEvent,
     CohorteFolders, CohorteSnapshot, CohorteTicketDetail, Hub, Plan,
 };
 use crate::ipc::{err, ok, AppError, ErrorCode, IpcResult};
@@ -111,6 +111,16 @@ pub async fn cohorte_act(
         None => err(ErrorCode::InvalidInput, "no such Cohorte ticket"),
     })
     .await
+}
+
+/// francois:cohorte:sync — asks Cohorte to read the tracker again. Returns at once; progress and
+/// results come as snapshots.
+#[tauri::command(async)]
+pub fn cohorte_sync(state: State<'_, CohorteState>, project_id: Option<String>) -> IpcResult<()> {
+    match state.0.get() {
+        Some(running) => running.hub.sync(project_id.as_deref()).into(),
+        None => err(ErrorCode::InvalidInput, "no project to sync"),
+    }
 }
 
 /// francois:cohorte:epic — two short `cohorte` runs for the chosen epic.
@@ -380,6 +390,13 @@ pub fn start(app: &AppHandle) {
     let Some(state) = app.try_state::<CohorteState>() else {
         return;
     };
+    let tools = sync::Tools {
+        commands: Arc::new(command::command),
+        limits: sync::LIMITS,
+        acting: state.1.clone(),
+    };
+    let data = app.path().app_data_dir().ok();
+    hub.enable_sync(tools, data.map(|dir| dir.join("cohorte-syncs.json")));
     if state
         .0
         .set(Running {
@@ -399,9 +416,11 @@ pub fn start(app: &AppHandle) {
                 .filter_map(|(_, folder)| folder)
                 .collect();
             let home = dirs::home_dir();
-            let (projects, misplaced) =
-                folder::separate(projects_of(&app), home.as_deref(), &account_folders);
+            let all = projects_of(&app);
+            let registered = all.iter().map(|p| p.id.clone()).collect();
+            let (projects, misplaced) = folder::separate(all, home.as_deref(), &account_folders);
             Plan {
+                registered: Some(registered),
                 groups: folder::plan(
                     &projects,
                     &crate::account::default_account_id(&app),

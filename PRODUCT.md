@@ -111,6 +111,8 @@ There are no accounts, roles or permissions inside Francois: it is a single-pers
 - Answer the product owner's questions one at a time, by choosing an answer or in your own words, or reply freely.
 - See the conversations with the product owner that wait for you next to the tickets that do.
 - Drop a conversation with the product owner, after a confirmation.
+- Read a project's Cohorte tickets from Jira again with *Sync* in the Cohorte view, and see when Francois last did it; with all projects shown, each Jira project is read, one after the other.
+- Read why a sync with Jira failed, for which project, and try that project again.
 - See the epics Cohorte handles, each with its progress and its tickets in order.
 - See what an epic's run has cost, the decisions and permissions it asked, and how long it waited for you.
 - Start the run of a whole Cohorte epic after a confirmation; its plans, ships and merges still wait for you.
