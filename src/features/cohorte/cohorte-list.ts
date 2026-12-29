@@ -112,9 +112,16 @@ const FIXED_CHECKPOINTS: Partial<Record<CohorteCheckpoint, string>> = {
 const fixedCheckpoint = (row: CohorteTicketRow): string | undefined =>
   row.checkpoint === undefined ? undefined : FIXED_CHECKPOINTS[row.checkpoint];
 
+export const IN_TRACKER = 'in progress in the tracker';
+
+/** In progress in the tracker and never taken by Cohorte: the core sends this pair in no other case. */
+export const inTracker = ({ lane, state }: Pick<CohorteTicketRow, 'lane' | 'state'>): boolean =>
+  lane === 'backlog' && (state === 'building' || state === 'framing');
+
 /** The coloured words of a row's second line: what is asked, the PR, else Cohorte's own word
     unless it only repeats the group's name (FR-6). `null` draws nothing. */
 export function askLabel(row: CohorteTicketRow): string | null {
+  if (inTracker(row)) return IN_TRACKER;
   if (row.ask === 'checkpoint') {
     return fixedCheckpoint(row) ?? (row.checkpoint === 2 ? 'Checkpoint 2' : ASK_LABELS.checkpoint);
   }

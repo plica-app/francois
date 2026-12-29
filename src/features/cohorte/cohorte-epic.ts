@@ -13,7 +13,7 @@ import type { CohorteEpicConfirmation } from '../../lib/cohorteEpicStore';
 import { rowStateKind, rowTone, type CohorteTone } from '../../lib/cohorte-rows';
 import type { StateKind } from '../../ui/state-kind';
 import { costText, durationText, whenText, type CohorteFact } from './cohorte-flow';
-import { askLabel } from './cohorte-list';
+import { askLabel, IN_TRACKER, inTracker } from './cohorte-list';
 
 export const EPIC_WORDS = {
   running: 'Pause lets the stages in flight finish and starts nothing else. Stop ends them now.',
@@ -139,6 +139,7 @@ function rightText(ticket: CohorteEpicTicket, row: CohorteTicketRow, blocker: st
     case 'readyToMerge':
       return row.pr === undefined ? 'ready to merge' : `PR #${row.pr} · ready to merge`;
     case 'backlog':
+      if (inTracker(row)) return IN_TRACKER;
       return blocker === undefined ? 'to do' : `waits for ${blocker}`;
     case 'running':
     case 'unknown':

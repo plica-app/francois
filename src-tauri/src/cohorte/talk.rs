@@ -3,15 +3,14 @@
 //! state.
 
 use super::document::Document;
-use super::lane::{self, millis, sanitize};
+use super::lane::{self, millis};
 use super::lead_ask::{all_questions, items, prose, CohorteLeadQuestion, MAX_MESSAGE};
 use super::read::valid_id;
-use super::{comparable_root, CohorteLane, GroupKey, Hub, Member};
+use super::{comparable_root, title, CohorteLane, GroupKey, Hub, Member};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
-const MAX_TITLE: usize = 200;
 const MAX_NEED: usize = 6_000;
 const MAX_ERROR: usize = 1_000;
 /// Of the `filed` ones, per project.
@@ -73,7 +72,7 @@ pub(super) fn talk(value: &Value, project_id: &str) -> Option<CohorteTalk> {
     let need = prose(&value["need"], MAX_NEED, &mut cut).unwrap_or_default();
     let title = need
         .lines()
-        .map(|line| sanitize(line, MAX_TITLE))
+        .map(title::plain)
         .find(|line| !line.is_empty())
         .unwrap_or_else(|| run_id.to_string());
     let questions = match state {
@@ -206,6 +205,18 @@ mod tests {
         all.iter()
             .map(|(id, root)| Member::new(id, id, root))
             .collect()
+    }
+
+    #[test]
+    fn the_title_loses_its_marks_and_the_need_stays_as_typed() {
+        let of = |need: &str| {
+            let talk = read(json!({"runId": "r-1", "state": "writing", "need": need})).unwrap();
+            (talk.title, talk.need)
+        };
+        let (title, need) = of("`  `\n**Block** a `slot_x`\nplease");
+        assert_eq!(title, "Block a slot_x");
+        assert_eq!(need, "`  `\n**Block** a `slot_x`\nplease");
+        assert_eq!(of("` `").0, "r-1");
     }
 
     fn read(entry: Value) -> Option<CohorteTalk> {

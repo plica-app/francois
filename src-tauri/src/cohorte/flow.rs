@@ -91,7 +91,7 @@ pub(super) fn state_in_hand(facts: &Facts) -> LineState {
         Some((CohorteLane::Unknown, _)) | None => LineState::Unknown,
         _ if at == Some("rejected") => LineState::Failed,
         _ if at == Some("pr") => LineState::Waiting,
-        _ if matches!(at, Some("backlog" | "discussion")) => LineState::Todo,
+        Some((CohorteLane::Backlog, _)) => LineState::Todo,
         _ => LineState::Unknown,
     }
 }
@@ -488,6 +488,7 @@ mod tests {
                 kind: Some("feature"),
                 phase,
                 status,
+                record: phase.is_some(),
                 checkpoint: false,
                 waits,
                 driver,
@@ -511,6 +512,8 @@ mod tests {
         assert_eq!(of(None, Some("rejected"), vec![], false), State::Failed);
         assert_eq!(of(None, Some("backlog"), vec![], false), State::Todo);
         assert_eq!(of(None, Some("discussion"), vec![], false), State::Todo);
+        // No record: in progress in the tracker only.
+        assert_eq!(of(None, Some("framing"), vec![], false), State::Todo);
         assert_eq!(of(Some("acceptance"), None, vec![], false), State::Unknown);
     }
 }

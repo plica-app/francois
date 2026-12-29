@@ -1,7 +1,7 @@
 //! FR-7 (lane), FR-8 (order) and FR-11 (safety): a document's entries become the contract's rows.
 
 use super::document::{Document, Feature, Ticket, Wait};
-use super::{comparable_root, CohorteAsk, CohorteLane, CohorteTicketRow, Member};
+use super::{comparable_root, title, CohorteAsk, CohorteLane, CohorteTicketRow, Member};
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -15,6 +15,8 @@ pub(super) struct Facts<'a> {
     pub(super) kind: Option<&'a str>,
     pub(super) phase: Option<&'a str>,
     pub(super) status: Option<&'a str>,
+    /// Cohorte has a record of the ticket (`features[]`), with or without a phase.
+    pub(super) record: bool,
     pub(super) checkpoint: bool,
     pub(super) waits: Vec<&'a str>,
     pub(super) driver: bool,
@@ -111,6 +113,8 @@ pub(super) fn classify(facts: &Facts) -> Option<(CohorteLane, Option<CohorteAsk>
             Some("validate") => needs(Ask::Validate),
             Some("checkpoint") => needs(Ask::Checkpoint),
             Some("discussion" | "backlog") => lane(Lane::Backlog),
+            // With no record, Cohorte works on nothing: the status is the tracker's.
+            Some("framing" | "building") if !facts.record => lane(Lane::Backlog),
             Some("framing" | "building") => lane(Lane::Running),
             Some("pr") => lane(Lane::ReadyToMerge),
             _ => lane(Lane::Done),
@@ -288,6 +292,7 @@ fn ranked(document: &Document, roots: &Roots, position: usize, entry: &Entry) ->
         kind: ticket.and_then(|t| t.kind.as_deref()),
         phase,
         status,
+        record: feature.is_some(),
         checkpoint: feature.is_some_and(|f| !f.checkpoint.is_null()),
         waits: waits
             .iter()
@@ -309,7 +314,7 @@ fn ranked(document: &Document, roots: &Roots, position: usize, entry: &Entry) ->
     let title = ticket
         .and_then(|t| t.title.as_deref())
         .or_else(|| feature.and_then(|f| f.title.as_deref()))
-        .map(|t| sanitize(t, MAX_TITLE))
+        .map(title::plain)
         .filter(|t| !t.is_empty())
         .unwrap_or_else(|| id_text.clone());
     let at_checkpoint = ask == Some(CohorteAsk::Checkpoint);
@@ -375,6 +380,7 @@ mod tests {
             kind: Some("feature"),
             phase,
             status,
+            record: phase.is_some(),
             checkpoint: false,
             waits: Vec::new(),
             driver: false,
@@ -572,15 +578,59 @@ mod tests {
         assert_eq!(of("validate"), Some((L::NeedsYou, Some(A::Validate))));
         assert_eq!(of("checkpoint"), Some((L::NeedsYou, Some(A::Checkpoint))));
         assert_eq!(of("pr"), Some((L::ReadyToMerge, None)));
-        for s in ["discussion", "backlog"] {
-            assert_eq!(of(s), Some((L::Backlog, None)));
-        }
-        for s in ["framing", "building"] {
-            assert_eq!(of(s), Some((L::Running, None)));
+        // With no record, nothing is working on a ticket the tracker says is in progress.
+        for s in ["discussion", "backlog", "framing", "building"] {
+            assert_eq!(of(s), Some((L::Backlog, None)), "{s}");
         }
         for s in ["done", "rejected"] {
             assert_eq!(of(s), Some((L::Done, None)));
         }
+    }
+
+    #[test]
+    fn a_record_without_a_phase_keeps_the_lane_of_its_status() {
+        for s in ["framing", "building"] {
+            let mut f = facts(None, Some(s));
+            f.record = true;
+            assert_eq!(classify(&f), Some((L::Running, None)), "{s}");
+        }
+    }
+
+    #[test]
+    fn a_question_and_a_lost_wait_still_win() {
+        let mut f = facts(None, Some("building"));
+        f.waits = vec!["question"];
+        assert_eq!(classify(&f), Some((L::NeedsYou, Some(A::Question))));
+        // A record framed in the user's own session: no driver, nothing waiting.
+        assert_eq!(classify(&phase("framing")), Some((L::Running, None)));
+        let mut f = phase("framing");
+        f.waits = vec!["lost"];
+        assert_eq!(classify(&f), Some((L::NeedsYou, Some(A::Lost))));
+    }
+
+    #[test]
+    fn a_ticket_of_the_feed_is_backlog_until_cohorte_has_a_record_of_it() {
+        for status in ["framing", "building"] {
+            let none = row(json!({ "status": status }), None, Vec::new());
+            assert_eq!(none["lane"], "backlog", "{status}");
+            assert_eq!(none["state"], status);
+            let taken = row(json!({ "status": status }), Some(json!({})), Vec::new());
+            assert_eq!(taken["lane"], "running", "{status}");
+        }
+    }
+
+    #[test]
+    fn a_title_loses_its_marks_and_a_blank_one_falls_back_to_the_id() {
+        let of = |title: &str| {
+            row(
+                json!({"status": "backlog", "title": title}),
+                None,
+                Vec::new(),
+            )["title"]
+                .clone()
+        };
+        assert_eq!(of("**Add** `x_y`"), "Add x_y");
+        assert_eq!(of("` `"), "t");
     }
 
     #[test]

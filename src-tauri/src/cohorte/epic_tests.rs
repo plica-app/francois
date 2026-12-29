@@ -169,6 +169,24 @@ fn rows_are_sorted_by_lane_then_cohortes_order_and_their_texts_are_cleaned() {
 }
 
 #[test]
+fn every_title_of_an_epic_is_shown_without_its_marks() {
+    let mut list = value(LIST);
+    for ticket in list["tickets"].as_array_mut().unwrap() {
+        ticket["title"] = json!("**A** `b_c` [d](e)");
+    }
+    let shown = page(&list, None, "follow-and-answer");
+    assert_eq!(shown.title, "A b_c d (e)");
+    assert!(shown.tickets.iter().all(|t| t.title == "A b_c d (e)"));
+    let rows = rows_of(&json!({
+        "schema": "cohorte.watch-event/1",
+        "type": "hello",
+        "tickets": [{"project": {"root": "/sandbox/app"}, "id": "e", "type": "epic",
+                     "status": "backlog", "title": "_An_ `epic`"}],
+    }));
+    assert_eq!(rows[0].title, "An epic");
+}
+
+#[test]
 fn an_epic_changes_no_ticket() {
     let hello = value(HELLO);
     let mut without = hello.clone();

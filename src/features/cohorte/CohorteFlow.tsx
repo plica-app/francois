@@ -41,7 +41,8 @@ function PullRequest({ detail, pr }: { detail: CohorteTicketDetail; pr: CohorteP
 
 export default function CohorteFlow({ detail, now }: { detail: CohorteTicketDetail; now: number }) {
   const askAt = askLine(detail);
-  const actionsAt = actionsLine(detail);
+  const snapshot = useCohorteStore((s) => s.snapshot);
+  const actionsAt = actionsLine(detail, snapshot);
   // Cohorte does not always say which line is in hand: the actions then follow the flow.
   const unplaced = !detail.flow.some((l) => l.id === actionsAt);
   // With no ask and no pull request block, the terminal and the decisions sit in the line in hand,

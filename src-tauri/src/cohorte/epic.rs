@@ -7,7 +7,7 @@ use super::command::{self, Kind};
 use super::document::{Document, Run};
 use super::lane::{self, quoted, sanitize, sanitize_lines};
 use super::read::{self, Commands};
-use super::{Hub, Located, Member};
+use super::{title, Hub, Located, Member};
 use crate::ipc::{AppError, ErrorCode};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -156,6 +156,14 @@ fn figures(tickets: &[Value]) -> CohorteEpicFigures {
     }
 }
 
+/// A title without its marks, else the id.
+fn title_or(written: Option<&str>, id: &str) -> String {
+    written
+        .map(title::plain)
+        .filter(|t| !t.is_empty())
+        .unwrap_or_else(|| id.to_string())
+}
+
 // ---------- the list's rows (FR-1) ----------
 
 /// A row with what it is sorted by beyond its own fields.
@@ -209,7 +217,7 @@ pub(super) fn rows(document: &Document, members: &[Member]) -> Vec<Ranked> {
                 project_name: entry.member.name.to_lowercase(),
                 row: CohorteEpicRow {
                     project_id: entry.member.project_id.clone(),
-                    title: quoted(ticket.title.as_deref(), MAX_TITLE).unwrap_or_else(|| id.clone()),
+                    title: title_or(ticket.title.as_deref(), &id),
                     key: quoted(ticket.key.as_str(), MAX_KEY),
                     lane: lane_of(run, status),
                     state: sanitize(status.unwrap_or_default(), MAX_STATE),
@@ -391,7 +399,7 @@ fn detail(
                 .find(|r| r["id"] == raw)
                 .and_then(|r| quoted(r["error"].as_str(), MAX_ERROR));
             Some(CohorteEpicTicket {
-                title: quoted(t["title"].as_str(), MAX_TITLE).unwrap_or_else(|| id.clone()),
+                title: title_or(t["title"].as_str(), &id),
                 state: sanitize(state_of(t), MAX_STATE),
                 depends_on: t["dependsOn"]
                     .as_array()
@@ -429,7 +437,7 @@ fn detail(
 
     Some(CohorteEpicDetail {
         project_id: project_id.into(),
-        title: quoted(epic["title"].as_str(), MAX_TITLE).unwrap_or_else(|| shown_id.clone()),
+        title: title_or(epic["title"].as_str(), &shown_id),
         state: sanitize(state_of(epic), MAX_STATE),
         key: quoted(epic["key"].as_str(), MAX_KEY),
         goal: epic["need"]

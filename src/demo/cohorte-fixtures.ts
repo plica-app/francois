@@ -87,6 +87,7 @@ function demoSnapshot(): Omit<CohorteSnapshot, 'talks' | 'epics'> {
       { id: 'virtual-roster', key: 'ORB-415', projectId: PROJECT_ORBIT, title: 'Move the roster to virtual rows', lane: 'running', state: 'autopilot' },
       { id: 'manual-entry-audit', key: 'LED-90', projectId: PROJECT_LEDGER, title: 'Audit log for manual entries', lane: 'readyToMerge', state: 'pr', pr: 214 },
       { id: 'dark-invoices', key: 'ORB-430', projectId: PROJECT_ORBIT, title: 'Dark mode for the invoices', lane: 'backlog', state: 'backlog' },
+      { id: 'bulk-edit', key: 'ORB-431', projectId: PROJECT_ORBIT, title: 'Edit several appointments at once', lane: 'backlog', state: 'building' },
       { id: 'multi-currency', key: 'LED-95', projectId: PROJECT_LEDGER, title: 'Accounts in several currencies', lane: 'backlog', state: 'discussion' },
       { id: 'drop-importer', key: 'LED-70', projectId: PROJECT_LEDGER, title: 'Drop the legacy importer', lane: 'done', state: 'done' },
       { id: 'inline-pdf', key: 'ORB-401', projectId: PROJECT_ORBIT, title: 'Render invoices inline as PDF', lane: 'done', state: 'rejected' },
@@ -276,6 +277,9 @@ function tickets(): Record<string, Ticket> {
       dependsOn: ['virtual-roster'],
       flow: STEPS.map((id): CohorteFlowLine => ({ id, state: id === 'ticket' ? 'done' : 'todo' })),
       current: 'plan',
+    }),
+    'bulk-edit': base('A moved clinic day is edited one appointment at a time.', ['Selected appointments move together'], {
+      flow: STEPS.map((id): CohorteFlowLine => ({ id, state: id === 'ticket' ? 'done' : 'unknown' })),
     }),
     'multi-currency': base('Some customers pay in another currency.', ['An account holds one currency'], {
       flow: STEPS.map((id): CohorteFlowLine => ({ id, state: id === 'ticket' ? 'done' : 'todo' })),
