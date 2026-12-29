@@ -102,10 +102,10 @@ describe('answerView', () => {
     expect(view).toMatchObject({ terminalOnly: true, field: null, buttons: [] });
   });
 
-  it('disables every button on a blank field, without a message', () => {
+  it('leaves every button clickable on a blank field, without a message', () => {
     for (const draft of [undefined, { words: '  \n', status: 'editing' as const }]) {
       const view = answerView(lead, draft, false);
-      expect(view.buttons.every((b) => b.disabled)).toBe(true);
+      expect(view.buttons.every((b) => !b.disabled)).toBe(true);
       expect(view.problem).toBeNull();
     }
   });
@@ -113,7 +113,7 @@ describe('answerView', () => {
   it('says why words cannot be sent', () => {
     const view = answerView(lead, { words: 'x'.repeat(6002), status: 'editing' }, false);
     expect(view.problem).toBe('Too long by 2 characters.');
-    expect(view.buttons[0].disabled).toBe(true);
+    expect(view.buttons[0].disabled).toBe(false);
   });
 
   it('is read-only and busy on the clicked button while sending', () => {

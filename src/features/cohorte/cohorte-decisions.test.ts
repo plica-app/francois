@@ -12,7 +12,6 @@ import {
   keepOpen,
   leavesTerminal,
   rowLineHeight,
-  showsDecisionBox,
   terminalRows,
 } from './cohorte-decisions';
 import component from './CohorteTerminal.tsx?raw';
@@ -24,6 +23,7 @@ const detail = (over: Partial<CohorteTicketDetail> = {}): CohorteTicketDetail =>
   state: 's',
   criteria: [],
   dependsOn: [],
+  feedback: [],
   flow: [],
   actions: [],
   decisions: [],
@@ -59,8 +59,7 @@ describe('decision buttons', () => {
     expect(decisionButtons(['merge'], 'neutral').map((b) => b.variant)).toEqual(['secondary']);
   });
 
-  it('keeps every decision quiet beside an answer, and never fills Abandon', () => {
-    expect(decisionButtons(['defer', 'abandon'], 'quiet').map((b) => b.variant)).toEqual(['ghost', 'ghost']);
+  it('never fills Abandon', () => {
     expect(decisionButtons(['abandon'], 'attention').map((b) => b.variant)).toEqual(['ghost']);
   });
 });
@@ -86,23 +85,6 @@ describe('answered elsewhere (FR-12)', () => {
 
   it('stays silent with no ask', () => {
     expect(answeredElsewhere(detail())).toBe(false);
-  });
-});
-
-describe('the box outside an ask and the pull request block (FR-10)', () => {
-  it('is shown for a refusal alone: no ask, no decision, no terminal', () => {
-    expect(showsDecisionBox(detail(), 'This decision is not possible now.', false)).toBe(true);
-  });
-
-  it('is shown for a decision or a terminal, else not', () => {
-    expect(showsDecisionBox(detail({ decisions: ['ship'] }), null, false)).toBe(true);
-    expect(showsDecisionBox(detail({ terminal: terminal() }), null, false)).toBe(true);
-    expect(showsDecisionBox(detail(), null, false)).toBe(false);
-  });
-
-  it('leaves it to the ask or the pull request block', () => {
-    expect(showsDecisionBox(detail({ ask: ask('validate') }), 'no', false)).toBe(false);
-    expect(showsDecisionBox(detail(), 'no', true)).toBe(false);
   });
 });
 

@@ -41,6 +41,7 @@ const detail = (id: string, ask: CohorteTicketAsk | null = ASK): CohorteTicketDe
   decisions: [],
   criteria: [],
   dependsOn: [],
+  feedback: [],
   flow: [],
   actions: [],
   ask: ask ?? undefined,

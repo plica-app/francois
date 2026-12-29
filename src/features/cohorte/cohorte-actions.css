@@ -1,21 +1,18 @@
-/* Acting on a ticket — Figma 86 (508:65386): the controls under the line in hand, 8px apart, then
-   the quiet line. The row wraps on a narrow screen and no label is cut. */
-.cohorte-actions {
+/* Acting on a ticket: the controls in the bar, 8px apart, their notes above it (cohorte-ticket.css).
+   The row wraps on a narrow panel and no label is cut. */
+.cohorte-actions,
+.cohorte-actions__group {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-10);
-  padding-top: var(--space-10);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
 }
 /* Holds the focus after a confirmed stop, whose button is disabled. */
 .cohorte-actions:focus-visible {
   outline: 2px solid var(--border-focus);
   outline-offset: 1px;
-}
-.cohorte-actions__row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8);
 }
 .cohorte-actions__confirm {
   font: var(--type-small);

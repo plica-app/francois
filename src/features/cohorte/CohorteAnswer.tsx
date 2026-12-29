@@ -1,27 +1,31 @@
-// The field and buttons that answer a ticket in the user's words (Figma 85, 90), and what became
-// of the last send. Choosing a ticket never moves the focus here.
+// The field for the user's words (Figma 108, 109), in the tab that holds the ask; its buttons are
+// in the bar (useCohorteAnswer.tsx). Choosing a ticket never moves the focus here.
 
-import { type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, type KeyboardEvent } from 'react';
 import type { CohorteTicketDetail } from '../../../contract/cohorte-tickets';
-import { answerTicket, ticketKey, useCohorteStore, writeAnswer } from '../../lib/cohorteStore';
-import { Button } from '../../ui/Button';
-import { ANSWER_WORDS, answerView, chordToSend, isSendChord, relayLine } from './cohorte-answer';
+import { answerTicket, consumeFocusField, useCohorteStore, writeAnswer } from '../../lib/cohorteStore';
+import { ANSWER_WORDS, chordToSend, isSendChord, relayLine } from './cohorte-answer';
+import { useAnswer } from './useCohorteAnswer';
 import { useGrowingField } from './useGrowingField';
 import './cohorte-answer.css';
 
-/** `decisions` (the ask block) sit between the field and the answers, so Tab follows the screen;
-    the box is then the ask's foot, kept even when empty so a mounted terminal never moves. */
-export default function CohorteAnswer({ detail, decisions }: { detail: CohorteTicketDetail; decisions?: ReactNode }) {
-  const key = ticketKey(detail);
-  const draft = useCohorteStore((s) => s.answers[key]);
-  const acting = useCohorteStore((s) => !!s.acting[key]);
-  const view = answerView(detail.ask, draft, acting);
-  const answers = detail.ask?.answers ?? [];
-  const relay = relayLine(detail.id, answers);
+/** The textarea, what is wrong with its words and, at checkpoint 1, the command they are relayed to. */
+export default function CohorteAnswerField({ detail }: { detail: CohorteTicketDetail }) {
+  const { key, draft, view } = useAnswer(detail);
+  const asked = useCohorteStore((s) => s.wordsAsked === key);
+  const focusField = useCohorteStore((s) => s.focusField);
   const words = draft?.words ?? '';
   const field = useGrowingField(words, key);
+  const relay = relayLine(detail.id, detail.ask?.answers ?? []);
 
-  if (!decisions && !view.terminalOnly && !view.field && !view.failure) return null;
+  useEffect(() => {
+    if (!focusField) return;
+    field.current?.scrollIntoView({ block: 'nearest' });
+    field.current?.focus({ preventScroll: true });
+    consumeFocusField();
+  }, [focusField, field]);
+
+  if (!view.field) return null;
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     const { key: pressed, keyCode, metaKey, ctrlKey, altKey, shiftKey, repeat } = e;
@@ -33,51 +37,26 @@ export default function CohorteAnswer({ detail, decisions }: { detail: CohorteTi
     if (answer) void answerTicket(detail, answer);
   };
 
+  const problem = view.problem ?? (asked && words.trim() === '' ? ANSWER_WORDS.writeFirst : null);
   return (
-    <div className={decisions ? 'cohorte-answer cohorte-ask__foot' : 'cohorte-answer'}>
-      {view.terminalOnly && <p className="cohorte-answer__note">{ANSWER_WORDS.terminalOnly}</p>}
-      {view.field && (
-        <textarea
-          ref={field}
-          className="cohorte-answer__field"
-          aria-label={ANSWER_WORDS.field}
-          placeholder={view.field.placeholder}
-          readOnly={view.field.readOnly}
-          value={words}
-          onChange={(e) => writeAnswer(detail, e.target.value)}
-          onKeyDown={onKeyDown}
-        />
-      )}
-      {!!view.problem && <p className="cohorte-answer__note">{view.problem}</p>}
-      {!!relay && <p className="cohorte-answer__relay">{relay}</p>}
-      {decisions}
-      {view.buttons.length > 0 && (
-        <div className="cohorte-answer__row">
-          {view.buttons.map((b) => (
-            <Button
-              key={b.answer}
-              size="sm"
-              variant={b.variant}
-              shortcut={b.shortcut}
-              busy={b.busy}
-              disabled={b.disabled}
-              onClick={() => void answerTicket(detail, b.answer)}
-            >
-              {b.label}
-            </Button>
-          ))}
-        </div>
-      )}
-      {view.sent && (
+    <div className="cohorte-answer">
+      <textarea
+        ref={field}
+        className="cohorte-answer__field"
+        aria-label={ANSWER_WORDS.field}
+        placeholder={view.field.placeholder}
+        readOnly={view.field.readOnly}
+        value={words}
+        onChange={(e) => writeAnswer(detail, e.target.value)}
+        onKeyDown={onKeyDown}
+      />
+      {!!problem && (
         <p className="cohorte-answer__note" role="status">
-          {ANSWER_WORDS.sent}
+          {problem}
         </p>
       )}
-      {!!view.failure && (
-        <p className="cohorte-answer__failure" role="alert">
-          {view.failure}
-        </p>
-      )}
+      {!!relay && <p className="cohorte-answer__relay">{relay}</p>}
     </div>
   );
 }
+

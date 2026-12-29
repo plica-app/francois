@@ -1,17 +1,23 @@
-// The chosen ticket (Figma 85–92): its head, its flow and its facts, or why there is none yet.
-// While this is mounted the ticket is read again each time its project changes (FR-3).
+// The chosen ticket (frames 108, 109): its head, steps and tabs stay at the top, the answers and
+// decisions at the foot, and only the selected tab scrolls between them (FR-8). While this is
+// mounted the ticket is read again each time its project changes.
 
 import { useEffect, useRef } from 'react';
 import type { CohorteTicketDetail } from '../../../contract/cohorte-tickets';
-import { backToTickets, consumeRefocus, consumeReveal, retryTicket, useCohorteStore, watchTicket } from '../../lib/cohorteStore';
+import { askTab, nextTabChoice, TAB_LABELS, ticketTabs, type CohorteTab } from '../../lib/cohorte-tabs';
+import { backToTickets, consumeRefocus, consumeReveal, pickTab, retryTicket, useCohorteStore, watchTicket } from '../../lib/cohorteStore';
 import { useElapsedClock } from '../../lib/hooks/useElapsedClock';
 import { Button } from '../../ui/Button';
 import { LoaderPane } from '../../ui/Loaders';
+import { TabStrip } from '../../ui/TabStrip';
 import { Tag } from '../../ui/Tag';
+import CohorteBar from './CohorteBar';
 import { costText } from './cohorte-flow';
-import CohorteFacts from './CohorteFacts';
-import CohorteFlow from './CohorteFlow';
+import CohortePlanTab from './CohortePlanTab';
+import CohorteSteps from './CohorteSteps';
+import CohorteTicketTab from './CohorteTicketTab';
 import './cohorte-detail.css';
+import './cohorte-ticket.css';
 
 function Head({ detail }: { detail: CohorteTicketDetail }) {
   const spent = detail.costUsd === undefined ? null : costText(detail.costUsd);
@@ -24,6 +30,43 @@ function Head({ detail }: { detail: CohorteTicketDetail }) {
       </div>
       <h2 className="cohorte-detail__title">{detail.title}</h2>
     </header>
+  );
+}
+
+function Ticket({ detail, now, failed }: { detail: CohorteTicketDetail; now: number; failed: boolean }) {
+  const choice = useCohorteStore((s) => s.tab);
+  const tabs = ticketTabs(detail);
+  const tab: CohorteTab = choice && tabs.includes(choice.tab) ? choice.tab : nextTabChoice(null, detail).tab;
+  const asking = askTab(detail.ask);
+
+  return (
+    <>
+      <div className="cohorte-ticket__top">
+        {failed && (
+          <p className="cohorte-detail__stale" role="status">
+            Could not refresh this ticket
+          </p>
+        )}
+        <Head detail={detail} />
+        <CohorteSteps detail={detail} now={now} />
+        <TabStrip
+          idBase="cohorte"
+          label="Ticket views"
+          selected={tab}
+          onSelect={pickTab}
+          tabs={tabs.map((id) => ({
+            id,
+            label: TAB_LABELS[id],
+            ...(id === asking ? { count: 1, countLabel: '1 waiting for you' } : {}),
+          }))}
+        />
+      </div>
+      {/* Keyed: a selected tab opens at its top. */}
+      <div key={tab} className="cohorte-ticket__content" id="cohorte-panel" role="tabpanel" aria-labelledby={`cohorte-tab-${tab}`} tabIndex={0}>
+        {tab === 'plan' ? <CohortePlanTab detail={detail} /> : <CohorteTicketTab detail={detail} now={now} />}
+      </div>
+      <CohorteBar detail={detail} tab={tab} />
+    </>
   );
 }
 
@@ -47,45 +90,33 @@ export default function CohorteDetail() {
     if (!atList && button && button.offsetParent !== null) button.focus();
   }, [atList]);
 
-  // FR-11: only right after a choice, never on a refresh. A choice made on the epic page also
-  // hands the focus to the panel.
+  // Only right after a choice, never on a refresh. A choice made on the epic page also hands the
+  // focus to the panel.
   useEffect(() => {
     if (!reveal || !detail) return;
-    root.current?.querySelector('.cohorte-ask')?.scrollIntoView({ block: 'nearest' });
-    if (useCohorteStore.getState().focusPanel) {
-      root.current?.querySelector<HTMLElement>('.cohorte-detail__main')?.focus({ preventScroll: true });
-    }
+    const content = root.current?.querySelector<HTMLElement>('.cohorte-ticket__content');
+    if (content) content.scrollTop = 0;
+    if (useCohorteStore.getState().focusPanel) content?.focus({ preventScroll: true });
     consumeReveal();
   }, [reveal, detail]);
 
-  // After a terminal closes, the focus returns to the decisions, else to the ticket.
+  // After a terminal closes, the focus returns to the bar, else to the tab.
   useEffect(() => {
     if (!refocus) return;
-    const decision = root.current?.querySelector<HTMLElement>('.cohorte-decisions__row button:not(:disabled)');
-    (decision ?? root.current?.querySelector<HTMLElement>('.cohorte-detail__main'))?.focus();
+    const button = root.current?.querySelector<HTMLElement>('.cohorte-bar__row button:not(:disabled)');
+    (button ?? root.current?.querySelector<HTMLElement>('.cohorte-ticket__content'))?.focus();
     consumeRefocus();
   }, [refocus]);
 
   return (
-    <section ref={root} className="cohorte-detail" aria-label="Ticket">
+    <section ref={root} className="cohorte-ticket" aria-label="Ticket">
       <div ref={back} className="cohorte-detail__back">
         <Button variant="ghost" size="sm" onClick={backToTickets}>
           Back to tickets
         </Button>
       </div>
       {detail ? (
-        <>
-          <div className="cohorte-detail__main" tabIndex={0} role="region" aria-label="Ticket flow">
-            {failed && (
-              <p className="cohorte-detail__stale" role="status">
-                Could not refresh this ticket
-              </p>
-            )}
-            <Head detail={detail} />
-            <CohorteFlow detail={detail} now={now} />
-          </div>
-          <CohorteFacts detail={detail} now={now} />
-        </>
+        <Ticket detail={detail} now={now} failed={failed} />
       ) : failed ? (
         <div className="cohorte-detail__failed" role="alert">
           <p>Could not read this ticket</p>

@@ -2,12 +2,13 @@
 // the chord sends. The core decides which answers exist (`ask.answers`).
 
 import type { CohorteAnswer, CohorteTicketAsk } from '../../../contract/cohorte-tickets';
-import { canSend, heldBack, wordsProblem, type CohorteDraft } from '../../lib/cohorte-answers';
+import { heldBack, wordsProblem, type CohorteDraft } from '../../lib/cohorte-answers';
 import type { ButtonKind } from '../../ui/Button';
 import { WORDS } from './cohorte-actions';
 
 export const ANSWER_WORDS = {
   field: 'Your words',
+  writeFirst: 'Write your words first.',
   planIntro: 'The lead wrote the plan. Approve it, or reply to the lead to change it. Your words are recorded as your decision.',
   terminalOnly: 'Cohorte takes this answer only in a terminal.',
   sent: 'Sent. Waiting for Cohorte to report it.',
@@ -100,8 +101,9 @@ export function answerView(ask: CohorteTicketAsk | undefined, draft: CohorteDraf
       variant: i === answers.length - 1 ? 'attention' : 'secondary',
       shortcut: answer === chord ? '⌘⏎' : undefined,
       busy: status === 'busy' && draft?.answer === answer,
-      // The busy button is not `disabled`: it keeps its own loader and `Button` disables it.
-      disabled: !(status === 'busy' && draft?.answer === answer) && (status !== 'editing' || acting || !canSend(words)),
+      // The busy button is not `disabled`: it keeps its own loader and `Button` disables it. Blank or
+      // unsendable words do not disable: the click leads to the field (`answerClick`).
+      disabled: !(status === 'busy' && draft?.answer === answer) && (status !== 'editing' || acting),
     })),
     problem: field ? wordsProblem(words) : null,
     sent: status === 'sent',

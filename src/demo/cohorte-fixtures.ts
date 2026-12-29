@@ -135,6 +135,28 @@ const PLAN: NonNullable<CohorteTicketDetail['plan']> = {
   questions: ['Should the old event names stay for one release?'],
 };
 
+/** A plan long enough for its tab to scroll between the head and the bar. */
+const LONG_PLAN: NonNullable<CohorteTicketDetail['plan']> = {
+  ...PLAN,
+  criteria: Array.from({ length: 14 }, (_, i) => ({ id: `C${i + 1}`, text: `Payload ${i + 1} is declared once and read from the contract on both sides` })),
+  surfaces: [
+    { key: 'frontend', tasks: Array.from({ length: 9 }, (_, i) => `Move view ${i + 1} to the contract types`) },
+    { key: 'core', tasks: Array.from({ length: 9 }, (_, i) => `Mirror struct ${i + 1} with serde`) },
+  ],
+};
+
+/** Markdown, as a tracker writes it. */
+const NOTES = [
+  '## What the desk sees',
+  '',
+  'A patient books **months** ahead and hears nothing until the day.',
+  '',
+  '- the reminder goes out at `18:00`',
+  '- nothing is sent on a cancelled appointment',
+  '',
+  'See [the agenda rules](https://example.com/agenda).',
+].join('\n');
+
 type Ticket = Omit<CohorteTicketDetail, 'id' | 'projectId' | 'title' | 'state' | 'actions' | 'pending' | 'decisions'>;
 
 /** What each sample ticket lets a person decide; none listed: nothing. */
@@ -165,6 +187,7 @@ const base = (need: string, criteria: string[], over: Partial<Ticket>): Ticket =
   need,
   criteria,
   dependsOn: [],
+  feedback: [],
   createdAt: T0 - 50 * HOUR,
   updatedAt: T0 - HOUR,
   flow: [],
@@ -192,6 +215,8 @@ function tickets(): Record<string, Ticket> {
       ...taken('sms-provider', 1.8),
       flow: flow({ id: 'review', state: 'failed', round: 1, startedAt: T0 - 3 * HOUR, costUsd: 0.4 }, 'go'),
       current: 'review',
+      notes: NOTES,
+      feedback: ['Send it the evening before, not the same morning.', 'No message on Sundays.'],
       ask: { kind: 'lost', line: 'review', reason: 'The terminal that drove it was closed', since: T0 - 3 * HOUR, questions: [], answers: [] },
     }),
     'round-currency': base('Refunds and invoices round differently.', ['One rounding rule for every amount'], {
@@ -216,7 +241,9 @@ function tickets(): Record<string, Ticket> {
         ...(['build', 'review', 'verify', 'ship', 'merge'] as const).map((id): CohorteFlowLine => ({ id, state: 'todo' })),
       ],
       current: 'checkpoint1',
-      plan: PLAN,
+      plan: LONG_PLAN,
+      notes: NOTES,
+      feedback: ['One file, even if it grows.'],
       ask: { kind: 'checkpoint', checkpoint: 1, line: 'checkpoint1', reason: 'The lead wrote the plan.', since: T0 - 2 * HOUR, questions: [], answers: ['reply', 'approve'] },
     }),
     'public-api-limit': base('One client can exhaust the public API.', ['A client over the limit gets a 429'], {
@@ -277,6 +304,8 @@ function tickets(): Record<string, Ticket> {
       dependsOn: ['virtual-roster'],
       flow: STEPS.map((id): CohorteFlowLine => ({ id, state: id === 'ticket' ? 'done' : 'todo' })),
       current: 'plan',
+      // A number written on the ticket, of which Cohorte has no record.
+      pr: { number: 207 },
     }),
     'bulk-edit': base('A moved clinic day is edited one appointment at a time.', ['Selected appointments move together'], {
       flow: STEPS.map((id): CohorteFlowLine => ({ id, state: id === 'ticket' ? 'done' : 'unknown' })),

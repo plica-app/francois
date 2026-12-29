@@ -20,9 +20,8 @@ export const DECISIONS_HINT = 'Opens a terminal, where you type the decision';
 export const ANSWER_ELSEWHERE = 'Answer in the terminal that runs this ticket';
 export const CLOSING_QUESTION = 'Closing stops what runs here';
 
-/** `attention`: inside an ask. `quiet`: beside an answer, which holds the filled button.
-    `neutral`: the pull request block, or no block of its own. */
-export type DecisionTone = 'attention' | 'quiet' | 'neutral';
+/** `attention`: something is asked. `neutral`: nothing is, so nothing is filled. */
+export type DecisionTone = 'attention' | 'neutral';
 
 export interface DecisionButton {
   decision: CohorteDecision;
@@ -51,12 +50,6 @@ export function answeredElsewhere(detail: CohorteTicketDetail): boolean {
   const ask = detail.ask;
   if (!ask || (ask.kind !== 'question' && ask.kind !== 'permission' && ask.kind !== 'checkpoint')) return false;
   return ask.answers.length === 0 && !ask.terminalOnly && detail.decisions.length === 0 && !detail.terminal;
-}
-
-/** The box of a ticket with neither an ask nor a pull request block to hold it (FR-7). A refusal
-    alone opens it too: the reread after it may leave nothing else to show (FR-10). */
-export function showsDecisionBox(detail: CohorteTicketDetail, error: string | null, inPr: boolean): boolean {
-  return !detail.ask && !inPr && (detail.decisions.length > 0 || !!detail.terminal || error !== null);
 }
 
 /** An ended terminal takes no input: Tab moves on to *Close* and the decisions. */

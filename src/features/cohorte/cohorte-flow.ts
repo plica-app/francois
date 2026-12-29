@@ -101,22 +101,43 @@ export function durationText(ms: number): string {
   return `${Math.floor(minutes / 60)}h ${pad(minutes % 60)}m`;
 }
 
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** Days between two instants, by the local calendar. */
+function daysAgo(at: number, now: number): number {
+  const midnight = (t: number) => {
+    const d = new Date(t);
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  };
+  // Rounded: a day is 23 or 25 hours across a clock change.
+  return Math.round((midnight(now) - midnight(at)) / 86_400_000);
+}
+
+function dateText(date: Date, now: number): string {
+  const year = date.getFullYear() === new Date(now).getFullYear() ? '' : ` ${date.getFullYear()}`;
+  return `${date.getDate()} ${MONTHS[date.getMonth()]}${year}`;
+}
 
 /** `today 16:52`, `yesterday 18:20`, `Mon 09:12`, then the date. Local time. */
 export function whenText(at: number, now: number): string {
   const date = new Date(at);
-  const today = new Date(now);
-  const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  // Rounded: a day is 23 or 25 hours across a clock change.
-  const days = Math.round((midnight(today) - midnight(date)) / 86_400_000);
+  const days = daysAgo(at, now);
   const clock = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
   if (days === 0) return `today ${clock}`;
   if (days === 1) return `yesterday ${clock}`;
-  if (days > 1 && days < 7) return `${WEEKDAYS[date.getDay()]} ${clock}`;
-  const year = date.getFullYear() === today.getFullYear() ? '' : ` ${date.getFullYear()}`;
-  return `${date.getDate()} ${MONTHS[date.getMonth()]}${year} ${clock}`;
+  if (days > 1 && days < 7) return `${WEEKDAYS[date.getDay()].slice(0, 3)} ${clock}`;
+  return `${dateText(date, now)} ${clock}`;
+}
+
+/** A day, never an hour: `today`, `yesterday`, `Monday`, then the date. */
+export function dayText(at: number, now: number): string {
+  const date = new Date(at);
+  const days = daysAgo(at, now);
+  if (days === 0) return 'today';
+  if (days === 1) return 'yesterday';
+  if (days > 1 && days < 7) return WEEKDAYS[date.getDay()];
+  return dateText(date, now);
 }
 
 /** A line's right-hand figure. */
@@ -174,11 +195,10 @@ export function noReasonText(ask: CohorteTicketAsk): string[] {
   return lines;
 }
 
-/** The line the ask opens under; `null`: shown above the flow. */
-export function askLine(detail: CohorteTicketDetail): CohorteLineId | null {
-  const id = detail.ask?.line;
-  return id !== undefined && detail.flow.some((l) => l.id === id) ? id : null;
-}
+const bare = (text: string) => text.trim().toLowerCase().replace(/\.+$/, '');
+
+/** Cohorte's reason that only says the title again is not worth a line. */
+export const sameAsTitle = (reason: string, title: string) => bare(reason) === bare(title);
 
 export interface CohorteFact {
   label: string;
@@ -187,17 +207,21 @@ export interface CohorteFact {
   mono?: boolean;
 }
 
-/** The label / value lines under the criteria; an unpublished one is left out. */
+/** The *Record* lines of the Ticket tab (FR-16); an unpublished one is left out. */
 export function ticketFacts(detail: CohorteTicketDetail, now: number): CohorteFact[] {
+  const { pr } = detail;
   const facts: (CohorteFact | false)[] = [
-    !!detail.requester && { label: 'Requester', value: detail.requester },
     !!detail.key && { label: 'Tracker', value: detail.key },
+    !!detail.requester && { label: 'Asked by', value: detail.requester },
+    !!detail.priority && { label: 'Priority', value: detail.priority },
+    !!detail.size && { label: 'Size', value: detail.size },
+    detail.createdAt !== undefined && { label: 'Written', value: dayText(detail.createdAt, now) },
+    detail.updatedAt !== undefined && { label: 'Updated', value: dayText(detail.updatedAt, now) },
+    !!pr && { label: 'Pull request', value: joined(`#${pr.number}`, pr.state, pr.checks && `checks ${pr.checks}`) },
     detail.dependsOn.length > 0 && { label: 'Depends on', value: detail.dependsOn.join(', ') },
     !!detail.worktree && { label: 'Worktree', value: detail.worktree, mono: true },
     detail.rounds !== undefined && { label: 'Rounds', value: String(detail.rounds) },
     detail.costUsd !== undefined && { label: 'Cost', value: costText(detail.costUsd) },
-    detail.createdAt !== undefined && { label: 'Created', value: whenText(detail.createdAt, now) },
-    detail.updatedAt !== undefined && { label: 'Updated', value: whenText(detail.updatedAt, now) },
   ];
   return facts.filter((f): f is CohorteFact => f !== false);
 }

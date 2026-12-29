@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { CohorteFlowLine, CohorteTicketAsk, CohorteTicketDetail } from '../../../contract/cohorte-tickets';
 import {
-  askLine,
   askTitle,
   costText,
+  dayText,
   durationText,
   lineFigure,
   lineGlyph,
   lineWords,
   noReasonText,
+  sameAsTitle,
   ticketFacts,
   whenText,
 } from './cohorte-flow';
@@ -27,6 +28,7 @@ const detail = (over: Partial<CohorteTicketDetail> = {}): CohorteTicketDetail =>
   state: 'cp1',
   criteria: [],
   dependsOn: [],
+  feedback: [],
   flow: [],
   actions: [],
   decisions: [],
@@ -139,12 +141,9 @@ describe('the ask', () => {
     expect(noReasonText(ask({ kind: 'lead' }))).toEqual(['Cohorte gives no reason', "The lead's message is not available here"]);
   });
 
-  it('sits under its line, or above the flow when Cohorte names none', () => {
-    const flow = [line('build', 'waiting')];
-    expect(askLine(detail({ flow, ask: ask({ line: 'build' }) }))).toBe('build');
-    expect(askLine(detail({ flow, ask: ask() }))).toBeNull();
-    expect(askLine(detail({ flow, ask: ask({ line: 'checkpoint2' }) }))).toBeNull();
-    expect(askLine(detail({ flow }))).toBeNull();
+  it('knows a reason that only says the title again', () => {
+    expect(sameAsTitle(' the plan is ready. ', 'The plan is ready')).toBe(true);
+    expect(sameAsTitle('The lead wrote the plan.', 'The plan is ready')).toBe(false);
   });
 });
 
@@ -196,14 +195,26 @@ describe('facts', () => {
       updatedAt: at(24, 16, 52),
     });
     expect(ticketFacts(all, NOW).map((f) => [f.label, f.value])).toEqual([
-      ['Requester', 'Claire'],
       ['Tracker', 'CLI-88'],
+      ['Asked by', 'Claire'],
+      ['Written', 'today'],
+      ['Updated', 'yesterday'],
       ['Depends on', 'a, b'],
       ['Worktree', '../wt/x'],
       ['Rounds', '0'],
       ['Cost', '$3.40'],
-      ['Created', 'today 14:05'],
-      ['Updated', 'yesterday 16:52'],
     ]);
+  });
+
+  it('names a pull request known only by the ticket with its number alone', () => {
+    expect(ticketFacts(detail({ pr: { number: 7 } }), NOW)).toEqual([{ label: 'Pull request', value: '#7' }]);
+  });
+
+  it('writes a day, never an hour', () => {
+    expect(dayText(at(25, 1), NOW)).toBe('today');
+    expect(dayText(at(24, 23), NOW)).toBe('yesterday');
+    expect(dayText(at(21, 12), NOW)).toBe('Monday');
+    expect(dayText(at(2, 12), NOW)).toBe('2 Dec');
+    expect(dayText(new Date(2025, 0, 3, 12).getTime(), NOW)).toBe('3 Jan 2025');
   });
 });
