@@ -1,12 +1,12 @@
 ---
 feature_id: let-me-close-the-new-ticket-form
 title: Let me close the New ticket form
-status: in-review
+status: shipped
 branch: feat/let-me-close-the-new-ticket-form
 created: 2026-12-29
 migrations: false
-reviewed_base: c6c3e8635b93fbb869adf15ab8d1c168e609acc4
-reviewed_digest: 7d7617e4cc3765ad
+reviewed_base: a20349428a530e3ef6832166f217102c9bea4f71
+reviewed_digest: 296391ecdd7b4107
 design_files: []
 ---
 
