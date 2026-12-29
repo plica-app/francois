@@ -9,8 +9,9 @@ import { useElapsedClock } from '../../lib/hooks/useElapsedClock';
 import { useStore } from '../../lib/store';
 import { EmptyPane } from '../../ui/EmptyPane';
 import { LoaderPane } from '../../ui/Loaders';
-import { isTalk, isTalkOf, isTicket, itemCursorId } from '../../lib/cohorte-rows';
+import { isTalkOf, isTicket, itemCursorId } from '../../lib/cohorte-rows';
 import { cohorteList, DEFAULT_FOLDED, headerScope, LANE_LABELS, toggleLane, waitingLabel } from './cohorte-list';
+import { cohortePanel } from './cohorte-panel';
 import { noCohorteCard, problemCards, problemLines, type ProblemCard } from './cohorte-problems';
 import CohorteDetail from './CohorteDetail';
 import CohorteEpicDetail from './CohorteEpicDetail';
@@ -46,30 +47,24 @@ export default function CohorteView({ home }: { home: string }) {
   const epic = useCohorteEpicStore((s) => s.chosen);
   const epicAtList = useCohorteEpicStore((s) => s.atList);
   const canStart = cohorteInView(snapshot, activeProjectId);
-  // FR-10: a choice that left the list in view shows the prompt, and comes back with its row.
-  // There is one choice among tickets, conversations, the form and epics.
-  const rows = groups.flatMap((g) => g.rows);
-  const ticketShown = chosen !== null && rows.some((r) => isTicket(r, chosen));
-  // A conversation without a row (filed, its tickets elsewhere) is no longer on screen.
-  const talkRow = chosenTalk ? rows.find((r) => isTalkOf(r, chosenTalk)) : undefined;
-  const talk = talkRow && isTalk(talkRow) ? talkRow : null;
-  const form = composing && canStart;
-  const shownEpic = epic !== null && groups.some((g) => g.epics.some((e) => isTicket(e, epic)));
-  const paged = ((form || talk !== null || ticketShown) && !atList) || (shownEpic && !epicAtList);
+  const shown = cohortePanel({ groups, chosen, talk: chosenTalk, epic, composing: composing && canStart, atList, epicAtList });
+  const form = shown.panel === 'form';
+  const { talk } = shown;
   let panel = <EmptyPane>Choose a ticket to see where it stands</EmptyPane>;
   if (form) panel = <CohorteNewTicket />;
   else if (talk) panel = <CohorteTalk key={itemCursorId(talk)} talk={talk} projectName={projectName(talk.projectId)} now={now} />;
-  else if (ticketShown && chosen) panel = <CohorteDetail key={`${chosen.projectId}/${chosen.id}`} />;
-  else if (shownEpic && epic) panel = <CohorteEpicDetail key={`${epic.projectId}/${epic.id}`} />;
+  else if (shown.panel === 'ticket' && chosen) panel = <CohorteDetail key={`${chosen.projectId}/${chosen.id}`} />;
+  else if (shown.panel === 'epic' && epic) panel = <CohorteEpicDetail key={`${epic.projectId}/${epic.id}`} />;
   const list = useRef<HTMLDivElement>(null);
 
   // A new look each time the screen opens (FR-5).
   useEffect(() => lookAgain(), []);
 
-  // After *Back*, the focus returns to the row.
+  // After *Back* or *Close*, the focus returns to the row, else to the list.
   useEffect(() => {
-    if (atList || epicAtList) list.current?.querySelector<HTMLElement>('[aria-current="true"]')?.focus();
-  }, [atList, epicAtList]);
+    if (!shown.listFocus) return;
+    (list.current?.querySelector<HTMLElement>('[aria-current="true"]') ?? list.current)?.focus();
+  }, [shown.listFocus]);
 
   return (
     <div className="cohorte">
@@ -94,7 +89,7 @@ export default function CohorteView({ home }: { home: string }) {
           </Button>
         )}
       </header>
-      <div className={paged ? 'cohorte__body cohorte__body--ticket' : 'cohorte__body'}>
+      <div className={shown.paged ? 'cohorte__body cohorte__body--ticket' : 'cohorte__body'}>
         <div ref={list} className="cohorte__scroll" tabIndex={0} role="region" aria-label="Cohorte tickets">
           <CohorteProblems cards={cards} lines={lines} />
           {status === 'loading' && (error !== null ? <p className="cohorte__error">{error}</p> : <LoaderPane label="Reading Cohorte" />)}
@@ -119,7 +114,7 @@ export default function CohorteView({ home }: { home: string }) {
                         key={`epic/${row.projectId}/${row.id}`}
                         row={row}
                         projectName={activeProjectId === null ? projectName(row.projectId) : null}
-                        chosen={epic !== null && isTicket(row, epic)}
+                        chosen={!form && epic !== null && isTicket(row, epic)}
                       />
                     ))}
                     {rows.map((row) => (
@@ -128,7 +123,7 @@ export default function CohorteView({ home }: { home: string }) {
                         row={row}
                         projectName={activeProjectId === null ? projectName(row.projectId) : null}
                         now={now}
-                        chosen={(chosen !== null && isTicket(row, chosen)) || (chosenTalk !== null && isTalkOf(row, chosenTalk))}
+                        chosen={!form && ((chosen !== null && isTicket(row, chosen)) || (chosenTalk !== null && isTalkOf(row, chosenTalk)))}
                       />
                     ))}
                   </ul>

@@ -171,8 +171,12 @@ export function chooseEpic({ projectId, id }: CohorteEpicRequest): void {
 export const backFromEpic = (): void => useCohorteEpicStore.setState({ atList: true, confirming: null });
 
 useCohorteStore.subscribe((s, prev) => {
-  const took = (s.chosen !== prev.chosen && s.chosen !== null) || (s.talk !== prev.talk && s.talk !== null) || (s.composing && !prev.composing);
+  const took = (s.chosen !== prev.chosen && s.chosen !== null) || (s.talk !== prev.talk && s.talk !== null);
   if (took && useCohorteEpicStore.getState().chosen !== null) dropChoice(null);
+  // `closeNewTicket` is the one way the form closes onto the list: the epic underneath goes there too.
+  if (prev.composing && !s.composing && s.atList && useCohorteEpicStore.getState().chosen !== null) {
+    useCohorteEpicStore.setState({ atList: true });
+  }
   if (s.snapshot !== prev.snapshot) sync();
 });
 

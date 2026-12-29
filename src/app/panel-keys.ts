@@ -70,10 +70,15 @@ export function suppressPanelKey(e: PanelKeyEvent, ctx: { overlayOpen: boolean; 
   return e.key === 'Enter' && target.closest('button, a[href], [role="button"]') !== null;
 }
 
+/** `isPaletteOpen` or `isOverlayOpen`, against the live store. */
+export function isCovered(): boolean {
+  return isPaletteOpen() || isOverlayOpen(useStore.getState());
+}
+
 /** `suppressPanelKey` against the live store and document, for a panel's keydown listener. */
 export function panelKeySuppressed(e: KeyboardEvent): boolean {
   return suppressPanelKey(e, {
-    overlayOpen: isPaletteOpen() || isOverlayOpen(useStore.getState()),
+    overlayOpen: isCovered(),
     target: document.activeElement as HTMLElement | null,
   });
 }

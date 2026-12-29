@@ -15,6 +15,8 @@ import { EMPTY_PANEL_COUNTS, type CountedPane } from '../../lib/panelCountsStore
 import { abbreviate } from '../../lib/path';
 import { projectHue, projectMonogram } from '../../lib/project-tile';
 import { useStore } from '../../lib/store';
+import { listenEscape } from '../../lib/take-escape';
+import { isCovered } from '../../app/panel-keys';
 import { AdoptCloudButton } from '../cloud-sessions/AdoptCloudButton';
 import { showToast } from '../palette/palette';
 import { prunePaletteSession } from '../palette/paletteData';
@@ -340,6 +342,7 @@ export default function Sidebar({ home }: { home: string }) {
   };
   const chosenTicket = useCohorteStore((s) => s.chosen);
   const chosenTalk = useCohorteStore((s) => s.talk);
+  const composing = useCohorteStore((s) => s.composing);
   const cohorteUp = useStore((s) => s.mainTab === 'cohorte');
 
   // Enter on the cursored row: a fold opens in place (and keeps the keyboard), a ticket opens in the
@@ -378,14 +381,12 @@ export default function Sidebar({ home }: { home: string }) {
     if (!menu) return;
     // A removal in flight keeps the menu open so its loader stays visible.
     const close = () => setMenu((m) => (m?.removing ? m : null));
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close();
-    };
     window.addEventListener('click', close);
-    window.addEventListener('keydown', onKey);
+    // Under the palette, a modal or Settings, the Escape belongs to that layer.
+    const stopEscape = listenEscape(close, isCovered);
     return () => {
       window.removeEventListener('click', close);
-      window.removeEventListener('keydown', onKey);
+      stopEscape();
     };
   }, [menu]);
 
@@ -544,13 +545,13 @@ export default function Sidebar({ home }: { home: string }) {
   // Esc backs out of the bulk confirm, then clears the picks.
   useEffect(() => {
     if (picked.size === 0 || menu || bulk.removing || !focused) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || sidebarFilter !== null) return;
-      if (bulk.confirming) setBulk(BULK_IDLE);
-      else clearPicks();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return listenEscape(
+      () => {
+        if (bulk.confirming) setBulk(BULK_IDLE);
+        else clearPicks();
+      },
+      () => sidebarFilter !== null || isCovered(),
+    );
   }, [picked, menu, bulk, sidebarFilter, focused]);
 
   const openRowMenu = (sessionId: string, x: number, y: number) => {
@@ -606,7 +607,7 @@ export default function Sidebar({ home }: { home: string }) {
     ticketMode,
     motionOf,
     projectNameOf: (projectId) => projects.find((p) => p.id === projectId)?.name ?? null,
-    openTicketId: !cohorteUp ? null : chosenTicket ? ticketCursorId(chosenTicket) : chosenTalk ? talkCursorId(chosenTalk) : null,
+    openTicketId: !cohorteUp || composing ? null : chosenTicket ? ticketCursorId(chosenTicket) : chosenTalk ? talkCursorId(chosenTalk) : null,
     // A click, modified or not, opens the ticket like a plain click on a session: picks are dropped.
     onOpenTicket: (ticket) => {
       setFocusedPane('sidebar');

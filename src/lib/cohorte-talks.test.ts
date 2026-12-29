@@ -70,16 +70,111 @@ afterEach(() => {
 });
 
 describe('the choice', () => {
-  it('a ticket, a conversation and the form exclude each other', async () => {
+  it('a ticket and a conversation exclude each other, the form opens over the choice', async () => {
     const m = await load(snap([talk()], [ticket('t1')]));
     m.chooseTalk(REF);
     expect(m.state()).toMatchObject({ talk: REF, chosen: null, composing: false });
     m.openNewTicket();
-    expect(m.state()).toMatchObject({ talk: null, chosen: null, composing: true });
+    expect(m.state()).toMatchObject({ talk: REF, chosen: null, composing: true, atList: false });
     m.chooseTicket({ projectId: 'p1', id: 't1' });
     expect(m.state()).toMatchObject({ talk: null, composing: false });
     m.chooseTalk(REF);
     expect(m.state().chosen).toBeNull();
+  });
+});
+
+describe('closing the form', () => {
+  const T1 = { projectId: 'p1', id: 't1' };
+  const base = () => snap([talk()], [ticket('t1')]);
+  type M = Awaited<ReturnType<typeof load>>;
+
+  it.each<[string, (m: M) => void, object]>([
+    ['a ticket', (m) => m.chooseTicket(T1), { chosen: T1, talk: null }],
+    ['a conversation', (m) => m.chooseTalk(REF), { chosen: null, talk: REF }],
+    ['nothing', () => {}, { chosen: null, talk: null }],
+  ])('brings back %s, on the list', async (_name, choose, expected) => {
+    const m = await load(base());
+    choose(m);
+    m.openNewTicket();
+    m.closeNewTicket();
+    expect(m.state()).toMatchObject({ ...expected, composing: false, atList: true });
+  });
+
+  it('keeps the read, the failure and an ended terminal, and lets nothing but the list take the focus', async () => {
+    const m = await load(base());
+    m.chooseTicket(T1);
+    const detail = { ...T1, terminal: { shellId: 's1' } } as never;
+    const failures = { [m.ticketKey(T1)]: { action: 'stop' as const, code: 'X', message: 'x' } };
+    m.useCohorteStore.setState({ detail, failures, terminals: { s1: { ended: true } }, confirming: true });
+    m.openNewTicket();
+    expect(m.state()).toMatchObject({ confirming: false, detail, failures, terminals: { s1: { ended: true } } });
+    m.useCohorteStore.setState({ refocus: true, focusShell: 's1', reveal: true, focusPanel: true });
+    m.closeNewTicket();
+    expect(m.state()).toMatchObject({
+      detail,
+      failures,
+      terminals: { s1: { ended: true } },
+      reveal: false,
+      focusPanel: false,
+      refocus: false,
+      focusShell: null,
+    });
+    expect(sent('shell_dispose')).toEqual([]);
+  });
+
+  it.each(['editing', 'busy', 'waiting'] as const)('leaves the draft as it is while %s', async (status) => {
+    const m = await load(snap([]));
+    const newTicket = { projectId: 'p1', need: 'words', status, failure: { code: 'X', message: 'x' } };
+    m.openNewTicket();
+    m.useCohorteStore.setState({ newTicket });
+    m.closeNewTicket();
+    expect(m.state().newTicket).toBe(newTicket);
+    m.openNewTicket();
+    expect(m.state().newTicket).toBe(newTicket);
+  });
+
+  it('is a no-op while the form is not open', async () => {
+    const m = await load(base());
+    m.chooseTicket(T1);
+    const before = m.state();
+    m.closeNewTicket();
+    expect(m.state()).toBe(before);
+  });
+
+  it.each<[string, (m: M) => void]>([
+    ['the ticket underneath', (m) => m.chooseTicket(T1)],
+    ['a conversation', (m) => m.chooseTalk(REF)],
+  ])('choosing %s closes the form', async (_name, again) => {
+    const m = await load(base());
+    m.chooseTicket(T1);
+    m.writeNeed('');
+    m.openNewTicket();
+    m.writeNeed('kept');
+    again(m);
+    expect(m.state()).toMatchObject({ composing: false, atList: false });
+    expect(m.state().newTicket.need).toBe('kept');
+  });
+
+  it('choosing the conversation underneath closes the form', async () => {
+    const m = await load(base());
+    m.chooseTalk(REF);
+    m.openNewTicket();
+    m.chooseTalk(REF);
+    expect(m.state()).toMatchObject({ talk: REF, composing: false, atList: false });
+  });
+
+  it('a need reported after the form was closed leaves the user where they are', async () => {
+    const m = await load(snap([], [ticket('t1')]));
+    m.chooseTicket(T1);
+    m.openNewTicket();
+    m.writeNeed('need');
+    void m.sendNeed('p1');
+    last('cohorte_start_talk').resolve({ ok: true, data: { runId: 'r9' } });
+    await flush();
+    m.closeNewTicket();
+    m.push(snap([talk({ runId: 'r9' })], [ticket('t1')]));
+    expect(m.state()).toMatchObject({ talk: null, chosen: T1, composing: false });
+    expect(m.state().newTicket.need).toBe('');
   });
 });
 
@@ -319,6 +414,18 @@ describe('filed (FR-13)', () => {
     m.backToTickets();
     m.push(snap([filed], [ticket('t2')]));
     expect(m.state().atList).toBe(true);
+  });
+
+  it('takes its place under the open form, which stays open', async () => {
+    const m = await load();
+    m.chooseTalk(REF);
+    m.openNewTicket();
+    m.writeNeed('typed');
+    m.push(snap([filed], [ticket('t2')]));
+    expect(m.state()).toMatchObject({ talk: null, chosen: { projectId: 'p1', id: 't2' }, composing: true, atList: false });
+    expect(m.state().newTicket.need).toBe('typed');
+    m.closeNewTicket();
+    expect(m.state()).toMatchObject({ chosen: { projectId: 'p1', id: 't2' }, composing: false });
   });
 
   it('does nothing when it was not the one on screen', async () => {

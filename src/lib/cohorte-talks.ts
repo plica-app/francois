@@ -6,7 +6,7 @@ import type { CohorteLeadQuestion, CohorteSnapshot, CohorteTalk, CohorteTalkStat
 import type { ProjectId } from '../../contract/common';
 import { cohorteDropTalk, cohorteReplyTalk, cohorteStartTalk } from './api';
 import { canSend, SETTLE_MS } from './cohorte-answers';
-import { chooseTalk, chooseTicket, openNewTicket, useCohorteStore } from './cohorteStore';
+import { chooseTalk, chooseTicket, chooseUnderForm, openNewTicket, useCohorteStore } from './cohorteStore';
 import { useStore } from './store';
 
 export interface CohorteFailureText {
@@ -251,12 +251,13 @@ function settleDraft(snapshot: CohorteSnapshot, key: string, draft: TalkDraft): 
 
 /** FR-13: the conversation on screen was filed, so the first of its tickets with a row takes its place. */
 function settleFiled(snapshot: CohorteSnapshot): void {
-  const { talk: chosen, atList } = useCohorteStore.getState();
+  const { talk: chosen, atList, composing } = useCohorteStore.getState();
   if (!chosen) return;
   const talk = findTalk(snapshot, chosen);
   if (talk?.state !== 'filed' || talk.lane !== undefined) return;
   const id = talk.tickets.find((t) => snapshot.tickets.some((row) => row.projectId === talk.projectId && row.id === t));
   if (id === undefined) return;
+  if (composing) return chooseUnderForm({ projectId: talk.projectId, id });
   chooseTicket({ projectId: talk.projectId, id });
   if (atList) useCohorteStore.setState({ atList: true });
 }
