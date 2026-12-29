@@ -45,7 +45,12 @@ impl World {
 
     /// The `apply` that follows a *check*.
     fn replan(&self, members: &[(&str, &str, &str)]) {
-        self.hub.apply_plan(plan_of(members), accounts(), true);
+        let plan = super::super::Plan {
+            groups: plan_of(members),
+            accounts: accounts(),
+            ..Default::default()
+        };
+        self.hub.apply_plan(plan, true);
     }
 
     fn wait_ready(&self, project: &str) {

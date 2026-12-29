@@ -20,6 +20,8 @@ export interface ProblemWords {
   text: string;
   /** Set in the code face: a command to run, or Cohorte's last error lines. */
   command?: string;
+  /** A path inside `text`: set in the code face, truncated, whole in its tooltip. */
+  path?: string;
   actions: ProblemAction[];
 }
 
@@ -70,6 +72,17 @@ function otherAccount(projectId: ProjectId, problem: Extract<CohorteProblem, { k
   };
 }
 
+function wrongFolder(projectId: ProjectId, ctx: ProblemContext): ProblemWords {
+  const path = ctx.projects.find((p) => p.id === projectId)?.cohorteDir;
+  return {
+    tone: 'neutral',
+    title: 'The Cohorte folder is not the right one',
+    text: `This project reads its tickets in ${path ?? 'a folder'}, which is not a Claude folder or no longer exists. Choose the Claude folder that holds them in the project's settings.`,
+    path,
+    actions: [{ type: 'settings', projectId }],
+  };
+}
+
 function words(projectId: ProjectId, problem: CohorteProblem, ctx: ProblemContext): ProblemWords {
   switch (problem.kind) {
     case 'notInstalled':
@@ -93,6 +106,8 @@ function words(projectId: ProjectId, problem: CohorteProblem, ctx: ProblemContex
         : danger('Cohorte stopped', 'It gave no reason. Francois keeps trying.');
     case 'unreadable':
       return danger("Could not read Cohorte's answer", 'Francois keeps trying.');
+    case 'wrongFolder':
+      return wrongFolder(projectId, ctx);
   }
 }
 

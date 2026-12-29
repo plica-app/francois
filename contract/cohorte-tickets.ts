@@ -80,7 +80,35 @@ export type CohorteProblem =
   /** Ended by itself; `detail`: its last error lines, ≤ 300 chars. */
   | { kind: 'stopped'; detail?: string }
   /** Did not start for another reason, or not a Cohorte answer. */
-  | { kind: 'unreadable' };
+  | { kind: 'unreadable' }
+  /**
+   * The project's own `cohorteDir` is not a Claude folder, or is gone. Nothing is read from it.
+   * Such a project has read 'unavailable', revision 0, source 0, no `talks`
+   * (specs/say-which-folder-the-cohorte-folder-field-wants.md §5).
+   */
+  | { kind: 'wrongFolder' };
+
+// ---------- the folders to offer (specs/say-which-folder-the-cohorte-folder-field-wants.md §5) ----------
+
+// francois:cohorte:folders — the Claude folders of this computer that hold something for this project.
+//   invoke('cohorte_folders', { projectId }) → Promise<CohorteFoldersResponse>
+export interface CohorteFoldersRequest {
+  projectId: ProjectId;
+}
+
+export interface CohorteFolder {
+  /** Absolute. What to write in `cohorteDir`. */
+  path: string;
+  /** Its tickets for this project, epics and finished ones included. 0: only conversations. */
+  tickets: number;
+}
+
+/**
+ * In the order of spec FR-4, ≤ 8. [] when nothing was found, when the project does not use Cohorte, or
+ * when its own folder already holds something for it. A folder that cannot be read is left out, never an
+ * error. ok:false codes: 'PROJECT_NOT_FOUND' | 'INTERNAL'
+ */
+export type CohorteFoldersResponse = Result<{ folders: CohorteFolder[] }>;
 
 export interface CohorteProjectState {
   projectId: ProjectId;

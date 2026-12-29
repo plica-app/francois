@@ -41,6 +41,15 @@
   color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
+.cohorte-problem__path {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+  font: var(--type-mono-small);
+}
 .cohorte-problem__command {
   margin: 0;
   padding: var(--space-9) var(--space-11);

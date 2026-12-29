@@ -22,6 +22,7 @@
 // rides on the existing `session.meta` SessionEvent.
 
 mod cohorte_dir;
+mod cohorte_picker;
 mod commands;
 mod registry;
 mod repo_brief;
@@ -31,6 +32,7 @@ mod standards;
 mod teardown;
 
 pub use cohorte_dir::*;
+pub use cohorte_picker::*;
 pub use commands::*;
 pub use registry::*;
 pub use repo_brief::*;

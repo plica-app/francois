@@ -34,6 +34,8 @@ pub enum CohorteProblem {
         detail: Option<String>,
     },
     Unreadable,
+    /// The project's own `cohorteDir` is not a Claude folder, or is gone.
+    WrongFolder,
 }
 
 /// FR-9: the schema is Cohorte's text.
@@ -182,5 +184,6 @@ mod tests {
         assert_eq!(of(P::NoAnswer), json!({"kind": "noAnswer"}));
         assert_eq!(of(P::Stopped { detail: None }), json!({"kind": "stopped"}));
         assert_eq!(of(P::Unreadable), json!({"kind": "unreadable"}));
+        assert_eq!(of(P::WrongFolder), json!({"kind": "wrongFolder"}));
     }
 }

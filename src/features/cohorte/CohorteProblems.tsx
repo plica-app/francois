@@ -38,6 +38,21 @@ function Actions({ actions, busy, copied, onAction }: { actions: ProblemAction[]
 
 const Glyph = ({ tone }: { tone: ProblemCard['tone'] }) => <StateIcon kind={tone === 'danger' ? 'failed' : 'idle'} size={16} />;
 
+/** The card's words, its path set apart so that only the path truncates. */
+function Text({ text, path }: ProblemCard) {
+  const at = path === undefined ? -1 : text.indexOf(path);
+  if (path === undefined || at < 0) return text;
+  return (
+    <>
+      {text.slice(0, at)}
+      <code className="cohorte-problem__path" title={path}>
+        {path}
+      </code>
+      {text.slice(at + path.length)}
+    </>
+  );
+}
+
 export default function CohorteProblems({ cards, lines }: { cards: ProblemCard[]; lines: ProblemCard[] }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<Record<string, boolean>>({});
@@ -87,7 +102,9 @@ export default function CohorteProblems({ cards, lines }: { cards: ProblemCard[]
             {card.title}
           </h2>
           {card.names.length > 0 && <p className="cohorte-problem__names">{card.names.join(' · ')}</p>}
-          <p className="cohorte-problem__text">{card.text}</p>
+          <p className="cohorte-problem__text">
+            <Text {...card} />
+          </p>
           {card.command !== undefined && <pre className="cohorte-problem__command">{card.command}</pre>}
           {!!errors[card.key] && <p className="cohorte-problem__error">{errors[card.key]}</p>}
           <Actions actions={card.actions} {...runFor(card)} />

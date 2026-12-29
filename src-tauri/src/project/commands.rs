@@ -224,6 +224,21 @@ pub fn project_update(
         _ => Ok(None),
     };
     cohorte_dir
+        .and_then(|dir| {
+            let accounts: Vec<String> = crate::account::claude_folders(&app)
+                .into_iter()
+                .filter_map(|(_, folder)| folder)
+                .collect();
+            let home = dirs::home_dir();
+            check_patch(
+                &state,
+                &project_id,
+                root.as_deref(),
+                dir,
+                home.as_deref(),
+                &accounts,
+            )
+        })
         .and_then(|dir| update(&app, &state, project_id, name, root, defaults, dir))
         .into()
 }

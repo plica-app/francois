@@ -174,11 +174,18 @@ export interface ProjectUpdateRequest {
   defaults?: ProjectDefaults;
   /**
    * A string sets it, `null` clears it, omitted leaves it. The core trims it and expands a
-   * leading `~/`. Not absolute or not an existing directory ⇒ 'INVALID_INPUT', and nothing
-   * of the update is written.
+   * leading `~`. Anything but an existing Claude folder ⇒ 'INVALID_INPUT', with one of the
+   * sentences of specs/say-which-folder-the-cohorte-folder-field-wants.md §8 as `message`, and
+   * nothing of the update is written.
    */
   cohorteDir?: string | null;
 }
+
+// francois:project:pickCohorteFolder — the native folder dialog, opened in the home folder; on macOS it
+// shows hidden folders. No payload. null = cancelled. It writes nothing.
+//   invoke('project_pick_cohorte_folder') → Promise<ProjectPickCohorteFolderResponse>
+/** ok:false codes: 'INVALID_INPUT' (a place with no path) | 'INTERNAL' */
+export type ProjectPickCohorteFolderResponse = Result<{ path: string } | null>;
 /**
  * Changing `root` does NOT re-link, unlink, or move any session (FR-7).
  * ok:false error codes:

@@ -11,6 +11,7 @@ import {
   projectCreate,
   projectCreateGroup,
   projectGetStandards,
+  projectPickCohorteFolder,
   projectRemove,
   projectRemoveGroup,
   projectRenameGroup,
@@ -61,6 +62,7 @@ export interface ProjectMutations {
   commitRoot: () => void;
   commitCohorteDir: () => void;
   pickCohorteDir: () => Promise<void>;
+  selectCohorteDir: (path: string) => Promise<void>;
   clearCohorteDir: () => void;
   commitDefault: (key: DefaultsKey, value: string) => void;
   commitRules: (nextRules: string[]) => void;
@@ -162,16 +164,21 @@ export function useProjectMutations(deps: ProjectMutationsDeps): ProjectMutation
 
   const commitCohorteDir = () => void writeCohorteDir(cohorteDraft);
 
+  /** A folder chosen in one go: in the dialog, or from an offer. */
+  const selectCohorteDir = async (path: string) => {
+    setCohorteDraft(path);
+    await writeCohorteDir(path);
+  };
+
   const pickCohorteDir = async () => {
-    const pick = await safeCall(sessionPickDirectory());
+    const pick = await safeCall(projectPickCohorteFolder());
     if (!alive.current) return;
     if (!pick.ok) {
       setError('cohorte', pick.error.message);
       return;
     }
     if (pick.data === null) return; // cancelled
-    setCohorteDraft(pick.data.path);
-    await writeCohorteDir(pick.data.path);
+    await selectCohorteDir(pick.data.path);
   };
 
   const clearCohorteDir = () => {
@@ -323,6 +330,7 @@ export function useProjectMutations(deps: ProjectMutationsDeps): ProjectMutation
     commitRoot,
     commitCohorteDir,
     pickCohorteDir,
+    selectCohorteDir,
     clearCohorteDir,
     commitDefault,
     commitRules,

@@ -2,7 +2,7 @@
 // (write-a-new-ticket FR-6, FR-10, FR-13). The drafts are held in cohorteStore, in memory only. One
 // click or chord, one send (SEC-1); nothing here logs or stores the words (SEC-3).
 
-import type { CohorteLeadQuestion, CohorteSnapshot, CohorteTalk, CohorteTalkState } from '../../contract/cohorte-tickets';
+import type { CohorteLeadQuestion, CohorteProjectState, CohorteSnapshot, CohorteTalk, CohorteTalkState } from '../../contract/cohorte-tickets';
 import type { ProjectId } from '../../contract/common';
 import { cohorteDropTalk, cohorteReplyTalk, cohorteStartTalk } from './api';
 import { canSend, SETTLE_MS } from './cohorte-answers';
@@ -274,9 +274,16 @@ useCohorteStore.subscribe((s, prev) => {
 
 // ---------- opening the form (FR-5, FR-14) ----------
 
+/** The projects in view a ticket can be for. A wrong Cohorte folder is not one that uses Cohorte. */
+export function newTicketProjects(snapshot: CohorteSnapshot | null, activeProjectId: ProjectId | null): CohorteProjectState[] {
+  return (snapshot?.projects ?? []).filter(
+    (p) => p.problem?.kind !== 'wrongFolder' && (activeProjectId === null || p.projectId === activeProjectId),
+  );
+}
+
 /** Some project in view uses Cohorte: the only case with a *New ticket* button. */
 export function cohorteInView(snapshot: CohorteSnapshot | null, activeProjectId: ProjectId | null): boolean {
-  return !!snapshot?.planned && snapshot.projects.some((p) => activeProjectId === null || p.projectId === activeProjectId);
+  return !!snapshot?.planned && newTicketProjects(snapshot, activeProjectId).length > 0;
 }
 
 /**

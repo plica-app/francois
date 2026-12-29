@@ -1,6 +1,7 @@
 //! FR-1 (who uses Cohorte), FR-2 (which folder) and the grouping of FR-3.
 
 use super::{GroupKey, Member};
+use crate::project::{cohorte_dir_refusal, CohorteDirPlaces};
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -46,6 +47,46 @@ pub(super) fn config_folder(
         }
     }
     None
+}
+
+/// FR-3: sets aside the Cohorte projects whose own `cohorteDir` cannot be right, by their id.
+/// What is left is what [`plan`] groups.
+pub(super) fn separate(
+    projects: Vec<ProjectInput>,
+    home: Option<&Path>,
+    account_folders: &[String],
+) -> (Vec<ProjectInput>, Vec<String>) {
+    let roots: Vec<(String, String)> = projects
+        .iter()
+        .map(|p| (p.id.clone(), p.root.clone()))
+        .collect();
+    let (mut kept, mut misplaced) = (Vec::new(), Vec::new());
+    for project in projects {
+        let wrong = project
+            .cohorte_dir
+            .as_deref()
+            .filter(|_| uses_cohorte(&project.root))
+            .is_some_and(|dir| {
+                let other_roots: Vec<String> = roots
+                    .iter()
+                    .filter(|(id, _)| *id != project.id)
+                    .map(|(_, root)| root.clone())
+                    .collect();
+                let places = CohorteDirPlaces {
+                    own_root: &project.root,
+                    other_roots: &other_roots,
+                    home,
+                    account_folders,
+                };
+                cohorte_dir_refusal(dir, &places).is_some()
+            });
+        if wrong {
+            misplaced.push(project.id);
+        } else {
+            kept.push(project);
+        }
+    }
+    (kept, misplaced)
 }
 
 /// The groups to run: one per (folder, WSL distro), with the Cohorte projects in each.

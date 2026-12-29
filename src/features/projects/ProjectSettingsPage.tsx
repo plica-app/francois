@@ -17,11 +17,13 @@ import { useRef, useState } from 'react';
 import { IS_WINDOWS } from '../../lib/platform';
 import { useDismiss } from '../../lib/hooks/useDismiss';
 import { useStore } from '../../lib/store';
+import { useCohorteStore } from '../../lib/cohorteStore';
 import { Button } from '../../ui/Button';
 import { SettingsCard, SettingsHeader } from '../../ui/Settings';
 import { Tab, TabGroup } from '../../ui/Tab';
 import { CohorteFolderField } from './CohorteFolderField';
-import { cohorteFolderPlaceholder } from './cohorte-folder';
+import { cohorteFolderMessage, cohorteFolderPlaceholder, mayAskFolders } from './cohorte-folder';
+import { useCohorteFolderOffers } from './useCohorteFolderOffers';
 import { DefaultsSection } from './DefaultsSection';
 import { GroupsSection } from './GroupsSection';
 import { IdentitySection } from './IdentitySection';
@@ -48,6 +50,10 @@ export default function ProjectSettingsPage({ settings, home }: { settings: Proj
   useDismiss(dismissRef, { enabled: registry.editIndex >= 0, onEscape: () => registry.setEditIndex(-1) });
 
   const { selected, rootMissing } = registry;
+
+  // FR-5/FR-6: what the core says of this project's Cohorte folder, and the folders to offer.
+  const cohorteState = useCohorteStore((s) => s.snapshot?.projects.find((p) => p.projectId === selected?.id));
+  const offers = useCohorteFolderOffers(selected?.id ?? null, selected?.cohorteDir, mayAskFolders(tab === 'general', cohorteState));
 
   if (!selected) {
     return (
@@ -110,7 +116,10 @@ export default function ProjectSettingsPage({ settings, home }: { settings: Proj
             draft={registry.cohorteDraft}
             placeholder={cohorteFolderPlaceholder(selected.defaults?.accountId, accounts, home)}
             canClear={registry.cohorteDraft !== ''}
-            error={registry.errors.cohorte}
+            error={cohorteFolderMessage(registry.errors.cohorte, selected.cohorteDir, cohorteState)}
+            offers={offers}
+            home={home}
+            onUse={(path) => void mutations.selectCohorteDir(path)}
             onChange={registry.setCohorteDraft}
             onCommit={mutations.commitCohorteDir}
             onPick={() => void mutations.pickCohorteDir()}
