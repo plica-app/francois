@@ -31,6 +31,7 @@ const detail = (over: Partial<CohorteTicketDetail> = {}): CohorteTicketDetail =>
   state: 'cp3',
   criteria: [],
   dependsOn: [],
+  feedback: [],
   flow: [],
   actions: [],
   decisions: ['ship'],

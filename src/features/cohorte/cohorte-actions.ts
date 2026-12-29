@@ -1,7 +1,7 @@
-// What the ticket panel offers under its line in hand, and the words of spec §8. The core decides
+// What the ticket panel offers in its bar, and the words of spec §8. The core decides
 // which actions exist (`detail.actions`); this only says how they, and their absence, are shown.
 
-import type { CohorteLineId, CohorteSnapshot, CohorteTicketDetail } from '../../../contract/cohorte-tickets';
+import type { CohorteSnapshot, CohorteTicketDetail } from '../../../contract/cohorte-tickets';
 import { lateResume, MOVED_ON } from '../../lib/cohorte-late-resume';
 import type { CohorteFailure } from '../../lib/cohorteStore';
 import { inTracker } from './cohorte-list';
@@ -67,11 +67,6 @@ export function actionsBlock(detail: CohorteTicketDetail, snapshot: CohorteSnaps
   if (pending === 'pause') return { kind: 'pausing', resume: has('resume'), stop: has('stop') };
   if (has('pause') || has('stop')) return { kind: 'running', pause: has('pause'), stop: has('stop') };
   return reason(detail, snapshot);
-}
-
-/** The line the block sits under: the one in hand, or *Ticket* for one still discussed or never taken. */
-export function actionsLine(detail: CohorteTicketDetail, snapshot: CohorteSnapshot | null): CohorteLineId | undefined {
-  return detail.state === 'discussion' || untaken(detail, snapshot) ? 'ticket' : detail.current;
 }
 
 /**

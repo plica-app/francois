@@ -25,6 +25,7 @@ import {
 } from './api';
 import { askId, canSend, SETTLE_MS, settledDraft, type CohorteAnswerFailure, type CohorteDraft } from './cohorte-answers';
 import { lateResume } from './cohorte-late-resume';
+import { nextTabChoice, type CohorteTab, type TabChoice } from './cohorte-tabs';
 import type { NewTicketDraft, TalkDraft } from './cohorte-talks';
 
 /** Why the last action on a ticket did not go through, as the core said it. */
@@ -100,6 +101,12 @@ interface CohorteState {
   focusShell: ShellId | null;
   /** A terminal was closed: the focus returns to the decisions, else to the ticket. */
   refocus: boolean;
+  /** The selected tab of `chosen`; `null` until it is read. */
+  tab: TabChoice | null;
+  /** The field of the answer takes the focus once it is on screen. */
+  focusField: boolean;
+  /** The ticket, by `ticketKey`, whose blank words were clicked and are not edited yet. */
+  wordsAsked: string | null;
 }
 
 export const useCohorteStore = create<CohorteState>(() => ({
@@ -126,6 +133,9 @@ export const useCohorteStore = create<CohorteState>(() => ({
   decideError: null,
   focusShell: null,
   refocus: false,
+  tab: null,
+  focusField: false,
+  wordsAsked: null,
 }));
 
 let started = false;
@@ -230,7 +240,7 @@ async function read(ticket: CohorteTicketRequest, waiting: (() => void)[]): Prom
   reading = false;
   if (!stale && detail !== null) settleAnswer(ticketKey(ticket), detail, startedAt);
   if (!stale && sameTicket(useCohorteStore.getState().chosen, ticket)) {
-    useCohorteStore.setState(detail === null ? { failed: true } : { detail, failed: false });
+    useCohorteStore.setState((s) => (detail === null ? { failed: true } : { detail, failed: false, tab: nextTabChoice(s.tab, detail) }));
     if (detail !== null && !detail.actions.includes('stop')) useCohorteStore.setState({ confirming: false });
     forgetMootFailure();
   }
@@ -310,6 +320,7 @@ export function writeAnswer(ticket: CohorteTicketRequest, words: string): void {
   const key = ticketKey(ticket);
   const draft = useCohorteStore.getState().answers[key];
   if (draft && draft.status !== 'editing') return;
+  if (useCohorteStore.getState().wordsAsked === key) useCohorteStore.setState({ wordsAsked: null });
   putDraft(key, { ...draft, words, status: 'editing', failedOn: undefined });
 }
 
@@ -378,6 +389,9 @@ function replaceChoice(next: Partial<CohorteState>): void {
     decideError: null,
     focusShell: null,
     refocus: false,
+    tab: null,
+    focusField: false,
+    wordsAsked: null,
     ...next,
   });
   giveUp();
@@ -385,7 +399,8 @@ function replaceChoice(next: Partial<CohorteState>): void {
 
 export function chooseTicket({ projectId, id }: CohorteTicketRequest, { focusPanel = false } = {}): void {
   if (sameTicket(useCohorteStore.getState().chosen, { projectId, id })) {
-    useCohorteStore.setState({ composing: false, atList: false, reveal: true, focusPanel });
+    const { detail } = useCohorteStore.getState();
+    useCohorteStore.setState({ composing: false, atList: false, reveal: true, focusPanel, tab: detail && nextTabChoice(null, detail) });
     return;
   }
   replaceChoice({ chosen: { projectId, id }, reveal: true, focusPanel });
@@ -546,6 +561,21 @@ export function retryTicket(): void {
   useCohorteStore.setState({ failed: false });
   sync();
 }
+
+// ---------- its tabs (FR-6, FR-11) ----------
+
+/** The tab the user chose, kept while the ticket has it. */
+export function pickTab(tab: CohorteTab): void {
+  useCohorteStore.setState((s) => ({ tab: { askId: s.tab?.askId ?? null, tab, picked: true } }));
+}
+
+/** A click on an answer whose words are not in view: the ask's tab, the field, and nothing sent. */
+export function goToField(ticket: CohorteTicketRequest, tab: CohorteTab, blank: boolean): void {
+  pickTab(tab);
+  useCohorteStore.setState({ focusField: true, wordsAsked: blank ? ticketKey(ticket) : null });
+}
+
+export const consumeFocusField = (): void => useCohorteStore.setState({ focusField: false });
 
 export const backToTickets = (): void => useCohorteStore.setState({ atList: true, confirming: false });
 

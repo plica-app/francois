@@ -1,6 +1,5 @@
-/* Answering a ticket — Figma 85 (506:64615) and 90 (513:47736): a field on the input surface,
-   then right-aligned 26px buttons, the attention one last. The row wraps and no label is cut.
-   What the lead asks sits above it as plain text. */
+/* Answering a ticket — Figma 108, 109: a field on the input surface; its buttons are in the bar
+   (cohorte-ticket.css). What the lead asks sits above it as plain text. */
 .cohorte-answer,
 .cohorte-lead,
 .cohorte-lead__question {
@@ -34,13 +33,6 @@
   outline: 2px solid var(--border-focus);
   outline-offset: 1px;
 }
-.cohorte-answer__row {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-8);
-}
-
 .cohorte-answer__note,
 .cohorte-answer__failure,
 .cohorte-answer__relay,

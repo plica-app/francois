@@ -1,0 +1,243 @@
+/* The chosen ticket — Figma 108 (534:49349) and 109 (536:48382), light twins in the same file: head,
+   steps and tabs on top, one scrolling tab, the bar at the foot. The narrow rules read the panel's
+   own width (container `cohorte-ticket`), which may be 360px. */
+.cohorte-ticket {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  container: cohorte-ticket / inline-size;
+}
+.cohorte-ticket > .fr-pane {
+  flex: 1;
+}
+
+.cohorte-ticket__top {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  min-width: 0;
+  padding: var(--space-24) var(--space-32) var(--space-12);
+  border-bottom: 1px solid var(--line-subtle);
+}
+.cohorte-ticket__top .cohorte-detail__head,
+.cohorte-ticket__top .cohorte-detail__stale {
+  margin: 0;
+}
+
+/* ── steps ── */
+.cohorte-steps {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cohorte-step {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-width: 0;
+  color: var(--text-primary);
+}
+.cohorte-step > * {
+  flex-shrink: 0;
+}
+.cohorte-step::after {
+  content: '';
+  flex: 1 1 var(--space-8);
+  min-width: var(--space-8);
+  height: 1px;
+  background: var(--line-default);
+}
+.cohorte-step:last-child {
+  flex-grow: 0;
+}
+.cohorte-step:last-child::after {
+  display: none;
+}
+.cohorte-step__name {
+  font: var(--type-ui);
+  white-space: nowrap;
+}
+.cohorte-step__words {
+  font: var(--type-mono);
+  white-space: nowrap;
+}
+.cohorte-step--todo,
+.cohorte-step--unknown {
+  color: var(--text-muted);
+}
+.cohorte-step--current .cohorte-step__name {
+  font: var(--type-ui-medium);
+}
+.cohorte-step--current.cohorte-step--waiting .cohorte-step__name,
+.cohorte-step--current.cohorte-step--waiting .cohorte-step__words {
+  color: var(--state-attention-text);
+}
+.cohorte-step--current.cohorte-step--running .cohorte-step__name,
+.cohorte-step--current.cohorte-step--running .cohorte-step__words {
+  color: var(--state-running);
+}
+.cohorte-step--current.cohorte-step--failed .cohorte-step__name,
+.cohorte-step--current.cohorte-step--failed .cohorte-step__words,
+.cohorte-step--lost .cohorte-step__name,
+.cohorte-step--lost .cohorte-step__words {
+  color: var(--state-danger-text);
+}
+
+/* ── the tab ── */
+/* It keeps 96px on a short window: the bar gives way first (FR-14). */
+.cohorte-ticket__content {
+  flex: 1 1 0;
+  min-height: 96px;
+  overflow-y: auto;
+  padding: var(--space-24) var(--space-32);
+}
+.cohorte-ticket__content:focus-visible {
+  outline: 1px solid var(--line-strong);
+  outline-offset: -1px;
+}
+.cohorte-cols {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-32);
+}
+.cohorte-cols__main,
+.cohorte-cols__side,
+.cohorte-section,
+.cohorte-why,
+.cohorte-words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-20);
+  min-width: 0;
+}
+.cohorte-cols__main {
+  flex: 1;
+}
+.cohorte-cols__side {
+  flex-shrink: 0;
+  width: 280px;
+}
+.cohorte-cols__side:empty {
+  display: none;
+}
+.cohorte-section {
+  gap: var(--space-8);
+}
+.cohorte-why,
+.cohorte-words {
+  gap: var(--space-10);
+}
+.cohorte-why__title {
+  margin: 0;
+  font: var(--type-title);
+  letter-spacing: var(--tracking-title);
+  color: var(--text-primary);
+}
+.cohorte-section__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-12);
+}
+.cohorte-section__count {
+  font: var(--type-mono-small);
+  color: var(--text-muted);
+}
+.cohorte-section .cohorte-facts__list {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.cohorte-notes {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* The ask keeps the calm transcript's wash and rule, without its step indent. */
+.cohorte-ticket__content .step-indent {
+  padding: 0;
+}
+
+/* ── the bar ── */
+.cohorte-bar {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-12) var(--space-32);
+  border-top: 1px solid var(--line-subtle);
+}
+/* The messages and the terminal scroll here; the row of buttons never does. */
+.cohorte-bar__said {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+.cohorte-bar__said > * {
+  flex-shrink: 0;
+}
+.cohorte-bar__row,
+.cohorte-bar__group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+}
+.cohorte-bar__row {
+  flex-shrink: 0;
+}
+.cohorte-bar__group--end {
+  justify-content: flex-end;
+  margin-left: auto;
+}
+/* Nothing to show, something to focus: clipped, not `display: none`, which would drop the focus. */
+.cohorte-bar__row--empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@container cohorte-ticket (max-width: 719px) {
+  .cohorte-ticket__top,
+  .cohorte-ticket__content,
+  .cohorte-bar {
+    padding-inline: var(--space-20);
+  }
+  .cohorte-cols {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-20);
+  }
+  .cohorte-cols__side {
+    width: auto;
+  }
+  /* Seven names do not fit: the current step alone keeps its own, the others their glyph. */
+  .cohorte-step:not(.cohorte-step--current) {
+    flex-shrink: 0;
+  }
+  .cohorte-step:not(.cohorte-step--current) .cohorte-step__name,
+  .cohorte-step:not(.cohorte-step--current) .cohorte-step__words {
+    display: none;
+  }
+  .cohorte-step--current > .cohorte-step__name,
+  .cohorte-step--current > .cohorte-step__words {
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}

@@ -1,6 +1,6 @@
-/* The chosen ticket — Figma frames 85–92 (505:64440 …, light twins in the same file): the flow
-   column, fluid, beside 320px of facts. The breakpoints read the Cohorte screen's own width
-   (container `cohorte`, cohorte.css): the area right of the roster. */
+/* The pages beside the list other than a ticket's (epic, conversation, new ticket): a fluid column
+   beside 320px of facts. The breakpoints read the Cohorte screen's own width (container `cohorte`,
+   cohorte.css). The ticket (cohorte-ticket.css) shares the head, the facts and the ask rules. */
 .cohorte-detail {
   flex: 1;
   min-width: 0;
@@ -80,13 +80,8 @@
   padding: 0;
   list-style: none;
 }
-.cohorte-flow__above,
-.cohorte-flow__orphan:not(:empty) {
-  margin-bottom: var(--space-16);
-}
 /* The ask keeps the calm transcript's wash and rule, without its step indent. */
-.cohorte-flow .step-indent,
-.cohorte-flow__above .step-indent {
+.cohorte-flow .step-indent {
   padding: var(--space-10) 0 0;
 }
 .cohorte-line {
@@ -150,11 +145,6 @@
 .cohorte-line--current.cohorte-line--failed .cohorte-line__figure {
   color: var(--state-danger-text);
 }
-.cohorte-line--lost .cohorte-line__name,
-.cohorte-line--lost .cohorte-line__words,
-.cohorte-line--lost .cohorte-line__figure {
-  color: var(--state-danger-text);
-}
 
 /* ── ask ── */
 /* Two classes, so these win over `.attention-block` whatever the order of the stylesheets. */
@@ -176,45 +166,6 @@
   color: var(--text-secondary);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-/* The foot: the field on its own line, then the decisions on the left and the answers on the
-   right of one row, then the hint. `contents` puts the decisions' row and hint in the same wrapping
-   box; `order` only moves lines that take no focus. */
-.cohorte-answer.cohorte-ask__foot {
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--space-14) var(--space-8);
-}
-.cohorte-answer.cohorte-ask__foot:empty {
-  display: none;
-}
-.cohorte-ask__foot > * {
-  order: 1;
-  flex-basis: 100%;
-  min-width: 0;
-}
-.cohorte-ask__foot > .cohorte-decisions:not(.cohorte-decisions--terminal) {
-  display: contents;
-}
-.cohorte-ask__foot > .cohorte-decisions:not(.cohorte-decisions--terminal) > .cohorte-decisions__row,
-.cohorte-ask__foot > .cohorte-answer__row {
-  order: 2;
-  flex-basis: auto;
-}
-.cohorte-ask__foot > .cohorte-answer__row {
-  margin-left: auto;
-}
-.cohorte-ask__foot > .cohorte-decisions:not(.cohorte-decisions--terminal) > p {
-  order: 3;
-  flex-basis: 100%;
-}
-.cohorte-ask__foot > [role] {
-  order: 3;
-}
-/* A terminal takes the whole width, between the field and the answers. */
-.cohorte-ask__foot > .cohorte-decisions--terminal {
-  order: 2;
 }
 .cohorte-ask__code {
   margin: 0;
@@ -242,16 +193,6 @@
 }
 
 /* ── plan ── */
-.cohorte-plan {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-14);
-}
-.cohorte-plan__part {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-}
 .cohorte-plan__label,
 .cohorte-facts__label {
   margin: 0;
@@ -296,34 +237,6 @@
   color: var(--text-muted);
 }
 
-/* ── merge in hand (frame 92) ── */
-.cohorte-pr-block {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-14);
-  min-width: 0;
-  margin-top: var(--space-10);
-  padding: var(--space-14) var(--space-16);
-  border: 1px solid var(--line-subtle);
-  border-radius: var(--radius-6);
-  background: var(--bg-card);
-}
-.cohorte-pr {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: var(--space-6) var(--space-16);
-  margin: 0;
-  font: var(--type-small);
-}
-.cohorte-pr dt {
-  color: var(--text-muted);
-}
-.cohorte-pr dd {
-  margin: 0;
-  color: var(--text-primary);
-  overflow-wrap: anywhere;
-}
-
 /* ── facts ── */
 .cohorte-facts {
   flex-shrink: 0;
@@ -335,16 +248,12 @@
   padding: var(--space-24) var(--space-20);
   border-left: 1px solid var(--line-subtle);
 }
-.cohorte-facts__text,
-.cohorte-facts__missing {
+.cohorte-facts__text {
   margin: 0 0 var(--space-4);
   font: var(--type-ui);
   color: var(--text-primary);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-.cohorte-facts__missing {
-  color: var(--text-muted);
 }
 .cohorte-facts__criteria {
   display: flex;

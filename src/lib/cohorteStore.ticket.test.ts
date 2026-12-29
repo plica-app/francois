@@ -28,7 +28,7 @@ const snap = (revision: number, ids = ['a', 'b']): CohorteSnapshot => ({
   talks: [],
   epics: [],
 });
-const detail = (id: string): CohorteTicketDetail => ({ id, projectId: 'p1', title: id, state: 'autopilot', criteria: [], dependsOn: [], flow: [], actions: [], decisions: [] });
+const detail = (id: string): CohorteTicketDetail => ({ id, projectId: 'p1', title: id, state: 'autopilot', criteria: [], dependsOn: [], feedback: [], flow: [], actions: [], decisions: [] });
 const ok = (id: string) => ({ ok: true, data: detail(id) });
 const settle = () => new Promise((r) => setTimeout(r, 0));
 

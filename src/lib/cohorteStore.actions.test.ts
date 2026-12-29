@@ -33,6 +33,7 @@ const detail = (id: string, over: Partial<CohorteTicketDetail> = {}): CohorteTic
   state: 'autopilot',
   criteria: [],
   dependsOn: [],
+  feedback: [],
   flow: [],
   actions: ['pause', 'stop'],
   decisions: [],

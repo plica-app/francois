@@ -4,6 +4,8 @@
 // type-my-own-decisions-in-a-terminal-inside-the-v and write-a-new-ticket-with-the-product-owner-from-t.
 // Imports shared vocabulary from common.ts; never redefines it.
 //
+// Also specs/read-a-ticket-in-tabs-its-steps-on-one-line-and.md §5 (the ticket's notes and feedback).
+//
 // Also specs/start-pause-or-stop-an-epic-run-from-the-view.md (francois:cohorte:epic → cohorte_epic;
 // francois:cohorte:epicAct → cohorte_epic_act).
 //
@@ -380,11 +382,21 @@ export interface CohorteTicketDetail {
   dependsOn: string[];
   createdAt?: number; // epoch ms
   updatedAt?: number; // epoch ms
-  /** The five below need a taken ticket. */
+  /**
+   * The ticket's notes: Markdown source, sanitized, line breaks kept, ≤ 20000 chars. Drawn as Markdown, never as HTML.
+   * Absent when there are none.
+   */
+  notes?: string;
+  /** `notes` was shortened to fit. */
+  notesCut?: true;
+  /** What the user answered about this ticket, in Cohorte's order. Sanitized plain text, ≤ 100 × 4000. [] when none. */
+  feedback: string[];
+  /** The four below need a taken ticket. */
   branch?: string;
   worktree?: string;
   costUsd?: number;
   rounds?: number;
+  /** Cohorte's record of it, else the number written on the ticket, then without `state` or `checks`. */
   pr?: CohortePullRequest;
   flow: CohorteFlowLine[];
   /** The line in hand. Absent when the ticket is over, or Cohorte does not say. */

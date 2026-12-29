@@ -139,6 +139,8 @@
 - 2026-12-29 · api · A Cohorte ticket with no record in the feed is never Running, whatever its tracker status — because a Jira pull marks every issue in progress `building` · show-under-running-only-what-cohorte-is-working
 - 2026-12-29 · api · A Cohorte sync is the one click that may run several commands (one per project, in turn) and reads nothing first — because it decides nothing on a ticket · amends 2026-12-26 api · sync-the-tickets-with-jira-from-the-cohorte-view
 - 2026-12-29 · api · Which tracker a project uses is read from `cohorte ticket list` (`provider`), only once the Cohorte view was opened; no sync starts by itself — because each one is a Claude session · amends 2026-12-23 api · sync-the-tickets-with-jira-from-the-cohorte-view
+- 2026-12-29 · ui · A Cohorte ticket opens on the tab that holds its ask; a tab the user picked is never changed by a refresh — because the page must not move under a reader · read-a-ticket-in-tabs-its-steps-on-one-line-and
+- 2026-12-29 · ui · A Cohorte answer is sent only while the field with its words is in view, else the click leads there — because the buttons show in every tab · read-a-ticket-in-tabs-its-steps-on-one-line-and
 
 ## Superseded
 
