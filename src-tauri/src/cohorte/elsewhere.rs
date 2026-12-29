@@ -246,6 +246,8 @@ impl Hub {
                         look.found = found;
                     }
                 }
+                // A first look ending makes the project `ready`.
+                self.want_trackers();
                 self.publish();
             }
         }

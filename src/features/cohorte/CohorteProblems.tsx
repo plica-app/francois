@@ -4,7 +4,7 @@
 
 import { useEffect, useState } from 'react';
 import { projectUpdate } from '../../lib/api';
-import { lookAgain } from '../../lib/cohorteStore';
+import { lookAgain, syncTickets } from '../../lib/cohorteStore';
 import { requestProjectSettings } from '../../lib/project-settings-request';
 import { useStore } from '../../lib/store';
 import { Button, type ButtonKind } from '../../ui/Button';
@@ -68,6 +68,9 @@ export default function CohorteProblems({ cards, lines }: { cards: ProblemCard[]
       case 'lookAgain':
         lookAgain();
         return;
+      case 'sync':
+        void syncTickets(action.projectId);
+        return;
       case 'settings':
         requestProjectSettings(action.projectId);
         return;
@@ -115,7 +118,13 @@ export default function CohorteProblems({ cards, lines }: { cards: ProblemCard[]
           <p className="cohorte-problem-line__text">
             <Glyph tone={line.tone} />
             <span>
-              <strong>{line.names[0]}</strong> · {line.title}
+              {line.names[0] !== undefined && (
+                <>
+                  <strong>{line.names[0]}</strong> ·{' '}
+                </>
+              )}
+              {line.title}
+              {line.reason !== undefined && <span className="cohorte-problem-line__reason">{line.reason}</span>}
             </span>
           </p>
           <Actions actions={line.actions} {...runFor(line)} />

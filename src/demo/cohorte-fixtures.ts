@@ -12,6 +12,7 @@ import type {
   CohorteLeadAsk,
   CohorteLineId,
   CohorteSnapshot,
+  CohorteSync,
   CohorteTalk,
   CohorteTicketDetail,
   CohorteTicketResponse,
@@ -36,9 +37,19 @@ export interface CohorteDemoState {
   replied: string[];
   written: CohorteTicketRow[];
   epics: Record<string, EpicRun>;
+  /** The projects whose tickets are in Jira. The ledger's is first: they are read by name. */
+  syncs: Record<string, CohorteSync>;
 }
 
-export const cohorteDemoState = (): CohorteDemoState => ({ revision: 0, tickets: {}, talks: demoTalks(), replied: [], written: [], epics: {} });
+export const cohorteDemoState = (): CohorteDemoState => ({
+  revision: 0,
+  tickets: {},
+  talks: demoTalks(),
+  replied: [],
+  written: [],
+  epics: {},
+  syncs: { [PROJECT_LEDGER]: { state: 'idle' }, [PROJECT_ORBIT]: { state: 'idle', at: T0 - 12 * MINUTE } },
+});
 
 /** What an action leaves behind: the ticket's row in the list. */
 function actedRow(row: CohorteTicketRow, acted: Acted | undefined): CohorteTicketRow {
@@ -55,7 +66,11 @@ export function cohorteSnapshot(state: CohorteDemoState = cohorteDemoState()): C
   const base = demoSnapshot();
   return {
     ...base,
-    projects: base.projects.map((p) => (p.read === 'ready' ? { ...p, revision: p.revision + state.revision } : p)),
+    projects: base.projects.map((p) => {
+      if (p.read !== 'ready') return p;
+      const sync = state.syncs[p.projectId];
+      return { ...p, revision: p.revision + state.revision, ...(sync ? { tracker: 'jira' as const, sync } : {}) };
+    }),
     tickets: [...state.written, ...base.tickets].map((t) => actedRow(t, state.tickets[t.id])),
     talks: state.talks,
     epics: cohorteEpicRows(state),

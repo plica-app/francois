@@ -1,0 +1,33 @@
+/* The header's sync with the tracker — Figma 534:47766 (synced) and 534:48293 (reading). */
+.cohorte-sync {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  white-space: nowrap;
+}
+.cohorte-sync__text {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  font: var(--type-small);
+  color: var(--text-muted);
+}
+.cohorte-sync__text:focus-visible {
+  outline: 1px solid var(--line-strong);
+  outline-offset: 2px;
+}
+.cohorte-sync__text--failed {
+  color: var(--state-danger-text);
+}
+/* A narrow view says it in *Sync*'s tooltip; the live region stays. */
+.cohorte-sync__text--hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.cohorte-sync__action {
+  display: flex;
+}

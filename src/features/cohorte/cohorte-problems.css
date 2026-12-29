@@ -97,3 +97,7 @@
   font: var(--type-small-medium);
   color: var(--text-primary);
 }
+.cohorte-problem-line__reason {
+  display: block;
+  white-space: pre-wrap;
+}

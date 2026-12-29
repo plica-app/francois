@@ -18,7 +18,8 @@ import { filterSessionsInProject } from '../../lib/session-scope';
 import { resolveDensity, useDensityStore } from '../../lib/densityStore';
 import { useStore } from '../../lib/store';
 import { cohorteInView } from '../../lib/cohorte-talks';
-import { openNewTicket, useCohorteStore } from '../../lib/cohorteStore';
+import { syncPalette } from '../../lib/cohorte-sync';
+import { openNewTicket, syncTickets, useCohorteStore } from '../../lib/cohorteStore';
 import { listScope, useJiraStore } from '../../lib/jiraStore';
 import { pickUpCountLabel, rosterTicketMode } from '../jira/ticket-roster';
 import { requestTicketTask } from '../jira/ticket-task-request';
@@ -349,6 +350,23 @@ export function registerBuiltinCommands(): void {
       st.setFocusedPane('main');
       st.setMainTab('cohorte');
       openNewTicket();
+      requestBodyFocusOnClose(); // FR-16 exception: don't restore into a now-hidden pane
+    },
+  });
+
+  // sync-the-tickets-with-jira FR-12 — enabled exactly when the view's header draws *Sync*.
+  const sync = () => syncPalette(useCohorteStore.getState().snapshot, useStore.getState().activeProjectId);
+  registerPaletteCommand({
+    id: 'cohorte-sync',
+    glyph: '◇',
+    name: 'Cohorte: Sync with Jira',
+    hint: () => sync().hint,
+    enabled: () => sync().enabled,
+    run: () => {
+      const st = useStore.getState();
+      st.setFocusedPane('main');
+      st.setMainTab('cohorte');
+      void syncTickets(st.activeProjectId);
       requestBodyFocusOnClose(); // FR-16 exception: don't restore into a now-hidden pane
     },
   });

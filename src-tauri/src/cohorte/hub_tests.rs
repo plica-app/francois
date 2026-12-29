@@ -405,6 +405,7 @@ fn planned(projects: Vec<ProjectInput>) -> Plan {
         groups: folder::plan(&projects, "default", &|_| AccountFolder::BuiltIn),
         misplaced,
         accounts: Vec::new(),
+        registered: None,
     }
 }
 
@@ -434,6 +435,8 @@ fn a_wrong_folder_starts_nothing_keeps_the_others_and_recovers() {
             problem: Some(CohorteProblem::WrongFolder),
             source: 0,
             talks: None,
+            tracker: None,
+            sync: None,
         }
     );
     assert!(hub.project_of("b").is_none());
@@ -471,6 +474,8 @@ fn the_event_serializes_to_the_contract_shape() {
                     problem: None,
                     source: 1,
                     talks: None,
+                    tracker: None,
+                    sync: None,
                 },
                 CohorteProjectState {
                     project_id: "p2".into(),
@@ -479,6 +484,8 @@ fn the_event_serializes_to_the_contract_shape() {
                     problem: Some(CohorteProblem::NoAnswer),
                     source: 2,
                     talks: Some(false),
+                    tracker: None,
+                    sync: None,
                 },
             ],
             tickets: Vec::new(),

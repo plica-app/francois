@@ -5,12 +5,15 @@ import type { CohorteProblem } from '../../../contract/cohorte-tickets';
 import type { AccountId, ProjectId, Result } from '../../../contract/common';
 import type { Account } from '../../../contract/multi-account';
 import type { ProjectMeta, ProjectUpdateRequest } from '../../../contract/projects';
+import { TRACKER_NAMES, type SyncFailure } from '../../lib/cohorte-sync';
 import { accountSupportsClaudeTools } from '../../lib/runtimeCapability';
 import type { CohorteProjectProblem } from './cohorte-list';
 
 export type ProblemAction =
   | { type: 'copy'; text: string }
   | { type: 'lookAgain' }
+  /** `null`: every project, as the refused request asked. */
+  | { type: 'sync'; projectId: ProjectId | null }
   | { type: 'readWith'; projectId: ProjectId; folder: string; label: string }
   | { type: 'settings'; projectId: ProjectId };
 
@@ -29,6 +32,8 @@ export interface ProblemCard extends ProblemWords {
   key: string;
   /** The projects it is about; empty when one project is selected. */
   names: string[];
+  /** A line's reason under its title, line breaks kept. */
+  reason?: string;
 }
 
 export interface ProblemContext {
@@ -134,6 +139,22 @@ export function problemLines(problems: CohorteProjectProblem[], ctx: ProblemCont
   });
 }
 
+/** One line per project whose sync failed, and one without a name for a request that did (FR-9). */
+export function syncLines(failures: SyncFailure[], refused: { projectId: ProjectId | null; message: string } | null): ProblemCard[] {
+  const line = (key: string, projectId: ProjectId | null, tracker: string, names: string[], reason: string): ProblemCard => ({
+    key,
+    names,
+    tone: 'danger',
+    title: `Not synced with ${tracker}`,
+    text: '',
+    reason,
+    actions: [{ type: 'sync', projectId }],
+  });
+  const lines = failures.map((f) => line(`sync/${f.projectId}`, f.projectId, f.tracker, [f.name], f.reason));
+  if (refused) lines.push(line('sync', refused.projectId, TRACKER_NAMES.jira, [], refused.message));
+  return lines;
+}
+
 export function noCohorteCard(projectName: string | null): ProblemCard {
   return {
     key: 'noCohorte',
@@ -152,6 +173,8 @@ export function actionLabel(action: ProblemAction, copied: boolean): string {
       return copied ? 'Copied' : 'Copy';
     case 'lookAgain':
       return 'Look again';
+    case 'sync':
+      return 'Try again';
     case 'settings':
       return 'Project settings';
     case 'readWith':
