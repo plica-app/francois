@@ -19,6 +19,8 @@
 //!  * problem  — why a project's tickets are not shown.
 //!  * elsewhere — the other account that keeps a project's tickets.
 //!  * offer    — the folders of this computer to offer for a project.
+//!  * sync     — which projects have a tracker, and the queue that reads it again.
+//!  * synced   — when each was last synced, the one file of this domain.
 //!  * commands — the Tauri surface and the app wiring.
 
 mod act;
@@ -39,6 +41,10 @@ mod offer;
 mod problem;
 mod read;
 mod stream;
+mod sync;
+#[cfg(test)]
+mod sync_tests;
+mod synced;
 mod talk;
 #[cfg(test)]
 mod testutil;
@@ -57,8 +63,8 @@ use document::Document;
 use elsewhere::{Candidate, Looks, Reads};
 pub use offer::{CohorteFolder, CohorteFolders};
 use serde::Serialize;
-use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 use stream::{Launch, Report, Source, Timing, Worker};
 
@@ -137,6 +143,39 @@ pub struct CohorteProjectState {
     /// Only on a `ready` project: `false` when this Cohorte publishes no conversation.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub talks: Option<bool>,
+    /// `tracker` and `sync`: both or neither.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tracker: Option<CohorteTracker>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sync: Option<CohorteSync>,
+}
+
+/// A remote tracker Francois knows how to name.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum CohorteTracker {
+    Jira,
+}
+
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum CohorteSyncState {
+    Idle,
+    /// Asked; another project is being read first.
+    Waiting,
+    Running,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CohorteSync {
+    pub state: CohorteSyncState,
+    /// Epoch ms: end of the last successful sync started from Francois.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at: Option<u64>,
+    /// Why the last one failed; only when idle.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
@@ -257,6 +296,8 @@ struct Plan {
     misplaced: Vec<String>,
     /// The places FR-4 may look.
     accounts: Vec<Candidate>,
+    /// Every registered project id, to drop the sync times of the others. `None`: keep all.
+    registered: Option<BTreeSet<String>>,
 }
 
 #[derive(Default)]
@@ -273,6 +314,7 @@ struct Groups {
     /// A *check* came while there was no group to carry it.
     check_waiting: bool,
     looks: Looks,
+    syncing: sync::Syncing,
 }
 
 /// Every group's last state, and the workers keeping it up to date.
@@ -283,6 +325,8 @@ struct Hub {
     changing: Mutex<()>,
     /// Held for a whole lookup of folders to offer: one at a time, and `stop_all` waits for it.
     offering: Mutex<()>,
+    /// Held for each tracker read, so that `stop_all` waits for the one in flight.
+    tracking: Mutex<()>,
     /// The last snapshot sent; held across compute and emit so an older one never lands last.
     sent: Mutex<CohorteSnapshot>,
     launcher: Launcher,
@@ -290,6 +334,8 @@ struct Hub {
     timing: Timing,
     /// The terminal open on each ticket.
     terminals: decide::Terminals,
+    /// Set by `enable_sync`.
+    tools: OnceLock<sync::Tools>,
 }
 
 impl Hub {
@@ -298,11 +344,13 @@ impl Hub {
             groups: Mutex::new(Groups::default()),
             changing: Mutex::new(()),
             offering: Mutex::new(()),
+            tracking: Mutex::new(()),
             sent: Mutex::new(CohorteSnapshot::default()),
             launcher,
             sink,
             timing,
             terminals: decide::Terminals::default(),
+            tools: OnceLock::new(),
         })
     }
 
@@ -327,6 +375,7 @@ impl Hub {
             groups: plan,
             misplaced,
             accounts,
+            registered,
         } = plan;
         let _changing = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
         let mut retired = Vec::new();
@@ -337,6 +386,9 @@ impl Hub {
             }
             groups.planned = true;
             groups.misplaced = misplaced;
+            if let Some(registered) = registered {
+                groups.syncing.synced.retain(&registered);
+            }
             groups.by_key.retain(|key, group| {
                 let kept = plan.contains_key(key);
                 if !kept {
@@ -381,7 +433,10 @@ impl Hub {
                     .get(key)
                     .is_some_and(|group| group.members.contains(member))
             });
-            if after_check {
+            // Once checked, any plan can bring a project no look has covered (an account
+            // list or a name changed, one added): it is not offered before its look.
+            if after_check || groups.syncing.was_checked() {
+                let Groups { by_key, looks, .. } = &mut *groups;
                 for (key, group) in by_key {
                     match &group.read {
                         Read::Ready(document) => looks.want_new(key, &group.members, document),
@@ -393,6 +448,7 @@ impl Hub {
         }
         // Outside the lock: a retiring worker may be waiting on it to report.
         retired.into_iter().for_each(Worker::stop);
+        self.want_trackers();
         self.publish();
     }
 
@@ -431,6 +487,7 @@ impl Hub {
                 Report::Failed(problem) => Read::Failed(problem),
             };
         }
+        self.want_trackers();
         self.publish();
     }
 
@@ -447,6 +504,7 @@ impl Hub {
                 return false;
             }
             groups.checked_at = Some(now);
+            groups.syncing.checked();
             groups.check_waiting = groups.by_key.is_empty();
             for (key, group) in &mut groups.by_key {
                 match &group.read {
@@ -462,6 +520,7 @@ impl Hub {
             }
             self.start_looking(&mut groups.looks);
         }
+        self.want_trackers();
         self.publish();
         true
     }
@@ -499,6 +558,9 @@ impl Hub {
                         (CohorteProjectRead::Unavailable, Some(problem.clone()))
                     }
                 };
+                let sync = (read == CohorteProjectRead::Ready && problem.is_none())
+                    .then(|| groups.syncing.shown(&m.project_id, group.id, key))
+                    .flatten();
                 CohorteProjectState {
                     project_id: m.project_id.clone(),
                     read,
@@ -508,6 +570,8 @@ impl Hub {
                     talks: document
                         .filter(|_| read == CohorteProjectRead::Ready)
                         .map(|d| d.talks.is_some()),
+                    tracker: sync.as_ref().map(|_| CohorteTracker::Jira),
+                    sync,
                 }
             }));
         }
@@ -519,6 +583,8 @@ impl Hub {
             // Group ids start at 1: read from no stream.
             source: 0,
             talks: None,
+            tracker: None,
+            sync: None,
         }));
         projects.sort_by(|a, b| a.project_id.cmp(&b.project_id));
         // Stable: each document keeps Cohorte's order among the ones it dates alike.
@@ -579,6 +645,8 @@ impl Hub {
             let mut groups = self.lock();
             groups.closed = true;
             groups.reads.cancel_all();
+            // A sync in progress is not waited for: it goes on without Francois.
+            groups.syncing.stop();
             let looker = groups.looks.stop();
             let workers = groups
                 .by_key
@@ -593,6 +661,8 @@ impl Hub {
         workers.into_iter().for_each(Worker::stop);
         // The lookup in flight has killed its read by the time it lets go.
         drop(self.offering.lock().unwrap_or_else(PoisonError::into_inner));
+        // The tracker read in flight ends within the read limits; none starts after `closed`.
+        drop(self.tracking.lock().unwrap_or_else(PoisonError::into_inner));
     }
 }
 

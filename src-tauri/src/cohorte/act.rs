@@ -14,7 +14,7 @@ use serde_json::Value;
 use std::collections::HashSet;
 use std::io::Read as _;
 use std::process::Stdio;
-use std::sync::mpsc::channel;
+use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -55,11 +55,17 @@ pub(super) struct Limits {
     max_bytes: usize,
 }
 
-pub(super) const LIMITS: Limits = Limits {
-    answer: Duration::from_secs(60),
-    drain: Duration::from_secs(1),
-    max_bytes: 1024 * 1024,
-};
+impl Limits {
+    pub(super) const fn new(answer: Duration, max_bytes: usize) -> Limits {
+        Limits {
+            answer,
+            drain: Duration::from_secs(1),
+            max_bytes,
+        }
+    }
+}
+
+pub(super) const LIMITS: Limits = Limits::new(Duration::from_secs(60), 1024 * 1024);
 
 /// The sentences of a run that does not end well, which name what was run.
 #[derive(Clone, Copy)]
@@ -212,6 +218,26 @@ pub(super) fn run(
     claim: Claim,
     said: Sentences,
 ) -> Result<Vec<u8>, AppError> {
+    start(command, limits, claim, said, || {})?.wait()
+}
+
+/// A command [`start`]ed, still to be waited for.
+pub(super) struct Started {
+    exit: Receiver<()>,
+    end: Receiver<()>,
+    kept: Arc<Mutex<Vec<u8>>>,
+    limits: Limits,
+    said: Sentences,
+}
+
+/// The first half of [`run`]. `ended` runs once the command has exited, however late.
+pub(super) fn start(
+    command: CommandBuilder,
+    limits: Limits,
+    claim: Claim,
+    said: Sentences,
+    ended: impl FnOnce() + Send + 'static,
+) -> Result<Started, AppError> {
     let mut child = command
         .stdout(Stdio::piped())
         .start()
@@ -244,13 +270,28 @@ pub(super) fn run(
     std::thread::spawn(move || {
         let _ = child.wait();
         drop(claim);
+        ended();
         let _ = exited.send(());
     });
-    exit.recv_timeout(limits.answer)
-        .map_err(|_| failed(said.unconfirmed))?;
-    let _ = end.recv_timeout(limits.drain);
-    let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);
-    Ok(std::mem::take(&mut *kept))
+    Ok(Started {
+        exit,
+        end,
+        kept,
+        limits,
+        said,
+    })
+}
+
+impl Started {
+    /// Its output, once it has exited; past the limit it is left to run.
+    pub(super) fn wait(self) -> Result<Vec<u8>, AppError> {
+        self.exit
+            .recv_timeout(self.limits.answer)
+            .map_err(|_| failed(self.said.unconfirmed))?;
+        let _ = self.end.recv_timeout(self.limits.drain);
+        let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
+        Ok(std::mem::take(&mut *kept))
+    }
 }
 
 /// Whether an answer is of this schema, major 1.

@@ -146,6 +146,8 @@ import type {
   CohorteReplyTalkResponse,
   CohorteStartTalkRequest,
   CohorteStartTalkResponse,
+  CohorteSyncRequest,
+  CohorteSyncResponse,
   CohorteTicketRequest,
   CohorteTicketResponse,
   CohorteTicketsResponse,
@@ -878,6 +880,8 @@ export function onJiraEvent(cb: (e: JiraEvent) => void): Promise<UnlistenFn> {
 export const cohorteTickets = () => ipc<CohorteTicketsResponse>('cohorte_tickets');
 /** francois:cohorte:check — the screen opened, or *Look again*. */
 export const cohorteCheck = () => ipc<CohorteCheckResponse>('cohorte_check');
+/** francois:cohorte:sync — asks Cohorte to read the tracker again; results come as snapshots. */
+export const cohorteSync = (req: CohorteSyncRequest) => ipc<CohorteSyncResponse>('cohorte_sync', req);
 /** francois:cohorte:folders — the Claude folders of this computer that hold something for this project. */
 export const cohorteFolders = (req: CohorteFoldersRequest) => ipc<CohorteFoldersResponse>('cohorte_folders', req);
 /** francois:project:pickCohorteFolder — the folder dialog, in the home folder; `null` = cancelled. */

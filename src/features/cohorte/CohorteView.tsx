@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useCohorteEpicStore } from '../../lib/cohorteEpicStore';
+import { syncFailures } from '../../lib/cohorte-sync';
 import { cohorteInView } from '../../lib/cohorte-talks';
 import { lookAgain, openNewTicket, useCohorteStore } from '../../lib/cohorteStore';
 import { Button } from '../../ui/Button';
@@ -12,7 +13,7 @@ import { LoaderPane } from '../../ui/Loaders';
 import { isTalkOf, isTicket, itemCursorId } from '../../lib/cohorte-rows';
 import { cohorteList, DEFAULT_FOLDED, headerScope, LANE_LABELS, toggleLane, waitingLabel } from './cohorte-list';
 import { cohortePanel } from './cohorte-panel';
-import { noCohorteCard, problemCards, problemLines, type ProblemCard } from './cohorte-problems';
+import { noCohorteCard, problemCards, problemLines, syncLines, type ProblemCard } from './cohorte-problems';
 import CohorteDetail from './CohorteDetail';
 import CohorteEpicDetail from './CohorteEpicDetail';
 import CohorteEpicRow from './CohorteEpicRow';
@@ -20,6 +21,8 @@ import CohorteNewTicket from './CohorteNewTicket';
 import CohorteTalk from './CohorteTalk';
 import CohorteProblems from './CohorteProblems';
 import CohorteRow from './CohorteRow';
+import CohorteSync from './CohorteSync';
+import { useNarrowView } from './useNarrowView';
 import './cohorte.css';
 
 export default function CohorteView({ home }: { home: string }) {
@@ -37,7 +40,13 @@ export default function CohorteView({ home }: { home: string }) {
   let cards: ProblemCard[] = [];
   if (status === 'noCohorte') cards = [noCohorteCard(activeProjectId === null ? null : projectName(activeProjectId))];
   else if (status === 'problems') cards = problemCards(problems, context, activeProjectId === null);
-  const lines = status === 'list' ? problemLines(problems, context) : [];
+  const refused = useCohorteStore((s) => s.syncError);
+  const lines =
+    status === 'list' || status === 'empty'
+      ? [...problemLines(problems, context), ...syncLines(syncFailures(snapshot, activeProjectId, projectName), refused)]
+      : [];
+  const root = useRef<HTMLDivElement>(null);
+  const narrow = useNarrowView(root);
   const activeRoot = activeProjectId === null ? null : (projects.find((p) => p.id === activeProjectId)?.root ?? null);
   const scope = headerScope(activeRoot, snapshot?.planned ? snapshot.projects.length : null, home);
   const chosen = useCohorteStore((s) => s.chosen);
@@ -67,7 +76,7 @@ export default function CohorteView({ home }: { home: string }) {
   }, [shown.listFocus]);
 
   return (
-    <div className="cohorte">
+    <div ref={root} className="cohorte">
       <header className="cohorte__head">
         <h1 className="cohorte__heading">Cohorte</h1>
         {scope !== null && (
@@ -83,6 +92,7 @@ export default function CohorteView({ home }: { home: string }) {
           </span>
         )}
         {running > 0 && <span className="cohorte__running">{running} running</span>}
+        <CohorteSync now={now} narrow={narrow} />
         {canStart && (
           <Button size="sm" shortcut="N" onClick={openNewTicket}>
             New ticket

@@ -62,6 +62,7 @@ const LOOK: Record<string, CommandLook> = {
   'open-github': { icon: 'branch', section: 'goto' },
   'open-cohorte': { icon: 'agents', section: 'goto' },
   'cohorte-new-ticket': { icon: 'plus', section: 'goto' },
+  'cohorte-sync': { icon: 'refresh', section: 'goto' },
   // code-editor FR-1: the Code tab and its Go to file picker.
   'open-code': { icon: 'code', section: 'goto' },
   'go-to-file': { icon: 'search', section: 'goto' },

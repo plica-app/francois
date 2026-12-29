@@ -71,7 +71,9 @@ import type {
   CohorteEpicRequest,
   CohorteReplyTalkRequest,
   CohorteStartTalkRequest,
+  CohorteSyncRequest,
 } from '../../contract/cohorte-tickets';
+import { cohorteDemoSync } from './cohorte-sync-demo';
 import { cohorteDemoAdvance, cohorteDemoDrop, cohorteDemoReply, cohorteDemoStart } from './cohorte-talk-fixtures';
 import { cohorteAct, cohorteAnswer, cohorteDemoState, cohorteDetail, cohorteSnapshot, type CohorteDemoState } from './cohorte-fixtures';
 import { cohorteEpic, cohorteEpicAct } from './cohorte-epic-fixtures';
@@ -312,6 +314,8 @@ function route(cmd: string, a: Args): unknown {
       return ok({ projects: PROJECTS, groups: [] });
     case 'cohorte_tickets':
       return ok(cohorteSnapshot(cohorteState()));
+    case 'cohorte_sync':
+      return cohorteDemoSync(cohorteState(), (a ?? {}) as CohorteSyncRequest, emitCohorte);
     case 'cohorte_folders':
       return ok({ folders: a?.projectId === PROJECT_INFRA ? [{ path: '~/.claude-perso', tickets: 12 }] : [] });
     // No native dialog in the demo: as if cancelled.

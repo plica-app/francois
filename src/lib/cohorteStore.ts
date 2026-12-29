@@ -17,6 +17,7 @@ import {
   cohorteAnswer,
   cohorteCheck,
   cohorteDecide,
+  cohorteSync,
   cohorteTicket,
   cohorteTickets,
   onCohorteEvent,
@@ -68,6 +69,10 @@ interface CohorteState {
   snapshot: CohorteSnapshot | null;
   /** Why the first read failed; cleared by the next event. */
   error: string | null;
+  /** `cohorte_sync` has not answered yet. */
+  syncAsking: boolean;
+  /** The last `cohorte_sync` was refused or did not reach the core. Kept until the next click. */
+  syncError: { projectId: string | null; message: string } | null;
   chosen: CohorteTicketRequest | null;
   /** The chosen conversation. A ticket and a conversation exclude each other. */
   talk: { projectId: string; runId: string } | null;
@@ -104,6 +109,8 @@ export const useCohorteStore = create<CohorteState>(() => ({
   confirming: false,
   snapshot: null,
   error: null,
+  syncAsking: false,
+  syncError: null,
   chosen: null,
   talk: null,
   composing: false,
@@ -145,6 +152,23 @@ export function initCohorteFeed(): void {
 /** The screen opened, or *Look again*. Results come as snapshots, so there is nothing to await. */
 export function lookAgain(): void {
   void cohorteCheck().catch(() => {});
+}
+
+/**
+ * *Sync* and *Try again*: one project, or all of them with `null`. Nothing is sent while a request
+ * is unanswered. What runs, and how it goes, comes as snapshots.
+ */
+export async function syncTickets(projectId: string | null): Promise<void> {
+  if (useCohorteStore.getState().syncAsking) return;
+  useCohorteStore.setState({ syncAsking: true, syncError: null });
+  let message: string | null = null;
+  try {
+    const r = await cohorteSync(projectId === null ? {} : { projectId });
+    if (!r.ok) message = r.error.message;
+  } catch (e) {
+    message = String(e);
+  }
+  useCohorteStore.setState({ syncAsking: false, syncError: message === null ? null : { projectId, message } });
 }
 
 // ---------- the chosen ticket (FR-3, FR-10) ----------

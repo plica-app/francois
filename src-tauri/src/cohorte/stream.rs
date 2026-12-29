@@ -96,6 +96,8 @@ enum Msg {
     Stop,
     /// Read again now.
     Retry,
+    /// Something changed that the stream may not announce.
+    Reread,
     /// A child's first line.
     First(u64, String),
     /// Any later line: only that something changed.
@@ -125,6 +127,12 @@ impl Worker {
     /// Ends the wait before the next try; ignored by a stream that is running.
     pub(super) fn retry(&self) {
         let _ = self.tx.send(Msg::Retry);
+    }
+
+    /// One more read now, without the debounce; after the one in flight, if any. A stream that
+    /// is down is tried again at once.
+    pub(super) fn reread(&self) {
+        let _ = self.tx.send(Msg::Reread);
     }
 
     /// Kills the children and returns once they are gone.
@@ -215,7 +223,7 @@ impl Runner {
             };
             match message {
                 Ok(Msg::Stop) | Err(RecvTimeoutError::Disconnected) => return true,
-                Ok(Msg::Retry) | Err(RecvTimeoutError::Timeout) => return false,
+                Ok(Msg::Retry | Msg::Reread) | Err(RecvTimeoutError::Timeout) => return false,
                 // Late lines of the child that just ended.
                 Ok(_) => {}
             }
@@ -327,6 +335,13 @@ impl Runner {
                         changed_again = true;
                     } else if read_due.is_none() {
                         read_due = Some(Instant::now() + timing.debounce);
+                    }
+                }
+                Ok(Msg::Reread) => {
+                    if read.is_some() {
+                        changed_again = true;
+                    } else {
+                        read_due = Some(Instant::now());
                     }
                 }
                 Ok(Msg::Closed(generation)) if generation == stream.generation => {
@@ -450,6 +465,39 @@ mod tests {
             next(&rx);
             assert!(rx.recv_timeout(2 * QUIET).is_err());
             assert_eq!(fake.runs(), 3);
+            worker.stop();
+        }
+
+        #[test]
+        fn a_reread_needs_no_line_and_one_in_flight_is_followed_by_another() {
+            let fake = FakeCohorte::new("asked-again", CHANGING);
+            fake.set_hello(&hello("/w", &["a"]));
+            fake.touch("slow");
+            let (worker, rx) = start(&fake);
+            next(&rx);
+            worker.reread();
+            fake.wait_for_runs(2);
+            worker.reread();
+            next(&rx);
+            next(&rx);
+            assert!(rx.recv_timeout(2 * QUIET).is_err());
+            assert_eq!(fake.runs(), 3);
+            worker.stop();
+        }
+
+        #[test]
+        fn a_reread_does_not_wait_for_the_backoff() {
+            let fake = FakeCohorte::new("reread-now", "exit 1");
+            let timing = Timing {
+                backoff_first: Duration::from_secs(60),
+                backoff_max: Duration::from_secs(60),
+                ..fast_timing()
+            };
+            let (worker, rx) = start_with(&fake, timing);
+            next(&rx);
+            worker.reread();
+            next(&rx);
+            assert_eq!(fake.runs(), 2);
             worker.stop();
         }
 

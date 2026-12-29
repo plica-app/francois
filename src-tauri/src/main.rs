@@ -229,6 +229,7 @@ fn main() {
             project::project_pick_cohorte_folder,
             cohorte::cohorte_tickets,
             cohorte::cohorte_check,
+            cohorte::cohorte_sync,
             cohorte::cohorte_ticket,
             cohorte::cohorte_act,
             cohorte::cohorte_answer,
