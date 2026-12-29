@@ -37,6 +37,7 @@ import {
   MCP,
   MODELS,
   PROJECTS,
+  PROJECT_INFRA,
   PROJECT_ORBIT,
   SESSIONS,
   SHELL_BANNER,
@@ -311,6 +312,11 @@ function route(cmd: string, a: Args): unknown {
       return ok({ projects: PROJECTS, groups: [] });
     case 'cohorte_tickets':
       return ok(cohorteSnapshot(cohorteState()));
+    case 'cohorte_folders':
+      return ok({ folders: a?.projectId === PROJECT_INFRA ? [{ path: '~/.claude-perso', tickets: 12 }] : [] });
+    // No native dialog in the demo: as if cancelled.
+    case 'project_pick_cohorte_folder':
+      return ok(null);
     case 'cohorte_ticket': {
       const read = cohorteDetail(String(a?.projectId), String(a?.id), cohorteState());
       if (!read.ok) return read;

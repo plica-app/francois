@@ -50,6 +50,46 @@
   display: flex;
   gap: var(--space-4);
 }
+/* The refusal and the offers under it. No flex gap: the offers' live region stays mounted while
+   empty, so only what it holds takes room. */
+.pj-cohorte > .pj-inline-error,
+.pj-cohorte__offers > * {
+  margin: var(--space-8) 0 0;
+}
+.pj-cohorte__example,
+.pj-cohorte__path {
+  font: var(--type-mono-small);
+}
+.pj-cohorte__looking {
+  color: var(--text-muted);
+  font: var(--type-small);
+}
+.pj-cohorte__offer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+}
+.pj-cohorte__offer > .btn {
+  flex: none;
+}
+.pj-cohorte__words {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  color: var(--text-secondary);
+  font: var(--type-small);
+}
+.pj-cohorte__fixed {
+  flex: none;
+  white-space: pre;
+}
+.pj-cohorte__path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .pj-readonly {
   display: flex;
   align-items: center;

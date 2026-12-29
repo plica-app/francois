@@ -1,5 +1,6 @@
 //! `francois:cohorte:tickets`, `check`, `ticket`, `act`, `answer`, `decide`, `epic`, `epicAct`,
-//! `startTalk`, `replyTalk`, `dropTalk`, the event, and the app wiring (start, refresh, stop).
+//! `startTalk`, `replyTalk`, `dropTalk`, `folders`, the event, and the app wiring (start,
+//! refresh, stop).
 
 use super::act::{self, Acting, CohorteAction};
 use super::answer::{self, CohorteAnswer};
@@ -8,14 +9,14 @@ use super::command::Host;
 use super::decide::{CohorteDecision, CohorteTerminal, Found, Offer, Shells};
 use super::elsewhere::Candidate;
 use super::folder::{self, AccountFolder, ProjectInput};
+use super::offer::Sources;
 use super::{
     command, epic, read, stream, CohorteEpicAction, CohorteEpicDetail, CohorteEvent,
-    CohorteSnapshot, CohorteTicketDetail, GroupKey, Hub, Member,
+    CohorteFolders, CohorteSnapshot, CohorteTicketDetail, Hub, Plan,
 };
 use crate::ipc::{err, ok, AppError, ErrorCode, IpcResult};
 use crate::shell::ShellOwner;
 use serde::Serialize;
-use std::collections::BTreeMap;
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, OnceLock};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -62,19 +63,14 @@ impl Running {
 }
 
 /// Applies `plan` now and after each change, until the sender is gone.
-fn keep_planned(
-    hub: &Arc<Hub>,
-    changes: &Receiver<bool>,
-    plan: impl Fn() -> (BTreeMap<GroupKey, Vec<Member>>, Vec<Candidate>),
-) {
+fn keep_planned(hub: &Arc<Hub>, changes: &Receiver<bool>, plan: impl Fn() -> Plan) {
     let mut after_check = false;
     loop {
         // Only what was asked before this plan is worked out counts as covered by it.
         while let Ok(check) = changes.try_recv() {
             after_check |= check;
         }
-        let (groups, accounts) = plan();
-        hub.apply_plan(groups, accounts, after_check);
+        hub.apply_plan(plan(), after_check);
         match changes.recv() {
             Ok(check) => after_check = check,
             Err(_) => break,
@@ -295,6 +291,42 @@ pub async fn cohorte_drop_talk(
     .await
 }
 
+/// francois:cohorte:folders — the folders of this computer to offer for a project.
+#[tauri::command]
+pub async fn cohorte_folders(app: AppHandle, project_id: String) -> IpcResult<CohorteFolders> {
+    let hub = hub_of(&app);
+    crate::ipc::blocking(move || {
+        let Some(sources) = offer_sources(&app, &project_id) else {
+            return err(ErrorCode::ProjectNotFound, "no such project");
+        };
+        let folders = hub.map(|hub| hub.offer(&sources)).unwrap_or_default();
+        ok(CohorteFolders { folders })
+    })
+    .await
+}
+
+fn offer_sources(app: &AppHandle, project_id: &str) -> Option<Sources> {
+    let mut rows = crate::project::folder_rows(app);
+    let at = rows.iter().position(|row| row.id == project_id)?;
+    let project = rows.remove(at);
+    let distro_home = crate::wsl::is_wsl_unc_path(&project.root)
+        .then(|| crate::wsl::wsl_home_unc(&project.root))
+        .flatten();
+    Some(Sources {
+        project_id: project.id,
+        root: project.root,
+        other_roots: rows.iter().map(|row| row.root.clone()).collect(),
+        other_dirs: rows.into_iter().filter_map(|row| row.cohorte_dir).collect(),
+        home: dirs::home_dir(),
+        distro_home: distro_home.map(Into::into),
+        accounts: crate::account::claude_folders(app)
+            .into_iter()
+            .map(|(_, folder)| folder)
+            .collect(),
+        cohorte_dir: project.cohorte_dir,
+    })
+}
+
 fn projects_of(app: &AppHandle) -> Vec<ProjectInput> {
     crate::project::folder_rows(app)
         .into_iter()
@@ -362,12 +394,22 @@ pub fn start(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
         keep_planned(&hub, &changes, || {
-            let plan = folder::plan(
-                &projects_of(&app),
-                &crate::account::default_account_id(&app),
-                &|id| account_folder(&app, id),
-            );
-            (plan, candidates(&app))
+            let account_folders: Vec<String> = crate::account::claude_folders(&app)
+                .into_iter()
+                .filter_map(|(_, folder)| folder)
+                .collect();
+            let home = dirs::home_dir();
+            let (projects, misplaced) =
+                folder::separate(projects_of(&app), home.as_deref(), &account_folders);
+            Plan {
+                groups: folder::plan(
+                    &projects,
+                    &crate::account::default_account_id(&app),
+                    &|id| account_folder(&app, id),
+                ),
+                misplaced,
+                accounts: candidates(&app),
+            }
         })
     });
 }
@@ -438,9 +480,12 @@ mod tests {
                     cohorte_dir: None,
                     account_id: None,
                 };
-                let plan = folder::plan(&[input], "default", &|_| AccountFolder::BuiltIn);
+                let groups = folder::plan(&[input], "default", &|_| AccountFolder::BuiltIn);
                 counted.fetch_add(1, Ordering::SeqCst);
-                (plan, Vec::new())
+                Plan {
+                    groups,
+                    ..Plan::default()
+                }
             })
         });
         eventually(|| plans.load(Ordering::SeqCst) == 1);
@@ -492,10 +537,14 @@ mod tests {
                     cohorte_dir: None,
                     account_id: None,
                 };
-                let plan = folder::plan(&[input], "default", &|_| AccountFolder::BuiltIn);
+                let groups = folder::plan(&[input], "default", &|_| AccountFolder::BuiltIn);
                 counted.fetch_add(1, Ordering::SeqCst);
                 let work = Candidate::new("work", Some("/work".into()), None);
-                (plan, vec![work])
+                Plan {
+                    groups,
+                    accounts: vec![work],
+                    ..Plan::default()
+                }
             })
         });
         eventually(|| plans.load(Ordering::SeqCst) == 1);

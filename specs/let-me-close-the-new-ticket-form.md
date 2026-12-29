@@ -1,7 +1,7 @@
 ---
 feature_id: let-me-close-the-new-ticket-form
 title: Let me close the New ticket form
-status: shipped
+status: in-review
 branch: feat/let-me-close-the-new-ticket-form
 created: 2026-12-29
 migrations: false
@@ -178,3 +178,7 @@ this section is the source. Standalone brief: `specs/design/let-me-close-the-new
 ### Round 2 — 2026-12-29
 
 - 2026-12-29 — 1 finding, all fixed (`listenEscape` in `src/lib/take-escape.ts`, used by both roster listeners)
+
+### Round 3 — 2026-12-29 (merge of origin/main)
+
+- 2026-12-29 — 1 merge conflict, fixed (`CohorteNewTicket.tsx` imports: `newTicketProjects` from main, `closeNewTicket` from this branch)

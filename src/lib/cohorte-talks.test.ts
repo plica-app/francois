@@ -455,3 +455,24 @@ describe('the N key (FR-14)', () => {
     expect(m.state().composing).toBe(false);
   });
 });
+
+describe('a project with a wrong Cohorte folder', () => {
+  const wrong = { projectId: 'p2', read: 'unavailable' as const, revision: 0, source: 0, problem: { kind: 'wrongFolder' as const } };
+
+  it('does not count as using Cohorte for New ticket', async () => {
+    const m = await load({ ...snap([]), projects: [wrong] });
+    const { useStore } = await import('./store');
+    expect(m.cohorteInView(m.state().snapshot, null)).toBe(false);
+    useStore.setState({ mainTab: 'cohorte', activeProjectId: null });
+    expect(m.takeNewTicketKey()).toBe(true);
+    expect(m.state().composing).toBe(false);
+  });
+
+  it('is left out of the form’s project list', async () => {
+    const m = await load();
+    const both = { ...snap([]), projects: [...snap([]).projects, wrong] };
+    expect(m.newTicketProjects(both, null).map((p) => p.projectId)).toEqual(['p1']);
+    expect(m.newTicketProjects(both, 'p2')).toEqual([]);
+    expect(m.cohorteInView(both, null)).toBe(true);
+  });
+});

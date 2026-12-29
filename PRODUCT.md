@@ -79,7 +79,10 @@ There are no accounts, roles or permissions inside Francois: it is a single-pers
 - Choose a Cohorte ticket to see its flow from Ticket to Merge, with the current step.
 - Read what a waiting ticket asks and the reason Cohorte gives, without opening a terminal.
 - Read the plan of a ticket that waits for your approval, and any ticket's need and acceptance criteria.
-- Say, per project, which folder holds its Cohorte tickets when it is not the one of the project's account.
+- Say, per project, which Claude folder holds its Cohorte tickets when it is not the one of the project's account; the setting says which folder it wants, with an example.
+- Pick, in one click, the Claude folder of this computer where Francois found the project's Cohorte tickets.
+- Read why a folder is refused for a project's Cohorte tickets: it is the project's own folder, it is not a Claude folder, or it does not exist.
+- Read in the Cohorte view that the folder set for a project is not the right one, and go to the setting.
 - On Windows, that folder is respected for a project in a Linux environment, even when that environment names another one.
 - On Windows, the Cohorte screen shortens the path of a project in the user's home folder.
 - Read why the Cohorte view is empty: no project uses Cohorte, Cohorte is not installed, it is newer than Francois, or the tickets are kept by another Claude account.
