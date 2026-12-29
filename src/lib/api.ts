@@ -102,6 +102,7 @@ import type {
     ProjectCreateRequest,
     ProjectListResponse,
     ProjectMeta,
+    ProjectPickCohorteFolderResponse,
     ProjectRemoveGroupResponse,
     ProjectRenameGroupResponse,
     ProjectStandards,
@@ -139,6 +140,8 @@ import type {
   CohorteDropTalkRequest,
   CohorteDropTalkResponse,
   CohorteEvent,
+  CohorteFoldersRequest,
+  CohorteFoldersResponse,
   CohorteReplyTalkRequest,
   CohorteReplyTalkResponse,
   CohorteStartTalkRequest,
@@ -875,6 +878,10 @@ export function onJiraEvent(cb: (e: JiraEvent) => void): Promise<UnlistenFn> {
 export const cohorteTickets = () => ipc<CohorteTicketsResponse>('cohorte_tickets');
 /** francois:cohorte:check — the screen opened, or *Look again*. */
 export const cohorteCheck = () => ipc<CohorteCheckResponse>('cohorte_check');
+/** francois:cohorte:folders — the Claude folders of this computer that hold something for this project. */
+export const cohorteFolders = (req: CohorteFoldersRequest) => ipc<CohorteFoldersResponse>('cohorte_folders', req);
+/** francois:project:pickCohorteFolder — the folder dialog, in the home folder; `null` = cancelled. */
+export const projectPickCohorteFolder = () => ipc<ProjectPickCohorteFolderResponse>('project_pick_cohorte_folder');
 
 /** francois:cohorte:ticket — reads one ticket now. */
 export const cohorteTicket = (req: CohorteTicketRequest) => ipc<CohorteTicketResponse>('cohorte_ticket', req);

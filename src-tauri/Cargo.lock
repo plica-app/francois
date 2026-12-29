@@ -1061,12 +1061,16 @@ name = "francois"
 version = "0.125.2"
 dependencies = [
  "base64 0.22.1",
+ "block2",
  "chrono",
  "dirs 5.0.1",
  "francois",
  "getrandom 0.4.3",
  "libc",
  "notify",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
  "portable-pty",
  "regex",
  "serde",

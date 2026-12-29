@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { canSend, wordsProblem } from '../../lib/cohorte-answers';
-import { pickProject, sendNeed, writeNeed } from '../../lib/cohorte-talks';
+import { newTicketProjects, pickProject, sendNeed, writeNeed } from '../../lib/cohorte-talks';
 import { backToTickets, useCohorteStore } from '../../lib/cohorteStore';
 import { useStore } from '../../lib/store';
 import { Button } from '../../ui/Button';
@@ -25,7 +25,7 @@ export default function CohorteNewTicket() {
   const field = useGrowingField(draft.need, 'new');
 
   const name = (id: string) => projects.find((p) => p.id === id)?.name ?? id;
-  const inView = (snapshot?.projects ?? []).filter((p) => activeProjectId === null || p.projectId === activeProjectId);
+  const inView = newTicketProjects(snapshot, activeProjectId);
   const selected = inView.find((p) => p.projectId === (activeProjectId ?? draft.projectId));
   const blocked = selected ? projectBlock(selected) : null;
   const project = selected && !blocked ? selected.projectId : null;

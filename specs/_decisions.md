@@ -133,6 +133,8 @@
 - 2026-12-26 · ui · A Cohorte epic is never counted, notified or put in Needs you; its tickets are — because the same wait would show twice · start-pause-or-stop-an-epic-run-from-the-view
 - 2026-12-27 · surfaces · Closing a session, project or Cohorte terminal hangs its program up and never types into it — because a waiting program may take an Enter as a yes · close-a-terminal-without-typing-anything-into-it
 - 2026-12-27 · surfaces · Every core terminal takes its writer from `pty_util`, never from `take_writer()`, the account sign-in included — because the library's writer types Enter and ⌃D when dropped · extends 2026-12-27 surfaces · end-an-account-sign-in-without-typing-anything-i
+- 2026-12-29 · data · `~/.claude*` folders that are no account of Francois are also read for a project's Cohorte tickets, only when it has none; selecting one takes a click — because accounts cannot point at an existing folder · extends 2026-12-26 data · say-which-folder-the-cohorte-folder-field-wants
+- 2026-12-29 · surfaces · Never look inside a home folder whose name does not start with `.claude` when searching for Claude folders — because on macOS Documents or Downloads would ask the user · say-which-folder-the-cohorte-folder-field-wants
 
 ## Superseded
 

@@ -17,6 +17,26 @@ const ctx: ProblemContext = {
 const of = (projectId: string, problem: CohorteProblem) => ({ projectId, problem });
 const one = (problem: CohorteProblem, projectId = 'p1') => problemCards([of(projectId, problem)], ctx, false)[0];
 
+describe('a wrong Cohorte folder', () => {
+  const said = {
+    tone: 'neutral',
+    title: 'The Cohorte folder is not the right one',
+    text: "This project reads its tickets in /data/co, which is not a Claude folder or no longer exists. Choose the Claude folder that holds them in the project's settings.",
+    path: '/data/co',
+    actions: [{ type: 'settings', projectId: 'p3' }],
+  };
+
+  it('is a card in the one-project scope, and a named one among all projects', () => {
+    expect(one({ kind: 'wrongFolder' }, 'p3')).toMatchObject({ ...said, names: [] });
+    const [all] = problemCards([of('p3', { kind: 'wrongFolder' })], ctx, true);
+    expect(all).toMatchObject({ ...said, names: ['name-p3'] });
+  });
+
+  it('is one line above the lanes', () => {
+    expect(problemLines([of('p3', { kind: 'wrongFolder' })], ctx)[0]).toMatchObject({ ...said, names: ['name-p3'] });
+  });
+});
+
 describe('problem words', () => {
   it('says Cohorte is not installed, with the command to install it', () => {
     expect(one({ kind: 'notInstalled' })).toMatchObject({

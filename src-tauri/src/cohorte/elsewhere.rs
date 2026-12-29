@@ -63,8 +63,27 @@ pub(super) struct Looks {
     tokens: u64,
     running: bool,
     thread: Option<JoinHandle<()>>,
-    /// Ends the read in flight.
-    cancel: Option<Sender<Option<Report>>>,
+}
+
+/// The one-shot reads in flight: what ends them when the app stops.
+#[derive(Default)]
+pub(super) struct Reads {
+    next: u64,
+    cancels: BTreeMap<u64, Sender<Option<Report>>>,
+}
+
+impl Reads {
+    fn add(&mut self, cancel: Sender<Option<Report>>) -> u64 {
+        self.next += 1;
+        self.cancels.insert(self.next, cancel);
+        self.next
+    }
+
+    pub(super) fn cancel_all(&mut self) {
+        for cancel in std::mem::take(&mut self.cancels).into_values() {
+            let _ = cancel.send(None);
+        }
+    }
 }
 
 impl Looks {
@@ -140,11 +159,8 @@ impl Looks {
             .retain(|_, look| still_there(&look.key, &look.member));
     }
 
-    /// Cancels the read in flight and gives back the thread to join.
+    /// Gives back the thread to join.
     pub(super) fn stop(&mut self) -> Option<JoinHandle<()>> {
-        if let Some(cancel) = self.cancel.take() {
-            let _ = cancel.send(None);
-        }
         self.thread.take()
     }
 
@@ -156,7 +172,7 @@ impl Looks {
 }
 
 /// A ticket, a feature or a conversation under the member's root; epics and finished tickets count.
-fn has_tickets(document: &Document, member: &Member) -> bool {
+pub(super) fn has_tickets(document: &Document, member: &Member) -> bool {
     !lane::entries(document, std::slice::from_ref(member))
         .1
         .is_empty()
@@ -257,7 +273,8 @@ impl Hub {
         })
     }
 
-    fn document_of(&self, key: &GroupKey) -> Option<Document> {
+    /// What a folder says now: its stream's last state, else one short read.
+    pub(super) fn document_of(&self, key: &GroupKey) -> Option<Document> {
         {
             let groups = self.lock();
             if groups.closed {
@@ -280,19 +297,19 @@ impl Hub {
             ..Source::from((self.launcher)(key))
         };
         let (tx, rx) = std::sync::mpsc::channel();
-        {
+        let read = {
             let mut groups = self.lock();
             if groups.closed {
                 return None;
             }
-            groups.looks.cancel = Some(tx.clone());
-        }
+            groups.reads.add(tx.clone())
+        };
         let worker = Worker::start(source, self.timing, move |report| {
             let _ = tx.send(Some(report));
         });
         let answer = rx.recv().ok().flatten();
         worker.stop();
-        self.lock().looks.cancel = None;
+        self.lock().reads.cancels.remove(&read);
         match answer? {
             Report::Ready(document) => Some(document),
             Report::Failed(_) => None,

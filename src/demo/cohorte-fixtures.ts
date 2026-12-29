@@ -69,7 +69,8 @@ function demoSnapshot(): Omit<CohorteSnapshot, 'talks' | 'epics'> {
       { projectId: PROJECT_ORBIT, read: 'ready', revision: 1, source: 1, talks: true },
       // An older Cohorte: its tickets are read, but it holds no conversation.
       { projectId: PROJECT_LEDGER, read: 'ready', revision: 1, source: 2, talks: false },
-      { projectId: PROJECT_INFRA, read: 'unavailable', revision: 0, source: 3, problem: { kind: 'stopped', detail: 'Error: the ticket store is locked' } },
+      // Its saved `cohorteDir` is a project's .claude: nothing is read, and a folder is offered.
+      { projectId: PROJECT_INFRA, read: 'unavailable', revision: 0, source: 0, problem: { kind: 'wrongFolder' } },
     ],
     tickets: [
       { id: 'sms-provider', key: 'ORB-422', projectId: PROJECT_ORBIT, title: 'Send reminders by SMS', lane: 'needsYou', ask: 'lost', state: 'autopilot', detail: 'The terminal that drove it was closed', waitingSince: T0 - 3 * HOUR },

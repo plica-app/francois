@@ -133,6 +133,8 @@ export const PROJECTS: ProjectMeta[] = [
     id: PROJECT_INFRA,
     name: 'infra',
     root: '~/code/infra',
+    // Wrong on purpose: the Cohorte view says so, and Settings offers the right folder.
+    cohorteDir: '~/code/infra/.claude',
     defaults: { modelId: HAIKU_ID, permissionMode: 'plan', runtime: 'native' },
     createdAt: T0 - (60 * 24 * 320) * MIN,
     lastUsedAt: T0 - (126) * MIN,
