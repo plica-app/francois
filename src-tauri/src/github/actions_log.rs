@@ -12,7 +12,6 @@ use super::{
 };
 use crate::diff::GitHost;
 use crate::ipc::{AppError, ErrorCode};
-use regex::Regex;
 use serde_json::json;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -25,19 +24,10 @@ const CACHE_CAP: usize = 8;
 
 // ---------- sanitize ----------
 
-static ANSI_RE: OnceLock<Regex> = OnceLock::new();
-
-/// CSI (`\x1b[...<letter>`), OSC (`\x1b]...BEL|ST`) and single-char escapes.
-fn ansi_re() -> &'static Regex {
-    ANSI_RE.get_or_init(|| {
-        Regex::new(r"\x1b(\[[0-9;?]*[a-zA-Z]|\][^\x07\x1b]*(\x07|\x1b\\)|[@-_])").unwrap()
-    })
-}
-
 /// Strips ANSI/VT escapes and C0 controls (tab kept), truncates at 2,000
 /// chars with `…` (decision 2026-08-04 security).
 pub(crate) fn sanitize_text(raw: &str) -> String {
-    let no_ansi = ansi_re().replace_all(raw, "");
+    let no_ansi = crate::ansi::strip(raw);
     let mut out: String = no_ansi
         .chars()
         .filter(|c| *c == '\t' || (*c >= ' ' && *c != '\u{7f}'))

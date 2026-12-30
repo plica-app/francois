@@ -18,6 +18,8 @@
 // cohorte_start_talk; francois:cohorte:replyTalk → command cohorte_reply_talk;
 // francois:cohorte:dropTalk → command cohorte_drop_talk;
 // francois:cohorte:sync → command cohorte_sync;
+// francois:cohorte:followLog → command cohorte_follow_log; francois:cohorte:unfollowLog → command
+// cohorte_unfollow_log (specs/follow-a-ticket-live-in-an-activity-tab.md);
 // francois:cohorte:event → event francois://cohorte/event.
 //
 // Also specs/decide-with-a-button-not-a-terminal.md §5 (francois:cohorte:startDecision → command
@@ -282,7 +284,11 @@ export type CohorteCheckResponse = Result<null>;
 
 // ---------- francois:cohorte:event — core -> frontend ----------
 
-export type CohorteEvent = { type: 'cohorte.snapshot'; snapshot: CohorteSnapshot };
+export type CohorteEvent =
+  | { type: 'cohorte.snapshot'; snapshot: CohorteSnapshot }
+  | { type: 'cohorte.log'; followId: string; log: CohorteLog }
+  /** It did not start, ended though nobody asked, or could not be read. Nothing more comes for this follow. */
+  | { type: 'cohorte.logFailed'; followId: string };
 
 // ---------- one ticket (specs/see-where-a-ticket-stands-and-what-it-asks-of-me.md §5) ----------
 
@@ -683,7 +689,75 @@ export interface CohorteTicketMore {
   decide?: CohorteDecide;
   /** Present when Cohorte says the checks of the pull request are red. */
   red?: CohorteRedChecks;
+  /** Present when this Cohorte publishes it (1.16) and has taken the ticket, even before any run. */
+  activity?: CohorteActivity;
 }
+
+// ---------- what a ticket is doing (specs/follow-a-ticket-live-in-an-activity-tab.md §5) ----------
+
+/** Texts are sanitized plain text. */
+export interface CohorteActivity {
+  /** Oldest first, the 200 newest. The merges of the default branch (`sync`) are left out. */
+  runs: CohorteRun[];
+  /** Of the last review, as Cohorte publishes them. ≤ 100 each. */
+  findings: CohorteFinding[];
+  leftAside: CohorteFinding[];
+  /** Something was left out or shortened to fit these limits. */
+  cut?: true;
+}
+
+/** `unknown`: a word this build does not know. */
+export type CohorteRunState = 'running' | 'done' | 'failed' | 'stopped' | 'unknown';
+
+/** A figure Cohorte does not publish is absent, never 0. */
+export interface CohorteRun {
+  id: string; // Cohorte's, opaque, ≤ 200
+  stage: string; // Cohorte's word (build, review, fix, verify, ship…), ≤ 40
+  state: CohorteRunState;
+  model?: string; // ≤ 40
+  verdict?: string; // Cohorte's word, ≤ 40
+  startedAt?: number; // epoch ms
+  endedAt?: number;
+  costUsd?: number;
+  note?: string; // one line, ≤ 300
+}
+
+export interface CohorteFinding {
+  severity: string; // Cohorte's word (MEDIUM, LOW…), ≤ 40
+  where?: string; // ≤ 1000
+  problem: string; // ≤ 4000, line breaks kept
+}
+
+/** The end of the log, whole each time: a sliding window that replaces the one before. */
+export interface CohorteLog {
+  /** The run it is about; the same `id` as in `runs`. Absent: nothing ran yet. */
+  run?: { id: string; stage?: string; running: boolean };
+  lines: CohorteLogLine[]; // Cohorte's order, oldest first: its 80 newest, ≤ 200 here
+}
+
+export interface CohorteLogLine {
+  /** `text`: the agent's words. `you`: the user's. `unknown`: a word this build does not know. */
+  kind: 'text' | 'tool' | 'info' | 'error' | 'you' | 'unknown';
+  text: string; // ≤ 8000, line breaks kept
+  /** `text` was shortened to fit. */
+  cut?: true;
+}
+
+// francois:cohorte:followLog — follows the ticket's log. invoke('cohorte_follow_log', payload). Returns at once.
+export interface CohorteFollowLogRequest {
+  projectId: ProjectId;
+  id: string;
+  followId: string; // uuid-v4, made by the frontend
+}
+/** Ends the follow before it, if any. ok:false codes: 'INVALID_INPUT' (no such ticket, not a uuid) · 'INTERNAL'. */
+export type CohorteFollowLogResponse = Result<null>;
+
+// francois:cohorte:unfollowLog — ends it. invoke('cohorte_unfollow_log', payload)
+export interface CohorteUnfollowLogRequest {
+  followId: string;
+}
+/** ok also when that follow is over or was replaced: only the one named is ended. ok:false codes: 'INTERNAL'. */
+export type CohorteUnfollowLogResponse = Result<null>;
 
 // ---------- what there is to decide (specs/see-what-there-is-to-decide-in-a-decide-tab.md §5) ----------
 

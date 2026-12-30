@@ -2,6 +2,8 @@
 //! fed by `cohorte watch --json` alone, one ticket read on demand, what the user asks of it, and
 //! the terminal where the user types a decision. Nothing of Cohorte's is opened or saved.
 //!  * act      — the one runner of what moves a ticket; take, pause, resume, stop.
+//!  * activity — the runs of a ticket and the review's findings, from the detailed read.
+//!  * log      — its log, followed while it is on screen: one process at a time.
 //!  * answer   — reply, approve, correct, continue, in the user's words.
 //!  * lead_ask — what a waiting lead asks.
 //!  * question — what a stage asks, from the second read.
@@ -31,6 +33,7 @@
 //!  * commands — the Tauri surface and the app wiring.
 
 mod act;
+mod activity;
 mod answer;
 mod answer_question;
 mod ask;
@@ -50,6 +53,7 @@ mod flow;
 mod folder;
 mod lane;
 mod lead_ask;
+mod log;
 mod offer;
 mod problem;
 mod prompt;
@@ -214,6 +218,18 @@ pub struct CohorteSnapshot {
 pub enum CohorteEvent {
     #[serde(rename = "cohorte.snapshot")]
     Snapshot { snapshot: CohorteSnapshot },
+    #[serde(rename = "cohorte.log")]
+    Log {
+        #[serde(rename = "followId")]
+        follow_id: String,
+        log: self::log::CohorteLog,
+    },
+    /// The follow did not start, ended though nobody asked, or could not be read.
+    #[serde(rename = "cohorte.logFailed")]
+    LogFailed {
+        #[serde(rename = "followId")]
+        follow_id: String,
+    },
 }
 
 // ---------- groups ----------

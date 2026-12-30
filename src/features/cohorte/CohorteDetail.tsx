@@ -25,6 +25,7 @@ import { LoaderPane } from '../../ui/Loaders';
 import { TabStrip } from '../../ui/TabStrip';
 import { Tag } from '../../ui/Tag';
 import { isSendChord } from './cohorte-answer';
+import CohorteActivityTab from './CohorteActivityTab';
 import CohorteBar from './CohorteBar';
 import CohorteQuestionTab from './CohorteQuestionTab';
 import CohorteChangesTab from './CohorteChangesTab';
@@ -99,18 +100,20 @@ function Ticket({ detail, now, failed }: { detail: CohorteTicketDetail; now: num
           <LoaderPane label="Reading the ticket" />
         </div>
       ) : (
-        // Keyed: a selected tab opens at its top. *Changes* has its own tab stops, so its panel is none.
+        // Keyed: a selected tab opens at its top. *Changes* and *Activity* have their own tab stops, so
+        // their panel is none.
         <div
           key={tab}
-          className={tab === 'changes' ? 'cohorte-ticket__content cohorte-ticket__content--changes' : 'cohorte-ticket__content'}
+          className={tab === 'changes' || tab === 'activity' ? `cohorte-ticket__content cohorte-ticket__content--${tab}` : 'cohorte-ticket__content'}
           id="cohorte-panel"
           role="tabpanel"
           aria-labelledby={`cohorte-tab-${tab}`}
-          tabIndex={tab === 'changes' ? -1 : 0}
+          tabIndex={tab === 'changes' || tab === 'activity' ? -1 : 0}
           onKeyDown={tab === 'question' ? onKeyDown : undefined}
         >
           {tab === 'decide' && <CohorteDecideTab detail={detail} />}
           {tab === 'question' && <CohorteQuestionTab detail={detail} now={now} />}
+          {tab === 'activity' && <CohorteActivityTab detail={detail} />}
           {tab === 'plan' && <CohortePlanTab detail={detail} />}
           {tab === 'changes' && <CohorteChangesTab />}
           {tab === 'ticket' && <CohorteTicketTab detail={detail} now={now} />}

@@ -37,7 +37,6 @@ import {
   MCP,
   MODELS,
   PROJECTS,
-  PROJECT_INFRA,
   PROJECT_ORBIT,
   SESSIONS,
   SHELL_BANNER,
@@ -62,37 +61,7 @@ import {
   githubRerunDemo,
   githubStepLogFor,
 } from './github-fixtures';
-import type {
-  CohorteActRequest,
-  CohorteAnswerQuestionRequest,
-  CohorteRepairRequest,
-  CohorteAnswerRequest,
-  CohorteDecision,
-  CohorteDropTalkRequest,
-  CohorteStartDecisionRequest,
-  CohorteEndDecisionRequest,
-  CohorteEpicActRequest,
-  CohorteEpicRequest,
-  CohorteReplyTalkRequest,
-  CohorteStartTalkRequest,
-  CohorteSyncRequest,
-} from '../../contract/cohorte-tickets';
-import { cohorteDemoSync } from './cohorte-sync-demo';
-import { cohorteDemoEndDecision, cohorteDemoStartDecision } from './cohorte-confirm-demo';
-import { cohorteDemoAdvance, cohorteDemoDrop, cohorteDemoReply, cohorteDemoStart } from './cohorte-talk-fixtures';
-import {
-  cohorteAct,
-  cohorteAnswer,
-  cohorteAnswerQuestion,
-  cohorteDemoState,
-  cohorteDetail,
-  cohorteRepair,
-  cohorteSnapshot,
-  type CohorteDemoState,
-} from './cohorte-fixtures';
-import { cohorteEpic, cohorteEpicAct } from './cohorte-epic-fixtures';
-import { cohorteFileDiff, cohorteTicketMore } from './cohorte-changes-fixtures';
-import { cohorteDemoDecide, cohorteDemoShell, cohorteDemoTerminal } from './cohorte-terminal-demo';
+import { routeCohorte } from './cohorte-demo';
 
 // Every guard here and at the call sites tests the `__FRANCOIS_DEMO__` literal
 // DIRECTLY, never an exported `DEMO` const. Vite's `define` substitutes the
@@ -198,31 +167,6 @@ let demoShellSeq = 0;
 let demoShellEnd: Record<string, number> = {};
 // orchestrator: the demo orchestrators' fleets and configs (orchestrator-fixtures.ts).
 let orch: OrchestratorDemoState | null = null;
-// cohorte: where the demo's actions have left its tickets; made on first use, like the rest.
-let acted: CohorteDemoState | null = null;
-const cohorteState = () => (acted ??= cohorteDemoState());
-
-const emitCohorte = () => emit('francois://cohorte/event', { type: 'cohorte.snapshot', snapshot: cohorteSnapshot(cohorteState()) });
-
-/** A conversation command, then the product owner's next move a moment later. */
-function cohorteDemoTalk(cmd: string, a: Args): unknown {
-  const state = cohorteState();
-  const response =
-    cmd === 'cohorte_start_talk'
-      ? cohorteDemoStart(state, a as unknown as CohorteStartTalkRequest)
-      : cmd === 'cohorte_reply_talk'
-        ? cohorteDemoReply(state, a as unknown as CohorteReplyTalkRequest)
-        : cohorteDemoDrop(state, a as unknown as CohorteDropTalkRequest);
-  if (!response.ok) return response;
-  emitCohorte();
-  const runId = response.data?.runId ?? String(a?.runId);
-  setTimeout(() => {
-    cohorteDemoAdvance(state, runId);
-    emitCohorte();
-  }, 2500);
-  return response;
-}
-
 const find = (id: string) => sessions.find((s) => s.id === id);
 
 function demoShellOrdinal(list: ShellInfo[]): number {
@@ -298,8 +242,8 @@ function route(cmd: string, a: Args): unknown {
     );
     if (mine !== undefined) return mine;
   }
-  const ticketShell = cohorteDemoShell(cmd, a, shell);
-  if (ticketShell !== undefined) return ticketShell;
+  const cohorte = routeCohorte(cmd, a, { emit, shell });
+  if (cohorte !== undefined) return cohorte;
   switch (cmd) {
     // ---- app ----
     case 'app_set_window_theme':
@@ -327,67 +271,6 @@ function route(cmd: string, a: Args): unknown {
       // demo fixture has no groups of its own, so the roster's second tier
       // simply never appears here.
       return ok({ projects: PROJECTS, groups: [] });
-    case 'cohorte_tickets':
-      return ok(cohorteSnapshot(cohorteState()));
-    case 'cohorte_sync':
-      return cohorteDemoSync(cohorteState(), (a ?? {}) as CohorteSyncRequest, emitCohorte);
-    case 'cohorte_folders':
-      return ok({ folders: a?.projectId === PROJECT_INFRA ? [{ path: '~/.claude-perso', tickets: 12 }] : [] });
-    // No native dialog in the demo: as if cancelled.
-    case 'project_pick_cohorte_folder':
-      return ok(null);
-    case 'cohorte_ticket': {
-      const read = cohorteDetail(String(a?.projectId), String(a?.id), cohorteState());
-      if (!read.ok) return read;
-      return ok({ ...read.data, terminal: cohorteDemoTerminal(String(a?.projectId), String(a?.id)) });
-    }
-    case 'cohorte_ticket_more':
-      return cohorteTicketMore(String(a?.id), cohorteState().tickets[String(a?.id)] === 'repairing');
-    case 'cohorte_file_diff':
-      return cohorteFileDiff(String(a?.path));
-    case 'cohorte_epic':
-      return cohorteEpic(cohorteState(), a as unknown as CohorteEpicRequest);
-    case 'cohorte_epic_act': {
-      const state = cohorteState();
-      const response = cohorteEpicAct(state, a as unknown as CohorteEpicActRequest);
-      if (response.ok) emit('francois://cohorte/event', { type: 'cohorte.snapshot', snapshot: cohorteSnapshot(state) });
-      return response;
-    }
-    case 'cohorte_start_decision':
-    case 'cohorte_end_decision': {
-      const state = cohorteState();
-      const before = state.revision;
-      const response =
-        cmd === 'cohorte_start_decision'
-          ? cohorteDemoStartDecision(state, a as unknown as CohorteStartDecisionRequest)
-          : cohorteDemoEndDecision(state, a as unknown as CohorteEndDecisionRequest);
-      if (state.revision !== before) emit('francois://cohorte/event', { type: 'cohorte.snapshot', snapshot: cohorteSnapshot(state) });
-      return response;
-    }
-    case 'cohorte_act':
-    case 'cohorte_answer':
-    case 'cohorte_answer_question':
-    case 'cohorte_repair': {
-      const state = cohorteState();
-      const before = state.revision;
-      const response =
-        cmd === 'cohorte_act'
-          ? cohorteAct(state, a as unknown as CohorteActRequest)
-          : cmd === 'cohorte_answer'
-            ? cohorteAnswer(state, a as unknown as CohorteAnswerRequest)
-            : cmd === 'cohorte_repair'
-              ? cohorteRepair(state, a as unknown as CohorteRepairRequest)
-              : cohorteAnswerQuestion(state, a as unknown as CohorteAnswerQuestionRequest);
-      // A question answered elsewhere moves the ticket and still refuses.
-      if (state.revision !== before) emit('francois://cohorte/event', { type: 'cohorte.snapshot', snapshot: cohorteSnapshot(state) });
-      return response;
-    }
-    case 'cohorte_start_talk':
-    case 'cohorte_reply_talk':
-    case 'cohorte_drop_talk':
-      return cohorteDemoTalk(cmd, a);
-    case 'cohorte_decide':
-      return cohorteDemoDecide(String(a?.projectId), String(a?.id), a?.decision as CohorteDecision);
     // The SESSION welcome header's repo facts — a plausible repo, so the capture
     // shows the header populated rather than half-empty.
     case 'project_repo_brief':

@@ -1,0 +1,241 @@
+/* The Activity tab (frame L106, 534:48711): the log flexible and as tall as the content, the runs and
+   findings 280px beside it. The page scrolls for the right column; the log stays in place. */
+.cohorte-ticket__content.cohorte-ticket__content--activity {
+  container-type: size;
+}
+.cohorte-ticket__content--activity:focus-visible {
+  outline: none;
+}
+.cohorte-activity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  align-items: start;
+  gap: var(--space-32);
+}
+.cohorte-activity__main {
+  position: sticky;
+  top: 0;
+  height: 100cqh;
+  min-height: 160px;
+  min-width: 0;
+  display: flex;
+}
+.cohorte-activity__side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-24);
+  min-width: 0;
+}
+.cohorte-activity__side .cohorte-section {
+  gap: var(--space-10);
+}
+.cohorte-activity p {
+  margin: 0;
+}
+
+/* ── log ── */
+.cohorte-log {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+.cohorte-log__figure {
+  flex-shrink: 0;
+  font: var(--type-small);
+  color: var(--text-muted);
+}
+.cohorte-log__figure--live {
+  color: var(--state-running);
+}
+.cohorte-log__frame {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.cohorte-log__block {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  padding: 15px 17px;
+  background: var(--bg-card);
+  border: 1px solid var(--line-subtle);
+  border-radius: 5px;
+}
+.cohorte-log__block:focus-visible {
+  outline: 1px solid var(--line-strong);
+  outline-offset: -1px;
+}
+.cohorte-log__line {
+  flex-shrink: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-10);
+}
+.cohorte-log__kind {
+  flex-shrink: 0;
+  width: 48px;
+  font: var(--type-mono-small);
+  color: var(--text-muted);
+}
+.cohorte-log__text {
+  flex: 1;
+  min-width: 0;
+  font: var(--type-ui);
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cohorte-log__line--tool .cohorte-log__text,
+.cohorte-log__line--error .cohorte-log__text {
+  font: var(--type-mono);
+}
+.cohorte-log__line--tool .cohorte-log__text,
+.cohorte-log__line--info .cohorte-log__text {
+  color: var(--text-muted);
+}
+/* The word only: a tool's error is ordinary work. */
+.cohorte-log__line--error .cohorte-log__kind {
+  color: var(--state-danger-text);
+}
+.cohorte-log__muted {
+  font: var(--type-small);
+  color: var(--text-muted);
+}
+.cohorte-log__newest {
+  position: absolute;
+  bottom: var(--space-8);
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--bg-raised);
+  border-radius: 4px;
+}
+.cohorte-log__failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-10);
+  font: var(--type-small);
+  color: var(--text-muted);
+}
+
+/* ── runs ── */
+.cohorte-activity__total,
+.cohorte-activity__count {
+  font: var(--type-small);
+  color: var(--text-muted);
+}
+.cohorte-activity__count--open {
+  color: var(--state-attention-text);
+}
+.cohorte-activity__runs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cohorte-run {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  min-width: 0;
+}
+.cohorte-run > :first-child {
+  flex-shrink: 0;
+  margin-top: var(--space-1);
+}
+.cohorte-activity__dashed {
+  color: var(--text-faint);
+}
+.cohorte-run__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.cohorte-run__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-8);
+}
+.cohorte-run__stage {
+  display: inline-block;
+  font: var(--type-ui);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.cohorte-run__stage::first-letter {
+  text-transform: uppercase;
+}
+.cohorte-run__model,
+.cohorte-run__sub {
+  font: var(--type-small);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.cohorte-run__figures {
+  margin-left: auto;
+  font: var(--type-mono-small);
+  color: var(--text-muted);
+}
+.cohorte-run--running .cohorte-run__stage,
+.cohorte-run--running .cohorte-run__figures {
+  color: var(--state-running);
+}
+.cohorte-run--failed .cohorte-run__stage,
+.cohorte-run--failed .cohorte-run__figures {
+  color: var(--state-danger-text);
+}
+
+/* ── findings ── */
+.cohorte-finding {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.cohorte-finding__problem {
+  font: var(--type-ui);
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cohorte-finding__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-8);
+  font: var(--type-small);
+  color: var(--text-muted);
+}
+.cohorte-finding__where {
+  font: var(--type-mono-small);
+  word-break: break-all;
+}
+.cohorte-activity__muted {
+  font: var(--type-small);
+  color: var(--text-muted);
+}
+
+/* One column: the log first with a height of its own, then the runs and findings. */
+@container cohorte-ticket (max-width: 719px) {
+  .cohorte-activity {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-20);
+  }
+  .cohorte-activity__main {
+    position: static;
+    height: 360px;
+    max-height: 70cqh;
+  }
+}

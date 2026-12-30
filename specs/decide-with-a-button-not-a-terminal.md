@@ -1,7 +1,7 @@
 ---
 feature_id: decide-with-a-button-not-a-terminal
 title: Decide with a button, not a terminal
-status: shipped
+status: in-review
 branch: feat/decide-with-a-button-not-a-terminal
 created: 2026-12-30
 migrations: false
@@ -305,3 +305,7 @@ they were not there when the spec was approved at CP1)
 ### 2026-12-30 — review, REVISE
 
 - 2026-12-30 — 11 findings, all fixed (only an unfinished prompt line gets the yes; a decision in flight stays reported after leaving; a late second question and an ignored hang-up are ended; confirmations, old refusals, focus, stylesheet imports and two tests tidied).
+
+### 2026-12-30 — merge with the Activity tab
+
+- 2026-12-30 — 1 finding, fixed (conflicts resolved: `startDecision` / `endDecision` moved to `src/lib/cohorte-api.ts` and their demo handlers to `src/demo/cohorte-demo.ts`, where `main` now keeps the Cohorte code; both rows kept in the feature map).

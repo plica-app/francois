@@ -12,6 +12,7 @@ use super::confirm::{self, CohorteDecisionStep, Decision, Env};
 use super::decide::{allowed, CohorteDecision, CohorteTerminal, Found, Offer, Shells};
 use super::elsewhere::Candidate;
 use super::folder::{self, AccountFolder, ProjectInput};
+use super::log::{self, Follows};
 use super::offer::Sources;
 use super::{
     changes, command, epic, read, repair, stream, sync, CohorteEpicAction, CohorteEpicDetail,
@@ -29,7 +30,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 const EVENT_CHANNEL: &str = "francois://cohorte/event";
 
 #[derive(Default)]
-pub struct CohorteState(OnceLock<Running>, Acting);
+pub struct CohorteState(OnceLock<Running>, Acting, Follows);
 
 struct Running {
     hub: Arc<Hub>,
@@ -182,6 +183,43 @@ pub async fn cohorte_epic_act(
     crate::ipc::blocking(move || match found {
         Some((hub, acting)) => epic::epic_act(&hub, &acting, &project_id, &id, action).into(),
         None => err(ErrorCode::InvalidInput, "no such Cohorte epic"),
+    })
+    .await
+}
+
+/// francois:cohorte:followLog — follows the ticket's log, ending the follow before it.
+#[tauri::command]
+pub async fn cohorte_follow_log(
+    app: AppHandle,
+    project_id: String,
+    id: String,
+    follow_id: String,
+) -> IpcResult<()> {
+    crate::ipc::blocking(move || {
+        let Some((hub, follows)) = app
+            .try_state::<CohorteState>()
+            .and_then(|s| Some((s.0.get()?.hub.clone(), s.2.clone())))
+        else {
+            return err(ErrorCode::InvalidInput, "no such Cohorte ticket");
+        };
+        let events = app.clone();
+        let emit = move |event| {
+            let _ = events.emit(EVENT_CHANNEL, event);
+        };
+        let commands = &command::command;
+        log::follow_log(&hub, &follows, &project_id, &id, &follow_id, commands, emit).into()
+    })
+    .await
+}
+
+/// francois:cohorte:unfollowLog — ends that follow, its process tree included.
+#[tauri::command]
+pub async fn cohorte_unfollow_log(app: AppHandle, follow_id: String) -> IpcResult<()> {
+    crate::ipc::blocking(move || {
+        if let Some(state) = app.try_state::<CohorteState>() {
+            state.2.unfollow(&follow_id);
+        }
+        ok(())
     })
     .await
 }
@@ -571,11 +609,11 @@ pub fn refresh(app: &AppHandle) {
 
 /// App exit: returns once every `cohorte` process is gone.
 pub fn stop_all(app: &AppHandle) {
-    if let Some(running) = app
-        .try_state::<CohorteState>()
-        .as_ref()
-        .and_then(|s| s.0.get())
-    {
+    let Some(state) = app.try_state::<CohorteState>() else {
+        return;
+    };
+    state.2.close();
+    if let Some(running) = state.0.get() {
         running.hub.stop_all();
     }
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import type { ProjectId } from '../../../contract/common';
-import { cohorteFolders } from '../../lib/api';
+import { cohorteFolders } from '../../lib/cohorte-api';
 import { folderAsker, folderOffersKey, type FolderOffers } from './cohorte-folder';
 
 export function useCohorteFolderOffers(projectId: ProjectId | null, cohorteDir: string | undefined, askable: boolean): FolderOffers {

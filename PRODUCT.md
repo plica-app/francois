@@ -86,6 +86,10 @@ There are no accounts, roles or permissions inside Francois: it is a single-pers
 - Read a Cohorte ticket's notes, laid out, and the feedback you gave on it.
 - Read the files a Cohorte ticket changed, by part of the project, with the lines added and removed in each.
 - Read the diff of each of those files beside the list, and go from one to the next with the arrow keys.
+- Follow what a running Cohorte ticket is doing, line by line, from its page.
+- Read, for each run a Cohorte ticket made, its model, how long it took, what it cost and what it concluded.
+- Read what the review of a Cohorte ticket found, and what it left aside: how serious, where, and the problem.
+- Open a running Cohorte ticket that asks nothing straight on its activity.
 - Before shipping a Cohorte ticket, read which criteria are not proven and why, which are proven, what was decided for you, what the review left aside, the size of the changes, the cost and the time.
 - When a Cohorte ticket stops on open points or on items no stage can do, read what each one is and what it needs from you.
 - When the checks of a Cohorte ticket's pull request fail, read which jobs failed and their first errors, and let Cohorte repair them, or read why it cannot.

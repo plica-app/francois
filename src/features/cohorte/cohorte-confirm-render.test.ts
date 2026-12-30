@@ -166,7 +166,7 @@ describe('the confirmation and words views (sources)', () => {
 describe('only a click on the ticket’s bar decides (FR-10)', () => {
   it('calls the two commands from the store alone', () => {
     expect(matching(/\bcohorte(Start|End)Decision\(/)).toEqual(['/src/lib/cohorteStore.ts']);
-    expect(matching(/'cohorte_(start|end)_decision'/)).toEqual(['/src/demo/demo.ts', '/src/lib/api.ts']);
+    expect(matching(/'cohorte_(start|end)_decision'/)).toEqual(['/src/demo/cohorte-demo.ts', '/src/lib/cohorte-api.ts']);
   });
 
   it('starts and confirms from the bar’s buttons alone', () => {

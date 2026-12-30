@@ -147,6 +147,8 @@
 - 2026-12-30 · security · A Cohorte question is answered from Francois only when Cohorte says `here`; permissions and the rest stay in the terminal, with no Allow or Refuse — because Cohorte keeps them for a person · answer-a-question-or-a-permission-request-with-a
 - 2026-12-30 · ui · A Cohorte criterion is shown as proven only when Cohorte says so; what does not add up is "not known", never proven — because the user ships on it · see-what-there-is-to-decide-in-a-decide-tab
 - 2026-12-30 · ui · A Cohorte action that starts paid agents on finished work (a repair) is confirmed in place, two clicks — because a mistaken click costs a run · see-what-there-is-to-decide-in-a-decide-tab
+- 2026-12-30 · api · A Cohorte ticket's log is one `ticket log --follow`, alive only while its tab is on screen; any end nobody asked for is a failure — because Cohorte never ends it by itself · amends 2026-12-23 api · follow-a-ticket-live-in-an-activity-tab
+- 2026-12-30 · ui · A running Cohorte ticket that asks nothing opens on *Activity* — because what runs is what one comes to see · extends 2026-12-29 ui · follow-a-ticket-live-in-an-activity-tab
 - 2026-12-30 · security · The core types one `yes` to a Cohorte decision per user click, only to a prompt it recognises from a capture; the webview never writes in a terminal, and an inherited `COHORTE_RUN_ID` is kept — because a decision must cost a click, yet stay a person's · supersedes 2026-12-26 security, amends 2026-12-26 api · decide-with-a-button-not-a-terminal
 - 2026-12-30 · security · No `francois` verb, MCP tool or session tool may start or confirm a Cohorte decision — because Francois now types the yes, so its own doors must keep agents out · decide-with-a-button-not-a-terminal
 

@@ -240,6 +240,8 @@ fn main() {
             cohorte::cohorte_ticket,
             cohorte::cohorte_ticket_more,
             cohorte::cohorte_file_diff,
+            cohorte::cohorte_follow_log,
+            cohorte::cohorte_unfollow_log,
             cohorte::cohorte_act,
             cohorte::cohorte_answer,
             cohorte::cohorte_answer_question,
