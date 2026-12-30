@@ -18,6 +18,7 @@ import {
   cohorteAnswerQuestion,
   cohorteCheck,
   cohorteDecide,
+  cohorteRepair,
   cohorteSync,
   cohorteTicket,
   cohorteTickets,
@@ -40,12 +41,15 @@ import {
   type GoneNotice,
   type RequestDraft,
 } from './cohorte-requests';
-import { nextTabChoice, type CohorteTab, type TabChoice } from './cohorte-tabs';
+import { askTab, hasDecideTab, nextTabChoice, type CohorteTab, type TabChoice } from './cohorte-tabs';
 import type { NewTicketDraft, TalkDraft } from './cohorte-talks';
+
+/** What holds a ticket while it runs: one of the four actions, or *Repair*. */
+export type CohorteRunning = CohorteAction | 'repair';
 
 /** Why the last action on a ticket did not go through, as the core said it. */
 export interface CohorteFailure {
-  action: CohorteAction;
+  action: CohorteRunning;
   code: string;
   message: string;
 }
@@ -72,7 +76,9 @@ export interface CohorteTerminalState {
 
 interface CohorteState {
   /** The actions in flight, by `ticketKey`. */
-  acting: Record<string, CohorteAction>;
+  acting: Record<string, CohorteRunning>;
+  /** The pull request *Repair* was clicked once for (FR-13). */
+  repairAsked: number | null;
   /** The last failure of each ticket, by `ticketKey`. */
   failures: Record<string, CohorteFailure>;
   /** The words typed for each ticket and what became of them, by `ticketKey`. In memory only. */
@@ -133,6 +139,7 @@ export const useCohorteStore = create<CohorteState>(() => ({
   requests: {},
   gone: {},
   confirming: false,
+  repairAsked: null,
   snapshot: null,
   error: null,
   syncAsking: false,
@@ -262,12 +269,11 @@ async function read(ticket: CohorteTicketRequest, waiting: (() => void)[]): Prom
     settleQuestion(ticketKey(ticket), detail, startedAt);
   }
   if (!stale && sameTicket(useCohorteStore.getState().chosen, ticket)) {
-    useCohorteStore.setState((s) =>
-      detail === null ? { failed: true } : { detail, failed: false, tab: tabFor(s, detail) },
-    );
+    // First: it decides whether the tabs wait for it (FR-4).
+    if (detail !== null && watchers > 0) changesTicketRead(detail);
+    useCohorteStore.setState((s) => (detail === null ? { failed: true } : { detail, failed: false, tab: tabAfter(s, s.tab, detail) }));
     if (detail !== null && !detail.actions.includes('stop')) useCohorteStore.setState({ confirming: false });
     forgetMootFailure();
-    if (detail !== null && watchers > 0) changesTicketRead(detail);
   }
   // A dropped answer serves nobody: whoever waited for it waits for the next read.
   if (stale) afterRead.push(...waiting);
@@ -279,12 +285,18 @@ async function read(ticket: CohorteTicketRequest, waiting: (() => void)[]): Prom
 export const holdsQuestion = (s: Pick<CohorteState, 'gone' | 'requests'>, key: string): boolean =>
   !!s.gone[key] || s.requests[key]?.status === 'busy';
 
-const tabFor = (s: CohorteState, detail: CohorteTicketDetail, changes = hasChangesTab(useCohorteChangesStore.getState())): TabChoice =>
-  nextTabChoice(s.tab, detail, changes, holdsQuestion(s, ticketKey(detail)));
+/** The choice a read of the ticket leaves; none while the tabs wait for the detailed read. */
+function tabAfter(s: CohorteState, prev: TabChoice | null, detail: CohorteTicketDetail): TabChoice | null {
+  const changes = useCohorteChangesStore.getState();
+  if (changes.held) return null;
+  const next = nextTabChoice(prev, detail, hasChangesTab(changes), changes.more, holdsQuestion(s, ticketKey(detail)));
+  const newAsk = prev !== null && !next.picked && next.askId !== null && next.askId !== prev.askId;
+  return newAsk && changes.reading ? { ...next, awaitsRead: true } : next;
+}
 
 /** The tabs may have changed without a read. */
 function retab(): void {
-  useCohorteStore.setState((s) => (s.detail && s.tab ? { tab: tabFor(s, s.detail) } : {}));
+  useCohorteStore.setState((s) => (s.detail && s.tab ? { tab: tabAfter(s, s.tab, s.detail) } : {}));
 }
 
 /** Resolves once the ticket has been read again, or at once if it will not be now. */
@@ -322,10 +334,21 @@ export async function actOnTicket(ticket: CohorteTicketRequest, action: CohorteA
   const { acting, answers, requests } = useCohorteStore.getState();
   // An action and an answer never run at once on one ticket.
   if (acting[key] || answers[key]?.status === 'busy' || requests[key]?.status === 'busy') return;
-  useCohorteStore.setState((s) => ({ acting: { ...s.acting, [key]: action }, failures: without(s.failures, key), confirming: false }));
+  await runOnTicket(ticket, action, () => cohorteAct({ projectId, id, action }));
+}
+
+/** Holds the ticket while `send` runs, reads it again, then keeps what Cohorte refused. */
+async function runOnTicket(ticket: CohorteTicketRequest, action: CohorteRunning, send: () => ReturnType<typeof cohorteAct>): Promise<void> {
+  const key = ticketKey(ticket);
+  useCohorteStore.setState((s) => ({
+    acting: { ...s.acting, [key]: action },
+    failures: without(s.failures, key),
+    confirming: false,
+    repairAsked: null,
+  }));
   let failure: CohorteFailure | null = null;
   try {
-    const r = await cohorteAct({ projectId, id, action });
+    const r = await send();
     if (!r.ok) failure = { action, code: r.error.code, message: r.error.message };
   } catch {
     failure = { action, code: 'INTERNAL', message: NOT_CONFIRMED };
@@ -336,6 +359,21 @@ export async function actOnTicket(ticket: CohorteTicketRequest, action: CohorteA
     failures: failure ? { ...s.failures, [key]: failure } : s.failures,
   }));
   forgetMootFailure();
+}
+
+// ---------- repairing its red checks (decide-tab spec FR-13, FR-16) ----------
+
+export const askRepair = (pr: number): void => useCohorteStore.setState({ repairAsked: pr, confirming: false });
+
+export const cancelRepair = (): void => useCohorteStore.setState({ repairAsked: null });
+
+/** The second click. A click while the ticket is held sends nothing. */
+export async function repairTicket(ticket: CohorteTicketRequest, pr: number): Promise<void> {
+  const { projectId, id } = ticket;
+  const key = ticketKey(ticket);
+  const { acting, answers, requests } = useCohorteStore.getState();
+  if (acting[key] || answers[key]?.status === 'busy' || requests[key]?.status === 'busy') return;
+  await runOnTicket(ticket, 'repair', () => cohorteRepair({ projectId, id, pr }));
 }
 
 // ---------- answering it (FR-7, FR-8) ----------
@@ -480,7 +518,7 @@ export async function answerQuestion(shown: CohorteTicketDetail): Promise<void> 
   );
 }
 
-export const askStop = (): void => useCohorteStore.setState({ confirming: true });
+export const askStop = (): void => useCohorteStore.setState({ confirming: true, repairAsked: null });
 
 export const cancelStop = (): void => useCohorteStore.setState({ confirming: false });
 
@@ -488,11 +526,28 @@ useCohorteStore.subscribe((s, prev) => {
   if (s.snapshot !== prev.snapshot) sync();
 });
 
-// *Changes* came or went: a selected tab that is gone gives way (tabs spec, rule 5).
+// A tab came or went: a selected one that is gone gives way (tabs spec, rule 5). The end of the wait
+// for the detailed read (decide-tab spec FR-4) is when the first choice is made.
 useCohorteChangesStore.subscribe((s, prev) => {
-  const there = hasChangesTab(s);
-  if (there === hasChangesTab(prev)) return;
-  useCohorteStore.setState((c) => (c.detail && c.tab ? { tab: tabFor(c, c.detail, there) } : {}));
+  const { repairAsked } = useCohorteStore.getState();
+  if (repairAsked !== null && (s.more?.red?.repair !== 'start' || s.more.red.pr !== repairAsked)) cancelRepair();
+  const { detail, tab } = useCohorteStore.getState();
+  if (s.held) {
+    // A wait that starts on a page already read: the release chooses afresh (FR-3, FR-4).
+    if (prev.held !== true && tab && !tab.picked) useCohorteStore.setState({ tab: null });
+    return;
+  }
+  // The read a new ask was chosen under has said where that ask is, or has ended.
+  if (detail && tab?.awaitsRead && (hasDecideTab(s.more) || !s.reading)) {
+    useCohorteStore.setState({ tab: { tab: askTab(detail.ask, s.more) ?? tab.tab, picked: false, askId: tab.askId } });
+  }
+  const released = prev.held === true && s.held === false;
+  if (!released && hasChangesTab(s) === hasChangesTab(prev) && hasDecideTab(s.more) === hasDecideTab(prev.more)) return;
+  useCohorteStore.setState((c) =>
+    c.detail && (c.tab || released)
+      ? { tab: nextTabChoice(c.tab, c.detail, hasChangesTab(s), s.more, holdsQuestion(c, ticketKey(c.detail))) }
+      : {},
+  );
 });
 
 /** Leaves what was chosen, ticket or conversation, and the form, for what `next` chooses. */
@@ -511,6 +566,7 @@ function replaceChoice(next: Partial<CohorteState>): void {
     reveal: false,
     focusPanel: false,
     confirming: false,
+    repairAsked: null,
     // A failure leaves with the ticket it was shown on (FR-9).
     failures: chosen ? without(failures, ticketKey(chosen)) : failures,
     // So does the notice of a gone question (FR-15); the drafts stay.
@@ -530,7 +586,7 @@ function replaceChoice(next: Partial<CohorteState>): void {
 export function chooseTicket({ projectId, id }: CohorteTicketRequest, { focusPanel = false } = {}): void {
   if (sameTicket(useCohorteStore.getState().chosen, { projectId, id })) {
     const { detail } = useCohorteStore.getState();
-    useCohorteStore.setState({ composing: false, atList: false, reveal: true, focusPanel, tab: detail && nextTabChoice(null, detail) });
+    useCohorteStore.setState({ composing: false, atList: false, reveal: true, focusPanel, tab: detail && tabAfter(useCohorteStore.getState(), null, detail) });
     return;
   }
   replaceChoice({ chosen: { projectId, id }, reveal: true, focusPanel });
@@ -704,14 +760,15 @@ export function pickTab(tab: CohorteTab): void {
   useCohorteStore.setState((s) => ({ tab: { askId: s.tab?.askId ?? null, tab, picked: true } }));
 }
 
-/** A click on an answer whose words are not in view: the ask's tab, the field, and nothing sent. */
-export function goToField(ticket: CohorteTicketRequest, tab: CohorteTab, blank: boolean): void {
-  pickTab(tab);
+/** A click on an answer whose words are not in view: the ask's tab, the field, and nothing sent.
+    `null`: the tabs still wait (FR-4), and the field takes the focus once the ask's tab shows. */
+export function goToField(ticket: CohorteTicketRequest, tab: CohorteTab | null, blank: boolean): void {
+  if (tab !== null) pickTab(tab);
   useCohorteStore.setState({ focusField: true, wordsAsked: blank ? ticketKey(ticket) : null });
 }
 
 export const consumeFocusField = (): void => useCohorteStore.setState({ focusField: false });
 
-export const backToTickets = (): void => useCohorteStore.setState({ atList: true, confirming: false });
+export const backToTickets = (): void => useCohorteStore.setState({ atList: true, confirming: false, repairAsked: null });
 
 export const consumeReveal = (): void => useCohorteStore.setState({ reveal: false, focusPanel: false });

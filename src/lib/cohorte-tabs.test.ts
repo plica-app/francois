@@ -40,14 +40,20 @@ describe('the Question tab', () => {
     expect(ticketTabs(detail({ plan, ask: ask('question') }), true)).toEqual(['question', 'plan', 'changes', 'ticket']);
     expect(ticketTabs(detail({ ask: ask('permission') }))).toEqual(['question', 'ticket']);
     expect(ticketTabs(detail({ ask: cp3 }))).toEqual(['ticket']);
-    expect(ticketTabs(detail(), false, true)).toEqual(['question', 'ticket']);
+    expect(ticketTabs(detail(), false, undefined, true)).toEqual(['question', 'ticket']);
+  });
+
+  it('comes after Decide when both are there', () => {
+    const more = { red: { pr: 1, failed: [], other: [], repair: 'start' as const } };
+    expect(ticketTabs(detail({ ask: ask('question') }), false, more)).toEqual(['decide', 'question', 'ticket']);
+    expect(nextTabChoice(null, detail({ ask: ask('question') }), false, more).tab).toBe('question');
   });
 
   it('is selected on a new ask, and kept while held', () => {
     const at = nextTabChoice(null, detail({ ask: ask('question') }));
     expect(at.tab).toBe('question');
-    expect(nextTabChoice(at, detail(), false, true)).toMatchObject({ tab: 'question' });
-    expect(nextTabChoice(at, detail(), false, false)).toMatchObject({ tab: 'ticket' });
+    expect(nextTabChoice(at, detail(), false, undefined, true)).toMatchObject({ tab: 'question' });
+    expect(nextTabChoice(at, detail(), false, undefined, false)).toMatchObject({ tab: 'ticket' });
   });
 
   it('is another ask for another request of the same stage', () => {

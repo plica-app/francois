@@ -1,0 +1,132 @@
+/* The Decide tab (frame L105, 534:47766): the Ticket tab's two columns, sections 24px apart, an
+   item as a glyph, its text and a muted line. The narrow rules are cohorte-ticket.css's. */
+.cohorte-decide .cohorte-cols__main,
+.cohorte-decide .cohorte-cols__side {
+  gap: var(--space-24);
+}
+.cohorte-decide__why {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.cohorte-why__title.cohorte-decide__why--danger {
+  color: var(--state-danger-text);
+}
+.cohorte-section.cohorte-decide__section {
+  gap: var(--space-10);
+}
+.cohorte-decide__figure {
+  flex-shrink: 0;
+  font: var(--type-small);
+  color: var(--text-muted);
+}
+.cohorte-decide__figure--attention {
+  color: var(--state-attention-text);
+}
+.cohorte-decide__figure--success {
+  color: var(--state-success-text);
+}
+.cohorte-decide__redtitle {
+  margin: 0;
+  min-width: 0;
+  font: var(--type-ui-medium);
+  color: var(--state-danger-text);
+  overflow-wrap: anywhere;
+}
+.cohorte-decide__item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-10);
+  min-width: 0;
+}
+.cohorte-decide__item > :first-child {
+  flex-shrink: 0;
+  margin-top: var(--space-1);
+}
+.cohorte-decide__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.cohorte-decide__what,
+.cohorte-decide__muted,
+.cohorte-decide__needs {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cohorte-decide__what {
+  font: var(--type-ui);
+  color: var(--text-primary);
+}
+.cohorte-decide__muted {
+  font: var(--type-small);
+  color: var(--text-muted);
+}
+.cohorte-decide__needs {
+  font: var(--type-small);
+  color: var(--text-primary);
+}
+.cohorte-decide__needs-label {
+  color: var(--text-muted);
+}
+.cohorte-decide__warn {
+  color: var(--warn);
+}
+.cohorte-decide__dashed {
+  color: var(--text-muted);
+}
+.cohorte-decide__jobhead,
+.cohorte-decide__part,
+.cohorte-decide__cost {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+  min-width: 0;
+}
+.cohorte-decide__jobhead,
+.cohorte-decide__cost {
+  justify-content: space-between;
+}
+/* Long lines scroll inside the block, never the page. */
+.cohorte-decide__errors {
+  margin: 0;
+  max-height: 260px;
+  overflow: auto;
+  padding: var(--space-8) var(--space-10);
+  border-radius: var(--radius-4);
+  background: var(--bg-input);
+  font: var(--type-mono);
+  color: var(--text-secondary);
+}
+.cohorte-decide__errors:focus-visible {
+  outline: 1px solid var(--line-strong);
+}
+.cohorte-decide__lines {
+  display: flex;
+  gap: var(--space-8);
+  margin-left: auto;
+  font: var(--type-mono-small);
+}
+.cohorte-decide__added {
+  color: var(--state-success-text);
+}
+.cohorte-decide__removed {
+  color: var(--state-danger-text);
+}
+.cohorte-decide__costs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  margin: 0;
+  font: var(--type-small);
+}
+.cohorte-decide__cost dt {
+  color: var(--text-muted);
+}
+.cohorte-decide__cost dd {
+  margin: 0;
+  color: var(--text-primary);
+}

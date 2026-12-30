@@ -8,6 +8,7 @@ import type {
   CohorteFileDiffResponse,
   CohorteTicketMoreResponse,
 } from '../../contract/cohorte-tickets';
+import { decideOf } from './cohorte-decide-fixtures';
 
 const CHANGED = 'public-api-limit';
 const GONE = 'drop-importer';
@@ -43,12 +44,13 @@ const groups = (): CohorteChangeGroup[] => [
   ]),
 ];
 
-export function cohorteTicketMore(id: string): CohorteTicketMoreResponse {
-  if (id === GONE) return { ok: true, data: { changes: { groups: [], files: 0, more: 0, error: 'its worktree is gone' } } };
-  if (id !== CHANGED) return { ok: true, data: {} };
+export function cohorteTicketMore(id: string, repaired = false): CohorteTicketMoreResponse {
+  const decide = decideOf(id, repaired);
+  if (id === GONE) return { ok: true, data: { ...decide, changes: { groups: [], files: 0, more: 0, error: 'its worktree is gone' } } };
+  if (id !== CHANGED) return { ok: true, data: decide };
   const parts = groups();
   const listed = parts.reduce((n, g) => n + g.files.length, 0);
-  return { ok: true, data: { changes: { groups: parts, files: listed + 2, more: 2 } } };
+  return { ok: true, data: { ...decide, changes: { groups: parts, files: listed + 2, more: 2 } } };
 }
 
 const CODE: CohorteDiffLine[] = [

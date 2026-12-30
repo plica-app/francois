@@ -1,0 +1,417 @@
+{
+  "schema": "cohorte.ticket-detail/1",
+  "ticket": {
+    "id": "export-appointments-as-csv",
+    "title": "Export appointments as CSV",
+    "type": "feature",
+    "status": "checkpoint",
+    "requester": "",
+    "priority": "medium",
+    "size": "?",
+    "created": "2026-12-30",
+    "updated": "2026-12-30T11:12:37.174Z",
+    "parent": null,
+    "pr": null,
+    "dependsOn": [],
+    "conversation": null,
+    "need": "The office exports appointments by hand every week.",
+    "value": "",
+    "criteria": [
+      "a CSV downloads"
+    ],
+    "outOfScope": [],
+    "notes": "",
+    "feedback": []
+  },
+  "feature": {
+    "v": 1,
+    "id": "export-appointments-as-csv",
+    "projectId": "fe3c2e6dd7",
+    "ticketId": "export-appointments-as-csv",
+    "title": "Export appointments as CSV",
+    "worktree": "/w/app-export-appointments-as-csv",
+    "branch": "feature/export-appointments-as-csv",
+    "phase": "cp3",
+    "checkpoint": {
+      "kind": "cp3",
+      "reason": "the review is clean and every check that ran passed — ready to ship, but not everything was checked: criterion not proven: C2 a runtime check",
+      "openedAt": "2026-12-30T11:12:37.173Z"
+    },
+    "leadRunId": "73ccb529",
+    "currentRunId": null,
+    "stages": [
+      {
+        "stage": "build",
+        "runId": "9310ce42",
+        "model": "sonnet",
+        "status": "done",
+        "costUsd": 0.5,
+        "startedAt": "2026-12-30T11:12:24.890Z",
+        "endedAt": "2026-12-30T11:12:27.005Z"
+      },
+      {
+        "stage": "review",
+        "runId": "bd89f11b",
+        "model": "sonnet",
+        "status": "done",
+        "costUsd": 0.3,
+        "startedAt": "2026-12-30T11:12:27.118Z",
+        "endedAt": "2026-12-30T11:12:29.157Z",
+        "verdict": "REVISE"
+      },
+      {
+        "stage": "fix",
+        "runId": "cbd0e46a",
+        "model": "sonnet",
+        "status": "failed",
+        "costUsd": null,
+        "startedAt": "2026-12-30T11:12:29.524Z",
+        "endedAt": "2026-12-30T11:12:29.620Z",
+        "tree": "d100139a2cc797987af2b26cfee2e3c63fe08af7",
+        "retrySame": true
+      },
+      {
+        "stage": "fix",
+        "runId": "5045a332",
+        "model": "sonnet",
+        "status": "done",
+        "costUsd": 0.2,
+        "startedAt": "2026-12-30T11:12:30.281Z",
+        "endedAt": "2026-12-30T11:12:32.481Z",
+        "note": "run again after continue at CP2 (same model)",
+        "tree": "d100139a2cc797987af2b26cfee2e3c63fe08af7"
+      },
+      {
+        "stage": "review",
+        "runId": "29405bec",
+        "model": "sonnet",
+        "status": "done",
+        "costUsd": 0.3,
+        "startedAt": "2026-12-30T11:12:32.739Z",
+        "endedAt": "2026-12-30T11:12:34.770Z",
+        "note": "after a fix round",
+        "parks": "high",
+        "verdict": "SHIP"
+      },
+      {
+        "stage": "verify",
+        "runId": "c85abecd",
+        "model": "haiku",
+        "status": "done",
+        "costUsd": 0.05,
+        "startedAt": "2026-12-30T11:12:35.044Z",
+        "endedAt": "2026-12-30T11:12:37.084Z",
+        "note": "not checked: criterion not proven: C2 a runtime check"
+      }
+    ],
+    "rounds": 1,
+    "decisions": [
+      {
+        "runId": "",
+        "stage": "cp1",
+        "question": "CP1 · the plan is ready",
+        "header": "checkpoint",
+        "options": [],
+        "chosen": "approve",
+        "by": "remote",
+        "agreement": null,
+        "category": null,
+        "source": null,
+        "rationale": "relayed from a Claude Code session — the developer said: \"Looks right, go\"",
+        "id": "14f70b",
+        "at": "2026-12-30T11:12:22.766Z",
+        "contested": null,
+        "confirmed": false
+      },
+      {
+        "runId": "9310ce42",
+        "stage": "build",
+        "question": "Which validation library?",
+        "header": "visible",
+        "options": [
+          "zod (Recommended)",
+          "yup"
+        ],
+        "chosen": "zod (Recommended)",
+        "by": "decider",
+        "agreement": 1,
+        "category": "visible",
+        "source": {
+          "kind": "spec",
+          "ref": "§5",
+          "quote": "zod everywhere"
+        },
+        "rationale": "the spec says zod (haiku, 3/3)",
+        "id": "b58a39",
+        "at": "2026-12-30T11:12:24.998Z",
+        "contested": null,
+        "confirmed": false
+      },
+      {
+        "id": "43aac0",
+        "runId": "cbd0e46a",
+        "stage": "fix",
+        "question": "Should the export require the admin role?",
+        "header": "security",
+        "options": [
+          "Yes (Recommended)",
+          "No"
+        ],
+        "chosen": "Yes (Recommended)",
+        "by": "human",
+        "agreement": null,
+        "category": null,
+        "source": null,
+        "rationale": "typed at a terminal — its run had stopped; applied when the stage resumes",
+        "at": "2026-12-30T11:12:30.034Z",
+        "contested": null,
+        "confirmed": false
+      },
+      {
+        "id": "cab962",
+        "runId": "5045a332",
+        "stage": "fix",
+        "question": "Should the export require the admin role?",
+        "header": "security",
+        "options": [
+          "Yes (Recommended)",
+          "No"
+        ],
+        "chosen": "Yes (Recommended)",
+        "by": "human",
+        "agreement": null,
+        "category": "security",
+        "source": null,
+        "rationale": "the decider handed it over: the agent marked it security",
+        "at": "2026-12-30T11:12:30.475Z",
+        "contested": null,
+        "confirmed": false
+      }
+    ],
+    "corrections": [],
+    "pr": null,
+    "plan": {
+      "summary": "An export endpoint and a button.",
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "export works"
+        }
+      ],
+      "contract": "GET /export.csv",
+      "surfaces": [
+        {
+          "key": "api",
+          "tasks": [
+            "endpoint"
+          ]
+        }
+      ],
+      "risks": [],
+      "assumptions": [
+        "UTF-8"
+      ],
+      "questions": [],
+      "size": "M",
+      "coherence": [
+        "C1 says export, the conventions ask for an audit line: recommended to add one"
+      ]
+    },
+    "error": null,
+    "warning": null,
+    "createdAt": "2026-12-30T11:12:20.136Z",
+    "updatedAt": "2026-12-30T11:12:37.174Z",
+    "costUsd": 1.35,
+    "reservationsAck": true,
+    "lastBlocking": 1,
+    "failures": {
+      "fix": 0,
+      "review": 0,
+      "verify": 0
+    },
+    "sessionLead": false,
+    "driver": null,
+    "pending": null,
+    "planAt": "2026-12-30T11:12:22.769Z",
+    "epoch": 0,
+    "outOfReachAck": 0,
+    "reviewed": {
+      "base": "e3e6a43ddf059c8146386f33a142d7c993fcd423",
+      "digest": "7f26861acf231958"
+    },
+    "recheck": null,
+    "classed": [
+      {
+        "id": "C1",
+        "severity": "LOW",
+        "file": "api/x.ts",
+        "line": 9,
+        "category": "quality",
+        "problem": "naming"
+      }
+    ],
+    "classedTree": "485678d015be53d9c5f2041b2f80994d12d3ea49",
+    "raised": [],
+    "freezeOpen": false,
+    "counters": {
+      "permissions": {
+        "asked": 0,
+        "granted": 0,
+        "denied": 0
+      },
+      "humanWaitMs": 1015
+    },
+    "rollbackCheck": {
+      "at": "2026-12-30T11:12:24.806Z",
+      "ok": true,
+      "detail": "the spec declares no migrations — nothing to check"
+    },
+    "reviewedSpec": "f91cff929adb2eff",
+    "questions": [],
+    "integrity": null,
+    "answered": 3,
+    "shipOnClean": null
+  },
+  "detail": {
+    "stages": [
+      {
+        "stage": "build",
+        "status": "done",
+        "costUsd": 0.5,
+        "verdict": null,
+        "note": "",
+        "startedAt": "2026-12-30T11:12:24.890Z",
+        "endedAt": "2026-12-30T11:12:27.005Z"
+      },
+      {
+        "stage": "review",
+        "status": "done",
+        "costUsd": 0.3,
+        "verdict": "REVISE",
+        "note": "",
+        "startedAt": "2026-12-30T11:12:27.118Z",
+        "endedAt": "2026-12-30T11:12:29.157Z"
+      },
+      {
+        "stage": "fix",
+        "status": "failed",
+        "costUsd": null,
+        "verdict": null,
+        "note": "",
+        "startedAt": "2026-12-30T11:12:29.524Z",
+        "endedAt": "2026-12-30T11:12:29.620Z"
+      },
+      {
+        "stage": "fix",
+        "status": "done",
+        "costUsd": 0.2,
+        "verdict": null,
+        "note": "run again after continue at CP2 (same model)",
+        "startedAt": "2026-12-30T11:12:30.281Z",
+        "endedAt": "2026-12-30T11:12:32.481Z"
+      },
+      {
+        "stage": "review",
+        "status": "done",
+        "costUsd": 0.3,
+        "verdict": "SHIP",
+        "note": "after a fix round",
+        "startedAt": "2026-12-30T11:12:32.739Z",
+        "endedAt": "2026-12-30T11:12:34.770Z"
+      },
+      {
+        "stage": "verify",
+        "status": "done",
+        "costUsd": 0.05,
+        "verdict": null,
+        "note": "not checked: criterion not proven: C2 a runtime check",
+        "startedAt": "2026-12-30T11:12:35.044Z",
+        "endedAt": "2026-12-30T11:12:37.084Z"
+      }
+    ],
+    "findings": [
+      {
+        "severity": "LOW",
+        "where": "api/x.ts:9",
+        "problem": "naming"
+      }
+    ],
+    "deferred": [],
+    "says": "verified",
+    "pr": null,
+    "red": null,
+    "decide": {
+      "points": [],
+      "items": [],
+      "criteria": {
+        "total": 2,
+        "open": 1,
+        "more": 0
+      },
+      "unproven": [
+        {
+          "text": "C2 a runtime check",
+          "why": "the smoke check did not run",
+          "deferred": false
+        }
+      ],
+      "proven": {
+        "n": 1,
+        "ids": [
+          "C1"
+        ],
+        "by": [
+          "review"
+        ]
+      },
+      "findings": {
+        "counts": [
+          {
+            "severity": "LOW",
+            "n": 1
+          }
+        ],
+        "first": "Naming"
+      },
+      "decided": {
+        "steps": 1,
+        "choices": [
+          {
+            "question": "Which validation library?",
+            "chosen": "zod",
+            "why": "the spec settles it"
+          }
+        ]
+      },
+      "time": {
+        "workMs": 10521,
+        "waitedMs": 1015
+      },
+      "kind": "ready"
+    },
+    "changes": {
+      "base": "e3e6a43ddf059c8146386f33a142d7c993fcd423",
+      "groups": [
+        {
+          "name": "api",
+          "files": [
+            {
+              "path": "api/x.ts",
+              "status": "A",
+              "plus": 1,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            }
+          ],
+          "plus": 1,
+          "minus": 0
+        }
+      ],
+      "files": 1,
+      "more": 0,
+      "error": ""
+    },
+    "questions": []
+  }
+}

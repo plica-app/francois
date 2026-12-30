@@ -1,6 +1,6 @@
 //! `francois:cohorte:tickets`, `check`, `ticket`, `act`, `answer`, `answerQuestion`, `decide`,
 //! `epic`, `epicAct`, `startTalk`, `replyTalk`, `dropTalk`, `folders`, `ticketMore`, `fileDiff`,
-//! the event, and the app wiring (start, refresh, stop).
+//! `repair`, the event, and the app wiring (start, refresh, stop).
 
 use super::act::{self, Acting, CohorteAction};
 use super::answer::{self, CohorteAnswer};
@@ -12,9 +12,9 @@ use super::elsewhere::Candidate;
 use super::folder::{self, AccountFolder, ProjectInput};
 use super::offer::Sources;
 use super::{
-    changes, command, epic, read, stream, sync, CohorteEpicAction, CohorteEpicDetail, CohorteEvent,
-    CohorteFileDiff, CohorteFolders, CohorteSnapshot, CohorteTicketDetail, CohorteTicketMore, Hub,
-    Plan,
+    changes, command, epic, read, repair, stream, sync, CohorteEpicAction, CohorteEpicDetail,
+    CohorteEvent, CohorteFileDiff, CohorteFolders, CohorteSnapshot, CohorteTicketDetail,
+    CohorteTicketMore, Hub, Plan,
 };
 use crate::ipc::{err, ok, AppError, ErrorCode, IpcResult};
 use crate::shell::ShellOwner;
@@ -278,6 +278,25 @@ pub async fn cohorte_answer_question(
         Some((hub, acting)) => {
             let ticket = (project_id.as_str(), id.as_str());
             answer_question::answer_question(&hub, &acting, ticket, &request, &answers).into()
+        }
+        None => err(ErrorCode::InvalidInput, "no such Cohorte ticket"),
+    })
+    .await
+}
+
+/// francois:cohorte:repair — lets Cohorte repair the red checks; answers when Cohorte has.
+#[tauri::command]
+pub async fn cohorte_repair(
+    app: AppHandle,
+    project_id: String,
+    id: String,
+    pr: u64,
+) -> IpcResult<()> {
+    let found = running_of(&app);
+    crate::ipc::blocking(move || match found {
+        Some((hub, acting)) => {
+            let ticket = (project_id.as_str(), id.as_str());
+            repair::repair(&hub, &acting, ticket, pr).into()
         }
         None => err(ErrorCode::InvalidInput, "no such Cohorte ticket"),
     })

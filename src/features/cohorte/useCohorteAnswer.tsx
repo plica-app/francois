@@ -3,6 +3,7 @@
 
 import type { CohorteTicketDetail } from '../../../contract/cohorte-tickets';
 import { askTab, type CohorteTab } from '../../lib/cohorte-tabs';
+import { useCohorteChangesStore } from '../../lib/cohorteChangesStore';
 import { answerTicket, goToField, ticketKey, useCohorteStore } from '../../lib/cohorteStore';
 import { Button } from '../../ui/Button';
 import { ANSWER_WORDS, answerView } from './cohorte-answer';
@@ -37,10 +38,11 @@ export function useAnswerMessages(detail: CohorteTicketDetail) {
 }
 
 /** *Approve*, *Reply*, *Correct*, *Continue*: each sends only words that are on screen (FR-11). */
-export function useAnswerButtons(detail: CohorteTicketDetail, tab: CohorteTab) {
+export function useAnswerButtons(detail: CohorteTicketDetail, tab: CohorteTab | null) {
   const { draft, view } = useAnswer(detail);
+  const more = useCohorteChangesStore((s) => s.more);
   if (view.buttons.length === 0) return null;
-  const wanted = askTab(detail.ask) ?? 'ticket';
+  const wanted = askTab(detail.ask, more) ?? 'ticket';
   return view.buttons.map((b) => (
     <Button
       key={b.answer}
@@ -52,7 +54,7 @@ export function useAnswerButtons(detail: CohorteTicketDetail, tab: CohorteTab) {
       onClick={() => {
         const click = answerClick(tab === wanted, draft?.words ?? '');
         if (click.send) void answerTicket(detail, b.answer);
-        else goToField(detail, wanted, click.blank);
+        else goToField(detail, tab === null ? null : wanted, click.blank);
       }}
     >
       {b.label}

@@ -135,8 +135,20 @@ pub(super) fn act(
 
 /// What one run asks of Cohorte.
 pub(super) trait Request {
+    /// What the read made just before it gives.
+    type Read;
+
+    /// The read made just before, which must succeed.
+    fn read(
+        &self,
+        found: &Located,
+        project_id: &str,
+        id: &str,
+        commands: Commands,
+    ) -> Result<Self::Read, AppError>;
+
     /// Its argv, when this read still allows it.
-    fn args(&self, detail: &CohorteTicketDetail, id: &str, found: &Located) -> Option<Vec<String>>;
+    fn args(&self, read: &Self::Read, id: &str, found: &Located) -> Option<Vec<String>>;
 
     /// How that argv is started.
     fn command(
@@ -149,19 +161,8 @@ pub(super) trait Request {
     /// How what it printed is read.
     fn answer(&self, out: &[u8]) -> Result<(), AppError>;
 
-    /// The read made just before, which must succeed.
-    fn read(
-        &self,
-        found: &Located,
-        project_id: &str,
-        id: &str,
-        commands: Commands,
-    ) -> Result<CohorteTicketDetail, AppError> {
-        read::read_found(found, project_id, id, commands).map_err(|_| unread())
-    }
-
     /// Why what was asked does not fit this read, when that is the request's own fault.
-    fn check(&self, _detail: &CohorteTicketDetail) -> Result<(), AppError> {
+    fn check(&self, _read: &Self::Read) -> Result<(), AppError> {
         Ok(())
     }
 
@@ -176,6 +177,18 @@ pub(super) fn unread() -> AppError {
 }
 
 impl Request for CohorteAction {
+    type Read = CohorteTicketDetail;
+
+    fn read(
+        &self,
+        found: &Located,
+        project_id: &str,
+        id: &str,
+        commands: Commands,
+    ) -> Result<CohorteTicketDetail, AppError> {
+        read::read_found(found, project_id, id, commands)
+    }
+
     fn args(&self, detail: &CohorteTicketDetail, id: &str, found: &Located) -> Option<Vec<String>> {
         detail.actions.contains(self).then(|| {
             let root = read::root_argument(found);
@@ -208,10 +221,12 @@ pub(super) fn act_with(
 ) -> Result<(), AppError> {
     let found = read::find(hub, project_id, id)?;
     let claim = acting.claim(project_id, id).ok_or_else(|| failed(BUSY))?;
-    let detail = request.read(&found, project_id, id, commands)?;
-    request.check(&detail)?;
+    let fresh = request
+        .read(&found, project_id, id, commands)
+        .map_err(|_| unread())?;
+    request.check(&fresh)?;
     let args = request
-        .args(&detail, id, &found)
+        .args(&fresh, id, &found)
         .ok_or_else(|| failed(request.gone()))?;
     let command = request.command(commands, &found.key, &args)?;
     let out = run(command, limits, claim, TICKET)?;

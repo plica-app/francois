@@ -1,0 +1,897 @@
+{
+  "schema": "cohorte.ticket-detail/1",
+  "ticket": {
+    "id": "see-what-there-is-to-decide-in-a-decide-tab",
+    "title": "See what there is to decide in a Decide tab",
+    "type": "feature",
+    "status": "checkpoint",
+    "requester": "",
+    "priority": "medium",
+    "size": "M",
+    "created": "2026-12-29",
+    "updated": "2026-12-30T11:06:55.129Z",
+    "parent": "do-in-the-cohorte-view-all-that-cohorte-s-own-sc",
+    "pr": null,
+    "key": "FRAN-198",
+    "dependsOn": [
+      "read-a-ticket-in-tabs-its-steps-on-one-line-and"
+    ],
+    "conversation": null,
+    "need": "Before a ship, a stop or a red pull request, Cohorte's own screen says what is proven, what is not, what was decided for me and what failed. Francois only gives the reason. It needs the Cohorte version that publishes this (1.16.0).\n\nFigma: Decide https://www.figma.com/design/YEY4c6AiWq1bKYuaju9qdV/?node-id=534-47766",
+    "value": "I ship knowing what is not proven.",
+    "criteria": [
+      "Given a ticket ready to ship, when I open Decide, then I see the criteria not proven with their reason, what was decided for me, the criteria proven and by what, what the review left aside, the size of the changes, the cost and the time",
+      "Given a stop on open points or on items no stage can do, when I open Decide, then each says what it is and what it needs from me",
+      "Given a pull request whose checks are red, when I open Decide, then I see the jobs that failed with their first errors, and a button that lets Cohorte repair them when it can, else why it cannot",
+      "Given something Cohorte could not read, when I open Decide, then it is said to be unknown, never shown as proven",
+      "Given an older Cohorte, when I open a ticket, then the tab is absent and the reason shows as today"
+    ],
+    "outOfScope": [],
+    "notes": "",
+    "feedback": []
+  },
+  "feature": {
+    "v": 1,
+    "id": "see-what-there-is-to-decide-in-a-decide-tab",
+    "projectId": "b896873310",
+    "ticketId": "see-what-there-is-to-decide-in-a-decide-tab",
+    "title": "See what there is to decide in a Decide tab",
+    "worktree": "/w/francois-see-what-there-is-to-decide-in-a-decide-tab",
+    "branch": "feat/see-what-there-is-to-decide-in-a-decide-tab",
+    "phase": "cp2",
+    "checkpoint": {
+      "kind": "cp2",
+      "reason": "no stage can do this: The reading of a ticket ready to ship, a stop on items and red checks is checked only against fixtures written from the schema (No real ticket in those states has been observed) — it needs A real `cohorte ticket show <id> --detail --json` answer for each of the three states — give what is missing, then correct; or defer it to CP3",
+      "openedAt": "2026-12-30T11:06:54.624Z",
+      "cause": "out-of-reach"
+    },
+    "leadRunId": "82b24bb7",
+    "currentRunId": null,
+    "stages": [
+      {
+        "stage": "sync",
+        "runId": "sync-1798625241903",
+        "model": "",
+        "status": "done",
+        "costUsd": 0,
+        "startedAt": "2026-12-30T10:07:21.903Z",
+        "endedAt": "2026-12-30T10:07:21.903Z",
+        "note": "merged origin/main"
+      },
+      {
+        "stage": "build",
+        "runId": "21c66b3f",
+        "model": "sonnet",
+        "status": "done",
+        "costUsd": 0.5095434999999999,
+        "startedAt": "2026-12-30T10:07:21.942Z",
+        "endedAt": "2026-12-30T10:08:12.849Z",
+        "notReady": true
+      },
+      {
+        "stage": "build",
+        "runId": "4e7f8d67",
+        "model": "sonnet",
+        "status": "done",
+        "costUsd": 0.2674736,
+        "startedAt": "2026-12-30T10:08:45.070Z",
+        "endedAt": "2026-12-30T10:09:35.447Z",
+        "note": "nothing was built for this plan yet",
+        "notReady": true
+      },
+      {
+        "stage": "sync",
+        "runId": "sync-1798627656504",
+        "model": "",
+        "status": "done",
+        "costUsd": 0,
+        "startedAt": "2026-12-30T10:47:36.504Z",
+        "endedAt": "2026-12-30T10:47:36.504Z",
+        "note": "merged origin/main"
+      },
+      {
+        "stage": "build",
+        "runId": "dd9de631",
+        "model": "sonnet",
+        "status": "done",
+        "costUsd": 4.053863800000001,
+        "startedAt": "2026-12-30T10:48:34.772Z",
+        "endedAt": "2026-12-30T11:02:18.321Z",
+        "note": "nothing was built for this plan yet"
+      },
+      {
+        "stage": "review",
+        "runId": "5ae0486a",
+        "model": "sonnet",
+        "status": "done",
+        "costUsd": 1.7949874000000001,
+        "startedAt": "2026-12-30T11:02:18.438Z",
+        "endedAt": "2026-12-30T11:06:53.760Z",
+        "verdict": "SHIP"
+      }
+    ],
+    "rounds": 0,
+    "decisions": [
+      {
+        "runId": "",
+        "stage": "cp1",
+        "question": "CP1 · the plan is ready",
+        "header": "checkpoint",
+        "options": [],
+        "chosen": "approve",
+        "by": "remote",
+        "agreement": null,
+        "category": null,
+        "source": null,
+        "rationale": "relayed from a Claude Code session — the developer said: \"approved in the TUI\"",
+        "id": "af4fc4",
+        "at": "2026-12-30T10:06:46.383Z",
+        "contested": null,
+        "confirmed": false
+      },
+      {
+        "id": "2058b6",
+        "runId": "dd9de631",
+        "stage": "build",
+        "question": "In the new Decide tab: if a ticket stops while its page is already open, its question shows first in the Ticket tab, then moves to Decide when the details arrive, while you stay on Ticket. What should the page do?",
+        "header": "visible",
+        "options": [
+          "Keep it (Recommended)",
+          "Open Decide"
+        ],
+        "chosen": "Keep it (Recommended)",
+        "by": "remote",
+        "typed": true,
+        "agreement": null,
+        "category": "behavior",
+        "source": null,
+        "rationale": "answered from another process (a host, or a terminal following the run) — the decider handed it over: a behavior decision is yours (1/3 votes got no answer from the model)",
+        "at": "2026-12-30T10:59:59.209Z",
+        "contested": null,
+        "confirmed": false
+      },
+      {
+        "id": "e5507e",
+        "runId": "dd9de631",
+        "stage": "build",
+        "question": "In the Decide tab, Cohorte's question is drawn as in the design: title and reason at the top, your text field at the end. The spec also mentions reusing the violet question box. Which should it be?",
+        "header": "visible",
+        "options": [
+          "As designed (Recommended)",
+          "Violet box"
+        ],
+        "chosen": "As designed (Recommended)",
+        "by": "remote",
+        "typed": true,
+        "agreement": null,
+        "category": "behavior",
+        "source": null,
+        "rationale": "answered from another process (a host, or a terminal following the run) — the decider handed it over: a behavior decision is yours (1/3 votes got no answer from the model)",
+        "at": "2026-12-30T10:59:59.209Z",
+        "contested": null,
+        "confirmed": false
+      }
+    ],
+    "corrections": [],
+    "pr": null,
+    "plan": {
+      "summary": "The ticket page gets a Decide tab, first in the strip, fed by Cohorte 1.16's `ticket show --detail`. A ticket at checkpoint 2 or 3, a failed one, or one with a red pull request opens on it.\nIt shows what is not proven and why, what is not known, what was decided for you, what is proven, and beside them the size of the changes, what the review left aside, the cost and the time. A stop lists each point and what it needs from you; a red pull request lists the failed jobs and their first errors.\nTwo buttons are added: Repair on a red pull request, confirmed in place, and Correct at checkpoint 3, with your words.\nShip, Merge and the other decisions keep their terminal until FRAN-193. With an older Cohorte the page is exactly today's.",
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "A ticket ready to ship: Decide shows the criteria not proven with their reason, what was decided for me, the criteria proven and by what, what the review left aside, the size of the changes, the cost and the time"
+        },
+        {
+          "id": "C2",
+          "text": "A stop on open points or on items no stage can do: each says what it is and what it needs from me"
+        },
+        {
+          "id": "C3",
+          "text": "A pull request with red checks: the failed jobs with their first errors, and Repair when Cohorte can, else why it cannot"
+        },
+        {
+          "id": "C4",
+          "text": "What Cohorte could not read is said to be unknown, never shown as proven"
+        },
+        {
+          "id": "C5",
+          "text": "With an older Cohorte the tab is absent and the reason shows as today"
+        }
+      ],
+      "contract": "contract/cohorte-tickets.ts. CohorteTicketMore, the shared read added by FRAN-199, gains `decide?` (open points, items no stage can do, criteria counted as proven, not proven or unknown, choices made for you, what the review left aside, cost and time) and `red?` (failed jobs with their errors, other jobs, how many passed, whether Cohorte can repair, its note). One new command, francois:cohorte:repair { projectId, id, pr }, which answers like the other actions. `ask.answers` may be ['correct'] at checkpoint 3. No new event, error code or migration.",
+      "surfaces": [
+        {
+          "key": "core",
+          "tasks": [
+            "Read `decide` and `red` into the contract: what does not add up or is not recognised becomes unknown, never proven",
+            "Sanitize and limit every text, because job errors and points come from a CI or an agent",
+            "The repair: a fresh detailed read must still allow it for the same pull request, then `cohorte autopilot <ticket> --detach` through the existing runner, never killed",
+            "Offer Correct at checkpoint 3, sent as at checkpoint 2",
+            "Tests first, on the real stop of FRAN-199 and on answers written from Cohorte's schema"
+          ]
+        },
+        {
+          "key": "frontend",
+          "tasks": [
+            "The Decide tab in the tab rules: when it is there, when it opens, no change of tab when the detailed read lands",
+            "The tab's sections and their words, including what is not known and why Cohorte cannot repair",
+            "The red checks, with the errors in the code face",
+            "The bar: Repair with its confirmation, Correct before Ship, which stays the main button",
+            "Demo tickets: ready to ship, stopped on points, stopped on items, red with and without a repair, something unread; tests first"
+          ]
+        },
+        {
+          "key": "docs (lead)",
+          "tasks": [
+            "Feature-map row in CONVENTIONS.md"
+          ]
+        }
+      ],
+      "risks": [
+        "Only a stop on an open point was seen for real. Ready to ship, items no stage can do and red checks come from Cohorte's schema, so the first real ones deserve a look",
+        "A ticket at a checkpoint waits for the detailed read before its tabs show, 10 seconds at most, so that the page does not change tab under you. How long that read usually takes was not measured",
+        "A repair costs money and may push to the pull request: it takes two clicks, and nothing else can start one"
+      ],
+      "assumptions": [
+        "'Proven by tests, review' is said once for all proven criteria, though the frame shows it for each one: Cohorte does not publish it per criterion",
+        "A proven criterion shows the plan's text, or its id when the plan has no such id",
+        "When red checks brought the ticket back to checkpoint 2, there is no Repair button: Continue does it, with your words and no extra confirmation",
+        "Questions and permission requests stay in the Ticket tab until FRAN-194",
+        "A red pull request stays in Ready to merge: it is not counted and does not notify, unless Cohorte stops at a checkpoint",
+        "When both are possible, Merge stays the main button and Repair sits just before it",
+        "If what is on screen is about an earlier stop, the tab shows only Cohorte's reason until the new answer is read"
+      ],
+      "questions": [],
+      "size": "M",
+      "coherence": [
+        "This ticket needs the detailed read that FRAN-199 adds, and FRAN-199 is still at checkpoint 2. If the build started now, that read would be missing. I recommend approving this plan only once FRAN-199 is merged."
+      ]
+    },
+    "error": null,
+    "warning": null,
+    "createdAt": "2026-12-29T17:17:13.023Z",
+    "updatedAt": "2026-12-30T11:06:54.628Z",
+    "costUsd": 6.6259,
+    "reservationsAck": true,
+    "lastBlocking": null,
+    "failures": {
+      "build": 0,
+      "review": 0
+    },
+    "sessionLead": false,
+    "driver": null,
+    "counters": {
+      "permissions": {
+        "asked": 6,
+        "granted": 0,
+        "denied": 0
+      },
+      "humanWaitMs": 2453465
+    },
+    "questions": [],
+    "freezeOpen": false,
+    "pending": null,
+    "planAt": "2026-12-30T10:06:46.388Z",
+    "epoch": 0,
+    "outOfReachAck": 0,
+    "reviewed": {
+      "base": "5e08fc8334c496ef60de57278b0a5897a7a5f0fd",
+      "digest": "a22749707e747e8e"
+    },
+    "recheck": null,
+    "classed": [
+      {
+        "id": "C1",
+        "severity": "MEDIUM",
+        "file": "src/features/cohorte/cohorte-decide.ts",
+        "line": 198,
+        "category": "quality",
+        "problem": "When a successful detailed read still has `decide.since !== ask.since`, the tab says *Reading what there is to decide…* although nothing is being read. This can persist for a `lost` or `permission` ask, whose `since` comes from the waiting entry (`src-tauri/src/cohorte/detail.rs:482-503`) while `dec"
+      },
+      {
+        "id": "C2",
+        "severity": "MEDIUM",
+        "file": "src/features/cohorte/cohorte-answer.ts",
+        "line": 103,
+        "category": "quality",
+        "problem": "The FR-15 rule that *Correct* is not the filled button at checkpoint 3 has no test; `cohorte-bar.test.ts` only asserts that *Ship* is `attention`, so removing `filled` leaves two filled buttons with the tests green."
+      },
+      {
+        "id": "C3",
+        "severity": "LOW",
+        "file": "src/features/cohorte/CohorteRepair.tsx",
+        "line": 59,
+        "category": "quality",
+        "problem": "risk: `acting` is released after the ticket read but before the detailed read lands, so the old `red.repair: 'start'` offers an enabled *Repair* again right after a successful repair (the core's fresh read is then the only guard)."
+      },
+      {
+        "id": "C4",
+        "severity": "LOW",
+        "file": "src/features/cohorte/cohorte-decide.ts",
+        "line": 167,
+        "category": "quality",
+        "problem": "Each part's file count is `g.files.length`, the listed files only, so with `changes.more > 0` the parts add up to fewer than the total in the heading and nothing says why."
+      },
+      {
+        "id": "C5",
+        "severity": "LOW",
+        "file": "src/features/cohorte/CohorteRedChecks.tsx",
+        "line": 27,
+        "category": "quality",
+        "problem": "`aria-label` on a `<pre>` (generic role) is prohibited by ARIA and may not be announced for this focusable block."
+      },
+      {
+        "id": "C6",
+        "severity": "LOW",
+        "file": "src/lib/cohorteStore.ts",
+        "line": 634,
+        "category": "quality",
+        "problem": "The new `goToField(ticket, null, blank)` path, an answer click while the tabs are held, is untested."
+      },
+      {
+        "id": "C7",
+        "severity": "LOW",
+        "file": "contract/cohorte-tickets.ts",
+        "line": 637,
+        "category": "quality",
+        "problem": "The comment says `cohorte_repair` takes ≤ 60 s, but `repair.rs` allows 30 s for the detailed read (`changes::MORE_TIMEOUT`) and then 60 s for the run (`act::LIMITS`), so up to about 90 s."
+      }
+    ],
+    "classedTree": "2841864360ef46b3b72066241d2646f99862d3ba",
+    "raised": [],
+    "rollbackCheck": {
+      "at": "2026-12-30T10:07:17.832Z",
+      "ok": true,
+      "detail": "the spec declares no migrations — nothing to check"
+    },
+    "baseStale": null,
+    "shipOnClean": null,
+    "integrity": null,
+    "answered": 4,
+    "waiting": null,
+    "reviewedSpec": "5faee5a69f7009cb",
+    "outOfReachNamed": [
+      {
+        "item": "The reading of a ticket ready to ship, a stop on items and red checks is checked only against fixtures written from the schema",
+        "why": "No real ticket in those states has been observed",
+        "needs": "A real `cohorte ticket show <id> --detail --json` answer for each of the three states"
+      }
+    ]
+  },
+  "detail": {
+    "stages": [
+      {
+        "stage": "sync",
+        "status": "done",
+        "costUsd": 0,
+        "verdict": null,
+        "note": "merged origin/main",
+        "startedAt": "2026-12-30T10:07:21.903Z",
+        "endedAt": "2026-12-30T10:07:21.903Z"
+      },
+      {
+        "stage": "build",
+        "status": "done",
+        "costUsd": 0.5095434999999999,
+        "verdict": null,
+        "note": "",
+        "startedAt": "2026-12-30T10:07:21.942Z",
+        "endedAt": "2026-12-30T10:08:12.849Z"
+      },
+      {
+        "stage": "build",
+        "status": "done",
+        "costUsd": 0.2674736,
+        "verdict": null,
+        "note": "nothing was built for this plan yet",
+        "startedAt": "2026-12-30T10:08:45.070Z",
+        "endedAt": "2026-12-30T10:09:35.447Z"
+      },
+      {
+        "stage": "sync",
+        "status": "done",
+        "costUsd": 0,
+        "verdict": null,
+        "note": "merged origin/main",
+        "startedAt": "2026-12-30T10:47:36.504Z",
+        "endedAt": "2026-12-30T10:47:36.504Z"
+      },
+      {
+        "stage": "build",
+        "status": "done",
+        "costUsd": 4.053863800000001,
+        "verdict": null,
+        "note": "nothing was built for this plan yet",
+        "startedAt": "2026-12-30T10:48:34.772Z",
+        "endedAt": "2026-12-30T11:02:18.321Z"
+      },
+      {
+        "stage": "review",
+        "status": "done",
+        "costUsd": 1.7949874000000001,
+        "verdict": "SHIP",
+        "note": "",
+        "startedAt": "2026-12-30T11:02:18.438Z",
+        "endedAt": "2026-12-30T11:06:53.760Z"
+      }
+    ],
+    "findings": [
+      {
+        "severity": "MEDIUM",
+        "where": "src/features/cohorte/cohorte-decide.ts:198",
+        "problem": "When a successful detailed read still has `decide.since !== ask.since`, the tab says *Reading what there is to decide…* although nothing is being read. This can persist for a `lost` or `permission` ask, whose `since` comes from the waiting entry (`src-tauri/src/cohorte/detail.rs:482-503`) while `decide.since` is `checkpoint.openedAt`."
+      },
+      {
+        "severity": "MEDIUM",
+        "where": "src/features/cohorte/cohorte-answer.ts:103",
+        "problem": "The FR-15 rule that *Correct* is not the filled button at checkpoint 3 has no test; `cohorte-bar.test.ts` only asserts that *Ship* is `attention`, so removing `filled` leaves two filled buttons with the tests green."
+      },
+      {
+        "severity": "LOW",
+        "where": "src/features/cohorte/CohorteRepair.tsx:59",
+        "problem": "risk: `acting` is released after the ticket read but before the detailed read lands, so the old `red.repair: 'start'` offers an enabled *Repair* again right after a successful repair (the core's fresh read is then the only guard)."
+      },
+      {
+        "severity": "LOW",
+        "where": "src/features/cohorte/cohorte-decide.ts:167",
+        "problem": "Each part's file count is `g.files.length`, the listed files only, so with `changes.more > 0` the parts add up to fewer than the total in the heading and nothing says why."
+      },
+      {
+        "severity": "LOW",
+        "where": "src/features/cohorte/CohorteRedChecks.tsx:27",
+        "problem": "`aria-label` on a `<pre>` (generic role) is prohibited by ARIA and may not be announced for this focusable block."
+      },
+      {
+        "severity": "LOW",
+        "where": "src/lib/cohorteStore.ts:634",
+        "problem": "The new `goToField(ticket, null, blank)` path, an answer click while the tabs are held, is untested."
+      },
+      {
+        "severity": "LOW",
+        "where": "contract/cohorte-tickets.ts:637",
+        "problem": "The comment says `cohorte_repair` takes ≤ 60 s, but `repair.rs` allows 30 s for the detailed read (`changes::MORE_TIMEOUT`) and then 60 s for the run (`act::LIMITS`), so up to about 90 s."
+      }
+    ],
+    "deferred": [],
+    "says": "**Verdict: SHIP.** The review found nothing blocking and no security problem, and the automated checks passed. It isn't a clean pass yet, because two medium issues remain.\n\n| Severity | Count |\n| --- | --- |\n| Critical | 0 |\n| High | 0 |\n| Medium | 2 |\n| Low | 5 |\n\nThe two medium issues:\n- The Decide tab can keep saying it is reading when nothing is being read.\n- No test checks that *Correct* stays a secondary button at checkpoint 3.\n\nThe next step is a fix round. I haven't marked any of the spec's acceptance criteria as done.\n\nOne thing a fix round can't settle: a ticket ready to ship, a stop on items and red checks were never compared with a real Cohorte answer. To check them, someone needs to provide the output of `cohorte ticket show <id> --detail --json` for a real ticket in each state. Nothing was run on screen either, so the 720px width and the two themes are still unchecked.\n\nFull report: `specs/reports/see-what-there-is-to-decide-in-a-decide-tab.md`",
+    "pr": null,
+    "red": null,
+    "decide": {
+      "points": [],
+      "items": [
+        {
+          "item": "The reading of a ticket ready to ship, a stop on items and red checks is checked only against fixtures written from the schema",
+          "why": "No real ticket in those states has been observed",
+          "needs": "A real `cohorte ticket show <id> --detail --json` answer for each of the three states"
+        }
+      ],
+      "criteria": {
+        "total": 0,
+        "open": 0,
+        "more": 0
+      },
+      "unproven": [],
+      "proven": {
+        "n": 0,
+        "ids": [],
+        "by": []
+      },
+      "findings": {
+        "counts": [
+          {
+            "severity": "MEDIUM",
+            "n": 2
+          },
+          {
+            "severity": "LOW",
+            "n": 5
+          }
+        ],
+        "first": "When a successful detailed read still has decide.since !== ask.since, the tab says *Reading what there is to decide…* although nothing is being read. This can persist for a lost or permission ask, whose since comes from the waiting entry (src-tauri/src/cohorte/detail.rs:482-503) while decide.since is checkpoint.openedAt."
+      },
+      "decided": {
+        "choices": [],
+        "steps": 0
+      },
+      "time": null,
+      "kind": "out-of-reach"
+    },
+    "changes": {
+      "base": "5e08fc8334c496ef60de57278b0a5897a7a5f0fd",
+      "groups": [
+        {
+          "name": "contract",
+          "files": [
+            {
+              "path": "contract/cohorte-tickets.ts",
+              "status": "M",
+              "plus": 78,
+              "minus": 1,
+              "binary": false,
+              "untracked": false
+            }
+          ],
+          "plus": 78,
+          "minus": 1
+        },
+        {
+          "name": "frontend",
+          "files": [
+            {
+              "path": "src/demo/cohorte-changes-fixtures.ts",
+              "status": "M",
+              "plus": 6,
+              "minus": 4,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src/demo/cohorte-decide-fixtures.test.ts",
+              "status": "A",
+              "plus": 46,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            },
+            {
+              "path": "src/demo/cohorte-decide-fixtures.ts",
+              "status": "A",
+              "plus": 105,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            },
+            {
+              "path": "src/demo/cohorte-fixtures.test.ts",
+              "status": "M",
+              "plus": 1,
+              "minus": 1,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src/demo/cohorte-fixtures.ts",
+              "status": "M",
+              "plus": 27,
+              "minus": 4,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src/demo/demo.ts",
+              "status": "M",
+              "plus": 10,
+              "minus": 4,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src/features/cohorte/CohorteBar.tsx",
+              "status": "M",
+              "plus": 7,
+              "minus": 3,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src/features/cohorte/CohorteDecideTab.tsx",
+              "status": "A",
+              "plus": 163,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            },
+            {
+              "path": "src/features/cohorte/CohorteDetail.tsx",
+              "status": "M",
+              "plus": 40,
+              "minus": 26,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src/features/cohorte/CohorteRedChecks.tsx",
+              "status": "A",
+              "plus": 46,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            },
+            {
+              "path": "src/features/cohorte/CohorteRepair.tsx",
+              "status": "A",
+              "plus": 65,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            },
+            {
+              "path": "src/features/cohorte/CohorteTicketTab.tsx",
+              "status": "M",
+              "plus": 3,
+              "minus": 1,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src/features/cohorte/cohorte-answer.ts",
+              "status": "M",
+              "plus": 3,
+              "minus": 1,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src/features/cohorte/cohorte-bar.test.ts",
+              "status": "M",
+              "plus": 38,
+              "minus": 2,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src/features/cohorte/cohorte-bar.ts",
+              "status": "M",
+              "plus": 18,
+              "minus": 4,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src/features/cohorte/cohorte-decide-render.test.ts",
+              "status": "A",
+              "plus": 60,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            },
+            {
+              "path": "src/features/cohorte/cohorte-decide.css",
+              "status": "A",
+              "plus": 132,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            },
+            {
+              "path": "src/features/cohorte/cohorte-decide.test.ts",
+              "status": "A",
+              "plus": 276,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            },
+            {
+              "path": "src/features/cohorte/cohorte-decide.ts",
+              "status": "A",
+              "plus": 257,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            },
+            {
+              "path": "src/features/cohorte/useCohorteAnswer.tsx",
+              "status": "M",
+              "plus": 5,
+              "minus": 3,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src/lib/api.ts",
+              "status": "M",
+              "plus": 4,
+              "minus": 0,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src/lib/cohorte-tabs.decide.test.ts",
+              "status": "A",
+              "plus": 95,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            },
+            {
+              "path": "src/lib/cohorte-tabs.ts",
+              "status": "M",
+              "plus": 32,
+              "minus": 11,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src/lib/cohorteChangesStore.ts",
+              "status": "M",
+              "plus": 50,
+              "minus": 9,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src/lib/cohorteStore.repair.test.ts",
+              "status": "A",
+              "plus": 191,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            },
+            {
+              "path": "src/lib/cohorteStore.ts",
+              "status": "M",
+              "plus": 63,
+              "minus": 19,
+              "binary": false,
+              "untracked": false
+            }
+          ],
+          "plus": 1743,
+          "minus": 92
+        },
+        {
+          "name": "core",
+          "files": [
+            {
+              "path": "src-tauri/src/cohorte/act.rs",
+              "status": "M",
+              "plus": 27,
+              "minus": 3,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src-tauri/src/cohorte/answer.rs",
+              "status": "M",
+              "plus": 33,
+              "minus": 3,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src-tauri/src/cohorte/changes.rs",
+              "status": "M",
+              "plus": 45,
+              "minus": 8,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src-tauri/src/cohorte/commands.rs",
+              "status": "M",
+              "plus": 22,
+              "minus": 3,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src-tauri/src/cohorte/decide_detail.rs",
+              "status": "A",
+              "plus": 351,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            },
+            {
+              "path": "src-tauri/src/cohorte/decide_detail_tests.rs",
+              "status": "A",
+              "plus": 286,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            },
+            {
+              "path": "src-tauri/src/cohorte/detail.rs",
+              "status": "M",
+              "plus": 2,
+              "minus": 2,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src-tauri/src/cohorte/fixtures/v1.16.0/ticket-detail-out-of-reach.synthetic.json",
+              "status": "A",
+              "plus": 53,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            },
+            {
+              "path": "src-tauri/src/cohorte/fixtures/v1.16.0/ticket-detail-ready.synthetic.json",
+              "status": "A",
+              "plus": 54,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            },
+            {
+              "path": "src-tauri/src/cohorte/fixtures/v1.16.0/ticket-detail-red.synthetic.json",
+              "status": "A",
+              "plus": 47,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            },
+            {
+              "path": "src-tauri/src/cohorte/fixtures/v1.16.0/ticket-detail-reservations.json",
+              "status": "A",
+              "plus": 76,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            },
+            {
+              "path": "src-tauri/src/cohorte/fixtures/v1.16.0/ticket-detail.schema.json",
+              "status": "A",
+              "plus": 1061,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            },
+            {
+              "path": "src-tauri/src/cohorte/mod.rs",
+              "status": "M",
+              "plus": 4,
+              "minus": 0,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src-tauri/src/cohorte/repair.rs",
+              "status": "A",
+              "plus": 100,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            },
+            {
+              "path": "src-tauri/src/cohorte/repair_tests.rs",
+              "status": "A",
+              "plus": 209,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            },
+            {
+              "path": "src-tauri/src/main.rs",
+              "status": "M",
+              "plus": 1,
+              "minus": 0,
+              "binary": false,
+              "untracked": false
+            }
+          ],
+          "plus": 2371,
+          "minus": 19
+        },
+        {
+          "name": "project root",
+          "files": [
+            {
+              "path": "CONVENTIONS.md",
+              "status": "M",
+              "plus": 1,
+              "minus": 0,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "PRODUCT.md",
+              "status": "M",
+              "plus": 4,
+              "minus": 0,
+              "binary": false,
+              "untracked": false
+            }
+          ],
+          "plus": 5,
+          "minus": 0
+        }
+      ],
+      "files": 45,
+      "more": 0,
+      "error": ""
+    },
+    "questions": []
+  }
+}

@@ -45,6 +45,8 @@ impl Answering<'_> {
 }
 
 impl Request for Answering<'_> {
+    type Read = CohorteTicketDetail;
+
     /// FR-6: both reads again. A second one that fails says nothing about the request.
     fn read(
         &self,
@@ -53,11 +55,9 @@ impl Request for Answering<'_> {
         id: &str,
         commands: Commands,
     ) -> Result<CohorteTicketDetail, AppError> {
-        let mut detail =
-            read::read_found(found, project_id, id, commands).map_err(|_| act::unread())?;
+        let mut detail = read::read_found(found, project_id, id, commands)?;
         let wanted = Some(self.request);
-        read::read_request(found, id, &mut detail, wanted, commands, read::TIMEOUT)
-            .map_err(|_| act::unread())?;
+        read::read_request(found, id, &mut detail, wanted, commands, read::TIMEOUT)?;
         Ok(detail)
     }
 

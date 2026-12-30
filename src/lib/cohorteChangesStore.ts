@@ -1,11 +1,14 @@
-// What the chosen ticket changed: the last list, the chosen file and the diffs read. In memory only.
-// cohorteStore says when a ticket was read or left; nothing is read on a timer, nor for a tab or a
-// page that is not on screen. One list read and one diff read run at a time, the last request winning.
+// What the detailed read (`ticket show --detail`) says of the chosen ticket: the last list of changes,
+// the chosen file and the diffs read, and what there is to decide. In memory only. cohorteStore says
+// when a ticket was read or left; nothing is read on a timer, nor for a tab or a page that is not on
+// screen. One list read and one diff read run at a time, the last request winning. The one timer is
+// the bound on how long a first read is waited for (decide-tab spec FR-4).
 
 import { create } from 'zustand';
-import type { CohorteChanges, CohorteFileDiff, CohorteTicketDetail, CohorteTicketRequest } from '../../contract/cohorte-tickets';
+import type { CohorteChanges, CohorteFileDiff, CohorteTicketDetail, CohorteTicketMore, CohorteTicketRequest } from '../../contract/cohorte-tickets';
 import { cohorteFileDiff, cohorteTicketMore } from './api';
 import { isTaken, listedFiles, own } from './cohorte-changes';
+import { DECIDE_WAIT_MS, waitsForDecision, type DecideRead } from './cohorte-tabs';
 
 interface CohorteChangesState {
   ticket: CohorteTicketRequest | null;
@@ -22,6 +25,12 @@ interface CohorteChangesState {
   /** The paths read since the last list; the others are read again when shown. */
   fresh: Record<string, true>;
   diffFailed: Record<string, true>;
+  /** `decide` and `red` of the last read; `null`: none read yet. A failed read keeps them. */
+  more: DecideRead;
+  /** A read of the list is running or queued. */
+  reading: boolean;
+  /** The page waits for the first read (FR-4); `null`: not asked for this ticket yet. */
+  held: boolean | null;
 }
 
 const EMPTY: CohorteChangesState = {
@@ -34,6 +43,9 @@ const EMPTY: CohorteChangesState = {
   diffs: {},
   fresh: {},
   diffFailed: {},
+  more: null,
+  reading: false,
+  held: null,
 };
 
 export const useCohorteChangesStore = create<CohorteChangesState>(() => EMPTY);
@@ -52,29 +64,37 @@ let listWanted = false;
 let diffRunning = false;
 /** The file the tab shows; `null`: no tab on screen. */
 let target: string | null = null;
+let holdTimer: ReturnType<typeof setTimeout> | null = null;
+
+function release(): void {
+  if (holdTimer !== null) clearTimeout(holdTimer);
+  holdTimer = null;
+}
 
 async function pumpList(): Promise<void> {
   const { ticket } = get();
   if (listRunning !== null || !listWanted || ticket === null) return;
   listWanted = false;
   listRunning = generation;
-  let answer: { changes: CohorteChanges | null } | null = null;
+  let answer: CohorteTicketMore | null = null;
   try {
     const r = await cohorteTicketMore(ticket);
-    if (r.ok) answer = { changes: r.data.changes ?? null };
+    if (r.ok) answer = r.data;
   } catch {
     // Reported like any failed read.
   }
   const mine = listRunning === generation;
   listRunning = null;
   if (mine) {
-    if (answer === null) set({ answered: true, failed: true });
-    else applyList(answer.changes);
+    release();
+    if (answer === null) set({ answered: true, failed: true, reading: listWanted, held: false });
+    else applyList(answer);
   }
   void pumpList();
 }
 
-function applyList(changes: CohorteChanges | null): void {
+function applyList({ changes: listedChanges, decide, red }: CohorteTicketMore): void {
+  const changes = listedChanges ?? null;
   const paths = changes ? listedFiles(changes).map((f) => f.path) : [];
   const listed = (path: string | null) => path !== null && paths.includes(path);
   const { chosen, diffs, list } = get();
@@ -90,6 +110,9 @@ function applyList(changes: CohorteChanges | null): void {
     diffs: kept !== null && own(diffs, kept) ? { [kept]: diffs[kept] } : {},
     fresh: {},
     diffFailed: {},
+    more: { decide, red },
+    reading: listWanted,
+    held: false,
   });
   void pumpDiff();
 }
@@ -121,6 +144,7 @@ export function changesLeft(): void {
   generation += 1;
   listWanted = false;
   target = null;
+  release();
   set(EMPTY, true);
 }
 
@@ -131,7 +155,22 @@ export function changesTicketRead(detail: CohorteTicketDetail): void {
   const { ticket } = get();
   if (ticket && (ticket.projectId !== projectId || ticket.id !== id)) changesLeft();
   set({ ticket: { projectId, id } });
+  holdFirstRead(detail);
   refreshChanges();
+}
+
+/** FR-4: once per ticket. After `DECIDE_WAIT_MS` the page shows without the detailed read. */
+function holdFirstRead(detail: CohorteTicketDetail): void {
+  const { held, answered } = get();
+  if (held !== null) return;
+  const hold = !answered && waitsForDecision(detail);
+  set({ held: hold });
+  if (hold) {
+    holdTimer = setTimeout(() => {
+      holdTimer = null;
+      set({ held: false });
+    }, DECIDE_WAIT_MS);
+  }
 }
 
 /** The view is back on screen: a list never answered is read, the ticket being unchanged. */
@@ -143,6 +182,7 @@ export function changesShown(detail: CohorteTicketDetail): void {
 /** After a read of the ticket, when the tab is selected, and on *Try again*. */
 export function refreshChanges(): void {
   listWanted = true;
+  if (get().ticket !== null && !get().reading) set({ reading: true });
   void pumpList();
 }
 
@@ -150,6 +190,7 @@ export function refreshChanges(): void {
 export function changesHidden(): void {
   listWanted = false;
   target = null;
+  if (listRunning !== generation && get().reading) set({ reading: false });
 }
 
 export const chooseFile = (path: string): void => set({ chosen: path });

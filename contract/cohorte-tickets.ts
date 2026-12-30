@@ -486,6 +486,7 @@ export type CohorteDecision =
   | 'validate'
   | 'reject'
   | 'ship'
+  | 'correct' // checkpoint 3: Cohorte takes the correction from a person only
   | 'merge'
   | 'defer'
   | 'reframe'
@@ -620,11 +621,88 @@ export interface CohorteChanges {
   error?: string;
 }
 
-/** What `ticket show --detail` adds to a ticket. One read for every tab that needs it: FRAN-198 adds its own field here. */
+/** What `ticket show --detail` adds to a ticket. One read for every tab that needs it. */
 export interface CohorteTicketMore {
   /** Absent: this Cohorte does not publish it (before 1.16), or the ticket has no worktree on record. */
   changes?: CohorteChanges;
+  /** Present when Cohorte publishes something to decide. */
+  decide?: CohorteDecide;
+  /** Present when Cohorte says the checks of the pull request are red. */
+  red?: CohorteRedChecks;
 }
+
+// ---------- what there is to decide (specs/see-what-there-is-to-decide-in-a-decide-tab.md §5) ----------
+
+/** Texts are sanitized plain text, line breaks kept, ≤ 4000; lists ≤ 100, unless said otherwise. */
+export interface CohorteDecide {
+  /** When the checkpoint it is about was opened (epoch ms), read in the same answer. Compared with `ask.since`. */
+  since?: number;
+  /** Cohorte says the ticket is ready to ship: shipping confirms `choices`. */
+  ready?: true;
+  /** Something Cohorte could not read, in its words. The figures below are then not the whole truth. */
+  unread?: string;
+  /** Open points of a stop. */
+  points: { kind?: string; where?: string; what: string; needs?: string }[];
+  /** Items no stage can do. */
+  items: { item: string; why?: string; needs?: string }[];
+  criteria: CohorteProof;
+  choices: { question: string; chosen: string; why?: string }[];
+  /** Small choices made without a question, when > 0. Only counted. */
+  smallChoices?: number;
+  /** What the review left aside. Absent: Cohorte does not say, never "nothing". */
+  leftAside?: { counts: { severity: string; n: number }[]; first?: string };
+  costUsd?: number;
+  /** Absent: not published, never 0. */
+  workMs?: number;
+  waitedMs?: number;
+  /** Something was left out or shortened to fit these limits. */
+  cut?: true;
+}
+
+/** `total` = notProven + proven + unknown. Worked out by the core; what does not add up goes to `unknown`. */
+export interface CohorteProof {
+  total: number;
+  notProven: number;
+  proven: number;
+  /** Neither said proven nor said not proven. */
+  unknown: number;
+  /** Those of `notProven` that Cohorte describes; the others are only counted. */
+  open: { text: string; why?: string; deferred?: true }[];
+  /** Cohorte names the proven ones by id. `text`: from the plan, absent when the plan has no such id. */
+  provenIds: { id: string; text?: string }[];
+  /** What proved them, all together ("tests", "review"). Cohorte does not say it for each one. */
+  provenBy: string[];
+}
+
+/** What Cohorte can do about red checks. `unknown`: a word this build does not know. */
+export type CohorteRepair =
+  | 'start' // *Repair* is offered; only in the phase `pr`
+  | 'ask' // the ticket waits at checkpoint 2: *Continue* repairs
+  | 'off' | 'other' | 'gone' | 'unpushed' | 'late' | 'elsewhere' | 'unknown'; // it cannot, and why
+
+export interface CohorteRedChecks {
+  pr: number;
+  /** `errors`: the first lines of each, ≤ 20 × 1000. `why`: Cohorte's words when it has no error to show. */
+  failed: { name: string; tookMs?: number; errors: string[]; why?: string }[];
+  /** Jobs that neither passed nor failed, with Cohorte's word. */
+  other: { name: string; conclusion: string }[];
+  /** Absent: not known. */
+  passed?: number;
+  repair: CohorteRepair;
+  /** Cohorte's own words, ≤ 1000. */
+  note?: string;
+  cut?: true;
+}
+
+// francois:cohorte:repair — lets Cohorte repair the red checks. invoke('cohorte_repair', payload), ≤ 90 s (30 s read, 60 s run)
+export interface CohorteRepairRequest {
+  projectId: ProjectId;
+  id: string;
+  /** `red.pr` on screen. Another one in the fresh read: nothing is started. */
+  pr: number;
+}
+/** ok: Cohorte accepted; the state is read from Cohorte, never from this answer. Codes as for CohorteActResponse. */
+export type CohorteRepairResponse = Result<null>;
 
 // francois:cohorte:ticketMore — one short process, ≤ 30 s. invoke('cohorte_ticket_more', payload)
 //   payload: CohorteTicketRequest

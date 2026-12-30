@@ -24,6 +24,8 @@
 //!  * sync     — which projects have a tracker, and the queue that reads it again.
 //!  * synced   — when each was last synced, the one file of this domain.
 //!  * changes  — what a ticket changed: the files, and the diff of one.
+//!  * decide_detail — what there is to decide, and the red checks, from the detailed read.
+//!  * repair   — lets Cohorte repair the red checks of a pull request.
 //!  * commands — the Tauri surface and the app wiring.
 
 mod act;
@@ -34,6 +36,7 @@ mod changes;
 mod command;
 mod commands;
 mod decide;
+mod decide_detail;
 mod detail;
 mod document;
 mod elsewhere;
@@ -46,6 +49,7 @@ mod offer;
 mod problem;
 mod question;
 mod read;
+mod repair;
 mod stream;
 mod sync;
 #[cfg(test)]

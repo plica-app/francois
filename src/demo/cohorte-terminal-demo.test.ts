@@ -11,7 +11,7 @@ describe('the demo decisions', () => {
     const rows = cohorteSnapshot().tickets;
     expect(rows.filter((t) => t.ask === 'permission')).toHaveLength(1);
     const ship = cohorteDetail(rows.find((t) => t.id === 'public-api-limit')!.projectId, 'public-api-limit');
-    expect(ship.ok && ship.data.decisions).toEqual(['ship', 'abandon']);
+    expect(ship.ok && ship.data.decisions).toEqual(['ship', 'correct', 'abandon']);
   });
 
   it('refuses a decision the ticket does not offer', () => {
