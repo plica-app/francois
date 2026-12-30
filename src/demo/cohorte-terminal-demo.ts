@@ -21,6 +21,7 @@ const COMMANDS: Record<CohorteDecision, (id: string) => string> = {
   validate: (id) => `ticket move ${id} backlog`,
   reject: (id) => `ticket move ${id} rejected`,
   ship: (id) => `checkpoint ${id} approve --detach`,
+  correct: (id) => `checkpoint ${id} correct --detach`,
   merge: (id) => `merge ${id} --detach`,
   defer: (id) => `checkpoint ${id} defer --detach`,
   reframe: (id) => `checkpoint ${id} reframe --detach`,

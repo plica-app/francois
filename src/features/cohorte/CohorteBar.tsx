@@ -11,10 +11,12 @@ import { barDecisions } from './cohorte-bar';
 import { DECISIONS_HINT, isLive } from './cohorte-decisions';
 import { useTicketActions } from './CohorteActions';
 import { DecisionButtons, DecisionTerminal } from './CohorteDecisions';
+import { useRepairButton } from './CohorteRepair';
 import './cohorte-terminal.css';
 import './cohorte-ticket.css';
 
-export default function CohorteBar({ detail, tab }: { detail: CohorteTicketDetail; tab: CohorteTab }) {
+/** `tab` is `null` while the tabs wait for the detailed read. */
+export default function CohorteBar({ detail, tab }: { detail: CohorteTicketDetail; tab: CohorteTab | null }) {
   const { terminal } = detail;
   const ended = useCohorteStore((s) => (terminal ? (s.terminals[terminal.shellId]?.ended ?? false) : false));
   const error = useCohorteStore((s) => s.decideError);
@@ -24,12 +26,13 @@ export default function CohorteBar({ detail, tab }: { detail: CohorteTicketDetai
   const answers = useAnswerButtons(detail, tab);
   const questionMessages = useQuestionMessages(detail);
   const question = useQuestionButtons(detail, tab);
-  const hint = quiet.length > 0 || main !== null;
+  const repair = useRepairButton(detail, { main: main.length > 0, answers: !!answers || !!question });
+  const hint = quiet.length > 0 || main.length > 0;
   const said = hint || !!messages || !!questionMessages || !!actions.notes || error !== null || !!terminal;
-  const row = hint || !!answers || !!question || !!actions.buttons;
+  const row = hint || !!answers || !!question || !!actions.buttons || !!repair;
   if (!said && !row) return null;
   // Only the empty focus holder: the row stays in the tree, out of the layout.
-  const bare = !hint && !answers && !question && actions.empty;
+  const bare = !hint && !answers && !question && !repair && actions.empty;
 
   return (
     <div className="cohorte-bar">
@@ -58,7 +61,8 @@ export default function CohorteBar({ detail, tab }: { detail: CohorteTicketDetai
             {actions.buttons}
             {answers}
             {question}
-            {main !== null && <DecisionButtons buttons={[main]} />}
+            {repair}
+            {main.length > 0 && <DecisionButtons buttons={main} />}
           </div>
         </div>
       )}

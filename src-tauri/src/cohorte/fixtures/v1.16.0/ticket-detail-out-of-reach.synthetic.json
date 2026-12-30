@@ -1,0 +1,53 @@
+{
+  "schema": "cohorte.ticket-detail/1",
+  "ticket": {
+    "id": "export-csv",
+    "title": "Export as CSV",
+    "type": "feature",
+    "status": "checkpoint",
+    "created": "2026-12-29",
+    "updated": "2026-12-30T10:00:00Z"
+  },
+  "feature": {
+    "id": "export-csv",
+    "projectId": "b896873310",
+    "ticketId": "export-csv",
+    "title": "Export as CSV",
+    "phase": "cp2",
+    "checkpoint": {
+      "kind": "cp2",
+      "reason": "two items no stage can do",
+      "openedAt": "2026-12-30T10:00:00Z",
+      "cause": "out-of-reach"
+    },
+    "stages": [],
+    "decisions": [],
+    "createdAt": "2026-12-29T10:00:00Z",
+    "updatedAt": "2026-12-30T10:00:00Z"
+  },
+  "detail": {
+    "says": "",
+    "findings": [],
+    "deferred": [],
+    "stages": [],
+    "questions": [],
+    "pr": null,
+    "red": null,
+    "changes": null,
+    "decide": {
+      "kind": "out-of-reach",
+      "points": [],
+      "items": [
+        { "item": "Sign the installer", "why": "no certificate", "needs": "a certificate" },
+        { "item": "Try it on a phone", "why": "no device", "needs": "" }
+      ],
+      "criteria": { "total": 0, "open": 0, "more": 0 },
+      "unproven": [],
+      "proven": { "n": 0, "ids": [], "by": [] },
+      "findings": null,
+      "decided": { "choices": [], "steps": 0 },
+      "time": null,
+      "unread": "the review's report could not be read"
+    }
+  }
+}

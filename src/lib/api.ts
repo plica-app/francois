@@ -151,6 +151,8 @@ import type {
   CohorteEvent,
   CohorteFoldersRequest,
   CohorteFoldersResponse,
+  CohorteRepairRequest,
+  CohorteRepairResponse,
   CohorteReplyTalkRequest,
   CohorteReplyTalkResponse,
   CohorteStartTalkRequest,
@@ -918,6 +920,8 @@ export const projectPickCohorteFolder = () => ipc<ProjectPickCohorteFolderRespon
 export const cohorteTicket = (req: CohorteTicketRequest) => ipc<CohorteTicketResponse>('cohorte_ticket', req);
 /** francois:cohorte:ticketMore — what `ticket show --detail` adds; a short process of its own. */
 export const cohorteTicketMore = (req: CohorteTicketRequest) => ipc<CohorteTicketMoreResponse>('cohorte_ticket_more', req);
+/** francois:cohorte:repair — lets Cohorte repair the red checks; answers once Cohorte has. */
+export const cohorteRepair = (req: CohorteRepairRequest) => ipc<CohorteRepairResponse>('cohorte_repair', req);
 /** francois:cohorte:fileDiff — the diff of one changed file. */
 export const cohorteFileDiff = (req: CohorteFileDiffRequest) => ipc<CohorteFileDiffResponse>('cohorte_file_diff', req);
 /** francois:cohorte:act — runs one action on a ticket; answers once Cohorte has. */

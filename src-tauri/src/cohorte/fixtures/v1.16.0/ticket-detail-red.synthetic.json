@@ -1,0 +1,47 @@
+{
+  "schema": "cohorte.ticket-detail/1",
+  "ticket": {
+    "id": "t-1",
+    "title": "Export as CSV",
+    "type": "feature",
+    "status": "pr",
+    "created": "2026-12-29",
+    "updated": "2026-12-30T10:00:00Z"
+  },
+  "feature": {
+    "id": "feat-1",
+    "projectId": "b896873310",
+    "ticketId": "t-1",
+    "title": "Export as CSV",
+    "phase": "pr",
+    "checkpoint": null,
+    "stages": [],
+    "decisions": [],
+    "pr": { "number": 352, "url": "https://github.com/o/r/pull/352", "state": "OPEN", "checks": "failure" },
+    "createdAt": "2026-12-29T10:00:00Z",
+    "updatedAt": "2026-12-30T10:00:00Z"
+  },
+  "detail": {
+    "says": "",
+    "findings": [],
+    "deferred": [],
+    "stages": [],
+    "questions": [],
+    "decide": null,
+    "pr": { "number": 352, "url": "https://github.com/o/r/pull/352", "state": "OPEN", "checks": "failure" },
+    "changes": null,
+    "red": {
+      "pr": 352,
+      "failed": [
+        { "name": "test (ubuntu)", "tookMs": 92000, "errors": ["error[E0425]: cannot find value `x`"], "why": "" },
+        { "name": "lint", "tookMs": null, "errors": [], "why": "no log was published" }
+      ],
+      "other": [{ "name": "deploy", "conclusion": "SKIPPED" }],
+      "passed": 3,
+      "next": "start",
+      "cap": 2,
+      "rounds": 0,
+      "note": "Cohorte can repair these."
+    }
+  }
+}

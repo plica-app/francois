@@ -2,6 +2,7 @@
 //! contract's shapes. Paths and lines come from a repository (SEC-1).
 
 use super::command::{self, Kind};
+use super::decide_detail::{self, CohorteDecide, CohorteRedChecks};
 use super::lane::sanitize;
 use super::read::{self, root_argument, Commands};
 use super::{GroupKey, Hub, Located};
@@ -12,7 +13,7 @@ use serde_json::Value;
 use std::time::Duration;
 
 /// Cohorte compares a whole tree to answer the list.
-const MORE_TIMEOUT: Duration = Duration::from_secs(30);
+pub(super) const MORE_TIMEOUT: Duration = Duration::from_secs(30);
 
 const MAX_PATH: usize = 1_000;
 const MAX_NAME: usize = 200;
@@ -62,6 +63,10 @@ pub struct CohorteChanges {
 pub struct CohorteTicketMore {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub changes: Option<CohorteChanges>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decide: Option<CohorteDecide>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub red: Option<CohorteRedChecks>,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -212,12 +217,24 @@ fn changes(value: &Value) -> Option<CohorteChanges> {
     })
 }
 
-/// Anything but `cohorte.ticket-detail/1` is another Cohorte, which publishes nothing here.
-fn parse_more(bytes: &[u8]) -> CohorteTicketMore {
+/// `None`: not `cohorte.ticket-detail/1`.
+fn detail_document(bytes: &[u8]) -> Option<Value> {
+    document(bytes, "cohorte.ticket-detail")
+}
+
+fn more_of(answer: &Value) -> CohorteTicketMore {
     CohorteTicketMore {
-        changes: document(bytes, "cohorte.ticket-detail")
-            .and_then(|value| changes(&value["detail"]["changes"])),
+        changes: changes(&answer["detail"]["changes"]),
+        decide: decide_detail::decide(answer),
+        red: decide_detail::red(answer),
     }
+}
+
+/// Anything but `cohorte.ticket-detail/1` is another Cohorte, which publishes nothing here.
+pub(super) fn parse_more(bytes: &[u8]) -> CohorteTicketMore {
+    detail_document(bytes)
+        .map(|answer| more_of(&answer))
+        .unwrap_or_default()
 }
 
 /// `None`: an entry that is no heading, note or line.
@@ -296,15 +313,35 @@ fn diff_args(id: &str, path: &str, root: &str) -> Vec<String> {
         .to_vec()
 }
 
+/// The bytes of one `ticket show --detail`.
+fn detail_bytes(
+    found: &Located,
+    id: &str,
+    commands: Commands,
+    timeout: Duration,
+) -> Result<Vec<u8>, AppError> {
+    let args = more_args(id, &root_argument(found));
+    let command = commands(Kind::Read, &found.key, &args);
+    read::succeeded_within(command, timeout)
+}
+
+/// That run's document; `None` when it is not one.
+pub(super) fn detail_answer(
+    found: &Located,
+    id: &str,
+    commands: Commands,
+    timeout: Duration,
+) -> Result<Option<Value>, AppError> {
+    detail_bytes(found, id, commands, timeout).map(|out| detail_document(&out))
+}
+
 fn more_from(
     found: &Located,
     id: &str,
     commands: Commands,
     timeout: Duration,
 ) -> Result<CohorteTicketMore, AppError> {
-    let args = more_args(id, &root_argument(found));
-    let command = commands(Kind::Read, &found.key, &args);
-    read::succeeded_within(command, timeout).map(|out| parse_more(&out))
+    detail_bytes(found, id, commands, timeout).map(|out| parse_more(&out))
 }
 
 /// How the run that carries a path is built; `None` when this install cannot receive it.

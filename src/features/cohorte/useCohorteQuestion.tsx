@@ -29,7 +29,8 @@ export function useQuestionMessages(detail: CohorteTicketDetail) {
   );
 }
 
-export function useQuestionButtons(detail: CohorteTicketDetail, tab: CohorteTab) {
+/** `tab` is `null` while the tabs wait for the detailed read. */
+export function useQuestionButtons(detail: CohorteTicketDetail, tab: CohorteTab | null) {
   const key = ticketKey(detail);
   const draft = useCohorteStore((s) => s.requests[key]);
   const acting = useCohorteStore((s) => !!s.acting[key]);

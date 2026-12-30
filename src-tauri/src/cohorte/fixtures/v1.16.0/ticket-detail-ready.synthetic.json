@@ -1,0 +1,54 @@
+{
+  "schema": "cohorte.ticket-detail/1",
+  "ticket": {
+    "id": "export-csv",
+    "title": "Export as CSV",
+    "type": "feature",
+    "status": "checkpoint",
+    "created": "2026-12-29",
+    "updated": "2026-12-30T10:00:00Z"
+  },
+  "feature": {
+    "id": "export-csv",
+    "projectId": "b896873310",
+    "ticketId": "export-csv",
+    "title": "Export as CSV",
+    "phase": "cp3",
+    "checkpoint": { "kind": "cp3", "reason": "ready to ship", "openedAt": "2026-12-30T10:00:00Z" },
+    "stages": [],
+    "decisions": [],
+    "plan": {
+      "criteria": [
+        { "id": "C1", "text": "The file opens in a spreadsheet" },
+        { "id": "C2", "text": "An empty list exports the headers" }
+      ]
+    },
+    "costUsd": 6.5,
+    "createdAt": "2026-12-29T10:00:00Z",
+    "updatedAt": "2026-12-30T10:00:00Z"
+  },
+  "detail": {
+    "says": "",
+    "findings": [],
+    "deferred": [],
+    "stages": [],
+    "questions": [],
+    "pr": null,
+    "red": null,
+    "changes": null,
+    "decide": {
+      "kind": "ready",
+      "points": [],
+      "items": [],
+      "criteria": { "total": 5, "open": 2, "more": 1 },
+      "unproven": [{ "text": "Large lists stay fast", "why": "no test", "deferred": true }],
+      "proven": { "n": 3, "ids": ["C1", "C2", "C9"], "by": ["tests", "review"] },
+      "findings": { "counts": [{ "severity": "LOW", "n": 2 }], "first": "A name is unclear" },
+      "decided": {
+        "choices": [{ "question": "Which separator?", "chosen": "Comma", "why": "the default" }],
+        "steps": 4
+      },
+      "time": { "workMs": 600000, "waitedMs": 120000 }
+    }
+  }
+}

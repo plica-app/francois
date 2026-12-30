@@ -51,6 +51,7 @@ pub(super) fn offered(
             Some("security" | "out-of-reach") => vec![Correct],
             _ => vec![Correct, Continue],
         },
+        // Checkpoint 3 takes nothing from here: its correction is a decision, at a terminal.
         _ => Vec::new(),
     };
     (answers, false)
@@ -81,6 +82,18 @@ struct Words<'a> {
 }
 
 impl Request for Words<'_> {
+    type Read = CohorteTicketDetail;
+
+    fn read(
+        &self,
+        found: &Located,
+        project_id: &str,
+        id: &str,
+        commands: Commands,
+    ) -> Result<CohorteTicketDetail, AppError> {
+        read::read_found(found, project_id, id, commands)
+    }
+
     /// FR-2 and FR-3: the answer must still be offered for the ask that was on screen. Always the
     /// ticket's id, never the feature's.
     fn args(&self, detail: &CohorteTicketDetail, id: &str, found: &Located) -> Option<Vec<String>> {
@@ -201,6 +214,25 @@ mod tests {
         cp2
     }
 
+    /// Ready to ship, with an answer taken from here.
+    fn cp3() -> Value {
+        let mut cp3 = cp2();
+        cp3["feature"]["phase"] = json!("cp3");
+        cp3["feature"]["checkpoint"]["kind"] = json!("cp3");
+        cp3
+    }
+
+    #[test]
+    fn checkpoint_3_takes_no_answer_from_here() {
+        // Cohorte takes its correction from a person only: it is a decision, in the terminal.
+        let ask3 = ask(&cp3());
+        assert_eq!((ask3.answers, ask3.terminal_only), (vec![], false));
+        let mut terminal = cp3();
+        terminal["rest"]["answerAt"] = json!("terminal");
+        let ask3 = ask(&terminal);
+        assert_eq!((ask3.answers, ask3.terminal_only), (vec![], true));
+    }
+
     fn waiting_lead() -> Value {
         let mut framing = value(FRAMING);
         framing["feature"]["driver"] = Value::Null;
@@ -254,8 +286,6 @@ mod tests {
 
     #[test]
     fn every_other_ask_offers_nothing() {
-        let mut cp3 = cp2();
-        cp3["feature"]["checkpoint"]["kind"] = json!("cp3");
         let mut unnumbered = cp2();
         unnumbered["feature"]["checkpoint"]["kind"] = json!("cp9");
         let mut failed = cp2();
@@ -263,7 +293,7 @@ mod tests {
         let mut question = value(QUESTION);
         question["rest"]["answerAt"] = json!("terminal");
         let validate = json!({"ticket": {"status": "validate"}});
-        for other in [cp3, unnumbered, failed, question, value(LOST), validate] {
+        for other in [unnumbered, failed, question, value(LOST), validate] {
             let ask = ask(&other);
             assert_eq!(ask.answers, [], "{:?}", ask.kind);
             assert!(!ask.terminal_only, "{:?}", ask.kind);
@@ -546,6 +576,7 @@ mod tests {
             for (read, answer) in [
                 (security, Continue),
                 (value(CP2), Correct),
+                (cp3(), Correct),
                 (value(CP1), Continue),
                 (value(QUESTION), Reply),
                 (value(FRAMING), Reply),

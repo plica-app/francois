@@ -273,7 +273,7 @@ fn texts(value: &Value) -> Vec<String> {
     })
 }
 
-fn at(value: &Value) -> Option<u64> {
+pub(super) fn at(value: &Value) -> Option<u64> {
     value.as_str().and_then(millis)
 }
 
@@ -282,7 +282,7 @@ fn day_or_instant(value: &Value) -> Option<u64> {
     at(value).or_else(|| at(&Value::from(format!("{}T12:00:00Z", value.as_str()?))))
 }
 
-fn cost(value: &Value) -> Option<f64> {
+pub(super) fn cost(value: &Value) -> Option<f64> {
     value.as_f64().filter(|c| c.is_finite() && *c >= 0.0)
 }
 

@@ -1,24 +1,33 @@
-// The order of the bottom bar (FR-10) and what a click on an answer does (FR-11).
+// The order of the bottom bar (FR-10), what a click on an answer does (FR-11) and *Repair*
+// (decide-tab spec FR-13, FR-15).
 
-import type { CohorteTicketDetail } from '../../../contract/cohorte-tickets';
+import type { CohorteRedChecks, CohorteTicketDetail } from '../../../contract/cohorte-tickets';
 import { canSend } from '../../lib/cohorte-answers';
 import { left, newDraft, payload, type RequestDraft } from '../../lib/cohorte-requests';
+import type { ButtonKind } from '../../ui/Button';
 import { WORDS } from './cohorte-actions';
 import { decisionButtons, type DecisionButton } from './cohorte-decisions';
 
 export interface BarDecisions {
   /** Left, quiet. */
   quiet: DecisionButton[];
-  /** Right: the core's first, when there is no answer and it is not *Abandon*. */
-  main: DecisionButton | null;
+  /** Right, in screen order: the core's first, when there is no answer and it is not *Abandon*,
+      last; checkpoint 3's *Correct* just before it (FR-15). */
+  main: DecisionButton[];
 }
 
 export function barDecisions(detail: CohorteTicketDetail, terminalLive: boolean): BarDecisions {
   const buttons = terminalLive ? [] : decisionButtons(detail.decisions, detail.ask ? 'attention' : 'neutral');
   // A request answered from here is an answer too: the terminal stays quiet, on the left.
   const answered = (detail.ask?.answers.length ?? 0) > 0 || detail.ask?.request?.answerable === true;
-  const main = !answered && buttons[0] && buttons[0].decision !== 'abandon' ? buttons[0] : null;
-  return { quiet: buttons.filter((b) => b !== main).map((b) => ({ ...b, variant: 'ghost' })), main };
+  const first = !answered && buttons[0] && buttons[0].decision !== 'abandon' ? buttons[0] : null;
+  const correct = first ? buttons.find((b) => b.decision === 'correct') : undefined;
+  const main: DecisionButton[] = first ? [first] : [];
+  if (correct) main.unshift({ ...correct, variant: 'secondary' });
+  return {
+    quiet: buttons.filter((b) => b !== first && b !== correct).map((b) => ({ ...b, variant: 'ghost' })),
+    main,
+  };
 }
 
 export interface QuestionButton {
@@ -57,6 +66,15 @@ export function questionMessages(draft: RequestDraft | undefined): { sent: boole
   const text = failure?.code === 'COHORTE_REFUSED' ? `${WORDS.refused} ${failure.message}` : failure?.message;
   return { sent: status === 'sent', failure: text ?? null };
 }
+
+/** `confirm`: *Repair* was clicked once for this pull request. `null`: not offered. */
+export function repairBar(red: CohorteRedChecks | undefined, asked: number | null): 'offer' | 'confirm' | null {
+  if (red?.repair !== 'start') return null;
+  return asked === red.pr ? 'confirm' : 'offer';
+}
+
+/** One filled button: *Repair* is it only when nothing else is offered to the right. */
+export const repairVariant = (main: boolean, answers: boolean): ButtonKind => (main || answers ? 'secondary' : 'primary');
 
 /** SEC-1: words are sent only when the user has them in view; else the click leads to the field. */
 export function answerClick(inView: boolean, words: string): { send: true } | { send: false; blank: boolean } {

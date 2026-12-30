@@ -40,12 +40,13 @@ const ask = (kind: CohorteAsk) => ({ kind, questions: [], answers: [] });
 
 describe('decision buttons', () => {
   it('labels each decision, in the core order', () => {
-    const all: CohorteDecision[] = ['answer', 'validate', 'reject', 'ship', 'merge', 'defer', 'reframe', 'abandon', 'takeOver'];
+    const all: CohorteDecision[] = ['answer', 'validate', 'reject', 'ship', 'correct', 'merge', 'defer', 'reframe', 'abandon', 'takeOver'];
     expect(decisionButtons(all, 'attention').map((b) => b.label)).toEqual([
       'Open the terminal',
       'Validate…',
       'Reject…',
       'Ship…',
+      'Correct…',
       'Merge…',
       'Defer…',
       'Reframe…',
@@ -158,9 +159,10 @@ describe('the terminal rules (FR-8)', () => {
     expect(footLine(terminal({ follows: true }), true, false)).toBeNull();
   });
 
-  it('gives an answer 16 rows, a reframe 10, every other decision 6', () => {
+  it('gives an answer 16 rows, a reframe or a correction 10, every other decision 6', () => {
     expect(terminalRows(terminal({ decision: 'answer' }))).toBe(16);
     expect(terminalRows(terminal({ decision: 'reframe' }))).toBe(10);
+    expect(terminalRows(terminal({ decision: 'correct' }))).toBe(10);
     expect(terminalRows(terminal())).toBe(6);
   });
 });

@@ -28,6 +28,7 @@ import { isSendChord } from './cohorte-answer';
 import CohorteBar from './CohorteBar';
 import CohorteQuestionTab from './CohorteQuestionTab';
 import CohorteChangesTab from './CohorteChangesTab';
+import CohorteDecideTab from './CohorteDecideTab';
 import { costText } from './cohorte-flow';
 import CohortePlanTab from './CohortePlanTab';
 import CohorteSteps from './CohorteSteps';
@@ -53,10 +54,13 @@ function Ticket({ detail, now, failed }: { detail: CohorteTicketDetail; now: num
   const choice = useCohorteStore((s) => s.tab);
   const changes = useCohorteChangesStore(hasChangesTab);
   const files = useCohorteChangesStore((s) => s.changes?.files ?? 0);
-  const held = useCohorteStore((s) => holdsQuestion(s, ticketKey(detail)));
-  const tabs = ticketTabs(detail, changes, held);
-  const tab: CohorteTab = choice && tabs.includes(choice.tab) ? choice.tab : nextTabChoice(null, detail).tab;
-  const asking = askTab(detail.ask);
+  const noticed = useCohorteStore((s) => holdsQuestion(s, ticketKey(detail)));
+  const more = useCohorteChangesStore((s) => s.more);
+  // FR-4: the tabs and the content wait for the detailed read; the head, steps and bar do not.
+  const waiting = useCohorteChangesStore((s) => s.held === true);
+  const tabs = ticketTabs(detail, changes, more, noticed);
+  const tab: CohorteTab = choice && tabs.includes(choice.tab) ? choice.tab : nextTabChoice(null, detail, changes, more, noticed).tab;
+  const asking = askTab(detail.ask, more);
   const counted = (id: CohorteTab) => {
     if (id === asking) return { count: 1, countLabel: '1 waiting for you' };
     return id === 'changes' ? { count: files, countLabel: changedCountLabel(files) } : {};
@@ -80,30 +84,39 @@ function Ticket({ detail, now, failed }: { detail: CohorteTicketDetail; now: num
         )}
         <Head detail={detail} />
         <CohorteSteps detail={detail} now={now} />
-        <TabStrip
-          idBase="cohorte"
-          label="Ticket views"
-          selected={tab}
-          onSelect={pickTab}
-          tabs={tabs.map((id) => ({ id, label: TAB_LABELS[id], ...counted(id) }))}
-        />
+        {!waiting && (
+          <TabStrip
+            idBase="cohorte"
+            label="Ticket views"
+            selected={tab}
+            onSelect={pickTab}
+            tabs={tabs.map((id) => ({ id, label: TAB_LABELS[id], ...counted(id) }))}
+          />
+        )}
       </div>
-      {/* Keyed: a selected tab opens at its top. *Changes* has its own tab stops, so its panel is none. */}
-      <div
-        key={tab}
-        className={tab === 'changes' ? 'cohorte-ticket__content cohorte-ticket__content--changes' : 'cohorte-ticket__content'}
-        id="cohorte-panel"
-        role="tabpanel"
-        aria-labelledby={`cohorte-tab-${tab}`}
-        tabIndex={tab === 'changes' ? -1 : 0}
-        onKeyDown={tab === 'question' ? onKeyDown : undefined}
-      >
-        {tab === 'question' && <CohorteQuestionTab detail={detail} now={now} />}
-        {tab === 'plan' && <CohortePlanTab detail={detail} />}
-        {tab === 'changes' && <CohorteChangesTab />}
-        {tab === 'ticket' && <CohorteTicketTab detail={detail} now={now} />}
-      </div>
-      <CohorteBar detail={detail} tab={tab} />
+      {waiting ? (
+        <div className="cohorte-ticket__content">
+          <LoaderPane label="Reading the ticket" />
+        </div>
+      ) : (
+        // Keyed: a selected tab opens at its top. *Changes* has its own tab stops, so its panel is none.
+        <div
+          key={tab}
+          className={tab === 'changes' ? 'cohorte-ticket__content cohorte-ticket__content--changes' : 'cohorte-ticket__content'}
+          id="cohorte-panel"
+          role="tabpanel"
+          aria-labelledby={`cohorte-tab-${tab}`}
+          tabIndex={tab === 'changes' ? -1 : 0}
+          onKeyDown={tab === 'question' ? onKeyDown : undefined}
+        >
+          {tab === 'decide' && <CohorteDecideTab detail={detail} />}
+          {tab === 'question' && <CohorteQuestionTab detail={detail} now={now} />}
+          {tab === 'plan' && <CohortePlanTab detail={detail} />}
+          {tab === 'changes' && <CohorteChangesTab />}
+          {tab === 'ticket' && <CohorteTicketTab detail={detail} now={now} />}
+        </div>
+      )}
+      <CohorteBar detail={detail} tab={waiting ? null : tab} />
     </>
   );
 }
@@ -114,6 +127,7 @@ export default function CohorteDetail() {
   const atList = useCohorteStore((s) => s.atList);
   const reveal = useCohorteStore((s) => s.reveal);
   const refocus = useCohorteStore((s) => s.refocus);
+  const held = useCohorteChangesStore((s) => s.held === true);
   const root = useRef<HTMLElement>(null);
   const back = useRef<HTMLDivElement>(null);
   const running = detail?.flow.some((l) => l.state === 'running') ?? false;
@@ -131,12 +145,12 @@ export default function CohorteDetail() {
   // Only right after a choice, never on a refresh. A choice made on the epic page also hands the
   // focus to the panel.
   useEffect(() => {
-    if (!reveal || !detail) return;
+    if (!reveal || !detail || held) return;
     const content = root.current?.querySelector<HTMLElement>('.cohorte-ticket__content');
     if (content) content.scrollTop = 0;
     if (useCohorteStore.getState().focusPanel) content?.focus({ preventScroll: true });
     consumeReveal();
-  }, [reveal, detail]);
+  }, [reveal, detail, held]);
 
   // After a terminal closes, the focus returns to the bar, else to the tab.
   useEffect(() => {

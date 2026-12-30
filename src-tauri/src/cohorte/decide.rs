@@ -14,6 +14,7 @@ pub enum CohorteDecision {
     Validate,
     Reject,
     Ship,
+    Correct,
     Merge,
     Defer,
     Reframe,
@@ -93,7 +94,7 @@ pub(super) fn decisions(at: &Situation) -> Vec<CohorteDecision> {
             vec![D::Reframe, D::Defer, D::Abandon]
         }
         (Some("cp2"), _) => vec![D::Reframe, D::Abandon],
-        (Some("cp3"), _) => vec![D::Ship, D::Abandon],
+        (Some("cp3"), _) => vec![D::Ship, D::Correct, D::Abandon],
         (Some("pr"), _) => vec![D::Merge],
         (_, Some("validate")) if !at.has_feature => vec![D::Validate, D::Reject],
         _ => Vec::new(),
@@ -120,6 +121,7 @@ pub(super) fn command_of(
         D::Validate => vec!["ticket", "move", ticket, "backlog"],
         D::Reject => vec!["ticket", "move", ticket, "rejected"],
         D::Ship => vec!["checkpoint", feature?, "approve", "--detach"],
+        D::Correct => vec!["checkpoint", feature?, "correct", "--detach"],
         D::Merge => vec!["merge", feature?, "--detach"],
         D::Defer => vec!["checkpoint", feature?, "defer", "--detach"],
         D::Reframe => vec!["checkpoint", feature?, "reframe", "--detach"],

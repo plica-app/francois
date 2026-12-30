@@ -8,6 +8,7 @@ const DECISION_LABELS: Record<CohorteDecision, string> = {
   validate: 'Validate…',
   reject: 'Reject…',
   ship: 'Ship…',
+  correct: 'Correct…',
   merge: 'Merge…',
   defer: 'Defer…',
   reframe: 'Reframe…',
@@ -90,10 +91,10 @@ export function footLine(terminal: CohorteTerminal, typed: boolean | undefined, 
   return terminal.follows ? null : 'What runs here stops if you close this terminal or quit Francois';
 }
 
-/** §8: 6 rows to confirm, 10 for a reframe, which asks for words, 16 to answer. */
+/** §8: 6 rows to confirm, 10 for a reframe or a correction, which ask for words, 16 to answer. */
 export function terminalRows(terminal: CohorteTerminal): number {
   if (terminal.decision === 'answer') return 16;
-  return terminal.decision === 'reframe' ? 10 : 6;
+  return terminal.decision === 'reframe' || terminal.decision === 'correct' ? 10 : 6;
 }
 
 /** Frame 87's row. */

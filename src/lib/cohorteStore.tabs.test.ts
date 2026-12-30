@@ -84,6 +84,97 @@ describe('the selected tab', () => {
   });
 });
 
+describe('the detailed read after the choice (decide-tab spec FR-3, FR-4)', () => {
+  const cp3: CohorteTicketAsk = { kind: 'checkpoint', checkpoint: 3, since: 10, questions: [], answers: [] };
+  const decided = { decide: { since: 10, points: [], items: [], criteria: {}, choices: [] } };
+  const flush = () => vi.advanceTimersByTimeAsync(0);
+  const last = (cmd: string) => calls.filter((c) => c.cmd === cmd).slice(-1)[0];
+  const readTicket = async (ask?: CohorteTicketAsk) => {
+    last('cohorte_ticket').resolve({ ok: true, data: { ...detail('a', ask), branch: 'feat/a' } });
+    await flush();
+  };
+  const readMore = async (data: unknown) => {
+    last('cohorte_ticket_more').resolve({ ok: true, data });
+    await flush();
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    return () => vi.useRealTimers();
+  });
+
+  async function watched() {
+    vi.resetModules();
+    const m = await import('./cohorteStore');
+    m.useCohorteStore.setState({ snapshot: snap(1) });
+    m.chooseTicket(A);
+    const release = m.watchTicket();
+    const state = () => m.useCohorteStore.getState();
+    const moved = async (ask: CohorteTicketAsk) => {
+      m.useCohorteStore.setState({ snapshot: snap(state().snapshot!.projects[0].revision + 1) });
+      await readTicket(ask);
+    };
+    return { ...m, state, release, moved };
+  }
+
+  it('moves to Decide when the read of a new ask brings it', async () => {
+    const { state, moved } = await watched();
+    await readTicket();
+    await readMore({});
+    await moved(cp3);
+    await readMore(decided);
+    expect(state().tab).toMatchObject({ tab: 'decide', picked: false });
+  });
+
+  it('waits past a read that was already running', async () => {
+    const { state, moved } = await watched();
+    await readTicket();
+    await moved(cp3);
+    await readMore({});
+    await readMore(decided);
+    expect(state().tab).toMatchObject({ tab: 'decide', picked: false });
+  });
+
+  it('leaves a picked tab', async () => {
+    const { state, moved, pickTab } = await watched();
+    await readTicket();
+    await readMore({});
+    await moved(cp3);
+    pickTab('ticket');
+    await readMore(decided);
+    expect(state().tab).toMatchObject({ tab: 'ticket', picked: true });
+  });
+
+  it('does not move once the read of the new ask brought nothing', async () => {
+    const { state, moved } = await watched();
+    await readTicket();
+    await readMore({});
+    await moved(cp3);
+    await readMore({});
+    await moved(cp3);
+    await readMore(decided);
+    expect(state().tab).toMatchObject({ tab: 'ticket' });
+  });
+
+  it('does not move after a first read that was not waited for', async () => {
+    const { state } = await watched();
+    await readTicket(cp3);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await readMore(decided);
+    expect(state().tab).toMatchObject({ tab: 'ticket', picked: false });
+  });
+
+  it('chooses afresh when the wait starts on a page read while off screen', async () => {
+    const { state, release, watchTicket } = await watched();
+    release();
+    await readTicket(cp3);
+    watchTicket();
+    await flush();
+    await readMore(decided);
+    expect(state().tab).toMatchObject({ tab: 'decide', picked: false });
+  });
+});
+
 describe('going to the field', () => {
   it('selects the ask tab, asks for the focus and says the words are missing', async () => {
     const { state, pickTab, goToField, writeAnswer, consumeFocusField, ticketKey } = await opened(cp1);
@@ -107,6 +198,16 @@ describe('going to the field', () => {
   it('sends nothing', async () => {
     const { goToField } = await opened(cp1);
     goToField(A, 'plan', true);
+    expect(calls.map((c) => c.cmd)).toEqual(['cohorte_ticket']);
+  });
+
+  it('picks nothing while the tabs still wait, and still asks for the focus', async () => {
+    const { state, goToField, ticketKey } = await opened(cp1);
+    const before = state().tab;
+    goToField(A, null, true);
+    expect(state().tab).toBe(before);
+    expect(state().focusField).toBe(true);
+    expect(state().wordsAsked).toBe(ticketKey(A));
     expect(calls.map((c) => c.cmd)).toEqual(['cohorte_ticket']);
   });
 
