@@ -141,6 +141,9 @@
 - 2026-12-29 · api · Which tracker a project uses is read from `cohorte ticket list` (`provider`), only once the Cohorte view was opened; no sync starts by itself — because each one is a Claude session · amends 2026-12-23 api · sync-the-tickets-with-jira-from-the-cohorte-view
 - 2026-12-29 · ui · A Cohorte ticket opens on the tab that holds its ask; a tab the user picked is never changed by a refresh — because the page must not move under a reader · read-a-ticket-in-tabs-its-steps-on-one-line-and
 - 2026-12-29 · ui · A Cohorte answer is sent only while the field with its words is in view, else the click leads there — because the buttons show in every tab · read-a-ticket-in-tabs-its-steps-on-one-line-and
+- 2026-12-30 · api · All that `cohorte ticket show --detail` publishes is read by one command, `ticketMore`; a tab adds its field to it, never a second run — because it compares a whole tree · read-what-a-ticket-changed-in-a-changes-tab
+- 2026-12-30 · api · A Cohorte ticket's diff is Cohorte's own (`ticket diff`), never worked out by Francois with git — because both screens must show the same changes · read-what-a-ticket-changed-in-a-changes-tab
+- 2026-12-30 · security · In code shown for review, a control or bidirectional character is drawn as `<U+202E>`, not removed — because the reader must see it before shipping · amends 2026-08-04 security · read-what-a-ticket-changed-in-a-changes-tab
 
 ## Superseded
 

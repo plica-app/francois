@@ -1,27 +1,23 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import type { RefObject } from 'react';
 import type { AppError } from '../../../contract/common';
 import type { DiffFileSummary, DiffHunk, DiffLine, DiffSummary, FileDiff } from '../../../contract/diff-view';
 import { useDelayedFlag } from '../../lib/hooks/useDelayedFlag';
+import { DiffLines, type DiffRow } from '../../ui/DiffLines';
 import { Icon } from '../../ui/Icon';
+import { computeIntralineSpans } from '../../ui/intraline';
 import { LoaderPane, Slabs } from '../../ui/Loaders';
 import { DiffTree } from './DiffTree';
-import { computeIntralineSpans, type IntralineSpan } from './intraline';
 import { isReviewed } from './review-state';
 import type { DiffNavigator } from './useDiffNavigator';
 
-// Row tones live in diff.css as `.diff-row--<kind>` (Figma 135:5245: a tint/info
+// Row tones live in src/ui/diff-lines.css as `.diff-row--<kind>` (Figma 135:5245: a tint/info
 // hunk band, tint/success + success-text adds, tint/danger + danger-text dels).
-const SIGN: Record<string, string> = { add: '+', del: '-', ctx: ' ' };
+const SIGN = { add: '+', del: '-', ctx: ' ' } as const;
 
-// Diff rows are single-line (white-space: pre, no wrap), so each is a fixed height:
-// the design's Mono Code line, 12.5px on 22px (Figma 135:5249). That lets us window
-// the body — mount only the rows in view — so a 5k-line diff stays as snappy to
-// scroll/switch as a 50-line one.
+// The design's Mono Code line, 12.5px on 22px (Figma 135:5249).
 // diff-navigator FR-24: this must stay exactly correct with intraline spans present.
 const ROW_H = 22;
-const OVERSCAN = 12; // rows rendered beyond each edge, to hide scroll blanking
-const WINDOW_INITIAL = 80; // rows to render on first paint, before the scroll box is measured
 const BODY_INSET = 10; // the design's top/bottom inset (the hunk band sits at y=10)
 
 export interface DiffListBodyProps {
@@ -149,14 +145,6 @@ function EmptyState({ text, error }: { text: string; error?: boolean }) {
   return <div className={error ? 'diff-empty-state diff-empty-state--error' : 'diff-empty-state'}>{text}</div>;
 }
 
-interface FlatRow {
-  kind: string;
-  oldNo: string;
-  newNo: string;
-  text: string;
-  spans: IntralineSpan[];
-}
-
 function DiffBody({
   loading,
   error,
@@ -171,19 +159,20 @@ function DiffBody({
   // Flatten hunks (header + lines) into one fixed-height row list so the body can be
   // windowed. Cheap for small diffs, essential for huge ones. Intraline spans
   // (diff-navigator FR-20..24) are computed per hunk, in the view layer only.
-  const rows = useMemo<FlatRow[]>(() => {
+  const rows = useMemo<DiffRow[]>(() => {
     if (!diff || diff.binary) return [];
-    const out: FlatRow[] = [];
+    const out: DiffRow[] = [];
     for (const hunk of diff.hunks as DiffHunk[]) {
-      out.push({ kind: 'hunk', oldNo: '', newNo: '', text: hunk.header, spans: [] });
+      out.push({ kind: 'hunk', nos: [], sign: '', text: hunk.header, spans: [] });
       const spansByIndex = computeIntralineSpans(hunk.lines);
       (hunk.lines as DiffLine[]).forEach((line, idx) => {
+        const kind = line.kind === 'add' || line.kind === 'del' ? line.kind : 'ctx';
         out.push({
-          kind: line.kind,
+          kind,
           // Two gutters (Figma 135:5249): old number, then new — an add has no
           // old line and a delete no new one.
-          oldNo: line.kind === 'add' ? '' : String(line.oldNo ?? ''),
-          newNo: line.kind === 'del' ? '' : String(line.newNo ?? ''),
+          nos: [kind === 'add' ? '' : String(line.oldNo ?? ''), kind === 'del' ? '' : String(line.newNo ?? '')],
+          sign: SIGN[kind],
           text: line.text,
           spans: spansByIndex.get(idx) ?? [],
         });
@@ -192,36 +181,12 @@ function DiffBody({
     return out;
   }, [diff]);
 
-  const [win, setWin] = useState({ start: 0, end: WINDOW_INITIAL });
-
   // Nothing under 300ms — a loader that flashes is worse than a beat of silence.
   const showLoadingSlabs = useDelayedFlag(loading && !diff, 300);
 
-  // Recompute the visible window on scroll / resize.
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (!el || rows.length === 0) return;
-    const recompute = () => {
-      const start = Math.max(0, Math.floor(el.scrollTop / ROW_H) - OVERSCAN);
-      const visible = Math.ceil(el.clientHeight / ROW_H) + OVERSCAN * 2;
-      const end = Math.min(rows.length, start + visible);
-      // bail out when unchanged — otherwise every scroll tick re-renders the body
-      setWin((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
-    };
-    recompute();
-    el.addEventListener('scroll', recompute, { passive: true });
-    const ro = new ResizeObserver(recompute);
-    ro.observe(el);
-    return () => {
-      el.removeEventListener('scroll', recompute);
-      ro.disconnect();
-    };
-  }, [rows.length, scrollRef]);
-
-  // Switching files: jump back to the top and reset the window for the new content.
+  // Switching files: back to the top, also while the new diff is not drawn yet.
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
-    setWin({ start: 0, end: WINDOW_INITIAL });
   }, [diff, scrollRef]);
 
   if (error) return <Placeholder text={error.message} error />;
@@ -230,54 +195,7 @@ function DiffBody({
   if (diff.binary) return <Placeholder text="Binary file" />;
   if (rows.length === 0) return <Placeholder text="No content changes" />;
 
-  const start = Math.min(win.start, rows.length);
-  const end = Math.min(win.end, rows.length);
-  // The spacers reserve the off-screen rows so the scrollbar length stays correct
-  // — a runtime value, hence inline.
-  return (
-    <div
-      className="diff-rows"
-      style={{ paddingTop: BODY_INSET + start * ROW_H, paddingBottom: BODY_INSET + (rows.length - end) * ROW_H }}
-    >
-      {rows.slice(start, end).map((r, i) => (
-        <Row key={start + i} row={r} />
-      ))}
-    </div>
-  );
-}
-
-function Row({ row }: { row: FlatRow }) {
-  if (row.kind === 'hunk') {
-    return (
-      <div className="diff-row diff-row--hunk">
-        <span className="diff-row__text">{row.text}</span>
-      </div>
-    );
-  }
-  const kind = row.kind in SIGN ? row.kind : 'ctx';
-  return (
-    <div className={`diff-row diff-row--${kind}`}>
-      <span className="diff-row__no">{row.oldNo}</span>
-      <span className="diff-row__no">{row.newNo}</span>
-      <span className="diff-row__sign">{SIGN[kind]}</span>
-      <span className="diff-row__text">{row.spans.length > 0 ? <IntralineText text={row.text} spans={row.spans} /> : row.text}</span>
-    </div>
-  );
-}
-
-// diff-navigator FR-24: background-colour and colour only — no padding, border,
-// margin, font-size or font-family change, so ROW_H stays exact. The row's kind
-// modifier picks the tone (diff.css `.diff-row--add .diff-row__em`).
-function IntralineText({ text, spans }: { text: string; spans: IntralineSpan[] }) {
-  return (
-    <>
-      {spans.map((span, i) => (
-        <span key={i} className={span.emphasis ? 'diff-row__em' : undefined}>
-          {text.slice(span.start, span.end)}
-        </span>
-      ))}
-    </>
-  );
+  return <DiffLines rows={rows} rowHeight={ROW_H} inset={BODY_INSET} scrollRef={scrollRef} resetKey={diff} />;
 }
 
 function Placeholder({ text, error, loading }: { text?: string; error?: boolean; loading?: boolean }) {

@@ -400,66 +400,7 @@
   color: var(--state-danger-text);
 }
 
-/* ── rows (135:5245) — windowed; paddingTop/Bottom are computed inline. Every
-   row is exactly 22px (ROW_H in DiffListBody.tsx): nothing here may change it. */
-.diff-rows {
-  font: var(--type-mono-code);
-  min-width: 100%;
-  width: max-content;
-}
-.diff-row {
-  display: flex;
-  align-items: center;
-  height: 22px;
-}
-.diff-row__no {
-  width: 40px;
-  flex-shrink: 0;
-  text-align: right;
-  font: var(--type-mono);
-  color: var(--text-line-number);
-  user-select: none;
-}
-.diff-row__sign {
-  width: 16px;
-  margin-left: var(--space-16);
-  flex-shrink: 0;
-  user-select: none;
-}
-.diff-row__text {
-  white-space: pre;
-  padding-right: var(--space-20);
-}
-.diff-row--hunk {
-  background: var(--tint-info);
-  color: var(--state-info);
-}
-.diff-row--hunk .diff-row__text {
-  padding-left: var(--space-20);
-}
-.diff-row--ctx {
-  color: var(--diff-context-text);
-}
-.diff-row--ctx .diff-row__sign {
-  color: var(--text-faint);
-}
-.diff-row--add {
-  background: var(--diff-add-bg);
-  color: var(--diff-add-text);
-}
-.diff-row--del {
-  background: var(--diff-remove-bg);
-  color: var(--diff-remove-text);
-}
-/* diff-navigator FR-24: colour + background only — never a box-model change */
-.diff-row--add .diff-row__em {
-  background: color-mix(in srgb, var(--state-success) 22%, transparent);
-  color: var(--state-success-text);
-}
-.diff-row--del .diff-row__em {
-  background: color-mix(in srgb, var(--state-danger) 22%, transparent);
-  color: var(--state-danger-text);
-}
+/* The rows themselves live in src/ui/diff-lines.css (DiffLines). */
 
 .diff-placeholder {
   padding: var(--space-16) var(--space-20);

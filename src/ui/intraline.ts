@@ -1,8 +1,8 @@
 // diff-navigator FR-20..FR-24: pure, dependency-free word-level intraline diffing.
 // Runs entirely in the view layer against the existing DiffHunk/DiffLine payload —
-// nothing here crosses IPC (spec §5).
+// nothing here crosses IPC (spec §5). Shared by the session's DIFF tab and a ticket's changes.
 
-import type { DiffLine } from '../../../contract/diff-view';
+import type { DiffLine } from '../../contract/diff-view';
 
 /** Char-offset span into a DiffLine.text. emphasis: false spans render plain. */
 export interface IntralineSpan {

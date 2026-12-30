@@ -21,11 +21,13 @@
 //!  * offer    — the folders of this computer to offer for a project.
 //!  * sync     — which projects have a tracker, and the queue that reads it again.
 //!  * synced   — when each was last synced, the one file of this domain.
+//!  * changes  — what a ticket changed: the files, and the diff of one.
 //!  * commands — the Tauri surface and the app wiring.
 
 mod act;
 mod answer;
 mod ask;
+mod changes;
 mod command;
 mod commands;
 mod decide;
@@ -51,6 +53,7 @@ mod testutil;
 mod title;
 
 pub use answer::CohorteAnswer;
+pub use changes::{CohorteFileDiff, CohorteTicketMore};
 pub use commands::*;
 pub use decide::{CohorteDecision, CohorteTerminal};
 pub use detail::*;

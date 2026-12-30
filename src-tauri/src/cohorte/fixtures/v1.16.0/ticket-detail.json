@@ -1,0 +1,114 @@
+{
+  "schema": "cohorte.ticket-detail/1",
+  "ticket": {
+    "id": "read-what-a-ticket-changed-in-a-changes-tab",
+    "title": "Read what a ticket changed in a Changes tab",
+    "type": "feature",
+    "status": "building",
+    "key": "FRAN-199"
+  },
+  "feature": {
+    "id": "read-what-a-ticket-changed-in-a-changes-tab",
+    "worktree": "/w/francois-read-what-a-ticket-changed-in-a-changes-tab",
+    "branch": "feat/read-what-a-ticket-changed-in-a-changes-tab",
+    "phase": "autopilot"
+  },
+  "detail": {
+    "stages": [
+      {
+        "stage": "sync",
+        "status": "done",
+        "costUsd": 0,
+        "verdict": null,
+        "note": "merged origin/main",
+        "startedAt": "2026-12-30T09:51:11.352Z",
+        "endedAt": "2026-12-30T09:51:11.352Z"
+      },
+      {
+        "stage": "build",
+        "status": "running",
+        "costUsd": null,
+        "verdict": null,
+        "note": "",
+        "startedAt": "2026-12-30T09:51:11.403Z",
+        "endedAt": null
+      }
+    ],
+    "findings": [],
+    "deferred": [],
+    "says": "",
+    "pr": null,
+    "red": null,
+    "decide": null,
+    "changes": {
+      "base": "b439631cbcd7ac613a21c9a8da3d7d9ee64ce667",
+      "groups": [
+        {
+          "name": "contract",
+          "files": [
+            {
+              "path": "contract/cohorte-tickets.ts",
+              "status": "M",
+              "plus": 69,
+              "minus": 0,
+              "binary": false,
+              "untracked": false
+            }
+          ],
+          "plus": 69,
+          "minus": 0
+        },
+        {
+          "name": "core",
+          "files": [
+            {
+              "path": "src-tauri/src/cohorte/fixtures/v1.16.0/ticket-diff.json",
+              "status": "A",
+              "plus": 194,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            },
+            {
+              "path": "src-tauri/src/cohorte/fixtures/v1.16.0/ticket-diff.schema.json",
+              "status": "A",
+              "plus": 64,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            }
+          ],
+          "plus": 258,
+          "minus": 0
+        },
+        {
+          "name": "project root",
+          "files": [
+            {
+              "path": "CONVENTIONS.md",
+              "status": "M",
+              "plus": 1,
+              "minus": 0,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "PRODUCT.md",
+              "status": "M",
+              "plus": 2,
+              "minus": 0,
+              "binary": false,
+              "untracked": false
+            }
+          ],
+          "plus": 3,
+          "minus": 0
+        }
+      ],
+      "files": 5,
+      "more": 0,
+      "error": ""
+    },
+    "questions": []
+  }
+}

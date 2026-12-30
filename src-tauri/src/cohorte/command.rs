@@ -87,9 +87,40 @@ pub(super) fn words_command(key: &GroupKey, args: &[String]) -> Option<CommandBu
     )
 }
 
-/// [`words_command`], given the resolved `cohorte` and `node` of this host. Inside WSL neither is
-/// used: `--exec` and `"$@"` hand the argv over with no shell reading it.
+/// [`words_command`], given the resolved `cohorte` and `node` of this host.
 pub(super) fn words_command_from(
+    key: &GroupKey,
+    args: &[String],
+    program: &Path,
+    node: Option<PathBuf>,
+) -> Option<CommandBuilder> {
+    unread_by_a_shell(Kind::Action, key, args, program, node)
+}
+
+/// A read that carries a path of the repository. `None`: this install cannot receive it unchanged.
+pub(super) fn path_command(key: &GroupKey, args: &[String]) -> Option<CommandBuilder> {
+    path_command_from(
+        key,
+        args,
+        &program(),
+        crate::process_util::resolve_program("node"),
+    )
+}
+
+/// [`path_command`], given the resolved `cohorte` and `node` of this host.
+pub(super) fn path_command_from(
+    key: &GroupKey,
+    args: &[String],
+    program: &Path,
+    node: Option<PathBuf>,
+) -> Option<CommandBuilder> {
+    unread_by_a_shell(Kind::Read, key, args, program, node)
+}
+
+/// A run whose arguments no shell reads. Inside WSL neither `program` nor `node` is used: `--exec`
+/// and `"$@"` hand the argv over as it is.
+fn unread_by_a_shell(
+    kind: Kind,
     key: &GroupKey,
     args: &[String],
     program: &Path,
@@ -103,7 +134,7 @@ pub(super) fn words_command_from(
             (start, None) => spawn(start),
         }
     };
-    Some(command_with(Kind::Action, key, args, native))
+    Some(command_with(kind, key, args, native))
 }
 
 /// FR-5: what to start, and the script to hand it, so that no `cmd.exe` reads the arguments. An

@@ -150,6 +150,9 @@ import type {
   CohorteSyncResponse,
   CohorteTicketRequest,
   CohorteTicketResponse,
+  CohorteTicketMoreResponse,
+  CohorteFileDiffRequest,
+  CohorteFileDiffResponse,
   CohorteTicketsResponse,
 } from '../../contract/cohorte-tickets';
 // pi-turn-controls §5: session_submit / session_clear_queue payload types.
@@ -889,6 +892,10 @@ export const projectPickCohorteFolder = () => ipc<ProjectPickCohorteFolderRespon
 
 /** francois:cohorte:ticket — reads one ticket now. */
 export const cohorteTicket = (req: CohorteTicketRequest) => ipc<CohorteTicketResponse>('cohorte_ticket', req);
+/** francois:cohorte:ticketMore — what `ticket show --detail` adds; a short process of its own. */
+export const cohorteTicketMore = (req: CohorteTicketRequest) => ipc<CohorteTicketMoreResponse>('cohorte_ticket_more', req);
+/** francois:cohorte:fileDiff — the diff of one changed file. */
+export const cohorteFileDiff = (req: CohorteFileDiffRequest) => ipc<CohorteFileDiffResponse>('cohorte_file_diff', req);
 /** francois:cohorte:act — runs one action on a ticket; answers once Cohorte has. */
 export const cohorteAct = (req: CohorteActRequest) => ipc<CohorteActResponse>('cohorte_act', req);
 /** francois:cohorte:epic — reads one epic and its run now. */

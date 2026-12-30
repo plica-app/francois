@@ -4,7 +4,9 @@
 
 import { useEffect, useRef } from 'react';
 import type { CohorteTicketDetail } from '../../../contract/cohorte-tickets';
+import { changedCountLabel } from '../../lib/cohorte-changes';
 import { askTab, nextTabChoice, TAB_LABELS, ticketTabs, type CohorteTab } from '../../lib/cohorte-tabs';
+import { hasChangesTab, useCohorteChangesStore } from '../../lib/cohorteChangesStore';
 import { backToTickets, consumeRefocus, consumeReveal, pickTab, retryTicket, useCohorteStore, watchTicket } from '../../lib/cohorteStore';
 import { useElapsedClock } from '../../lib/hooks/useElapsedClock';
 import { Button } from '../../ui/Button';
@@ -12,6 +14,7 @@ import { LoaderPane } from '../../ui/Loaders';
 import { TabStrip } from '../../ui/TabStrip';
 import { Tag } from '../../ui/Tag';
 import CohorteBar from './CohorteBar';
+import CohorteChangesTab from './CohorteChangesTab';
 import { costText } from './cohorte-flow';
 import CohortePlanTab from './CohortePlanTab';
 import CohorteSteps from './CohorteSteps';
@@ -35,9 +38,15 @@ function Head({ detail }: { detail: CohorteTicketDetail }) {
 
 function Ticket({ detail, now, failed }: { detail: CohorteTicketDetail; now: number; failed: boolean }) {
   const choice = useCohorteStore((s) => s.tab);
-  const tabs = ticketTabs(detail);
+  const changes = useCohorteChangesStore(hasChangesTab);
+  const files = useCohorteChangesStore((s) => s.changes?.files ?? 0);
+  const tabs = ticketTabs(detail, changes);
   const tab: CohorteTab = choice && tabs.includes(choice.tab) ? choice.tab : nextTabChoice(null, detail).tab;
   const asking = askTab(detail.ask);
+  const counted = (id: CohorteTab) => {
+    if (id === asking) return { count: 1, countLabel: '1 waiting for you' };
+    return id === 'changes' ? { count: files, countLabel: changedCountLabel(files) } : {};
+  };
 
   return (
     <>
@@ -54,16 +63,21 @@ function Ticket({ detail, now, failed }: { detail: CohorteTicketDetail; now: num
           label="Ticket views"
           selected={tab}
           onSelect={pickTab}
-          tabs={tabs.map((id) => ({
-            id,
-            label: TAB_LABELS[id],
-            ...(id === asking ? { count: 1, countLabel: '1 waiting for you' } : {}),
-          }))}
+          tabs={tabs.map((id) => ({ id, label: TAB_LABELS[id], ...counted(id) }))}
         />
       </div>
-      {/* Keyed: a selected tab opens at its top. */}
-      <div key={tab} className="cohorte-ticket__content" id="cohorte-panel" role="tabpanel" aria-labelledby={`cohorte-tab-${tab}`} tabIndex={0}>
-        {tab === 'plan' ? <CohortePlanTab detail={detail} /> : <CohorteTicketTab detail={detail} now={now} />}
+      {/* Keyed: a selected tab opens at its top. *Changes* has its own tab stops, so its panel is none. */}
+      <div
+        key={tab}
+        className={tab === 'changes' ? 'cohorte-ticket__content cohorte-ticket__content--changes' : 'cohorte-ticket__content'}
+        id="cohorte-panel"
+        role="tabpanel"
+        aria-labelledby={`cohorte-tab-${tab}`}
+        tabIndex={tab === 'changes' ? -1 : 0}
+      >
+        {tab === 'plan' && <CohortePlanTab detail={detail} />}
+        {tab === 'changes' && <CohorteChangesTab />}
+        {tab === 'ticket' && <CohorteTicketTab detail={detail} now={now} />}
       </div>
       <CohorteBar detail={detail} tab={tab} />
     </>

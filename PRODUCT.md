@@ -84,6 +84,8 @@ There are no accounts, roles or permissions inside Francois: it is a single-pers
 - Read the plan of a ticket that waits for your approval, and any ticket's need and acceptance criteria.
 - Read a Cohorte ticket in tabs, its plan and the ticket itself; the tab that holds what it asks opens first.
 - Read a Cohorte ticket's notes, laid out, and the feedback you gave on it.
+- Read the files a Cohorte ticket changed, by part of the project, with the lines added and removed in each.
+- Read the diff of each of those files beside the list, and go from one to the next with the arrow keys.
 - Keep the buttons of a Cohorte ticket in view at the bottom of its page, whatever you are reading.
 - Say, per project, which Claude folder holds its Cohorte tickets when it is not the one of the project's account; the setting says which folder it wants, with an example.
 - Pick, in one click, the Claude folder of this computer where Francois found the project's Cohorte tickets.
