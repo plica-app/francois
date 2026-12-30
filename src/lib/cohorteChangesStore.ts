@@ -6,7 +6,7 @@
 
 import { create } from 'zustand';
 import type { CohorteChanges, CohorteFileDiff, CohorteTicketDetail, CohorteTicketMore, CohorteTicketRequest } from '../../contract/cohorte-tickets';
-import { cohorteFileDiff, cohorteTicketMore } from './api';
+import { cohorteFileDiff, cohorteTicketMore } from './cohorte-api';
 import { isTaken, listedFiles, own } from './cohorte-changes';
 import { DECIDE_WAIT_MS, waitsForDecision, type DecideRead } from './cohorte-tabs';
 
@@ -25,7 +25,7 @@ interface CohorteChangesState {
   /** The paths read since the last list; the others are read again when shown. */
   fresh: Record<string, true>;
   diffFailed: Record<string, true>;
-  /** `decide` and `red` of the last read; `null`: none read yet. A failed read keeps them. */
+  /** `decide`, `red` and `activity` of the last read; `null`: none read yet. A failed read keeps them. */
   more: DecideRead;
   /** A read of the list is running or queued. */
   reading: boolean;
@@ -93,7 +93,7 @@ async function pumpList(): Promise<void> {
   void pumpList();
 }
 
-function applyList({ changes: listedChanges, decide, red }: CohorteTicketMore): void {
+function applyList({ changes: listedChanges, decide, red, activity }: CohorteTicketMore): void {
   const changes = listedChanges ?? null;
   const paths = changes ? listedFiles(changes).map((f) => f.path) : [];
   const listed = (path: string | null) => path !== null && paths.includes(path);
@@ -110,7 +110,7 @@ function applyList({ changes: listedChanges, decide, red }: CohorteTicketMore): 
     diffs: kept !== null && own(diffs, kept) ? { [kept]: diffs[kept] } : {},
     fresh: {},
     diffFailed: {},
-    more: { decide, red },
+    more: { decide, red, activity },
     reading: listWanted,
     held: false,
   });

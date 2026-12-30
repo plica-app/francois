@@ -4,7 +4,7 @@
 
 import type { CohorteLeadQuestion, CohorteProjectState, CohorteSnapshot, CohorteTalk, CohorteTalkState } from '../../contract/cohorte-tickets';
 import type { ProjectId } from '../../contract/common';
-import { cohorteDropTalk, cohorteReplyTalk, cohorteStartTalk } from './api';
+import { cohorteDropTalk, cohorteReplyTalk, cohorteStartTalk } from './cohorte-api';
 import { canSend, SETTLE_MS } from './cohorte-answers';
 import { chooseTalk, chooseTicket, chooseUnderForm, openNewTicket, useCohorteStore } from './cohorteStore';
 import { useStore } from './store';

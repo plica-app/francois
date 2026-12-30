@@ -118,19 +118,26 @@ sys.stdin.read()
 #[cfg(unix)]
 #[test]
 fn fake_server_failures_are_bounded_and_sanitized() {
-    for (source, reason) in [
-        ("import time; time.sleep(5)", "timeout"),
-        ("import sys; print('secret invalid protocol',flush=True)", "protocol"),
-        ("print('x' * (2*1024*1024+1),flush=True)", "limit"),
-        ("import sys,json; sys.stdin.readline(); print(json.dumps({'id':1,'error':{'code':-32601,'message':'secret'}}),flush=True)", "unsupported-cli"),
-        ("import sys; sys.exit(3)", "runtime"),
+    // Only the timeout case is about the deadline. The others get one a loaded
+    // machine cannot reach while it is still starting the fake server.
+    let patient = Duration::from_secs(60);
+    // Resolved once per process by a login shell: keep that out of the timings, and
+    // out of the short deadline, which must expire on the server and not before it.
+    crate::process_util::login_shell_path_env();
+    for (source, reason, deadline) in [
+        ("import time; time.sleep(600)", "timeout", Duration::from_millis(100)),
+        ("import sys; print('secret invalid protocol',flush=True)", "protocol", patient),
+        ("print('x' * (2*1024*1024+1),flush=True)", "limit", patient),
+        ("import sys,json; sys.stdin.readline(); print(json.dumps({'id':1,'error':{'code':-32601,'message':'secret'}}),flush=True)", "unsupported-cli", patient),
+        ("import sys; sys.exit(3)", "runtime", patient),
     ] {
         let (dir, executable) = fake(source);
-        let start=Instant::now();
-        let error = probe(&executable, dir.path(), if reason == "timeout" { Duration::from_millis(100) } else { Duration::from_secs(2) }).unwrap_err();
-        assert_eq!(error.detail.unwrap()["reason"],reason);
+        let start = Instant::now();
+        let error = probe(&executable, dir.path(), deadline).unwrap_err();
+        assert_eq!(error.detail.unwrap()["reason"], reason);
         assert!(!error.message.contains("secret"));
-        assert!(start.elapsed() < Duration::from_secs(3));
+        // Neither the silent server's sleep nor the patient deadline was waited out.
+        assert!(start.elapsed() < patient / 2, "{reason}");
     }
 }
 

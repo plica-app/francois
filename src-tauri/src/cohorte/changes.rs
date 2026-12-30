@@ -1,6 +1,7 @@
 //! What a ticket changed (FRAN-199): `ticket show --detail` and `ticket diff` read into the
 //! contract's shapes. Paths and lines come from a repository (SEC-1).
 
+use super::activity::{self, CohorteActivity};
 use super::command::{self, Kind};
 use super::decide_detail::{self, CohorteDecide, CohorteRedChecks};
 use super::lane::sanitize;
@@ -67,6 +68,8 @@ pub struct CohorteTicketMore {
     pub decide: Option<CohorteDecide>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub red: Option<CohorteRedChecks>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub activity: Option<CohorteActivity>,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -227,6 +230,7 @@ fn more_of(answer: &Value) -> CohorteTicketMore {
         changes: changes(&answer["detail"]["changes"]),
         decide: decide_detail::decide(answer),
         red: decide_detail::red(answer),
+        activity: activity::activity(answer),
     }
 }
 

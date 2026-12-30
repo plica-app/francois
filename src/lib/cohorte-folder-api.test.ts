@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { cohorteFolders, projectPickCohorteFolder } from './api';
+import { projectPickCohorteFolder } from './api';
+import { cohorteFolders } from './cohorte-api';
 
 const invoke = vi.hoisted(() => vi.fn(async (cmd: string) => ({ ok: true, data: cmd === 'cohorte_folders' ? { folders: [] } : null })));
 
