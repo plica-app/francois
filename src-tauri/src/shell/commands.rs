@@ -66,6 +66,13 @@ fn spawn_shell_child(pair: PtyPair, program: &Program) -> Result<SpawnedShell, A
             None => cmd.env_remove(k),
         }
     }
+    // PLIC-31: a shell in a mission worktree gets the session's git environment, so a
+    // git-aware prompt's `git status` runs none of the repository's programs (fsmonitor, filters).
+    for (k, v) in crate::session::remote_origin::worktrees::git_env_for(
+        program.spawn_cwd.as_deref().unwrap_or(""),
+    ) {
+        cmd.env(k, v);
+    }
 
     let child = pair
         .slave

@@ -362,38 +362,8 @@
 }
 /* -- consent dialog (extension-install FR-16..FR-18) ------------------------ */
 
-.ext-consent__stale {
-  margin-bottom: var(--space-10);
-  font-size: var(--font-size-10-5);
-  color: var(--warn);
-}
-.ext-consent__commands {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-  padding: var(--space-10);
-  border-radius: var(--radius-card);
-  background: var(--bg-deep);
-  box-shadow: inset 0 0 0 1px var(--border-2);
-}
-.ext-consent__command {
-  font-family: var(--font-mono);
-  font-size: var(--font-size-11-5);
-  color: var(--text-bright);
-  white-space: pre;
-  overflow-x: auto;
-}
 .ext-consent__path {
-  margin-top: var(--space-10);
-  font-family: var(--font-mono);
-  font-size: var(--font-size-10);
-  color: var(--text-faint);
-  overflow-wrap: anywhere;
-}
-.ext-consent__error {
-  margin-top: var(--space-10);
-  font-size: var(--font-size-10-5);
-  color: var(--error);
+  color: var(--text-muted);
 }
 
 /* -- Extensions modal (FR-56/FR-57, extension-install FR-15..FR-20) -------- */

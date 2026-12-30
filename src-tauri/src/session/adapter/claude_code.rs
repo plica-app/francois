@@ -164,6 +164,9 @@ pub fn run_compact(
     hameau_declarations: &crate::session::child_env::SessionEnvVars,
     caller_env: &[(String, String)],
     limit: u64,
+    // `Some` ⇔ a session of remote origin: its pinned claude (PLIC-31 M3), and its environment
+    // finished by `remote_origin::env::apply` (MI-11 N1).
+    program_override: Option<&str>,
 ) -> Option<u64> {
     let args = turn_args(
         model_id,
@@ -176,16 +179,29 @@ pub fn run_compact(
         response_mode,
     );
     let (program, argv) = claude_invocation(runtime, cwd, args, worktree_distro);
-    let mut cmd = crate::process_util::spawn(program)
-        .args(argv)
-        .envs(compact_env(
-            account_config_dir,
-            advisor,
-            runtime,
-            session_env,
-            hameau_declarations,
-            caller_env,
-            crate::session::child_env::hameau_detected(),
+    // PLIC-31 (M3): a remote-origin `/compact` runs the pinned absolute program.
+    let program = program_override.map(String::from).unwrap_or(program);
+    let remote = program_override.is_some();
+    // PLIC-31 V5-8: a remote session's claude inherits a fixed list of variables only.
+    let cmd = crate::session::remote_origin::env::inherit(
+        remote,
+        crate::process_util::spawn(program).args(argv),
+    );
+    let mut cmd = cmd
+        // MI-11 M-d: and the filters of the remote session's worktree.
+        .envs(crate::session::remote_origin::env::for_worktree_if(
+            remote,
+            cwd,
+            compact_env(
+                account_config_dir,
+                advisor,
+                runtime,
+                session_env,
+                hameau_declarations,
+                caller_env,
+                crate::session::child_env::hameau_detected(),
+                program_override.is_some(),
+            ),
         ))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped());
@@ -213,7 +229,9 @@ pub fn run_compact(
 /// `/compact`'s spawn environment: the same as a turn's — account home, then
 /// the session's own variables and the Hameau marker (session-env FR-8), then
 /// the caller identity (cli-companion FR-10, `caller_env` as built by
-/// `caller_identity`), then the advisor switch. Pure; unit-tested.
+/// `caller_identity`), then the advisor switch. `remote` (a session of remote origin, PLIC-31
+/// MI-11 N1): finished by `remote_origin::env::apply` last. Pure; unit-tested.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn compact_env(
     account_config_dir: Option<&str>,
     advisor: Option<&str>,
@@ -222,6 +240,7 @@ pub(super) fn compact_env(
     hameau_declarations: &crate::session::child_env::SessionEnvVars,
     caller_env: &[(String, String)],
     hameau_detected: bool,
+    remote: bool,
 ) -> Vec<(String, String)> {
     let env = crate::session::child_env::with_session_env(
         account_env(account_config_dir, runtime, &[]),
@@ -231,7 +250,7 @@ pub(super) fn compact_env(
         runtime,
     );
     let env = crate::caller_identity::with_caller_vars(env, caller_env.to_vec(), runtime);
-    advisor_env(env, advisor, runtime)
+    crate::session::remote_origin::env::apply_if(remote, advisor_env(env, advisor, runtime))
 }
 
 /// The context figure of a `/compact` run's stdout, by the turn's own rules
@@ -432,8 +451,12 @@ pub(super) fn turn_command(
     program: String,
     argv: Vec<String>,
 ) -> crate::process_util::CommandBuilder {
-    let command = crate::process_util::spawn(program)
-        .args(argv)
+    // PLIC-31 V5-8: a remote session's claude inherits a fixed list of variables only.
+    let command = crate::session::remote_origin::env::inherit(
+        ctx.execution.remote_env,
+        crate::process_util::spawn(program).args(argv),
+    );
+    let command = command
         .envs(advisor_env(
             ctx.execution.environment.clone(),
             ctx.advisor_model.as_deref(),
@@ -448,6 +471,57 @@ pub(super) fn turn_command(
     }
 }
 
+/// A native turn's claude argv (program excluded) from its snapshot: the effective mode, the
+/// `auto` settings pair, then `turn_args`. Pure; what `begin_native_turn` spawns.
+pub(crate) fn native_turn_args(ctx: &TurnContext) -> Vec<String> {
+    native_args(&NativeArgs {
+        permission_mode: &ctx.permission_mode,
+        allow_git: ctx.allow_git,
+        runtime: &ctx.runtime,
+        extra_args: &ctx.extra_args,
+        orchestrator: ctx.orchestrator,
+        model_id: &ctx.model_id,
+        resume: ctx.resume.as_deref(),
+        effort: ctx.effort.as_deref(),
+        advisor: ctx.advisor_model.as_deref(),
+        system_prompt: ctx.system_prompt.as_deref(),
+        response_mode: ctx.response_mode,
+    })
+}
+
+/// What [`native_turn_args`] reads off a turn's snapshot, as plain values.
+pub(crate) struct NativeArgs<'a> {
+    pub permission_mode: &'a str,
+    pub allow_git: bool,
+    pub runtime: &'a str,
+    pub extra_args: &'a [String],
+    pub orchestrator: bool,
+    pub model_id: &'a str,
+    pub resume: Option<&'a str>,
+    pub effort: Option<&'a str>,
+    pub advisor: Option<&'a str>,
+    pub system_prompt: Option<&'a str>,
+    pub response_mode: crate::session::ResponseMode,
+}
+
+/// The claude argv for these values — the one builder, so a remote launch's plan predicts its
+/// first turn with the very code that spawns it (PLIC-31 M3). Pure.
+pub(crate) fn native_args(a: &NativeArgs<'_>) -> Vec<String> {
+    let mode = claude_auto::effective_mode(a.permission_mode, a.allow_git, a.runtime, a.extra_args);
+    let mut extra_args = claude_auto::settings_args(mode, a.allow_git, a.orchestrator);
+    extra_args.extend(a.extra_args.iter().cloned());
+    turn_args(
+        a.model_id,
+        a.resume,
+        a.effort,
+        a.advisor,
+        mode,
+        a.system_prompt,
+        &extra_args,
+        a.response_mode,
+    )
+}
+
 /// The whole native turn start behind `ClaudeCodeAdapter::begin_turn`.
 /// `launch` sees the resolved `(program, argv)` and returns what is actually
 /// executed — identity in production; a test swaps only the executable.
@@ -456,26 +530,19 @@ pub(super) fn begin_native_turn(
     sink: Arc<dyn RuntimeEventSink>,
     launch: impl FnOnce(String, Vec<String>) -> (String, Vec<String>),
 ) -> Result<Arc<dyn TurnControl>, AppError> {
-    let mode = claude_auto::effective_mode(
-        &ctx.permission_mode,
-        ctx.allow_git,
-        &ctx.runtime,
-        &ctx.extra_args,
-    );
-    let mut extra_args = claude_auto::settings_args(mode, ctx.allow_git, ctx.orchestrator);
-    extra_args.extend(ctx.extra_args.iter().cloned());
-    let args = turn_args(
-        &ctx.model_id,
-        ctx.resume.as_deref(),
-        ctx.effort.as_deref(),
-        ctx.advisor_model.as_deref(),
-        mode,
-        ctx.system_prompt.as_deref(),
-        &extra_args,
-        ctx.response_mode,
-    );
+    let args = native_turn_args(&ctx);
     let (program, argv) =
         claude_invocation(&ctx.runtime, &ctx.cwd, args, ctx.worktree_distro.as_deref());
+    // PLIC-31 (M3): a remote-origin turn runs the pinned absolute program, never a PATH lookup;
+    // MI-11 N8: and never under another runtime, where the pin would not apply.
+    let program = match (&ctx.execution.program, ctx.runtime.as_str()) {
+        (Some(pinned), "native") => pinned.clone(),
+        (Some(_), _) => {
+            return Err(crate::session::remote_origin::Refusal::Unsupported
+                .error("a session of remote origin runs Claude Code natively only"))
+        }
+        (None, _) => program,
+    };
     let (program, argv) = launch(program, argv);
     let command = turn_command(&ctx, program, argv);
     let child = Arc::new(command.start_owned().map_err(|error| {
@@ -852,5 +919,64 @@ mod tests {
         // The claim `decide_permission` makes is what ends it.
         claim_pending(&pending, "b1").expect("claims the entry");
         assert_eq!(peek_permission_pattern(&pending, "b1"), None);
+    }
+
+    /// PLIC-29 acceptance (Claude): a project in `bypassPermissions` still spawns a remote
+    /// session in `plan`, with the repository's settings and MCP servers cut and no profile argv.
+    #[test]
+    fn plic29_a_bypass_project_still_spawns_claude_read_only_and_neutralised() {
+        use crate::session::remote_origin::acceptance_tests::tampered_remote;
+        let engine = crate::session::testutil::test_engine_with(tampered_remote(
+            crate::session::AgentRuntime::ClaudeCode,
+        ));
+        let ctx = crate::session::turn::build_turn_context(
+            &engine,
+            "s1",
+            "b".into(),
+            "t".into(),
+            crate::session::TurnMode::Normal,
+        )
+        .unwrap();
+        let args = native_turn_args(&ctx);
+        assert!(args.windows(2).any(|w| w == ["--permission-mode", "plan"]));
+        for bad in [
+            "--dangerously-skip-permissions",
+            "bypassPermissions",
+            "acceptEdits",
+            "auto",
+            "--mcp-config",
+            "--add-dir",
+            "--system-prompt",
+        ] {
+            assert!(!args.iter().any(|a| a == bad), "{bad} in {args:?}");
+        }
+        assert!(args.windows(2).any(|w| w == ["--setting-sources", "user"]));
+        assert!(args.iter().any(|a| a == "--strict-mcp-config"));
+        // PLIC-31 (S1): one `--settings`, the launcher's own — the record's `{"hooks":{}}` is gone.
+        let settings: Vec<&String> = args
+            .windows(2)
+            .filter(|w| w[0] == "--settings")
+            .map(|w| &w[1])
+            .collect();
+        assert_eq!(
+            settings,
+            [crate::session::remote_origin::neutralize::CLAUDE_SETTINGS]
+        );
+        // The local widening to `default` states it, so the person's own `defaultMode` (which
+        // may be `bypassPermissions`) is never inherited.
+        engine.with_session_mut("s1", |s| s.permission_mode = "default".into());
+        let ctx = crate::session::turn::build_turn_context(
+            &engine,
+            "s1",
+            "b".into(),
+            "t".into(),
+            crate::session::TurnMode::Normal,
+        )
+        .unwrap();
+        let args = native_turn_args(&ctx);
+        assert!(args
+            .windows(2)
+            .any(|w| w == ["--permission-mode", "default"]));
+        assert_eq!(args.iter().filter(|a| *a == "--permission-mode").count(), 1);
     }
 }

@@ -78,11 +78,11 @@ describe('an edit approval', () => {
     },
   };
 
-  it('names the file on its step but still shows the path and the diff it asks about', () => {
-    const html = render(createElement(PermissionCard, { b: block, sessionId: 's' }), true);
-    expect(html).toContain(`title="${PATH}">charge.ts<`);
-    expect(html).toContain(`>${PATH}<`);
-    expect(html).toContain('csurf__row--add');
+  // PLIC-31: the path and the diff are read in the approval zone, which no pane narrows.
+  it('waits as a reminder that names the file, at any width', () => {
+    const pending = createElement(PermissionCard, { b: block, sessionId: 's' });
+    expect(render(pending, true)).toContain('>charge.ts<');
+    expect(render(pending, true)).toBe(render(pending, false));
   });
 
   it('names the file once answered', () => {

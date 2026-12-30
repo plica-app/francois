@@ -234,6 +234,7 @@ fn the_compact_side_run_carries_the_same_session_env() {
             &SessionEnvVars::new(),
             &SessionEnvVars::new(),
             &[],
+            false,
             false
         ),
         vec![("CLAUDE_CONFIG_DIR".to_string(), "/homes/work".to_string())],
@@ -247,7 +248,8 @@ fn the_compact_side_run_carries_the_same_session_env() {
             &vars(&[("HAMEAU_MISSION", "m")]),
             &SessionEnvVars::new(),
             &[],
-            true
+            true,
+            false
         ),
         vec![
             ("HAMEAU_CONTROL".to_string(), "observed".to_string()),
@@ -276,6 +278,7 @@ fn the_compact_side_run_carries_the_caller_identity() {
         &SessionEnvVars::new(),
         &caller,
         false,
+        false,
     );
     let mut expected = vec![("CLAUDE_CONFIG_DIR".to_string(), "/homes/work".to_string())];
     expected.extend(caller.clone());
@@ -287,6 +290,7 @@ fn the_compact_side_run_carries_the_caller_identity() {
         &SessionEnvVars::new(),
         &SessionEnvVars::new(),
         &caller,
+        false,
         false,
     );
     let wslenv: Vec<_> = wsl.iter().filter(|(k, _)| k == "WSLENV").collect();
@@ -544,6 +548,7 @@ fn the_compact_side_run_carries_the_declarations_too() {
         &declared,
         &[],
         true,
+        false,
     );
     assert!(on.contains(&("HAMEAU_ROLE".to_string(), "orchestrator".to_string())));
     let off = compact_env(
@@ -554,9 +559,148 @@ fn the_compact_side_run_carries_the_declarations_too() {
         &declared,
         &[],
         false,
+        false,
     );
     assert!(
         off.is_empty(),
         "expected no declarations when Hameau is not detected"
     );
+}
+
+// ---- PLIC-31 (MI-11 N1/N1-b): a remote-origin session's spawn environment ----
+
+#[test]
+fn a_remote_turn_carries_the_no_cwd_search_and_no_update_switches_and_no_caller() {
+    use crate::session::remote_origin::env::{NO_AUTOUPDATE, NO_CWD_SEARCH};
+    let mut ctx = resolved(
+        &vars(&[("HAMEAU_MISSION", "m")]),
+        true,
+        AccountKind::ClaudeCodeOauth,
+        "native",
+        Some("off"),
+    );
+    ctx.execution.remote_env = true;
+    crate::session::runtime_bridge::finish_environment(&mut ctx);
+    let env = turn_env(&ctx);
+    let get = |k: &str| {
+        env.iter()
+            .rev()
+            .find(|(n, _)| crate::process_util::env_name_eq(n, k))
+            .and_then(|(_, v)| v.clone())
+    };
+    assert_eq!(get(NO_CWD_SEARCH).as_deref(), Some("1"));
+    assert_eq!(get(NO_AUTOUPDATE).as_deref(), Some("1"));
+    for k in [
+        "FRANCOIS_SOCKET",
+        "FRANCOIS_SESSION_ID",
+        "FRANCOIS_SESSION_TOKEN",
+    ] {
+        assert_eq!(get(k), None, "{k}");
+    }
+    assert_eq!(get("CLAUDE_CONFIG_DIR").as_deref(), Some("/homes/work"));
+    assert_eq!(get("HAMEAU_MISSION").as_deref(), Some("m"));
+}
+
+/// PLIC-31 V5-8, on a real child: a remote turn inherits the fixed list only (`cargo test` puts
+/// `CARGO_*` in this process's environment), an ordinary one everything.
+#[test]
+fn a_remote_turn_does_not_inherit_the_whole_environment() {
+    for remote in [true, false] {
+        let mut ctx = resolved(
+            &SessionEnvVars::new(),
+            false,
+            AccountKind::ClaudeCodeOauth,
+            "native",
+            None,
+        );
+        ctx.cwd = std::env::temp_dir().to_string_lossy().into();
+        ctx.execution.remote_env = remote;
+        crate::session::runtime_bridge::finish_environment(&mut ctx);
+        let (program, args): (&str, &[&str]) = if cfg!(windows) {
+            ("cmd", &["/d", "/c", "set"])
+        } else {
+            ("env", &[])
+        };
+        let args = args.iter().map(|a| a.to_string()).collect();
+        let o = super::turn_command(&ctx, program.into(), args)
+            .output()
+            .unwrap();
+        let seen = String::from_utf8_lossy(&o.stdout).into_owned();
+        assert!(seen.contains("CLAUDE_CONFIG_DIR=/homes/work"), "{seen}");
+        assert_eq!(seen.contains("CARGO_PKG_NAME="), !remote, "{seen}");
+    }
+}
+
+#[test]
+fn an_ordinary_turn_gets_neither_switch() {
+    use crate::session::remote_origin::env::{NO_AUTOUPDATE, NO_CWD_SEARCH};
+    let mut ctx = resolved(
+        &SessionEnvVars::new(),
+        false,
+        AccountKind::ClaudeCodeOauth,
+        "native",
+        None,
+    );
+    crate::session::runtime_bridge::finish_environment(&mut ctx);
+    let env = turn_env(&ctx);
+    assert!(!env
+        .iter()
+        .any(|(k, _)| k == NO_CWD_SEARCH || k == NO_AUTOUPDATE));
+}
+
+#[test]
+fn a_remote_compact_carries_the_switches_and_no_caller() {
+    use crate::session::remote_origin::env::{value_of, NO_AUTOUPDATE, NO_CWD_SEARCH};
+    let caller = vec![("FRANCOIS_SOCKET".to_string(), "/sock".to_string())];
+    let env = compact_env(
+        Some("/homes/work"),
+        Some("off"),
+        "native",
+        &SessionEnvVars::new(),
+        &SessionEnvVars::new(),
+        &caller,
+        false,
+        true,
+    );
+    assert_eq!(value_of(&env, NO_CWD_SEARCH), Some("1"));
+    assert_eq!(value_of(&env, NO_AUTOUPDATE), Some("1"));
+    assert_eq!(value_of(&env, "FRANCOIS_SOCKET"), None);
+    assert_eq!(
+        value_of(&env, "CLAUDE_CODE_DISABLE_ADVISOR_TOOL"),
+        Some("1")
+    );
+}
+
+/// PLIC-31 (MI-11 N8): a turn carrying a remote session's pin under any runtime but `native`
+/// fails before anything is spawned — the pin would not apply, so another claude would run.
+#[test]
+fn a_pinned_turn_under_another_runtime_fails_before_spawning() {
+    use crate::session::application::{ApplyOutcome, RuntimeEventEnvelope, RuntimeEventSink};
+    struct Sink;
+    impl RuntimeEventSink for Sink {
+        fn publish(&self, _: RuntimeEventEnvelope) -> Result<ApplyOutcome, crate::ipc::AppError> {
+            Ok(ApplyOutcome::Applied)
+        }
+    }
+    let mut ctx = resolved(
+        &SessionEnvVars::new(),
+        false,
+        AccountKind::ClaudeCodeOauth,
+        "wsl",
+        None,
+    );
+    ctx.execution.program = Some("C:/Users/u/.local/bin/claude.exe".into());
+    let spawned = std::sync::atomic::AtomicBool::new(false);
+    let e = match super::begin_native_turn(ctx, std::sync::Arc::new(Sink), |p, a| {
+        spawned.store(true, std::sync::atomic::Ordering::SeqCst);
+        (p, a)
+    }) {
+        Err(e) => e,
+        Ok(_) => panic!("a pinned turn under wsl must fail"),
+    };
+    assert_eq!(
+        crate::session::remote_origin::reason_of(&e).as_deref(),
+        Some("unsupported")
+    );
+    assert!(!spawned.load(std::sync::atomic::Ordering::SeqCst));
 }

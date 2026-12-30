@@ -268,8 +268,8 @@ export function composerPlaceholder(
   if (status === 'done') return 'session ended — press n for a new one';
   // A failed turn is stated by TurnFailedBanner; the composer itself is live again.
   if (status === 'error') return FOLLOW_UP_PLACEHOLDER;
-  if (pendingQuestion) return 'Answer above, or type a reply…';
-  if (pendingPermission) return 'Allow above, or type a reply…';
+  if (pendingQuestion) return 'Answer below, or type a reply…';
+  if (pendingPermission) return 'Allow below, or type a reply…';
   return FOLLOW_UP_PLACEHOLDER;
 }
 
@@ -282,16 +282,6 @@ export function composerPlaceholder(
  */
 export function initialSelections(questions: SessionQuestion[]): SectionSelection[] {
   return acceptRecommended(questions, initSelections(questions));
-}
-
-/** True while every section holds exactly its recommendation (and at least one exists). */
-export function isRecommendedSelection(questions: SessionQuestion[], sel: SectionSelection[]): boolean {
-  if (recommendedCount(questions) === 0) return false;
-  const rec = acceptRecommended(questions, sel);
-  return rec.every((s, i) => {
-    const cur = sel[i];
-    return cur !== undefined && cur.freeText === s.freeText && cur.selected.length === s.selected.length && cur.selected.every((l, j) => l === s.selected[j]);
-  });
 }
 
 /**
@@ -315,21 +305,29 @@ export function setFreeText(
   });
 }
 
+/** The next question that is unanswered, or was never answered from the screen; null when none is left. */
+export function nextStep(sel: SectionSelection[], step: number, shown: ReadonlySet<number>): number | null {
+  for (let k = 1; k < sel.length; k++) {
+    const i = (step + k) % sel.length;
+    if (!sectionComplete(sel[i]!) || !shown.has(i)) return i;
+  }
+  return null;
+}
+
 export type StepAdvance = { kind: 'blocked' } | { kind: 'next'; step: number } | { kind: 'submit' };
 
 /**
  * What `Answer` does on the shown question: nothing while it is unanswered,
- * otherwise move to the next unanswered question (wrapping round), and submit
- * once none is left.
+ * otherwise move to the next question left (wrapping round), and submit once
+ * none is. PLIC-31 V7-1: a question whose recommendation was picked in advance
+ * is left until the person answered it on screen — `shown` holds the others
+ * they did — so one click never answers a question they have not seen.
  */
-export function advanceStep(sel: SectionSelection[], step: number): StepAdvance {
+export function advanceStep(sel: SectionSelection[], step: number, shown: ReadonlySet<number>): StepAdvance {
   const cur = sel[step];
   if (cur === undefined || !sectionComplete(cur)) return { kind: 'blocked' };
-  for (let k = 1; k < sel.length; k++) {
-    const i = (step + k) % sel.length;
-    if (!sectionComplete(sel[i]!)) return { kind: 'next', step: i };
-  }
-  return { kind: 'submit' };
+  const next = nextStep(sel, step, shown);
+  return next === null ? { kind: 'submit' } : { kind: 'next', step: next };
 }
 
 /** Figma 02 head: `Question · 1 of 1`. */

@@ -378,7 +378,8 @@ the label, the source path (monospace, truncated left), and either a toggle (con
 `Review & enable` control (`never` / `stale`). Load failures render in the row itself, in the
 `extensions` FR-49 error register — cause, then the manifest path in monospace. The consent dialog is
 a `src/ui/Modal` in the `RemoveAccountConfirm` register whose body is the declared commands, one per
-line, monospace, unwrapped and horizontally scrollable. The empty state names
+line, monospace, wrapped (PLIC-31: a side scroll hid the end of a command); *Enable* waits until
+the whole list was on screen. The empty state names
 `~/.francois/extensions/` and points at the example. No new tokens; no acid accent — nothing here is
 the live thing.
 

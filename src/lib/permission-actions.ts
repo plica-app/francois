@@ -4,6 +4,7 @@
 // imported across feature folders.
 
 import type { PermissionAsk, PermissionDecision } from '../../contract/permission-guardrails';
+import { revealHidden } from './ask-content';
 
 export interface PermissionAction {
   decision: PermissionDecision;
@@ -44,10 +45,10 @@ export function writesRule(decision: PermissionDecision): boolean {
   return decision === 'allowAlways' || decision === 'denyAlways';
 }
 
-/** The once-only subset of what an ask offers — an inline card (roster, Overview, Fleet) never
- *  writes a rule: that trust decision belongs beside the full tool input in the transcript. */
-export function inlineDecisionActions(allowed?: PermissionDecision[]): PermissionAction[] {
-  return permissionActions(allowed).filter((a) => !writesRule(a.decision));
+/** What a surface that only names a request offers (roster, Overview, Fleet): a refusal, once. It
+ *  never allows (PLIC-31: the approval zone does) and never writes a rule. */
+export function inlineDenials(allowed?: PermissionDecision[]): PermissionAction[] {
+  return permissionActions(allowed).filter((a) => !a.allow && !writesRule(a.decision));
 }
 
 /**
@@ -59,9 +60,9 @@ export function inlineDecisionActions(allowed?: PermissionDecision[]): Permissio
  * and the roster's inline Allow / Deny.
  */
 export function askReasonLine(ask: Pick<PermissionAsk, 'decisionReason' | 'decisionReasonType' | 'decisionReasonHookEvent'>): string | null {
-  const reason = ask.decisionReason?.trim() ?? '';
+  const reason = revealHidden(ask.decisionReason?.trim() ?? '');
   if (reason === '') return null;
   if (ask.decisionReasonType !== 'hook') return reason;
-  const event = ask.decisionReasonHookEvent?.trim() ?? '';
+  const event = revealHidden(ask.decisionReasonHookEvent?.trim() ?? '');
   return event === '' ? `Project hook: ${reason}` : `Project hook (${event}): ${reason}`;
 }

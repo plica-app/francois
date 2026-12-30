@@ -3,6 +3,7 @@
 // WorktreeNotice/ResumeFailBanner; styles in conversation.css.
 
 import { useState } from 'react';
+import { revealInline } from '../../lib/ask-content';
 import { Button } from '../../ui/Button';
 import './conversation.css';
 import {
@@ -44,14 +45,14 @@ export default function ProjectHealthBanners({ sessionId, visible }: { sessionId
             Claude Code ignores this project&apos;s {allowRulesPhrase(trust.allowRuleCount)} until the folder is
             trusted, so commands they cover will still ask for approval.
             <div className="health-banner__key" title={trust.key}>
-              {trust.key}
+              {revealInline(trust.key)}
             </div>
             <div className="health-banner__actions">
               <Button size="sm" busy={busy} onClick={() => void onTrust()}>
                 Trust this folder
               </Button>
               <span className="health-banner__hint">
-                or run <code>claude</code> once in <code>{trust.key}</code> and accept
+                or run <code>claude</code> once in <code>{revealInline(trust.key)}</code> and accept
               </span>
             </div>
             {error && <div className="health-banner__error">{error}</div>}

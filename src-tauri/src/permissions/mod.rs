@@ -45,7 +45,14 @@ pub struct PermissionAsk {
     pub summary: String,
     #[serde(rename = "inputJson")]
     pub input_json: String,
+    /// PLIC-31 V5-1: `input_json` is not the whole input. Such an ask cannot be allowed.
+    #[serde(rename = "inputTruncated", skip_serializing_if = "std::ops::Not::not")]
+    pub input_truncated: bool,
     pub cwd: String,
+    /// PLIC-31 V7-6: the request comes from this subagent (`agent_id` of the `can_use_tool`
+    /// request), which may work in another folder than `cwd`. Omitted for the main agent.
+    #[serde(rename = "agentId", skip_serializing_if = "Option::is_none")]
+    pub agent_id: Option<String>,
     pub pattern: String,
     #[serde(rename = "patternLabel")]
     pub pattern_label: String,

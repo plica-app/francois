@@ -39,6 +39,12 @@ describe('diffRows', () => {
     ]);
   });
 
+  it('says how many unchanged lines of the fragment it leaves out, on each side', () => {
+    const rows = diffRows([hunkOf('1\n2\n3\nx\n5\n6\n7\n8', '1\n2\n3\ny\n5\n6\n7\n8')]);
+    expect(rows[0]).toEqual({ kind: 'elision', text: '1 unchanged line not shown' });
+    expect(rows[rows.length - 1]).toEqual({ kind: 'elision', text: '2 unchanged lines not shown' });
+  });
+
   it('elides a change too tall to read and says how much it dropped', () => {
     const next = Array.from({ length: 40 }, (_, i) => `line ${i}`).join('\n');
     const rows = diffRows([hunkOf('one', next)]);
@@ -50,7 +56,7 @@ describe('diffRows', () => {
 describe('editHunks', () => {
   it('reads a Write as an all-added file', () => {
     const hunks = editHunks('Write', { content: 'one\ntwo' });
-    expect(hunks).toEqual([{ context: { before: [], after: [] }, removed: [], added: ['one', 'two'] }]);
+    expect(hunks).toEqual([{ context: { before: [], after: [] }, omitted: { before: 0, after: 0 }, removed: [], added: ['one', 'two'] }]);
   });
 
   it('sums every hunk of a MultiEdit', () => {

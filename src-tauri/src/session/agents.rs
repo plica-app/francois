@@ -339,7 +339,13 @@ pub fn apply_dispatch_result(
         return push_step(s, agent_id, "notice", None, "dispatched in background", at);
     }
     // FR-4: synchronous completion (session-engine FR-39 + the new is_error mapping).
-    let excerpt = truncate(result_text.lines().next().unwrap_or(""), 80);
+    let excerpt = result_text
+        .lines()
+        .next()
+        .unwrap_or("")
+        .chars()
+        .take(80)
+        .collect::<String>();
     let out = match s.agents.get_mut(agent_id) {
         Some(a) => {
             a.status = if is_error { "error" } else { "done" }.into();

@@ -528,8 +528,11 @@ pub fn mcp_approvals(
     session_id: String,
 ) -> IpcResult<McpApprovalState> {
     // MP-3: a runtime that manages MCP trust natively has nothing pending here.
-    if adapter::session_adapter(&engine, &session_id)
-        .is_some_and(|a| a.native_mcp_trust().is_some())
+    // PLIC-30: neither has a remote-origin session — `--strict-mcp-config` starts no project
+    // server, and it may not record an approval (MI-6).
+    if crate::session::remote_origin::policy::is_remote(&engine, &session_id)
+        || adapter::session_adapter(&engine, &session_id)
+            .is_some_and(|a| a.native_mcp_trust().is_some())
     {
         return ok(McpApprovalState {
             pending: vec![],
@@ -562,6 +565,10 @@ pub fn mcp_decide(
     reject: Vec<String>,
     trust: bool,
 ) -> IpcResult<McpApprovalState> {
+    // PLIC-30: never for a session of remote origin (MI-6) — refused before any file is read.
+    if let Err(e) = crate::session::remote_origin::policy::consent_guard(&engine, &session_id) {
+        return e.into();
+    }
     if let Some(reason) =
         adapter::session_adapter(&engine, &session_id).and_then(|a| a.native_mcp_trust())
     {

@@ -29,6 +29,10 @@ pub(crate) struct CreatePreset {
     /// jira-tickets FR-19: the ticket `jira_start` creates the session for.
     /// Like `parent_id`, only the core sets it — never `session_create`.
     pub ticket: Option<crate::jira::TicketRef>,
+    /// PLIC-29 (MI-9): the remote-origin marker and the worktree the neutralised git sequence
+    /// already created. Only `remote_origin::launch::start` sets it — no IPC input, pipe verb
+    /// or other create path can (`remote_origin::acceptance_tests` checks the sources).
+    pub remote: Option<crate::session::remote_origin::launch::RemotePreset>,
 }
 
 /// FR-2: `true` when a live session already carries `name`.
@@ -131,6 +135,7 @@ pub fn orchestrator_create(
         )),
         parent_id: None,
         ticket: None,
+        remote: None,
     };
     let created = crate::session::create_session_impl(
         app.clone(),
