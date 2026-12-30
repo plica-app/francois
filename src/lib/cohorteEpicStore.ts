@@ -4,7 +4,7 @@
 
 import { create } from 'zustand';
 import type { CohorteEpicAction, CohorteEpicDetail, CohorteEpicRequest } from '../../contract/cohorte-tickets';
-import { cohorteEpic, cohorteEpicAct } from './api';
+import { cohorteEpic, cohorteEpicAct } from './cohorte-api';
 import { leaveChoice, ticketKey as epicKey, useCohorteStore } from './cohorteStore';
 
 export { epicKey };

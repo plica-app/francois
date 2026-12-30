@@ -23,8 +23,8 @@ import {
   cohorteTicket,
   cohorteTickets,
   onCohorteEvent,
-  shellDispose,
-} from './api';
+} from './cohorte-api';
+import { shellDispose } from './api';
 import { askId, canSend, SETTLE_MS, settledDraft, type CohorteAnswerFailure, type CohorteDraft } from './cohorte-answers';
 import { lateResume } from './cohorte-late-resume';
 import { changesHidden, changesLeft, changesShown, changesTicketRead, hasChangesTab, useCohorteChangesStore } from './cohorteChangesStore';
@@ -41,7 +41,7 @@ import {
   type GoneNotice,
   type RequestDraft,
 } from './cohorte-requests';
-import { askTab, hasDecideTab, nextTabChoice, type CohorteTab, type TabChoice } from './cohorte-tabs';
+import { askTab, hasActivityTab, hasDecideTab, nextTabChoice, type CohorteTab, type TabChoice } from './cohorte-tabs';
 import type { NewTicketDraft, TalkDraft } from './cohorte-talks';
 
 /** What holds a ticket while it runs: one of the four actions, or *Repair*. */
@@ -174,7 +174,9 @@ export function initCohorteFeed(): void {
   if (started) return;
   started = true;
   void (async () => {
-    await onCohorteEvent((e) => useCohorteStore.setState({ snapshot: e.snapshot, error: null })).catch(() => {});
+    await onCohorteEvent((e) => {
+      if (e.type === 'cohorte.snapshot') useCohorteStore.setState({ snapshot: e.snapshot, error: null });
+    }).catch(() => {});
     try {
       const r = await cohorteTickets();
       if (useCohorteStore.getState().snapshot !== null) return;
@@ -542,7 +544,9 @@ useCohorteChangesStore.subscribe((s, prev) => {
     useCohorteStore.setState({ tab: { tab: askTab(detail.ask, s.more) ?? tab.tab, picked: false, askId: tab.askId } });
   }
   const released = prev.held === true && s.held === false;
-  if (!released && hasChangesTab(s) === hasChangesTab(prev) && hasDecideTab(s.more) === hasDecideTab(prev.more)) return;
+  const same =
+    hasChangesTab(s) === hasChangesTab(prev) && hasDecideTab(s.more) === hasDecideTab(prev.more) && hasActivityTab(s.more) === hasActivityTab(prev.more);
+  if (!released && same) return;
   useCohorteStore.setState((c) =>
     c.detail && (c.tab || released)
       ? { tab: nextTabChoice(c.tab, c.detail, hasChangesTab(s), s.more, holdsQuestion(c, ticketKey(c.detail))) }

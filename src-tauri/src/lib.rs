@@ -20,6 +20,7 @@
 //    the panic log.
 
 pub mod account;
+pub(crate) mod ansi;
 pub mod caller_identity;
 pub mod cli;
 pub mod cohorte;
