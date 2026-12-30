@@ -15,6 +15,7 @@ import type { ShellId, ShellOwner } from '../../contract/shell-terminal';
 import {
   cohorteAct,
   cohorteAnswer,
+  cohorteAnswerQuestion,
   cohorteCheck,
   cohorteDecide,
   cohorteSync,
@@ -26,6 +27,19 @@ import {
 import { askId, canSend, SETTLE_MS, settledDraft, type CohorteAnswerFailure, type CohorteDraft } from './cohorte-answers';
 import { lateResume } from './cohorte-late-resume';
 import { changesHidden, changesLeft, changesShown, changesTicketRead, hasChangesTab, useCohorteChangesStore } from './cohorteChangesStore';
+import {
+  chooseOption as chosenIn,
+  GONE_MESSAGE,
+  mergeNotice,
+  newDraft,
+  NOT_CONFIRMED,
+  noticeOf,
+  payload,
+  settleRequest,
+  writeWords,
+  type GoneNotice,
+  type RequestDraft,
+} from './cohorte-requests';
 import { nextTabChoice, type CohorteTab, type TabChoice } from './cohorte-tabs';
 import type { NewTicketDraft, TalkDraft } from './cohorte-talks';
 
@@ -35,8 +49,6 @@ export interface CohorteFailure {
   code: string;
   message: string;
 }
-
-const NOT_CONFIRMED = 'Cohorte did not confirm. The ticket shows what it reports.';
 
 /** A timer can fire a little early: the read it starts must still be `SETTLE_MS` after the send. */
 const TIMER_MARGIN_MS = 50;
@@ -65,6 +77,10 @@ interface CohorteState {
   failures: Record<string, CohorteFailure>;
   /** The words typed for each ticket and what became of them, by `ticketKey`. In memory only. */
   answers: Record<string, CohorteDraft>;
+  /** What is chosen and typed for each ticket's stage request, by `ticketKey`. In memory only. */
+  requests: Record<string, RequestDraft>;
+  /** What was typed for a question that is gone (FR-15), by `ticketKey`. */
+  gone: Record<string, GoneNotice>;
   /** *Stop now* was clicked once on the chosen ticket (FR-7). */
   confirming: boolean;
   /** `null` until the first read or event lands. */
@@ -114,6 +130,8 @@ export const useCohorteStore = create<CohorteState>(() => ({
   acting: {},
   failures: {},
   answers: {},
+  requests: {},
+  gone: {},
   confirming: false,
   snapshot: null,
   error: null,
@@ -239,10 +257,13 @@ async function read(ticket: CohorteTicketRequest, waiting: (() => void)[]): Prom
     // Reported like any failed read.
   }
   reading = false;
-  if (!stale && detail !== null) settleAnswer(ticketKey(ticket), detail, startedAt);
+  if (!stale && detail !== null) {
+    settleAnswer(ticketKey(ticket), detail, startedAt);
+    settleQuestion(ticketKey(ticket), detail, startedAt);
+  }
   if (!stale && sameTicket(useCohorteStore.getState().chosen, ticket)) {
     useCohorteStore.setState((s) =>
-      detail === null ? { failed: true } : { detail, failed: false, tab: nextTabChoice(s.tab, detail, hasChangesTab(useCohorteChangesStore.getState())) },
+      detail === null ? { failed: true } : { detail, failed: false, tab: tabFor(s, detail) },
     );
     if (detail !== null && !detail.actions.includes('stop')) useCohorteStore.setState({ confirming: false });
     forgetMootFailure();
@@ -252,6 +273,18 @@ async function read(ticket: CohorteTicketRequest, waiting: (() => void)[]): Prom
   if (stale) afterRead.push(...waiting);
   else release(waiting);
   sync();
+}
+
+/** *Question* stays while a notice or a send in flight has something to show there. */
+export const holdsQuestion = (s: Pick<CohorteState, 'gone' | 'requests'>, key: string): boolean =>
+  !!s.gone[key] || s.requests[key]?.status === 'busy';
+
+const tabFor = (s: CohorteState, detail: CohorteTicketDetail, changes = hasChangesTab(useCohorteChangesStore.getState())): TabChoice =>
+  nextTabChoice(s.tab, detail, changes, holdsQuestion(s, ticketKey(detail)));
+
+/** The tabs may have changed without a read. */
+function retab(): void {
+  useCohorteStore.setState((s) => (s.detail && s.tab ? { tab: tabFor(s, s.detail) } : {}));
 }
 
 /** Resolves once the ticket has been read again, or at once if it will not be now. */
@@ -286,9 +319,9 @@ function forgetMootFailure(): void {
 export async function actOnTicket(ticket: CohorteTicketRequest, action: CohorteAction): Promise<void> {
   const { projectId, id } = ticket;
   const key = ticketKey(ticket);
-  const { acting, answers } = useCohorteStore.getState();
+  const { acting, answers, requests } = useCohorteStore.getState();
   // An action and an answer never run at once on one ticket.
-  if (acting[key] || answers[key]?.status === 'busy') return;
+  if (acting[key] || answers[key]?.status === 'busy' || requests[key]?.status === 'busy') return;
   useCohorteStore.setState((s) => ({ acting: { ...s.acting, [key]: action }, failures: without(s.failures, key), confirming: false }));
   let failure: CohorteFailure | null = null;
   try {
@@ -335,9 +368,10 @@ export function writeAnswer(ticket: CohorteTicketRequest, words: string): void {
 export async function answerTicket(shown: CohorteTicketDetail, answer: CohorteAnswer): Promise<void> {
   const { projectId, id, ask } = shown;
   const key = ticketKey(shown);
-  const { acting, answers } = useCohorteStore.getState();
+  const { acting, answers, requests } = useCohorteStore.getState();
   const draft = answers[key];
-  if (!ask?.answers.includes(answer) || acting[key] || draft?.status !== 'editing' || !canSend(draft.words)) return;
+  if (!ask?.answers.includes(answer) || acting[key] || requests[key]?.status === 'busy') return;
+  if (draft?.status !== 'editing' || !canSend(draft.words)) return;
   const { words } = draft;
   putDraft(key, { words, status: 'busy', answer });
   let failure: CohorteAnswerFailure | null = null;
@@ -364,6 +398,88 @@ export async function answerTicket(shown: CohorteTicketDetail, answer: CohorteAn
   );
 }
 
+// ---------- answering a stage's request (FR-13 to FR-15) ----------
+
+function putRequest(key: string, draft: RequestDraft | null): void {
+  useCohorteStore.setState((s) => ({ requests: draft ? { ...s.requests, [key]: draft } : without(s.requests, key) }));
+}
+
+const addNotice = (key: string, notice: GoneNotice): void =>
+  useCohorteStore.setState((s) => ({ gone: { ...s.gone, [key]: mergeNotice(s.gone[key], notice) } }));
+
+function settleQuestion(key: string, detail: CohorteTicketDetail, startedAt: number): void {
+  const draft = useCohorteStore.getState().requests[key];
+  if (!draft) return;
+  const settled = settleRequest(draft, detail.ask, startedAt);
+  if (settled.draft !== draft) putRequest(key, settled.draft);
+  if (settled.notice) addNotice(key, settled.notice);
+}
+
+/** Changes the draft of the request on screen. Ignored while it is read-only. */
+function draftRequest(shown: CohorteTicketDetail, change: (draft: RequestDraft) => RequestDraft): void {
+  const request = shown.ask?.request;
+  if (!request?.answerable) return;
+  const key = ticketKey(shown);
+  const held = useCohorteStore.getState().requests[key];
+  if (held?.status === 'busy') return;
+  const draft = held?.request.id === request.id ? held : newDraft(request);
+  if (draft.status === 'editing') putRequest(key, change(draft));
+}
+
+export const chooseOption = (shown: CohorteTicketDetail, question: number, option: number): void =>
+  draftRequest(shown, (d) => chosenIn(d, question, option));
+
+export const writeQuestionWords = (shown: CohorteTicketDetail, question: number, words: string): void =>
+  draftRequest(shown, (d) => writeWords(d, question, words));
+
+export function dismissNotice(shown: CohorteTicketDetail): void {
+  useCohorteStore.setState((s) => ({ gone: without(s.gone, ticketKey(shown)) }));
+  retab();
+}
+
+/** One click or chord, one send (SEC-1). Like an answer: nothing moves before Cohorte reports it. */
+export async function answerQuestion(shown: CohorteTicketDetail): Promise<void> {
+  const { projectId, id, ask } = shown;
+  const request = ask?.request;
+  const key = ticketKey(shown);
+  const { acting, answers, requests } = useCohorteStore.getState();
+  const draft = requests[key];
+  if (!request?.answerable || acting[key] || answers[key]?.status === 'busy') return;
+  if (draft?.status !== 'editing' || draft.request.id !== request.id) return;
+  const chosen = payload(draft);
+  if (!chosen) return;
+  putRequest(key, { ...draft, status: 'busy', failure: undefined });
+  let failure: CohorteAnswerFailure | null = null;
+  try {
+    const r = await cohorteAnswerQuestion({ projectId, id, request: request.id, answers: chosen });
+    if (!r.ok) failure = { code: r.error.code, message: r.error.message };
+  } catch {
+    failure = { code: 'INTERNAL', message: NOT_CONFIRMED };
+  }
+  const ticket = { projectId, id };
+  // Refused as gone (FR-6): the notice is what Cohorte reports.
+  if (failure?.message === GONE_MESSAGE) {
+    addNotice(key, noticeOf(draft, GONE_MESSAGE));
+    putRequest(key, null);
+    await readAgain(ticket);
+    return retab();
+  }
+  const sentAt = Date.now();
+  await readAgain(ticket);
+  // `draft` is from before the send and may still hold the last refusal.
+  putRequest(key, failure ? { ...draft, status: 'editing', failure } : { ...draft, status: 'sent', sentAt, failure: undefined });
+  const { detail, failed } = useCohorteStore.getState();
+  if (detail && !failed && ticketKey(detail) === key) settleQuestion(key, detail, sentAt);
+  retab();
+  if (failure) return;
+  setTimeout(
+    () => {
+      if (useCohorteStore.getState().requests[key]?.sentAt === sentAt) void readAgain(ticket);
+    },
+    Math.max(0, sentAt + SETTLE_MS + TIMER_MARGIN_MS - Date.now()),
+  );
+}
+
 export const askStop = (): void => useCohorteStore.setState({ confirming: true });
 
 export const cancelStop = (): void => useCohorteStore.setState({ confirming: false });
@@ -376,12 +492,12 @@ useCohorteStore.subscribe((s, prev) => {
 useCohorteChangesStore.subscribe((s, prev) => {
   const there = hasChangesTab(s);
   if (there === hasChangesTab(prev)) return;
-  useCohorteStore.setState((c) => (c.detail && c.tab ? { tab: nextTabChoice(c.tab, c.detail, there) } : {}));
+  useCohorteStore.setState((c) => (c.detail && c.tab ? { tab: tabFor(c, c.detail, there) } : {}));
 });
 
 /** Leaves what was chosen, ticket or conversation, and the form, for what `next` chooses. */
 function replaceChoice(next: Partial<CohorteState>): void {
-  const { chosen, failures } = useCohorteStore.getState();
+  const { chosen, failures, gone } = useCohorteStore.getState();
   disposeEnded();
   changesLeft();
   readAt = null;
@@ -397,6 +513,8 @@ function replaceChoice(next: Partial<CohorteState>): void {
     confirming: false,
     // A failure leaves with the ticket it was shown on (FR-9).
     failures: chosen ? without(failures, ticketKey(chosen)) : failures,
+    // So does the notice of a gone question (FR-15); the drafts stay.
+    gone: chosen ? without(gone, ticketKey(chosen)) : gone,
     deciding: null,
     decideError: null,
     focusShell: null,

@@ -1,0 +1,689 @@
+{
+  "schema": "cohorte.ticket-detail/1",
+  "ticket": {
+    "id": "answer-a-question-or-a-permission-request-with-a",
+    "title": "Answer a question or a permission request with a button",
+    "type": "feature",
+    "status": "building",
+    "requester": "",
+    "priority": "high",
+    "size": "M",
+    "created": "2026-12-29",
+    "updated": "2026-12-30T10:53:32.681Z",
+    "parent": "do-in-the-cohorte-view-all-that-cohorte-s-own-sc",
+    "pr": null,
+    "key": "FRAN-194",
+    "dependsOn": [
+      "read-a-ticket-in-tabs-its-steps-on-one-line-and"
+    ],
+    "conversation": null,
+    "need": "When a stage asks a question or an agent asks for a permission, the answer is typed in a terminal. The choices must be buttons, with a field for my own words.\n\nFigma: Question https://www.figma.com/design/YEY4c6AiWq1bKYuaju9qdV/?node-id=536-48874",
+    "value": "A question is answered where it is read.",
+    "criteria": [
+      "Given a stage that asks a question with choices, when I open the ticket, then a Question tab shows it, its choices, what each means and which one is recommended",
+      "Given a choice, when I click it then Answer, then Cohorte receives that choice and the stage goes on",
+      "Given my own words instead of a choice, when I send them, then they arrive exactly as typed",
+      "Given several questions, or one that takes several choices, when I answer, then I see how many are left and all are sent together",
+      "Given an agent that asks for a permission that can be answered from here, when I open the ticket, then I see the exact command and can allow or refuse it",
+      "Given the question is answered elsewhere meanwhile, when I send mine, then nothing is sent and the page says so"
+    ],
+    "outOfScope": [],
+    "notes": "",
+    "feedback": []
+  },
+  "feature": {
+    "v": 1,
+    "id": "answer-a-question-or-a-permission-request-with-a",
+    "projectId": "b896873310",
+    "ticketId": "answer-a-question-or-a-permission-request-with-a",
+    "title": "Answer a question or a permission request with a button",
+    "worktree": "/w/francois-answer-a-question-or-a-permission-request-with-a",
+    "branch": "feat/answer-a-question-or-a-permission-request-with-a",
+    "phase": "autopilot",
+    "checkpoint": null,
+    "leadRunId": "e77f17c6",
+    "currentRunId": "f1010e59",
+    "stages": [
+      {
+        "stage": "sync",
+        "runId": "sync-1798628016621",
+        "model": "",
+        "status": "done",
+        "costUsd": 0,
+        "startedAt": "2026-12-30T10:53:36.621Z",
+        "endedAt": "2026-12-30T10:53:36.621Z",
+        "note": "merged origin/main"
+      },
+      {
+        "stage": "build",
+        "runId": "f1010e59",
+        "model": "sonnet",
+        "status": "running",
+        "costUsd": null,
+        "startedAt": "2026-12-30T10:53:36.656Z",
+        "endedAt": null
+      }
+    ],
+    "rounds": 0,
+    "decisions": [
+      {
+        "runId": "",
+        "stage": "cp1",
+        "question": "CP1 · the plan is ready",
+        "header": "checkpoint",
+        "options": [],
+        "chosen": "approve",
+        "by": "remote",
+        "agreement": null,
+        "category": null,
+        "source": null,
+        "rationale": "relayed from a Claude Code session — the developer said: \"approved in the TUI\"",
+        "id": "913f42",
+        "at": "2026-12-30T10:53:10.378Z",
+        "contested": null,
+        "confirmed": false
+      }
+    ],
+    "corrections": [],
+    "pr": null,
+    "plan": {
+      "summary": "The ticket page gets a Question tab. It shows what a stage asks, with each choice, what it means and which one is recommended, plus a field for your own words. Several questions sit on one page, with the number left next to a single Answer button that sends everything together. Before sending, Francois reads the ticket again; if the question is gone, nothing is sent and the page says so. Permission requests, and the questions Cohorte keeps for a terminal, are shown there and answered in the terminal.",
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "A ticket whose stage asks a question opens on a Question tab with the question, its choices, what each means and the recommended one; none is chosen beforehand"
+        },
+        {
+          "id": "C2",
+          "text": "A choice then Answer: Cohorte receives that choice's own label, and the stage goes on"
+        },
+        {
+          "id": "C3",
+          "text": "My own words reach Cohorte's command exactly as typed, on macOS, Windows and Linux"
+        },
+        {
+          "id": "C4",
+          "text": "Several questions or several choices: I see how many are left, and one send carries them all"
+        },
+        {
+          "id": "C5",
+          "text": "Reworded: a permission request shows what the agent asks to run, as Cohorte publishes it, and opens the terminal where it is answered; no Allow or Refuse here"
+        },
+        {
+          "id": "C6",
+          "text": "A question answered elsewhere meanwhile: nothing is sent, the page says so, and my words are still there"
+        }
+      ],
+      "contract": "contract/cohorte-tickets.ts is extended. The ticket's ask gains an optional `request`: Cohorte's id, the stage, the questions with their choices, and `answerable`, decided by the core. New command francois:cohorte:answerQuestion (cohorte_answer_question) takes the project, the ticket, the request id and, per question, the indexes chosen and/or the user's words. It returns Result<null> with the existing error codes. No existing shape changes.",
+      "surfaces": [
+        {
+          "key": "core",
+          "tasks": [
+            "When a question waits, one more read (ticket show --detail) gives its choices and where it can be answered; if that read fails, the page works as today",
+            "Decide whether it can be answered from here, and find the recommended choice",
+            "cohorte_answer_question: read again, then run `cohorte ticket answer` through the existing runner, never through cmd.exe",
+            "Take question texts and labels from that fresh read, never from the page",
+            "Tests for each reading rule, the exact words on every system, and every case where nothing must be sent"
+          ]
+        },
+        {
+          "key": "frontend",
+          "tasks": [
+            "Question tab from frame L110, first in the strip, for questions and permissions",
+            "Choices and own words, several questions on one page, the number left, Answer with ⌘⏎",
+            "Drafts kept per question; sent, refused, still waiting and answered elsewhere states",
+            "Read-only form with the terminal for what Cohorte keeps there, and for permissions",
+            "Demo cases and tests"
+          ]
+        },
+        {
+          "key": "packaging",
+          "tasks": []
+        }
+      ],
+      "risks": [
+        "The question examples used in tests are hand-written: no real ticket has a question waiting, so the first real answer is a check in the running app",
+        "The extra read makes Cohorte look at git and the pull request, so a ticket with a question can open more slowly",
+        "Not checked: whether Cohorte trims the text it receives, or takes words that are only a number as the number of a choice"
+      ],
+      "assumptions": [
+        "Single choice: your words and a choice replace each other, the last one touched wins. Several choices: your words are added to them",
+        "The terminal stays available as a quiet button on the left",
+        "The lead's questions stay in the Plan tab, and a question left by a stopped stage is still answered at checkpoint 2",
+        "A shortened question can only be answered in the terminal",
+        "The frame's explanation under the question, and the surface next to the stage's name, are not drawn: I found neither in what Cohorte publishes",
+        "Cohorte records these answers as relayed, so it asks you to confirm them when you ship; the page says so"
+      ],
+      "questions": [],
+      "size": "M",
+      "coherence": [
+        "The ticket's C5 asks to allow or refuse a permission; Cohorte cannot take that from Francois. As you decided, it is reworded here. I recommend a separate Cohorte ticket for the buttons.",
+        "A standing decision (2026-12-26) says an answer holds only the words the user typed. Here it may also hold the label of a choice you clicked. I recommend amending it when the spec is frozen.",
+        "PRODUCT.md says nothing is confirmed until the user types it. It becomes: until the user types it, or clicks the answer to a question."
+      ]
+    },
+    "error": null,
+    "warning": null,
+    "createdAt": "2026-12-30T10:43:14.401Z",
+    "updatedAt": "2026-12-30T11:05:06.315Z",
+    "costUsd": 0,
+    "reservationsAck": false,
+    "lastBlocking": null,
+    "failures": {},
+    "sessionLead": false,
+    "driver": {
+      "pid": 66019,
+      "start": 1798627990,
+      "by": "cli",
+      "at": "2026-12-30T10:53:36.660Z"
+    },
+    "counters": {
+      "permissions": {
+        "asked": 3,
+        "granted": 0,
+        "denied": 0
+      },
+      "humanWaitMs": 112851
+    },
+    "questions": [],
+    "freezeOpen": false,
+    "pending": null,
+    "planAt": "2026-12-30T10:53:10.382Z",
+    "epoch": 0,
+    "outOfReachAck": 0,
+    "reviewed": null,
+    "recheck": null,
+    "classed": [],
+    "classedTree": null,
+    "raised": [],
+    "rollbackCheck": {
+      "at": "2026-12-30T10:53:32.679Z",
+      "ok": true,
+      "detail": "the spec declares no migrations — nothing to check"
+    },
+    "baseStale": null,
+    "waiting": {
+      "runId": "f1010e59",
+      "requestId": "43e41139-32e0-480b-b0e0-e19963307ad9",
+      "stage": "build",
+      "what": "Cohorte question page: an answer is sent, Cohorte does not confirm it, and the question then disappears. What should the notice say? · Cohorte question page: a later read still shows a question but its details could not be loaded. What happens to a half-typed answer? · On a permission, or a question only the terminal takes, what should the 'Meanwhile' side text say? · The line 'Opens a terminal, where you type the decision' also shows above 'Open the terminal' next to 'Answer', which the design frame does not draw. Keep it?",
+      "at": "2026-12-30T11:04:54.166Z"
+    }
+  },
+  "detail": {
+    "stages": [
+      {
+        "stage": "sync",
+        "status": "done",
+        "costUsd": 0,
+        "verdict": null,
+        "note": "merged origin/main",
+        "startedAt": "2026-12-30T10:53:36.621Z",
+        "endedAt": "2026-12-30T10:53:36.621Z"
+      },
+      {
+        "stage": "build",
+        "status": "running",
+        "costUsd": null,
+        "verdict": null,
+        "note": "",
+        "startedAt": "2026-12-30T10:53:36.656Z",
+        "endedAt": null
+      }
+    ],
+    "findings": [],
+    "deferred": [],
+    "says": "Both sides are built and report passing tests, and they use the same refusal sentences. Next: the product map, the feature-map row, and the quality gate.",
+    "pr": null,
+    "red": null,
+    "decide": null,
+    "changes": {
+      "base": "5e08fc8334c496ef60de57278b0a5897a7a5f0fd",
+      "groups": [
+        {
+          "name": "contract",
+          "files": [
+            {
+              "path": "contract/cohorte-tickets.ts",
+              "status": "M",
+              "plus": 55,
+              "minus": 0,
+              "binary": false,
+              "untracked": false
+            }
+          ],
+          "plus": 55,
+          "minus": 0
+        },
+        {
+          "name": "frontend",
+          "files": [
+            {
+              "path": "src/demo/cohorte-fixtures.ts",
+              "status": "M",
+              "plus": 81,
+              "minus": 0,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src/demo/cohorte-question-demo.test.ts",
+              "status": "A",
+              "plus": 40,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            },
+            {
+              "path": "src/demo/demo.ts",
+              "status": "M",
+              "plus": 12,
+              "minus": 4,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src/features/cohorte/CohorteAskBlock.tsx",
+              "status": "M",
+              "plus": 5,
+              "minus": 4,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src/features/cohorte/CohorteBar.tsx",
+              "status": "M",
+              "plus": 8,
+              "minus": 3,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src/features/cohorte/CohorteDetail.tsx",
+              "status": "M",
+              "plus": 27,
+              "minus": 3,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src/features/cohorte/CohorteQuestionTab.tsx",
+              "status": "A",
+              "plus": 174,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            },
+            {
+              "path": "src/features/cohorte/CohorteStageQuestion.tsx",
+              "status": "A",
+              "plus": 97,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            },
+            {
+              "path": "src/features/cohorte/CohorteTicketTab.tsx",
+              "status": "M",
+              "plus": 2,
+              "minus": 2,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src/features/cohorte/cohorte-bar.ts",
+              "status": "M",
+              "plus": 32,
+              "minus": 1,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src/features/cohorte/cohorte-decisions-render.test.ts",
+              "status": "M",
+              "plus": 4,
+              "minus": 1,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src/features/cohorte/cohorte-decisions.ts",
+              "status": "M",
+              "plus": 1,
+              "minus": 0,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src/features/cohorte/cohorte-question-render.test.ts",
+              "status": "A",
+              "plus": 158,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            },
+            {
+              "path": "src/features/cohorte/cohorte-question.css",
+              "status": "A",
+              "plus": 120,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            },
+            {
+              "path": "src/features/cohorte/cohorte-question.ts",
+              "status": "A",
+              "plus": 40,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            },
+            {
+              "path": "src/features/cohorte/cohorte-steps.test.ts",
+              "status": "M",
+              "plus": 2,
+              "minus": 2,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src/features/cohorte/cohorte-steps.ts",
+              "status": "M",
+              "plus": 2,
+              "minus": 1,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src/features/cohorte/useCohorteQuestion.tsx",
+              "status": "A",
+              "plus": 55,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            },
+            {
+              "path": "src/lib/api.ts",
+              "status": "M",
+              "plus": 5,
+              "minus": 0,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src/lib/cohorte-answers.ts",
+              "status": "M",
+              "plus": 3,
+              "minus": 3,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src/lib/cohorte-requests.test.ts",
+              "status": "A",
+              "plus": 159,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            },
+            {
+              "path": "src/lib/cohorte-requests.ts",
+              "status": "A",
+              "plus": 152,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            },
+            {
+              "path": "src/lib/cohorte-tabs.test.ts",
+              "status": "M",
+              "plus": 27,
+              "minus": 2,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src/lib/cohorte-tabs.ts",
+              "status": "M",
+              "plus": 10,
+              "minus": 7,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src/lib/cohorteStore.questions.test.ts",
+              "status": "A",
+              "plus": 277,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            },
+            {
+              "path": "src/lib/cohorteStore.ts",
+              "status": "M",
+              "plus": 127,
+              "minus": 10,
+              "binary": false,
+              "untracked": false
+            }
+          ],
+          "plus": 1620,
+          "minus": 43
+        },
+        {
+          "name": "core",
+          "files": [
+            {
+              "path": "src-tauri/src/cohorte/act.rs",
+              "status": "M",
+              "plus": 28,
+              "minus": 3,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src-tauri/src/cohorte/answer.rs",
+              "status": "M",
+              "plus": 1,
+              "minus": 1,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src-tauri/src/cohorte/answer_question.rs",
+              "status": "A",
+              "plus": 208,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            },
+            {
+              "path": "src-tauri/src/cohorte/answer_question_tests.rs",
+              "status": "A",
+              "plus": 430,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            },
+            {
+              "path": "src-tauri/src/cohorte/commands.rs",
+              "status": "M",
+              "plus": 24,
+              "minus": 3,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src-tauri/src/cohorte/detail.rs",
+              "status": "M",
+              "plus": 7,
+              "minus": 0,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src-tauri/src/cohorte/fixtures/v1.16.0/ticket-answer.synthetic.json",
+              "status": "A",
+              "plus": 5,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            },
+            {
+              "path": "src-tauri/src/cohorte/fixtures/v1.16.0/ticket-detail-question.synthetic.json",
+              "status": "A",
+              "plus": 50,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            },
+            {
+              "path": "src-tauri/src/cohorte/lead_ask.rs",
+              "status": "M",
+              "plus": 2,
+              "minus": 2,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src-tauri/src/cohorte/mod.rs",
+              "status": "M",
+              "plus": 6,
+              "minus": 0,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src-tauri/src/cohorte/question.rs",
+              "status": "A",
+              "plus": 378,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            },
+            {
+              "path": "src-tauri/src/cohorte/read.rs",
+              "status": "M",
+              "plus": 58,
+              "minus": 3,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "src-tauri/src/main.rs",
+              "status": "M",
+              "plus": 1,
+              "minus": 0,
+              "binary": false,
+              "untracked": false
+            }
+          ],
+          "plus": 1198,
+          "minus": 12
+        },
+        {
+          "name": "project root",
+          "files": [
+            {
+              "path": "CONVENTIONS.md",
+              "status": "M",
+              "plus": 1,
+              "minus": 0,
+              "binary": false,
+              "untracked": false
+            },
+            {
+              "path": "PRODUCT.md",
+              "status": "M",
+              "plus": 7,
+              "minus": 3,
+              "binary": false,
+              "untracked": false
+            }
+          ],
+          "plus": 8,
+          "minus": 3
+        }
+      ],
+      "files": 42,
+      "more": 0,
+      "error": ""
+    },
+    "questions": [
+      {
+        "runId": "f1010e59",
+        "requestId": "43e41139-32e0-480b-b0e0-e19963307ad9",
+        "stage": "build",
+        "questions": [
+          {
+            "question": "Cohorte question page: an answer is sent, Cohorte does not confirm it, and the question then disappears. What should the notice say?",
+            "header": "behavior",
+            "multiSelect": false,
+            "options": [
+              {
+                "label": "Not confirmed + text (Recommended)",
+                "description": "Says 'Cohorte did not confirm' and keeps what was typed."
+              },
+              {
+                "label": "Nothing was sent",
+                "description": "Shows the 'answered elsewhere, nothing was sent' sentence."
+              },
+              {
+                "label": "No notice",
+                "description": "The question just disappears."
+              }
+            ]
+          },
+          {
+            "question": "Cohorte question page: a later read still shows a question but its details could not be loaded. What happens to a half-typed answer?",
+            "header": "behavior",
+            "multiSelect": false,
+            "options": [
+              {
+                "label": "Keep it (Recommended)",
+                "description": "Show the read-only form and restore the answer on the next good read."
+              },
+              {
+                "label": "Treat as gone",
+                "description": "Show the 'answered elsewhere' notice with the typed words."
+              }
+            ]
+          },
+          {
+            "question": "On a permission, or a question only the terminal takes, what should the 'Meanwhile' side text say?",
+            "header": "visible",
+            "multiSelect": false,
+            "options": [
+              {
+                "label": "Short (Recommended)",
+                "description": "Only 'The stage waits for you.'"
+              },
+              {
+                "label": "Full sentence",
+                "description": "Also says Cohorte asks you to confirm this answer when you ship."
+              }
+            ]
+          },
+          {
+            "question": "The line 'Opens a terminal, where you type the decision' also shows above 'Open the terminal' next to 'Answer', which the design frame does not draw. Keep it?",
+            "header": "visible",
+            "multiSelect": false,
+            "options": [
+              {
+                "label": "Keep it (Recommended)",
+                "description": "Same as for the other quiet decisions."
+              },
+              {
+                "label": "Hide it",
+                "description": "Hide it when the question can be answered from the page."
+              }
+            ]
+          }
+        ],
+        "kept": false,
+        "advice": "The decider would pick: Not confirmed + text (Recommended) — handed to you: a behavior decision is yours (FR-15 covers a request that disappears after the user typed, with a notice that keeps the words, but does not name a sent answer that was never confirmed, and the act spec's exact wording for 'not confirmed' is not quoted here.)",
+        "answer": "here"
+      }
+    ]
+  }
+}

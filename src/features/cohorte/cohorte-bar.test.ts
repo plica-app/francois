@@ -1,7 +1,8 @@
 // The order of the bottom bar (FR-10) and what a click on an answer does (FR-11).
 import { describe, expect, it } from 'vitest';
 import type { CohorteAsk, CohorteDecision, CohorteTicketAsk, CohorteTicketDetail } from '../../../contract/cohorte-tickets';
-import { answerClick, barDecisions } from './cohorte-bar';
+import { chooseOption, newDraft, type RequestDraft } from '../../lib/cohorte-requests';
+import { answerClick, barDecisions, questionButton, questionMessages } from './cohorte-bar';
 
 const ask = (kind: CohorteAsk, over: Partial<CohorteTicketAsk> = {}): CohorteTicketAsk => ({ kind, questions: [], answers: [], ...over });
 const detail = (over: Partial<CohorteTicketDetail> = {}): CohorteTicketDetail => ({
@@ -54,6 +55,63 @@ describe('barDecisions', () => {
 
   it('offers none while a terminal runs', () => {
     expect(split({ ask: ask('checkpoint'), decisions: ['ship'] }, true)).toEqual({ quiet: [], main: null });
+  });
+});
+
+const question = (text: string) => ({ question: text, multiSelect: false, options: [{ label: 'Yes' }] });
+const request = { id: 'r1', answerable: true, questions: [question('a'), question('b'), question('c')] };
+const asking = detail({ ask: ask('question', { request }) });
+const empty = newDraft(request);
+const complete = [0, 1, 2].reduce((d, i) => chooseOption(d, i, 0), empty);
+const drafts: Record<string, RequestDraft> = {
+  empty,
+  complete,
+  busy: { ...complete, status: 'busy' },
+  sent: { ...complete, status: 'sent', sentAt: 0 },
+};
+
+describe('questionButton (FR-13)', () => {
+  it.each<[string, boolean, boolean, boolean, string]>([
+    // draft, in view, busy, disabled, count
+    ['empty', true, false, true, '3 of 3 left'],
+    ['empty', false, false, false, '3 of 3 left'],
+    ['complete', true, false, false, 'All 3 answered'],
+    ['complete', false, false, false, 'All 3 answered'],
+    ['busy', true, true, false, 'All 3 answered'],
+    ['busy', false, true, false, 'All 3 answered'],
+    ['sent', true, false, true, 'All 3 answered'],
+    ['sent', false, false, true, 'All 3 answered'],
+  ])('%s draft, in view %s', (name, inView, busy, disabled, count) => {
+    expect(questionButton(asking, drafts[name], inView, false)).toEqual({ busy, disabled, count });
+  });
+
+  it('is disabled while another action runs', () => {
+    expect(questionButton(asking, complete, true, true)?.disabled).toBe(true);
+  });
+
+  it('is absent without an answerable request', () => {
+    expect(questionButton(detail(), undefined, true, false)).toBeNull();
+    expect(questionButton(detail({ ask: ask('question', { request: { ...request, answerable: false } }) }), undefined, true, false)).toBeNull();
+  });
+});
+
+describe('questionMessages (FR-14)', () => {
+  it('says nothing about a draft being written or sent off', () => {
+    expect(questionMessages(undefined)).toBeNull();
+    expect(questionMessages(empty)).toBeNull();
+    expect(questionMessages(drafts.busy)).toBeNull();
+  });
+
+  it('says it was sent', () => {
+    expect(questionMessages(drafts.sent)).toEqual({ sent: true, failure: null });
+  });
+
+  it('gives the failure, naming a refusal by Cohorte', () => {
+    expect(questionMessages({ ...empty, failure: { code: 'INTERNAL', message: 'm' } })).toEqual({ sent: false, failure: 'm' });
+    expect(questionMessages({ ...empty, failure: { code: 'COHORTE_REFUSED', message: 'no' } })).toEqual({
+      sent: false,
+      failure: 'Cohorte refused: no',
+    });
   });
 });
 

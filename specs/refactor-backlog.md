@@ -3,6 +3,8 @@
 User authorized a complete Codex feature audit and fixes. Preserve native account isolation, actual protocol behavior, and distinguish deterministic from live validation.
 
 ## frontend
+- [ ] LOW · src/lib/cohorte-requests.ts:15 · quality · the space after `=` is missing in the `NOT_CONFIRMED` declaration: write `NOT_CONFIRMED = '…'` · deferred:answer-a-question-or-a-permission-request-with-a
+- [x] MEDIUM · src/lib/cohorte-requests.ts:150 · quality · words or choices changed after *still waits* are dropped with no notice when the request then disappears: for a `taken` draft edited since, return a notice holding them whose message does not say "Nothing was sent", keep the silent drop for an unedited one, with a test · deferred:answer-a-question-or-a-permission-request-with-a
 - [ ] LOW · src/features/cohorte/CohorteFlow.tsx:68 · quality · the actions block remounts when the current stage moves and keyboard focus inside it drops to the body: carry focus to the new instance, or to the flow region, with a test on the pure focus decision · deferred:take-pause-or-stop-a-ticket-from-the-view
 - [ ] LOW · src/features/cohorte/CohorteActions.tsx:72 · quality · link the stop warning to the confirm group or to Cancel with `aria-describedby` and a `useId` id on `.cohorte-actions__confirm` · deferred:take-pause-or-stop-a-ticket-from-the-view
 - [ ] LOW · src/features/cohorte/cohorte-actions.ts:74 · quality · add the missing space after `=` in the `FailureView` type declaration (`export type FailureView = …`) · deferred:take-pause-or-stop-a-ticket-from-the-view

@@ -2,18 +2,31 @@
 // decisions at the foot, and only the selected tab scrolls between them (FR-8). While this is
 // mounted the ticket is read again each time its project changes.
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type KeyboardEvent } from 'react';
 import type { CohorteTicketDetail } from '../../../contract/cohorte-tickets';
 import { changedCountLabel } from '../../lib/cohorte-changes';
 import { askTab, nextTabChoice, TAB_LABELS, ticketTabs, type CohorteTab } from '../../lib/cohorte-tabs';
 import { hasChangesTab, useCohorteChangesStore } from '../../lib/cohorteChangesStore';
-import { backToTickets, consumeRefocus, consumeReveal, pickTab, retryTicket, useCohorteStore, watchTicket } from '../../lib/cohorteStore';
+import {
+  answerQuestion,
+  backToTickets,
+  consumeRefocus,
+  consumeReveal,
+  holdsQuestion,
+  pickTab,
+  retryTicket,
+  ticketKey,
+  useCohorteStore,
+  watchTicket,
+} from '../../lib/cohorteStore';
 import { useElapsedClock } from '../../lib/hooks/useElapsedClock';
 import { Button } from '../../ui/Button';
 import { LoaderPane } from '../../ui/Loaders';
 import { TabStrip } from '../../ui/TabStrip';
 import { Tag } from '../../ui/Tag';
+import { isSendChord } from './cohorte-answer';
 import CohorteBar from './CohorteBar';
+import CohorteQuestionTab from './CohorteQuestionTab';
 import CohorteChangesTab from './CohorteChangesTab';
 import { costText } from './cohorte-flow';
 import CohortePlanTab from './CohortePlanTab';
@@ -40,12 +53,21 @@ function Ticket({ detail, now, failed }: { detail: CohorteTicketDetail; now: num
   const choice = useCohorteStore((s) => s.tab);
   const changes = useCohorteChangesStore(hasChangesTab);
   const files = useCohorteChangesStore((s) => s.changes?.files ?? 0);
-  const tabs = ticketTabs(detail, changes);
+  const held = useCohorteStore((s) => holdsQuestion(s, ticketKey(detail)));
+  const tabs = ticketTabs(detail, changes, held);
   const tab: CohorteTab = choice && tabs.includes(choice.tab) ? choice.tab : nextTabChoice(null, detail).tab;
   const asking = askTab(detail.ask);
   const counted = (id: CohorteTab) => {
     if (id === asking) return { count: 1, countLabel: '1 waiting for you' };
     return id === 'changes' ? { count: files, countLabel: changedCountLabel(files) } : {};
+  };
+  // ⌘⏎ with the focus inside the Question tab (FR-13). The store holds the button's conditions.
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const { key, keyCode, metaKey, ctrlKey, altKey, shiftKey, repeat } = e;
+    const { isComposing } = e.nativeEvent;
+    if (!isSendChord({ key, keyCode, metaKey, ctrlKey, altKey, shiftKey, repeat, isComposing })) return;
+    e.preventDefault();
+    void answerQuestion(detail);
   };
 
   return (
@@ -74,7 +96,9 @@ function Ticket({ detail, now, failed }: { detail: CohorteTicketDetail; now: num
         role="tabpanel"
         aria-labelledby={`cohorte-tab-${tab}`}
         tabIndex={tab === 'changes' ? -1 : 0}
+        onKeyDown={tab === 'question' ? onKeyDown : undefined}
       >
+        {tab === 'question' && <CohorteQuestionTab detail={detail} now={now} />}
         {tab === 'plan' && <CohortePlanTab detail={detail} />}
         {tab === 'changes' && <CohorteChangesTab />}
         {tab === 'ticket' && <CohorteTicketTab detail={detail} now={now} />}

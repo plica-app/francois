@@ -29,7 +29,8 @@ function currentWords(line: CohorteFlowLine, detail: CohorteTicketDetail, now: n
   if (ask?.kind === 'lost') return 'lost';
   if (line.state === 'failed') return line.id === 'ticket' ? 'rejected' : 'failed';
   if (ask?.kind === 'checkpoint' && ask.checkpoint !== undefined) return `checkpoint ${ask.checkpoint}`;
-  if (ask?.kind === 'question' || ask?.kind === 'permission') return ask.kind;
+  if (ask?.kind === 'question') return 'asks a question';
+  if (ask?.kind === 'permission') return 'asks for a permission';
   if (ask?.kind === 'lead') return 'your reply';
   if (ask?.kind === 'validate') return 'to validate';
   if (line.id === 'merge' && line.state === 'waiting') return 'to merge';
