@@ -117,9 +117,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: macos-latest # universal .dmg (Apple Silicon + Intel)
+          # An Intel runner, not `macos-latest`: GitHub is short of arm64 Macs, and
+          # one release leg in five waited 15 minutes for a runner that never came
+          # (December 2026), leaving a draft with two platforms out of three. Intel
+          # runners start within seconds. They are about twice as slow, and the
+          # two fat-LTO links of the universal binary took 33 to 39 minutes there
+          # against 14 on arm64 — hence thin LTO for this leg only: 21 minutes, an
+          # .app of 54 MB instead of 46 (the .dmg: 24 MB instead of 23). Windows
+          # and Linux keep the profile of Cargo.toml.
+          - platform: macos-26-intel # universal .dmg (Apple Silicon + Intel)
             args: '--target universal-apple-darwin'
             rust-targets: 'aarch64-apple-darwin,x86_64-apple-darwin'
+            lto: thin
           - platform: ubuntu-22.04 # .AppImage + .deb
             args: ''
             rust-targets: ''
@@ -153,6 +162,14 @@ jobs:
           workspaces: src-tauri
 
       - run: npm ci
+
+      # Only where the matrix asks for it; elsewhere Cargo.toml decides.
+      - name: LTO of this leg
+        if: matrix.lto
+        shell: bash
+        env:
+          LTO: ${{ matrix.lto }}
+        run: echo "CARGO_PROFILE_RELEASE_LTO=$LTO" >> "$GITHUB_ENV"
 
       # Draft on purpose: three matrix legs attach assets to the same release, and
       # finalize un-drafts it only once they have all landed. A published release

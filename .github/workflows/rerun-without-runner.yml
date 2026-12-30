@@ -1,0 +1,60 @@
+name: rerun without a runner
+
+# Hosted macOS runners are often not to be had. A job no runner picks up is
+# cancelled after 15 minutes, with the annotation "The job was not acquired by
+# Runner of type hosted even after multiple attempts"; a runner can also be lost
+# on the way ("The hosted runner lost communication with the server"). A release
+# whose macOS leg ended either way stays a draft with two platforms out of three.
+#
+# When that is what ended a release run, its failed jobs are asked for again
+# (the legs that did build are kept, `finalize` and `npm` follow): three times
+# at most, and never for a run that a newer release run has replaced — that one
+# is already building everything, and the two share one concurrency group.
+#
+# This runs with the code of the default branch and reads only what GitHub says
+# of the run: nothing is checked out or executed here.
+on:
+  workflow_run:
+    workflows: [release]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  rerun:
+    name: Ask again for the jobs left without a runner
+    if: >-
+      contains(fromJSON('["failure", "cancelled"]'), github.event.workflow_run.conclusion) &&
+      github.event.workflow_run.run_attempt < 4
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write # ask for the jobs again
+      checks: read # read why a job ended
+    steps:
+      - name: Jobs left without a runner, asked for again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          WORKFLOW: ${{ github.event.workflow_run.workflow_id }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          EVENT: ${{ github.event.workflow_run.event }}
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY"
+          unserved=0
+          for job in $(gh api "$api/actions/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" \
+            --jq '.jobs[] | select(.conclusion == "cancelled" or .conclusion == "failure") | .id'); do
+            if gh api "$api/check-runs/$job/annotations" --jq '.[].message' \
+              | grep -qE 'was not acquired by Runner|runner lost communication with the server'; then
+              unserved=$((unserved + 1))
+            fi
+          done
+          if [ "$unserved" = 0 ]; then echo "every job of run $RUN kept its runner: nothing to ask again"; exit 0; fi
+
+          latest=$(gh api --method GET "$api/actions/workflows/$WORKFLOW/runs" \
+            -f branch="$BRANCH" -f event="$EVENT" -F per_page=1 --jq '.workflow_runs[0].id')
+          if [ "$latest" != "$RUN" ]; then echo "run $latest has replaced run $RUN: nothing to ask again"; exit 0; fi
+
+          echo "::notice::$unserved job(s) of run $RUN had no runner, or lost it (attempt $ATTEMPT): asked for again"
+          gh run rerun "$RUN" --failed --repo "$GITHUB_REPOSITORY"
