@@ -220,6 +220,8 @@ pub(super) fn act_with(
     limits: Limits,
 ) -> Result<(), AppError> {
     let found = read::find(hub, project_id, id)?;
+    // A confirmation left open on this ticket is closed unanswered, and this goes on.
+    hub.confirms.close(project_id, id);
     let claim = acting.claim(project_id, id).ok_or_else(|| failed(BUSY))?;
     let fresh = request
         .read(&found, project_id, id, commands)

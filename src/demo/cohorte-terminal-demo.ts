@@ -28,6 +28,7 @@ const COMMANDS: Record<CohorteDecision, (id: string) => string> = {
   abandon: (id) => `checkpoint ${id} abandon`,
   takeOver: (id) => `take-over ${id}`,
   answer: (id) => `autopilot ${id}`,
+  approve: (id) => `checkpoint ${id} approve --detach`,
 };
 
 const prompt = (decision: CohorteDecision, ticketId: string) =>

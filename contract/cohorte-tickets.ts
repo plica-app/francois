@@ -19,6 +19,9 @@
 // francois:cohorte:dropTalk → command cohorte_drop_talk;
 // francois:cohorte:sync → command cohorte_sync;
 // francois:cohorte:event → event francois://cohorte/event.
+//
+// Also specs/decide-with-a-button-not-a-terminal.md §5 (francois:cohorte:startDecision → command
+// cohorte_start_decision; francois:cohorte:endDecision → command cohorte_end_decision).
 
 import type { AccountId, ProjectId, Result } from './common';
 import type { DiffLine } from './diff-view';
@@ -481,7 +484,11 @@ export type CohorteActResponse = Result<null>;
 
 // ---------- decisions (specs/type-my-own-decisions-in-a-terminal-inside-the-v.md §5) ----------
 
-/** What only a person decides, at a terminal. `answer`: a stage's question or an agent's permission request. */
+/**
+ * What only a person decides. `answer`: a stage's question or an agent's permission request.
+ * `approve`: a plan, with no words. Never listed in `CohorteTicketDetail.decisions`; possible when
+ * `ask.answers` holds it.
+ */
 export type CohorteDecision =
   | 'validate'
   | 'reject'
@@ -492,7 +499,8 @@ export type CohorteDecision =
   | 'reframe'
   | 'abandon'
   | 'takeOver'
-  | 'answer';
+  | 'answer'
+  | 'approve';
 
 /** The terminal open on a ticket. Bytes, size, exit and closing go through the `shell` domain. */
 export interface CohorteTerminal {
@@ -517,6 +525,52 @@ export interface CohorteDecideRequest {
  * 'COHORTE_READ_FAILED' · 'PTY_ERROR' (the terminal or `cohorte` did not start) · 'INTERNAL'.
  */
 export type CohorteDecideResponse = Result<CohorteTerminal>;
+
+// ---------- deciding with a button (specs/decide-with-a-button-not-a-terminal.md §5) ----------
+
+/** What a button decides. `answer` and `correct` still open the terminal: the user types them there. */
+export type CohorteClickDecision = Exclude<CohorteDecision, 'answer' | 'correct'>;
+
+/** Those the user confirms after reading Cohorte's words. The others are confirmed by the click itself. */
+export const COHORTE_CONFIRMED = ['reject', 'ship', 'merge', 'abandon', 'takeOver'] as const;
+
+/** `asks` and `says`: Cohorte's words, sanitized plain text, line breaks kept, ≤ 4000. */
+export type CohorteDecisionStep =
+  /** Cohorte took it. The new state is read from Cohorte, never from this. */
+  | { kind: 'taken' }
+  /** Cohorte waits for a yes. Nothing is decided. `token`: opaque, valid once. */
+  | { kind: 'confirm'; token: string; asks: string }
+  /** Cohorte asked something else. It got no answer and was closed. `confirmed`: a yes had already been given. */
+  | { kind: 'unexpected'; says: string; confirmed: boolean };
+
+// francois:cohorte:startDecision — runs the decision up to Cohorte's confirmation (≤ 60 s).
+//   invoke('cohorte_start_decision', payload) → Promise<Result<CohorteDecisionStep>>
+export interface CohorteStartDecisionRequest {
+  projectId: ProjectId;
+  id: string;
+  decision: CohorteClickDecision;
+  /** `reframe`: required. `defer`: optional. Any other decision: INVALID_INPUT. Sent as they are. */
+  words?: string;
+  /** `ask.since` of the ask on screen, absent when it has none. Another value in the fresh read: nothing is run. */
+  askedAt?: number;
+}
+
+/**
+ * ok:false codes (both commands): 'INVALID_INPUT' (no such ticket; words missing, not allowed, too long or with a
+ * hidden control character: nothing was read or run) · 'COHORTE_REFUSED' (Cohorte's words, ≤ 1000) ·
+ * 'COHORTE_ACTION_FAILED' (one sentence of FR-9) · 'COHORTE_READ_FAILED' (nothing was run) · 'INTERNAL'.
+ * No message repeats `words`.
+ */
+export type CohorteStartDecisionResponse = Result<CohorteDecisionStep>;
+
+// francois:cohorte:endDecision — the user's click on a `confirm` step (≤ 60 s). Never returns `confirm`.
+//   invoke('cohorte_end_decision', payload) → Promise<Result<CohorteDecisionStep | null>>
+export interface CohorteEndDecisionRequest {
+  token: string;
+  /** false: Cancel. Cohorte is closed unanswered; the result is null, also when the token is no longer known. */
+  confirm: boolean;
+}
+export type CohorteEndDecisionResponse = Result<CohorteDecisionStep | null>;
 
 // ---------- answering a ticket (specs/approve-a-plan-reply-to-the-lead-and-answer-chec.md §5) ----------
 

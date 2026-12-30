@@ -146,6 +146,10 @@ import type {
   CohorteEpicRequest,
   CohorteEpicResponse,
   CohorteDecideResponse,
+  CohorteStartDecisionRequest,
+  CohorteStartDecisionResponse,
+  CohorteEndDecisionRequest,
+  CohorteEndDecisionResponse,
   CohorteDropTalkRequest,
   CohorteDropTalkResponse,
   CohorteEvent,
@@ -938,6 +942,12 @@ export const cohorteAnswerQuestion = (req: CohorteAnswerQuestionRequest) =>
 
 /** francois:cohorte:decide — opens the ticket's terminal on a decision. Decides nothing. */
 export const cohorteDecide = (req: CohorteDecideRequest) => ipc<CohorteDecideResponse>('cohorte_decide', req);
+
+/** francois:cohorte:startDecision — runs a decision up to Cohorte's confirmation. */
+export const cohorteStartDecision = (req: CohorteStartDecisionRequest) =>
+  ipc<CohorteStartDecisionResponse>('cohorte_start_decision', req);
+/** francois:cohorte:endDecision — the user's click on a confirmation, or its Cancel. */
+export const cohorteEndDecision = (req: CohorteEndDecisionRequest) => ipc<CohorteEndDecisionResponse>('cohorte_end_decision', req);
 
 /** francois:cohorte:startTalk — sends a need to the product owner. */
 export const cohorteStartTalk = (req: CohorteStartTalkRequest) => ipc<CohorteStartTalkResponse>('cohorte_start_talk', req);

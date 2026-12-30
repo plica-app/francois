@@ -38,7 +38,10 @@ export default function CohortePlanTab({ detail }: { detail: CohorteTicketDetail
   // With nothing to answer, refused words are on the Ticket tab (FR-15).
   const field = answerable ? (
     <div className="cohorte-words">
-      <h3 className="cohorte-plan__label">{ANSWER_WORDS.field}</h3>
+      <div className="cohorte-section__head">
+        <h3 className="cohorte-plan__label">{ANSWER_WORDS.field}</h3>
+        {ask?.answers.includes('approve') && <span className="cohorte-words__hint">{ANSWER_WORDS.optional}</span>}
+      </div>
       <CohorteAnswerField detail={detail} />
     </div>
   ) : null;

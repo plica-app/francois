@@ -211,7 +211,78 @@
   clip-path: inset(50%);
 }
 
+/* ── a decision in hand (frame 536:49349) ── */
+.cohorte-bar--confirm {
+  background: var(--tint-attention);
+}
+.cohorte-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+}
+.cohorte-confirm__sentence {
+  margin: 0;
+  font: var(--type-ui-medium);
+  color: var(--text-primary);
+}
+.cohorte-confirm__asks {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  font: var(--type-ui);
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* Its own lines, above the row; 8 of them, then they scroll. */
+.cohorte-confirm__asks--block {
+  order: -1;
+  flex-basis: 100%;
+  max-height: calc(8 * 18px);
+  overflow-y: auto;
+}
+.cohorte-confirm__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  justify-content: flex-end;
+  margin-left: auto;
+}
+.cohorte-decide-words,
+.cohorte-unexpected {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+.cohorte-words__hint,
+.cohorte-unexpected__note {
+  margin: 0;
+  font: var(--type-small);
+  color: var(--text-muted);
+}
+.cohorte-unexpected__says {
+  flex-shrink: 0;
+  max-height: calc(8 * 18px);
+  overflow-y: auto;
+  margin: 0;
+  font: var(--type-mono);
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 @container cohorte-ticket (max-width: 719px) {
+  .cohorte-confirm__asks {
+    order: -1;
+    flex-basis: 100%;
+    max-height: calc(8 * 18px);
+    overflow-y: auto;
+  }
   .cohorte-ticket__top,
   .cohorte-ticket__content,
   .cohorte-bar {

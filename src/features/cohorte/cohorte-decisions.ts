@@ -1,23 +1,51 @@
 // Pure helpers for the decisions of a ticket and its terminal: the words, what shows when, and
-// when *Close* asks. Nothing here decides anything; the user types it in the terminal.
+// when *Close* asks. Nothing here decides anything: a button's click does, or the user in the terminal.
 
-import type { CohorteDecision, CohorteTerminal, CohorteTicketDetail } from '../../../contract/cohorte-tickets';
+import type { CohorteClickDecision, CohorteDecision, CohorteTerminal, CohorteTicketDetail } from '../../../contract/cohorte-tickets';
+import type { CohorteAnswerFailure } from '../../lib/cohorte-answers';
+import { needsConfirmation, takesWords } from '../../lib/cohorte-confirm';
 import type { ButtonKind } from '../../ui/Button';
+import { WORDS } from './cohorte-actions';
 
-const DECISION_LABELS: Record<CohorteDecision, string> = {
-  validate: 'Validate…',
-  reject: 'Reject…',
-  ship: 'Ship…',
-  correct: 'Correct…',
-  merge: 'Merge…',
-  defer: 'Defer…',
-  reframe: 'Reframe…',
-  abandon: 'Abandon…',
-  takeOver: 'Take over…',
+/** The verb of each decision; `answer` and `correct` open the terminal. */
+export const DECISION_VERBS: Record<CohorteDecision, string> = {
+  validate: 'Validate',
+  reject: 'Reject',
+  ship: 'Ship',
+  correct: 'Correct',
+  merge: 'Merge',
+  defer: 'Defer',
+  reframe: 'Reframe',
+  abandon: 'Abandon',
+  takeOver: 'Take over',
   answer: 'Open the terminal',
+  approve: 'Approve',
 };
 
-export const DECISIONS_HINT = 'Opens a terminal, where you type the decision';
+/** A `…` says that a step follows: a confirmation, a field, or a correction typed in the terminal. */
+export function decisionLabel(decision: CohorteDecision): string {
+  const follows = decision === 'correct' || (decision !== 'answer' && (needsConfirmation(decision) || takesWords(decision)));
+  return follows ? `${DECISION_VERBS[decision]}…` : DECISION_VERBS[decision];
+}
+
+/** Francois's sentence over Cohorte's words. */
+export const CONFIRM_SENTENCES: Partial<Record<CohorteClickDecision, string>> = {
+  reject: 'Reject this ticket?',
+  ship: 'Ship this ticket?',
+  merge: 'Merge this ticket?',
+  abandon: 'Abandon this ticket?',
+  takeOver: 'Take over this ticket?',
+};
+
+export const UNEXPECTED = {
+  title: 'Cohorte asked something Francois does not answer',
+  untouched: 'Nothing was done',
+  confirmed: 'Your confirmation was sent. The ticket shows what Cohorte reports',
+} as const;
+
+export const failureText = ({ code, message }: CohorteAnswerFailure): string =>
+  code === 'COHORTE_REFUSED' ? `${WORDS.refused} ${message}` : message;
+
 export const ANSWER_ELSEWHERE = 'Answer in the terminal that runs this ticket';
 export const CLOSING_QUESTION = 'Closing stops what runs here';
 
@@ -40,7 +68,7 @@ function leadVariant(decision: CohorteDecision, tone: DecisionTone): ButtonKind 
 export function decisionButtons(decisions: CohorteDecision[], tone: DecisionTone): DecisionButton[] {
   return decisions.map((decision, i) => ({
     decision,
-    label: DECISION_LABELS[decision],
+    label: decisionLabel(decision),
     variant: i === 0 ? leadVariant(decision, tone) : 'ghost',
   }));
 }

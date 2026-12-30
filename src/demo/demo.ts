@@ -69,6 +69,8 @@ import type {
   CohorteAnswerRequest,
   CohorteDecision,
   CohorteDropTalkRequest,
+  CohorteStartDecisionRequest,
+  CohorteEndDecisionRequest,
   CohorteEpicActRequest,
   CohorteEpicRequest,
   CohorteReplyTalkRequest,
@@ -76,6 +78,7 @@ import type {
   CohorteSyncRequest,
 } from '../../contract/cohorte-tickets';
 import { cohorteDemoSync } from './cohorte-sync-demo';
+import { cohorteDemoEndDecision, cohorteDemoStartDecision } from './cohorte-confirm-demo';
 import { cohorteDemoAdvance, cohorteDemoDrop, cohorteDemoReply, cohorteDemoStart } from './cohorte-talk-fixtures';
 import {
   cohorteAct,
@@ -348,6 +351,17 @@ function route(cmd: string, a: Args): unknown {
       const state = cohorteState();
       const response = cohorteEpicAct(state, a as unknown as CohorteEpicActRequest);
       if (response.ok) emit('francois://cohorte/event', { type: 'cohorte.snapshot', snapshot: cohorteSnapshot(state) });
+      return response;
+    }
+    case 'cohorte_start_decision':
+    case 'cohorte_end_decision': {
+      const state = cohorteState();
+      const before = state.revision;
+      const response =
+        cmd === 'cohorte_start_decision'
+          ? cohorteDemoStartDecision(state, a as unknown as CohorteStartDecisionRequest)
+          : cohorteDemoEndDecision(state, a as unknown as CohorteEndDecisionRequest);
+      if (state.revision !== before) emit('francois://cohorte/event', { type: 'cohorte.snapshot', snapshot: cohorteSnapshot(state) });
       return response;
     }
     case 'cohorte_act':

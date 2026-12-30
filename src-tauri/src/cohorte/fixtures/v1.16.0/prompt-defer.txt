@@ -1,0 +1,1 @@
+CP2 defer on sync-calendar — type yes to confirm: 

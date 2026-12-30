@@ -53,6 +53,7 @@ mod toggles;
 mod testutil;
 
 pub use commands::*;
+pub(crate) use schema::strip_control_sequences;
 
 use crate::ipc::AppError;
 use serde::Serialize;

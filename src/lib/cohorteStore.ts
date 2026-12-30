@@ -6,7 +6,9 @@ import { create } from 'zustand';
 import type {
   CohorteAction,
   CohorteAnswer,
+  CohorteClickDecision,
   CohorteDecision,
+  CohorteDecisionStep,
   CohorteSnapshot,
   CohorteTicketDetail,
   CohorteTicketRequest,
@@ -18,7 +20,9 @@ import {
   cohorteAnswerQuestion,
   cohorteCheck,
   cohorteDecide,
+  cohorteEndDecision,
   cohorteRepair,
+  cohorteStartDecision,
   cohorteSync,
   cohorteTicket,
   cohorteTickets,
@@ -26,6 +30,18 @@ import {
   shellDispose,
 } from './api';
 import { askId, canSend, SETTLE_MS, settledDraft, type CohorteAnswerFailure, type CohorteDraft } from './cohorte-answers';
+import {
+  decisionOffered,
+  handAfter,
+  inFlight,
+  mayConfirm,
+  mayStartWords,
+  needsConfirmation,
+  startRequest,
+  takesWords,
+  type DecisionHand,
+  type WordsDecision,
+} from './cohorte-confirm';
 import { lateResume } from './cohorte-late-resume';
 import { changesHidden, changesLeft, changesShown, changesTicketRead, hasChangesTab, useCohorteChangesStore } from './cohorteChangesStore';
 import {
@@ -120,6 +136,12 @@ interface CohorteState {
   deciding: CohorteDecision | null;
   /** Why the last decision of `chosen` opened nothing. */
   decideError: string | null;
+  /** The decision taken with a button on `chosen` (FR-11). In memory only. */
+  hand: DecisionHand | null;
+  /** The words of a reframe or a defer, kept until taken or the ticket is left (FR-12). */
+  decisionWords: Partial<Record<WordsDecision, string>>;
+  /** The button that takes the focus back once the bar shows it again. */
+  returnFocus: CohorteDecision | null;
   /** The terminal that takes the focus once mounted (FR-6). */
   focusShell: ShellId | null;
   /** A terminal was closed: the focus returns to the decisions, else to the ticket. */
@@ -157,6 +179,9 @@ export const useCohorteStore = create<CohorteState>(() => ({
   terminals: {},
   deciding: null,
   decideError: null,
+  hand: null,
+  decisionWords: {},
+  returnFocus: null,
   focusShell: null,
   refocus: false,
   tab: null,
@@ -334,6 +359,7 @@ export async function actOnTicket(ticket: CohorteTicketRequest, action: CohorteA
   const { acting, answers, requests } = useCohorteStore.getState();
   // An action and an answer never run at once on one ticket.
   if (acting[key] || answers[key]?.status === 'busy' || requests[key]?.status === 'busy') return;
+  if (!clearForAnother(key)) return;
   await runOnTicket(ticket, action, () => cohorteAct({ projectId, id, action }));
 }
 
@@ -373,6 +399,7 @@ export async function repairTicket(ticket: CohorteTicketRequest, pr: number): Pr
   const key = ticketKey(ticket);
   const { acting, answers, requests } = useCohorteStore.getState();
   if (acting[key] || answers[key]?.status === 'busy' || requests[key]?.status === 'busy') return;
+  if (!clearForAnother(key)) return;
   await runOnTicket(ticket, 'repair', () => cohorteRepair({ projectId, id, pr }));
 }
 
@@ -409,7 +436,7 @@ export async function answerTicket(shown: CohorteTicketDetail, answer: CohorteAn
   const { acting, answers, requests } = useCohorteStore.getState();
   const draft = answers[key];
   if (!ask?.answers.includes(answer) || acting[key] || requests[key]?.status === 'busy') return;
-  if (draft?.status !== 'editing' || !canSend(draft.words)) return;
+  if (draft?.status !== 'editing' || !canSend(draft.words) || !clearForAnother(key)) return;
   const { words } = draft;
   putDraft(key, { words, status: 'busy', answer });
   let failure: CohorteAnswerFailure | null = null;
@@ -485,7 +512,7 @@ export async function answerQuestion(shown: CohorteTicketDetail): Promise<void> 
   if (!request?.answerable || acting[key] || answers[key]?.status === 'busy') return;
   if (draft?.status !== 'editing' || draft.request.id !== request.id) return;
   const chosen = payload(draft);
-  if (!chosen) return;
+  if (!chosen || !clearForAnother(key)) return;
   putRequest(key, { ...draft, status: 'busy', failure: undefined });
   let failure: CohorteAnswerFailure | null = null;
   try {
@@ -553,6 +580,7 @@ useCohorteChangesStore.subscribe((s, prev) => {
 /** Leaves what was chosen, ticket or conversation, and the form, for what `next` chooses. */
 function replaceChoice(next: Partial<CohorteState>): void {
   const { chosen, failures, gone } = useCohorteStore.getState();
+  hideDecision();
   disposeEnded();
   changesLeft();
   readAt = null;
@@ -573,6 +601,9 @@ function replaceChoice(next: Partial<CohorteState>): void {
     gone: chosen ? without(gone, ticketKey(chosen)) : gone,
     deciding: null,
     decideError: null,
+    hand: null,
+    decisionWords: {},
+    returnFocus: null,
     focusShell: null,
     refocus: false,
     tab: null,
@@ -609,6 +640,7 @@ export function chooseUnderForm({ projectId, id }: CohorteTicketRequest): void {
 
 /** Opens the form OVER the current choice: `chosen`, `talk`, `detail`, `failures` and `terminals` stay. */
 export function openNewTicket(): void {
+  hideDecision();
   useCohorteStore.setState({ composing: true, atList: false, confirming: false });
 }
 
@@ -706,6 +738,158 @@ export async function decide(decision: CohorteDecision): Promise<void> {
   rereadForTerminal();
 }
 
+// ---------- deciding with a button (FR-3 to FR-15) ----------
+
+let runs = 0;
+
+const putHand = (hand: DecisionHand | null): void => useCohorteStore.setState({ hand });
+
+/** The hand still awaits this run; else the ticket was left and its result is dropped. */
+function awaits(run: number): boolean {
+  const { hand } = useCohorteStore.getState();
+  return hand !== null && 'run' in hand && hand.run === run;
+}
+
+function ticketBusy(key: string): boolean {
+  const { acting, answers, requests, deciding } = useCohorteStore.getState();
+  return !!acting[key] || answers[key]?.status === 'busy' || requests[key]?.status === 'busy' || deciding !== null;
+}
+
+/** Cohorte is closed unanswered; a token no longer known is fine. */
+const closeConfirmation = (token: string): Promise<unknown> => cohorteEndDecision({ token, confirm: false }).catch(() => {});
+
+/** Before anything else is asked of the ticket (FR-7). False: a decision is in flight, ask nothing. */
+function clearForAnother(key: string): boolean {
+  const { hand, chosen } = useCohorteStore.getState();
+  if (chosen === null || ticketKey(chosen) !== key) return true;
+  if (inFlight(hand)) return false;
+  if (hand?.phase === 'confirm') void cancelDecision();
+  if (hand?.phase === 'failed') putHand(null);
+  return true;
+}
+
+/** The bar goes out of sight (FR-11): an open confirmation is cancelled, one on its way too. A
+    decision the click confirms goes on, so its hand stays to report it. */
+function hideDecision(): void {
+  const { hand } = useCohorteStore.getState();
+  if (hand?.phase === 'starting' && needsConfirmation(hand.decision)) return putHand(null);
+  if (hand?.phase !== 'confirm') return;
+  const { chosen } = useCohorteStore.getState();
+  putHand(null);
+  void closeConfirmation(hand.token).then(() => chosen && readAgain(chosen));
+}
+
+/** *Reframe…* and *Defer…*: the field, and nothing run. */
+export function openDecisionWords(decision: WordsDecision): void {
+  const { chosen, hand } = useCohorteStore.getState();
+  if (chosen === null || inFlight(hand) || ticketBusy(ticketKey(chosen))) return;
+  useCohorteStore.setState({ hand: { phase: 'words', decision }, decideError: null, confirming: false, repairAsked: null });
+}
+
+/** Ignored while the words are on their way. */
+export function writeDecisionWords(decision: WordsDecision, words: string): void {
+  if (inFlight(useCohorteStore.getState().hand)) return;
+  useCohorteStore.setState((s) => ({ decisionWords: { ...s.decisionWords, [decision]: words } }));
+}
+
+/**
+ * What became of a run. The state shown is Cohorte's: the ticket is read again after every result but
+ * a confirmation (FR-15), and nothing is retried.
+ */
+async function settleStep(
+  run: number,
+  ticket: CohorteTicketRequest,
+  decision: CohorteClickDecision,
+  step: CohorteDecisionStep | null,
+  failure: CohorteAnswerFailure | null,
+): Promise<void> {
+  const next = step ? handAfter(decision, step, performance.now()) : null;
+  if (next?.phase === 'confirm') {
+    if (awaits(run)) return putHand(next);
+    await closeConfirmation(next.token);
+    return readAgain(ticket);
+  }
+  if (next?.phase === 'unexpected') {
+    if (awaits(run)) putHand(next);
+    return readAgain(ticket);
+  }
+  await readAgain(ticket);
+  if (!awaits(run)) return;
+  if (failure) {
+    useCohorteStore.setState(
+      takesWords(decision)
+        ? { hand: { phase: 'words', decision, failure } }
+        : { hand: { phase: 'failed', decision, failure }, returnFocus: decision },
+    );
+    return;
+  }
+  useCohorteStore.setState((s) => ({ hand: null, decisionWords: takesWords(decision) ? without(s.decisionWords, decision) : s.decisionWords }));
+}
+
+type DecisionResult = { ok: true; data: CohorteDecisionStep | null } | { ok: false; error: CohorteAnswerFailure };
+
+async function awaitStep(run: number, ticket: CohorteTicketRequest, decision: CohorteClickDecision, call: Promise<DecisionResult>) {
+  let result: DecisionResult;
+  try {
+    result = await call;
+  } catch {
+    result = { ok: false, error: { code: 'INTERNAL', message: NOT_CONFIRMED } };
+  }
+  const failure = result.ok ? null : { code: result.error.code, message: result.error.message };
+  await settleStep(run, ticket, decision, result.ok ? result.data : null, failure);
+}
+
+/** One click on a button of the bar, one run. For a decision of `COHORTE_CONFIRMED` nothing is decided yet. */
+export async function startDecision(shown: CohorteTicketDetail, decision: CohorteClickDecision): Promise<void> {
+  const { chosen, hand, decisionWords, failures } = useCohorteStore.getState();
+  const key = ticketKey(shown);
+  if (!sameTicket(chosen, shown) || inFlight(hand) || ticketBusy(key) || !decisionOffered(shown, decision)) return;
+  const words = takesWords(decision) ? (decisionWords[decision] ?? '') : '';
+  if (takesWords(decision) && !mayStartWords(decision, words)) return;
+  if (hand?.phase === 'confirm') void closeConfirmation(hand.token);
+  const run = ++runs;
+  useCohorteStore.setState({
+    hand: { phase: 'starting', decision, run },
+    decideError: null,
+    failures: without(failures, key),
+    confirming: false,
+    repairAsked: null,
+  });
+  const ticket = { projectId: shown.projectId, id: shown.id };
+  await awaitStep(run, ticket, decision, cohorteStartDecision(startRequest(shown, decision, words)));
+}
+
+/** The click on the verb of an open confirmation, ignored for the first 0.8 s. */
+export async function confirmDecision(now = performance.now()): Promise<void> {
+  const { hand, chosen } = useCohorteStore.getState();
+  if (chosen === null || hand?.phase !== 'confirm' || !mayConfirm(hand, now)) return;
+  const { decision, token, asks } = hand;
+  const run = ++runs;
+  putHand({ phase: 'sending', decision, asks, run });
+  await awaitStep(run, chosen, decision, cohorteEndDecision({ token, confirm: true }));
+}
+
+/** *Cancel*, *Dismiss* and Escape. Nothing that is in flight can be cancelled. */
+export async function cancelDecision(): Promise<void> {
+  const { hand, chosen } = useCohorteStore.getState();
+  if (hand === null || inFlight(hand)) return;
+  useCohorteStore.setState({ hand: null, returnFocus: hand.decision });
+  if (hand.phase !== 'confirm') return;
+  await closeConfirmation(hand.token);
+  if (chosen) await readAgain(chosen);
+}
+
+/** *Open the terminal* of an unexpected step: the only way these decisions reach a terminal (FR-14). */
+export async function openTerminalFor(): Promise<void> {
+  const { hand } = useCohorteStore.getState();
+  if (hand?.phase !== 'unexpected') return;
+  await decide(hand.decision);
+  const s = useCohorteStore.getState();
+  if (s.hand === hand && s.decideError === null) putHand(null);
+}
+
+export const consumeReturnFocus = (): void => useCohorteStore.setState({ returnFocus: null });
+
 export function markTyped(shellId: ShellId): void {
   if (useCohorteStore.getState().terminals[shellId]?.typed !== true) patchTerminal(shellId, { typed: true });
 }
@@ -743,6 +927,7 @@ export function watchTicket(): () => void {
     if (watchers === 0) {
       giveUp();
       changesHidden();
+      hideDecision();
     }
   };
 }
@@ -769,6 +954,9 @@ export function goToField(ticket: CohorteTicketRequest, tab: CohorteTab | null, 
 
 export const consumeFocusField = (): void => useCohorteStore.setState({ focusField: false });
 
-export const backToTickets = (): void => useCohorteStore.setState({ atList: true, confirming: false, repairAsked: null });
+export const backToTickets = (): void => {
+  hideDecision();
+  useCohorteStore.setState({ atList: true, confirming: false, repairAsked: null });
+};
 
 export const consumeReveal = (): void => useCohorteStore.setState({ reveal: false, focusPanel: false });

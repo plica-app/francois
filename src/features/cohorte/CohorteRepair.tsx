@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 import type { CohorteTicketDetail } from '../../../contract/cohorte-tickets';
+import { inFlight } from '../../lib/cohorte-confirm';
 import { useCohorteChangesStore } from '../../lib/cohorteChangesStore';
 import { askRepair, cancelRepair, repairTicket, ticketKey, useCohorteStore } from '../../lib/cohorteStore';
 import { useDismiss } from '../../lib/hooks/useDismiss';
@@ -22,6 +23,7 @@ export function useRepairButton(detail: CohorteTicketDetail, beside: { main: boo
   const asked = useCohorteStore((s) => s.repairAsked);
   const acting = useCohorteStore((s) => s.acting[key]);
   const answering = useCohorteStore((s) => s.answers[key]?.status === 'busy');
+  const handBusy = useCohorteStore((s) => inFlight(s.hand));
   // `red` is from before until the detailed read lands: it may offer a repair just accepted.
   const reading = useCohorteChangesStore((s) => s.reading);
   const step = repairBar(red, asked);
@@ -58,7 +60,7 @@ export function useRepairButton(detail: CohorteTicketDetail, beside: { main: boo
           </Button>
         </span>
       ) : (
-        <Button size="sm" variant={variant} busy={acting === 'repair'} disabled={!!acting || answering || reading} onClick={() => askRepair(red.pr)}>
+        <Button size="sm" variant={variant} busy={acting === 'repair'} disabled={!!acting || answering || handBusy || reading} onClick={() => askRepair(red.pr)}>
           {REPAIR_WORDS.repair}
         </Button>
       )}

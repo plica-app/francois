@@ -19,7 +19,7 @@ pub mod commands;
 mod group;
 mod spawn;
 
-pub(crate) use commands::open_program;
+pub(crate) use commands::{open_program, spawn_program, SpawnedShell};
 pub(crate) use spawn::{shell_spawn_target, Program};
 
 use crate::ipc::AppError;

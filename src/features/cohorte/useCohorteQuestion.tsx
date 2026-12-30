@@ -2,6 +2,7 @@
 // the *Answer* button. The questions are in CohorteQuestionTab.tsx.
 
 import type { CohorteTicketDetail } from '../../../contract/cohorte-tickets';
+import { inFlight } from '../../lib/cohorte-confirm';
 import type { CohorteTab } from '../../lib/cohorte-tabs';
 import { answerQuestion, pickTab, ticketKey, useCohorteStore } from '../../lib/cohorteStore';
 import { Button } from '../../ui/Button';
@@ -33,7 +34,7 @@ export function useQuestionMessages(detail: CohorteTicketDetail) {
 export function useQuestionButtons(detail: CohorteTicketDetail, tab: CohorteTab | null) {
   const key = ticketKey(detail);
   const draft = useCohorteStore((s) => s.requests[key]);
-  const acting = useCohorteStore((s) => !!s.acting[key]);
+  const acting = useCohorteStore((s) => !!s.acting[key] || inFlight(s.hand));
   const view = questionButton(detail, draft, tab === 'question', acting);
   if (!view) return null;
   return (

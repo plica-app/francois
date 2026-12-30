@@ -392,6 +392,25 @@ pub(super) fn terminal_program(
     })
 }
 
+/// A [`terminal_program`] whose arguments carry the user's words. `None`: this install cannot
+/// receive them unchanged. Inside WSL `--exec` and `"$@"` already hand them over as they are.
+pub(super) fn carrying_words(
+    key: &GroupKey,
+    program: Program,
+    node: Option<PathBuf>,
+) -> Option<Program> {
+    if key.distro.is_some() {
+        return Some(program);
+    }
+    let (start, entry) = direct(Path::new(&program.exe), node, Path::is_file)?;
+    let entry = entry.map(|entry| entry.to_string_lossy().into_owned());
+    Some(Program {
+        exe: start.to_string_lossy().into_owned(),
+        args: entry.into_iter().chain(program.args).collect(),
+        ..program
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::testutil::*;

@@ -121,7 +121,6 @@
 - 2026-12-26 · api · Francois acts on Cohorte only through documented commands, one per click, checked against a fresh read, and never works around a decision Cohorte keeps for a person at a terminal · take-pause-or-stop-a-ticket-from-the-view
 - 2026-12-26 · surfaces · A Cohorte action is never supervised or killed by Francois, unlike a read — because the process it leaves behind is the ticket's work · take-pause-or-stop-a-ticket-from-the-view
 - 2026-12-26 · ui · A Cohorte ticket's state changes on screen only when Cohorte reports it, never on a click — because a refused or late action would show a false state · take-pause-or-stop-a-ticket-from-the-view
-- 2026-12-26 · security · What Cohorte takes only from a person is typed by the user in a terminal; Francois never writes there, and keeps an inherited `COHORTE_RUN_ID` — because Cohorte must still refuse an agent driving Francois · type-my-own-decisions-in-a-terminal-inside-the-v
 - 2026-12-26 · security · User text and paths never go into a `cohorte.cmd` argv, and a decision's terminal carries neither — because on Windows `cmd.exe` reads the arguments again · type-my-own-decisions-in-a-terminal-inside-the-v
 - 2026-12-26 · scope · An answer sent to Cohorte holds only the words the user typed, unchanged; Francois never writes, completes, repeats or sends one by itself — because Cohorte records them as the user's decision · approve-a-plan-reply-to-the-lead-and-answer-chec
 - 2026-12-26 · security · Text typed by the user never goes through a Windows `.cmd` shim: start the program behind it, or refuse — because `cmd.exe` reads the arguments again · approve-a-plan-reply-to-the-lead-and-answer-chec
@@ -148,6 +147,8 @@
 - 2026-12-30 · security · A Cohorte question is answered from Francois only when Cohorte says `here`; permissions and the rest stay in the terminal, with no Allow or Refuse — because Cohorte keeps them for a person · answer-a-question-or-a-permission-request-with-a
 - 2026-12-30 · ui · A Cohorte criterion is shown as proven only when Cohorte says so; what does not add up is "not known", never proven — because the user ships on it · see-what-there-is-to-decide-in-a-decide-tab
 - 2026-12-30 · ui · A Cohorte action that starts paid agents on finished work (a repair) is confirmed in place, two clicks — because a mistaken click costs a run · see-what-there-is-to-decide-in-a-decide-tab
+- 2026-12-30 · security · The core types one `yes` to a Cohorte decision per user click, only to a prompt it recognises from a capture; the webview never writes in a terminal, and an inherited `COHORTE_RUN_ID` is kept — because a decision must cost a click, yet stay a person's · supersedes 2026-12-26 security, amends 2026-12-26 api · decide-with-a-button-not-a-terminal
+- 2026-12-30 · security · No `francois` verb, MCP tool or session tool may start or confirm a Cohorte decision — because Francois now types the yes, so its own doors must keep agents out · decide-with-a-button-not-a-terminal
 
 ## Superseded
 
@@ -155,6 +156,7 @@
 - 2026-08-12 · naming · A session's provider names the RUNNER (`claude-code` | `openai-compatible`), never the vendor — because an Anthropic-API-through-our-own-loop path would make a vendor name a lie the day it lands · multi-provider-seam
 
 <!-- moved here when a line above supersedes them; never deleted -->
+- 2026-12-26 · security · What Cohorte takes only from a person is typed by the user in a terminal; Francois never writes there, and keeps an inherited `COHORTE_RUN_ID` — because Cohorte must still refuse an agent driving Francois · type-my-own-decisions-in-a-terminal-inside-the-v · superseded 2026-12-30 by decide-with-a-button-not-a-terminal
 - 2026-08-04 · surfaces · Extension definitions are a compiled-in array — never a manifest read from disk at any scope — because an id allowlist stops unknown extensions but never a repo impersonating a known one · extensions · superseded 2026-08-13 by extension-install
 - 2026-08-13 · api · `ext install <name>` resolves a bare name by the `francois-plugin-<name>` naming convention, never through an index — because the refused non-goal was the registry (search, curation, a trust relationship with whoever is listed), and a string substitution that fetches nothing to decide where to look carries none of that · extension-install
 - 2026-08-17 · api · One registry, one list call — widen the existing list response rather than add a companion list command for a sibling collection — because two round-trips give the frontend two moments where the halves of one registry disagree · project-groups

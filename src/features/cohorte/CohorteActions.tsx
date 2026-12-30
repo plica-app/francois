@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 import type { CohorteAction, CohorteTicketDetail } from '../../../contract/cohorte-tickets';
+import { inFlight } from '../../lib/cohorte-confirm';
 import { actOnTicket, askStop, cancelStop, ticketKey, useCohorteStore } from '../../lib/cohorteStore';
 import { useDismiss } from '../../lib/hooks/useDismiss';
 import { Button, type ButtonKind } from '../../ui/Button';
@@ -18,7 +19,9 @@ export function useTicketActions(detail: CohorteTicketDetail): { notes: ReactNod
   const key = ticketKey(detail);
   const acting = useCohorteStore((s) => s.acting[key]);
   const failure = useCohorteStore((s) => s.failures[key]);
-  const answering = useCohorteStore((s) => s.answers[key]?.status === 'busy' || s.requests[key]?.status === 'busy');
+  const answering = useCohorteStore(
+    (s) => s.answers[key]?.status === 'busy' || s.requests[key]?.status === 'busy' || inFlight(s.hand),
+  );
   const confirming = useCohorteStore((s) => s.confirming);
   const snapshot = useCohorteStore((s) => s.snapshot);
   const block = actionsBlock(detail, snapshot, confirming);

@@ -70,7 +70,7 @@ describe('isSendChord', () => {
 describe('answerView', () => {
   it('offers Reply to the lead and Approve at checkpoint 1', () => {
     const view = answerView(ask(['reply', 'approve']), undefined, false);
-    expect(view.field?.placeholder).toBe('Your words — required to approve, or to reply to the lead');
+    expect(view.field?.placeholder).toBe('Say what to change, or what you agree to');
     expect(buttons(ask(['reply', 'approve']))).toEqual([
       ['Reply to the lead', 'secondary', undefined],
       ['Approve', 'attention', undefined],
