@@ -20,7 +20,7 @@ export type MdInline =
   | { type: 'em'; children: MdInline[] }
   | { type: 'del'; children: MdInline[] }
   | { type: 'code'; value: string }
-  | { type: 'link'; href: string; children: MdInline[] }
+  | { type: 'link'; href: string; title?: string; children: MdInline[] }
   | { type: 'br' };
 
 export type TableAlign = 'left' | 'right' | 'center' | null;
@@ -333,7 +333,7 @@ function matchEmphasis(text: string, start: number, marker: string, openRun: num
   return null;
 }
 
-function matchLink(text: string, start: number): { text: string; href: string; end: number } | null {
+function matchLink(text: string, start: number): { text: string; href: string; title: string; end: number } | null {
   let depth = 0;
   let j = start;
   for (; j < text.length; j++) {
@@ -368,7 +368,7 @@ function matchLink(text: string, start: number): { text: string; href: string; e
   const dest = text.slice(j + 2, k).trim().replace(/^<(.*)>$/, '$1');
   const sp = dest.search(/\s/);
   const href = sp === -1 ? dest : dest.slice(0, sp);
-  return { text: label, href, end: k + 1 };
+  return { text: label, href, title: sp === -1 ? '' : dest.slice(sp).trim(), end: k + 1 };
 }
 
 export function parseInline(text: string): MdInline[] {
@@ -424,7 +424,7 @@ export function parseInline(text: string): MdInline[] {
     if (c === '[') {
       const link = matchLink(text, i);
       if (link) {
-        push({ type: 'link', href: link.href, children: parseInline(link.text) });
+        push({ type: 'link', href: link.href, ...(link.title ? { title: link.title } : {}), children: parseInline(link.text) });
         i = link.end;
         continue;
       }

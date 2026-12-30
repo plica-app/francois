@@ -238,6 +238,13 @@ fn spawn_teleport(
         )
     })?;
     drop(pair.slave);
+    // PLIC-31 (MI-11 M-c): contained like every other agent process, or not started.
+    let child = crate::process_util::contain_pty_child(child).map_err(|e| {
+        AdoptError::new(
+            ErrorCode::SpawnFailed,
+            format!("could not contain {exe}: {e}"),
+        )
+    })?;
     let mut guard = KillOnErr(Some(child));
 
     let killer = guard.0.as_mut().unwrap().clone_killer();

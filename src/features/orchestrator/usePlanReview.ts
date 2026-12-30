@@ -12,10 +12,11 @@
 // its controls too), and the core's answer is rebased onto the draft by position (`rebaseDraft`)
 // so an open step editor stays on its step.
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { AppError, SessionId } from '../../../contract/common';
 import type { FleetMeters, OrchestratorConfig, PlanStep, SpawnPlan } from '../../../contract/orchestrator';
-import { orchestratorDecide, orchestratorEditPlan } from '../../lib/api';
+import { orchestratorEditPlan } from '../../lib/api';
+import { useAskZone } from '../../lib/askZoneStore';
 import { useMounted } from '../../lib/hooks/useMounted';
 import { useOrchestratorStore } from '../../lib/orchestratorStore';
 import { useStore } from '../../lib/store';
@@ -26,7 +27,6 @@ import {
   editStep,
   isDirty,
   moveStep,
-  decideInput,
   rebaseDraft,
   saveFailure,
   toEditPlanInput,
@@ -34,6 +34,7 @@ import {
   type PlanError,
   type StepPatch,
 } from './plan-draft';
+import { usePlanDecision } from './usePlanDecision';
 
 export interface PlanReview {
   orchestratorId: SessionId;
@@ -44,14 +45,14 @@ export interface PlanReview {
   steps: readonly (PlanStep & { key?: string })[];
   editing: boolean;
   dirty: boolean;
-  canApprove: boolean;
   /** The card's deny form is open. */
   denying: boolean;
   /** The deny reason being typed. */
   reason: string;
   setDenying: (open: boolean) => void;
   setReason: (reason: string) => void;
-  deciding: 'approve' | 'deny' | null;
+  /** The deny is on its way. */
+  deciding: boolean;
   saving: boolean;
   /** A decide failure, shown on the card. */
   cardError: string | null;
@@ -59,7 +60,8 @@ export interface PlanReview {
   paneError: string | null;
   /** 1-based step (as sent) → the core's refusal. */
   stepErrors: Readonly<Record<number, PlanError>>;
-  approve: () => void;
+  /** Opens the approval zone on the plan: the one place that approves it (PLIC-31). */
+  review: () => void;
   deny: (reason: string) => void;
   startEdit: () => void;
   revert: () => void;
@@ -80,11 +82,10 @@ export function usePlanReview(orchestratorId: SessionId): PlanReview {
   const mounted = useMounted();
 
   const [draft, setDraft] = useState<PlanDraft | null>(null);
-  const [deciding, setDeciding] = useState<'approve' | 'deny' | null>(null);
+  const answer = usePlanDecision(orchestratorId);
   const [denying, setDenying] = useState(false);
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
-  const [cardError, setCardError] = useState<string | null>(null);
   const [paneError, setPaneError] = useState<string | null>(null);
   const [stepErrors, setStepErrors] = useState<Readonly<Record<number, PlanError>>>(NO_ERRORS);
 
@@ -95,46 +96,26 @@ export function usePlanReview(orchestratorId: SessionId): PlanReview {
   if (reviewing !== requestId) {
     setReviewing(requestId);
     setDraft(null);
-    setDeciding(null);
+    answer.reset();
     setDenying(false);
     setReason('');
     setSaving(false);
-    setCardError(null);
     setPaneError(null);
     setStepErrors(NO_ERRORS);
   }
   const liveDraft = draft !== null && draft.requestId === requestId ? draft : null;
 
   const dirty = liveDraft !== null && pending !== null && isDirty(liveDraft, pending);
-  const canApprove = pending !== null && !dirty && deciding === null && !saving;
+  // The zone shows the plan the core has: it approves nothing while another one is being written.
+  const holdPlan = useAskZone((s) => s.holdPlan);
+  const held = dirty || saving;
+  useEffect(() => {
+    if (requestId === null || !held) return;
+    holdPlan(requestId, true);
+    return () => holdPlan(requestId, false);
+  }, [requestId, held, holdPlan]);
 
   const reload = useCallback(() => void useOrchestratorStore.getState().hydrate(orchestratorId), [orchestratorId]);
-
-  const decide = (decision: 'approve' | 'deny', reason?: string) => {
-    if (!pending || deciding !== null) return;
-    if (decision === 'approve' && !canApprove) return;
-    setDeciding(decision);
-    setCardError(null);
-    const input = decideInput(pending.requestId, decision, reason);
-    // Decided (or already decided): a stale fleet.update must never bring it back. Marked before
-    // any mounted check — the store outlives this view.
-    const decided = () => useOrchestratorStore.getState().markDecided(orchestratorId, input.requestId);
-    const fail = (error: AppError | null) => {
-      if (error?.code === 'ORCH_REQUEST_NOT_PENDING') decided();
-      if (!mounted.current) return;
-      setDeciding(null);
-      if (error?.code === 'ORCH_REQUEST_NOT_PENDING') reload();
-      else setCardError(error?.message ?? 'Could not reach the app core');
-    };
-    // On success the store drops the request (markDecided), which unmounts the card.
-    void orchestratorDecide(input).then(
-      (r) => {
-        if (!r.ok) return fail(r.error);
-        decided();
-      },
-      () => fail(null),
-    );
-  };
 
   // While Save is in flight the draft is frozen: an edit made now would be overwritten by the
   // core's answer (and never sent).
@@ -182,20 +163,26 @@ export function usePlanReview(orchestratorId: SessionId): PlanReview {
     steps: liveDraft?.steps ?? pending?.steps ?? [],
     editing: liveDraft !== null,
     dirty,
-    canApprove,
     denying,
     reason,
     setDenying,
     setReason,
-    deciding,
+    deciding: answer.deciding !== null,
     saving,
-    cardError,
+    cardError: answer.error,
     paneError,
     stepErrors,
-    approve: () => decide('approve'),
-    deny: (reason) => decide('deny', reason),
+    review: () => {
+      if (requestId !== null) useAskZone.getState().openAsk(orchestratorId, requestId);
+    },
+    deny: (reason) => {
+      if (requestId !== null) answer.decide(requestId, 'deny', reason);
+    },
     startEdit: () => {
-      if (pending && !liveDraft) setDraft(draftFromPlan(pending));
+      if (!pending || liveDraft) return;
+      setDraft(draftFromPlan(pending));
+      // It would take the room of the editor; *Review* brings it back.
+      useAskZone.getState().postpone(pending.requestId);
     },
     revert: () => {
       if (saving) return;

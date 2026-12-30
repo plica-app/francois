@@ -8,6 +8,7 @@ import CodeView from '../features/code/CodeView';
 import { initCohorteFeed } from '../lib/cohorteStore';
 import { initJiraFeed } from '../lib/jiraStore';
 import HandBackHost from '../features/jira/HandBackDialog';
+import MissionCardHost from '../features/missions/MissionCardHost';
 import ExtensionsModal from '../features/extensions/ExtensionsModal';
 import { detectionRoot, initExtensionEvents, refreshExtensions } from '../features/extensions/extensionsFeed';
 import McpPanel from '../features/mcp/McpPanel';
@@ -49,6 +50,7 @@ import { isSettingsOpen } from './settings/settings-nav';
 import SplitDivider from './SplitDivider';
 import SplitPane from './SplitPane';
 import AppBoot from './AppBoot';
+import AskZoneHost from './AskZoneHost';
 import { useAppIdentity } from './useAppIdentity';
 import { useAppShortcuts } from './useAppShortcuts';
 import { useDiffBadge } from './useDiffBadge';
@@ -511,6 +513,9 @@ function AppShell() {
         </div>
       </div>
 
+      {/* PLIC-31: the approval zone, under every pane: nothing the agent writes moves it. */}
+      <AskZoneHost />
+
       {/* projects FR-39: this modal is also what a switch into an EMPTY project
           opens, so cancelling it has to undo that switch. Both handlers are
           no-ops for every other way the modal is opened (`n`, the palette, the
@@ -519,6 +524,7 @@ function AppShell() {
           below stand down once a session actually exists. */}
       {/* jira-tickets FR-36 (JI-8): the one Hand back modal, opened by requestHandBack() — the Ticket tab's footer. */}
       <HandBackHost />
+      <MissionCardHost />
 
       {newSessionOpen && (
         <SessionSettingsSheet

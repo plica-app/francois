@@ -1,14 +1,13 @@
-// FRAN-51 (Figma T1 · 373:36999 approval, 373:37496 question) — a step of the
-// calm transcript that is not a tool call: what waits on you (`Wants to run`,
-// `Asks`) and what you decided (`Allowed once`, `Answered`). Same row as a tool
-// step — dot · verb · target … figure — drawn from the same tokens.
+// FRAN-51 (Figma T1, outcomes 377:40639) — a step of the calm transcript that is not a tool
+// call: what you decided (`Allowed once`, `Answered`). Same row as a tool step — dot · verb ·
+// target … figure — drawn from the same tokens. What still waits on you is ui/AskReminder, and
+// it is answered in the approval zone (PLIC-31): nothing here grants. <AttentionBlock> frames what a
+// Cohorte ticket or conversation asks: the person's own words, never a grant.
 //
-//   <StepThread open>            the 1px spine
+//   <StepThread>                 the 1px spine
 //     <StepRow … />              one line
-//     <AttentionBlock … />       the ask itself: no frame, a violet wash and a 2px rule
+//     <StepIndent … />           what hangs under it
 //   </StepThread>
-//
-// Layout only: who may answer, and how, belongs to the feature that renders it.
 
 import type { ReactNode } from 'react';
 import './step-row.css';
@@ -16,9 +15,8 @@ import './step-row.css';
 /** What the row says about its state: the dot or the verb takes the colour, nothing else does. */
 export type StepRowTone = 'settled' | 'attention' | 'allowed' | 'denied' | 'cancelled';
 
-/** `open`: something hangs under the last row, so the spine runs down beside it. */
-export function StepThread({ open = false, children }: { open?: boolean; children: ReactNode }): JSX.Element {
-  return <div className={open ? 'step-thread step-thread--open' : 'step-thread'}>{children}</div>;
+export function StepThread({ children }: { children: ReactNode }): JSX.Element {
+  return <div className="step-thread">{children}</div>;
 }
 
 export interface StepRowProps {

@@ -77,6 +77,12 @@
   font-size: var(--font-size-11);
   color: var(--warn);
 }
+.mcp-approval-names {
+  margin-top: var(--space-4);
+  font-size: var(--font-size-10-5);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
 .mcp-approval-note {
   margin-top: var(--space-4);
   font-size: var(--font-size-10);

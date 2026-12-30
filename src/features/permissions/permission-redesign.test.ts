@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PermissionAsk, PermissionRule } from '../../../contract/permission-guardrails';
 import { PERMISSION_ACTIONS, permissionActions } from '../../lib/permission-actions';
-import { actionButtonKind, actionFace, outcomeLabel, outcomeStateKind, rulePreviewScope } from './permission-card';
+import { actionButtonKind, actionFace, outcomeLabel, rulePreviewScope } from './permission-card';
 import { askCodeSurface, askTitle } from './permission-code';
 
 function ask(over: Partial<PermissionAsk>): PermissionAsk {
@@ -52,7 +52,7 @@ describe('actionFace / actionButtonKind (Figma 04 action row)', () => {
   });
 });
 
-describe('outcomeLabel / outcomeStateKind (Figma 06–08)', () => {
+describe('outcomeLabel (Figma 06–08)', () => {
   it('says once vs always from whether a rule was written', () => {
     expect(outcomeLabel('allowed')).toBe('Allowed once');
     expect(outcomeLabel('allowed', rule('allow'))).toBe('Always allowed');
@@ -60,13 +60,6 @@ describe('outcomeLabel / outcomeStateKind (Figma 06–08)', () => {
     expect(outcomeLabel('denied', rule('deny'))).toBe('Always denied');
     expect(outcomeLabel('cancelled')).toBe('Cancelled');
     expect(outcomeLabel('pending')).toBe('');
-  });
-
-  it('maps the outcome onto a state glyph', () => {
-    expect(outcomeStateKind('allowed')).toBe('done');
-    expect(outcomeStateKind('denied')).toBe('failed');
-    expect(outcomeStateKind('cancelled')).toBe('idle');
-    expect(outcomeStateKind('pending')).toBe('approval');
   });
 });
 

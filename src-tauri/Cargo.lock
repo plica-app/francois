@@ -1058,7 +1058,7 @@ dependencies = [
 
 [[package]]
 name = "francois"
-version = "0.129.0"
+version = "0.130.0"
 dependencies = [
  "base64 0.22.1",
  "block2",
@@ -1073,6 +1073,7 @@ dependencies = [
  "objc2-foundation",
  "portable-pty",
  "regex",
+ "rustls",
  "serde",
  "serde_json",
  "sha2",

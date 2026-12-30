@@ -47,6 +47,9 @@ pub fn decide_outcome(decision: &str) -> Option<(bool, bool)> {
 
 /// Resolve a tier name to its settings path for a WRITE.
 pub fn tier_path(engine: &Engine, session_id: &str, tier: &str) -> Result<PathBuf, AppError> {
+    // PLIC-31 (S1): a session of remote origin records no rule — an *Always* would otherwise
+    // write into the mission's worktree or the person's own settings.
+    crate::session::remote_origin::policy::rule_guard(engine, session_id)?;
     let Some((local, global)) = tiers_for(engine, session_id) else {
         return Err(AppError::new(ErrorCode::SessionNotFound, "no such session"));
     };

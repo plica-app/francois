@@ -8,8 +8,7 @@ import {
   answerSummary,
   initialSelections,
   initSelections,
-  isRecommendedSelection,
-  pickOption,
+  nextStep,
   questionHeading,
   setFreeText,
 } from './question-card';
@@ -52,15 +51,6 @@ describe('initialSelections (Figma 02: the recommended row starts selected)', ()
   });
 });
 
-describe('isRecommendedSelection', () => {
-  it('is true only while the picks equal the recommended set', () => {
-    const qs = [branch];
-    expect(isRecommendedSelection(qs, initialSelections(qs))).toBe(true);
-    expect(isRecommendedSelection(qs, pickOption(qs, initialSelections(qs), 0, 'develop'))).toBe(false);
-    expect(isRecommendedSelection([plain], initSelections([plain]))).toBe(false);
-  });
-});
-
 describe('setFreeText (the always-open "Something else" field)', () => {
   it('replaces a single-select pick while it holds text, and clears on empty', () => {
     const qs = [branch];
@@ -87,14 +77,28 @@ describe('setFreeText (the always-open "Something else" field)', () => {
 });
 
 describe('advanceStep (Answer / Next)', () => {
+  const none: ReadonlySet<number> = new Set();
+
+  // PLIC-31 V7-1: both answers are the agent's own picks; only the first question is on screen.
+  it('one click on a question never sends the next ones, though their recommendation is picked', () => {
+    const qs = [branch, { ...branch, question: 'May I also publish it?' }, multi];
+    const sel = initialSelections(qs);
+    expect(advanceStep(sel, 0, none)).toEqual({ kind: 'next', step: 1 });
+    expect(advanceStep(sel, 1, new Set([0]))).toEqual({ kind: 'next', step: 2 });
+    expect(advanceStep(sel, 2, new Set([0, 1]))).toEqual({ kind: 'submit' });
+    // Back on the first, the button must not say it sends either.
+    expect(nextStep(sel, 0, new Set([0]))).toBe(1);
+    expect(nextStep(sel, 1, new Set([0, 2]))).toBeNull();
+  });
+
   it('blocks while the shown question is unanswered', () => {
-    expect(advanceStep(initSelections([plain]), 0)).toEqual({ kind: 'blocked' });
+    expect(advanceStep(initSelections([plain]), 0, none)).toEqual({ kind: 'blocked' });
   });
 
   it('moves to the next unanswered question, then submits', () => {
     const first = { selected: ['main'], freeText: '' };
-    expect(advanceStep([first, { selected: [], freeText: '' }], 0)).toEqual({ kind: 'next', step: 1 });
-    expect(advanceStep([first, { selected: ['eu'], freeText: '' }], 1)).toEqual({ kind: 'submit' });
+    expect(advanceStep([first, { selected: [], freeText: '' }], 0, none)).toEqual({ kind: 'next', step: 1 });
+    expect(advanceStep([first, { selected: ['eu'], freeText: '' }], 1, new Set([0]))).toEqual({ kind: 'submit' });
   });
 
   it('wraps back to an earlier unanswered question before submitting', () => {
@@ -102,7 +106,7 @@ describe('advanceStep (Answer / Next)', () => {
       { selected: [], freeText: '' },
       { selected: ['eu'], freeText: '' },
     ];
-    expect(advanceStep(sel, 1)).toEqual({ kind: 'next', step: 0 });
+    expect(advanceStep(sel, 1, none)).toEqual({ kind: 'next', step: 0 });
   });
 });
 

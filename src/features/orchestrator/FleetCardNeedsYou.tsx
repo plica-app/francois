@@ -1,13 +1,13 @@
 // A step whose child waits on you (Figma 435:46348, question 439:46993): the full width of the pane,
-// on the violet tint. An approval is answered here through useInlineDecision — the same path, and
-// the same once-only decisions, as the roster's NEEDS YOU row (FR-22). A question is answered in
-// its session.
+// on the violet tint. An approval can be denied here, as from the roster's NEEDS YOU row (FR-22);
+// *Review* opens the approval zone on it (PLIC-31). A question is answered in its session.
 
-import { memo, useState } from 'react';
+import { memo } from 'react';
 import type { SessionId, SessionMeta } from '../../../contract/common';
-import { useInlineDecision } from '../../lib/hooks/useInlineDecision';
+import { useAskZone } from '../../lib/askZoneStore';
+import { useInlineDeny } from '../../lib/hooks/useInlineDeny';
 import { askReasonLine } from '../../lib/permission-actions';
-import type { RosterAsk } from '../../lib/rosterStore';
+import { othersWaiting, othersWaitingText, type RosterAsk } from '../../lib/rosterStore';
 import { useStore } from '../../lib/store';
 import { Button } from '../../ui/Button';
 import { SubagentDots } from '../../ui/SubagentDots';
@@ -21,8 +21,9 @@ import './fleet-card-needs-you.css';
 export const FleetCardNeedsYou = memo(function FleetCardNeedsYou({ card, motion }: FleetCardProps): JSX.Element {
   const { child, ask } = card;
   const { name, task } = card.step.step;
-  const parked = useStore((s) => (child && ask === 'approval' ? s.pendingAsk.get(child.id) : undefined));
-  const question = useStore((s) => (child && ask === 'question' ? (s.pendingQuestion.get(child.id)?.text ?? null) : null));
+  const parked = useStore((s) => (child && ask === 'approval' ? s.pendingAsks.get(child.id)?.[0] : undefined));
+  const question = useStore((s) => (child && ask === 'question' ? (s.pendingQuestions.get(child.id)?.[0]?.text ?? null) : null));
+  const others = useStore((s) => (child ? othersWaitingText(othersWaiting(s, child.id)) : null));
   const agents = useStore((s) => (child ? (s.derived.get(child.id)?.runningAgentCount ?? 0) : 0));
   const wants = ask === 'question' ? 'asks you a question' : parked ? askTitle(parked.ask) : 'waits on an approval';
   return (
@@ -40,29 +41,23 @@ export const FleetCardNeedsYou = memo(function FleetCardNeedsYou({ card, motion 
         {child && ask === 'question' && <QuestionAsk childId={child.id} text={question} />}
         {child && ask === 'approval' && parked && <ApprovalAsk key={parked.blockId} child={child} task={task} parked={parked} />}
         {child && ask === 'approval' && !parked && <UnreadAsk child={child} task={task} />}
+        {others && <div className="fleet-ask__task">{others}</div>}
       </div>
     </FleetCardFrame>
   );
 }, sameCardProps);
 
-/** Keyed by its request: the next one starts folded, without the last one's failure. */
+/** Keyed by its request: the next one starts without the last one's failure. */
 export function ApprovalAsk({ child, task, parked }: { child: SessionMeta; task: string; parked: RosterAsk }): JSX.Element {
-  const { actions, writable, inFlight, failed, decide } = useInlineDecision(child, parked);
-  const [unfolded, setUnfolded] = useState(false);
   const { prefix, text } = askCommand(parked.ask);
+  const { denials, open, failed, deny } = useInlineDeny(child, parked);
   const reason = askReasonLine(parked.ask);
   return (
     <>
       <TaskLine task={task} />
-      <button
-        type="button"
-        className={unfolded ? 'fleet-ask__cmd fleet-ask__cmd--unfolded scz' : 'fleet-ask__cmd truncate'}
-        aria-expanded={unfolded}
-        title={text}
-        onClick={() => setUnfolded((open) => !open)}
-      >
+      <div className="fleet-ask__cmd truncate" title={text}>
         {prefix} {text}
-      </button>
+      </div>
       {reason && (
         <div className="fleet-ask__task truncate" title={reason}>
           {reason}
@@ -77,19 +72,14 @@ export function ApprovalAsk({ child, task, parked }: { child: SessionMeta; task:
         <CardDiff child={child} />
         <span className="fleet__gap" />
         <OpenButton childId={child.id} />
-        {/* Offered allows first; the card ends on the answer that lets the session go on. */}
-        {[...actions].reverse().map((action) => (
-          <Button
-            key={action.decision}
-            size="sm"
-            variant={action.allow ? 'attention' : 'secondary'}
-            title={action.label}
-            disabled={inFlight || !writable}
-            onClick={() => decide(action.decision)}
-          >
+        {denials.map((action) => (
+          <Button key={action.decision} size="sm" title={action.label} disabled={!open} onClick={() => deny(action)}>
             {action.short}
           </Button>
         ))}
+        <Button size="sm" variant="attention" onClick={() => useAskZone.getState().openAsk(child.id, parked.blockId)}>
+          Review
+        </Button>
       </footer>
     </>
   );

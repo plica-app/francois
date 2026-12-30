@@ -1,4 +1,4 @@
-// FRAN-51 — the asks and their outcomes render as steps of the calm transcript.
+// FRAN-51 — the outcomes of the asks render as steps of the calm transcript.
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -48,26 +48,12 @@ const question = (over: Partial<QuestionConversationBlock> = {}) => {
   return renderToStaticMarkup(createElement(QuestionCard, { b: block, sessionId: 's' }));
 };
 
-const count = (html: string, cls: string) => html.split(cls).length - 1;
-
-describe('a pending ask is a step with one attention block', () => {
-  it('draws an approval, with one filled button and the scope as radios', () => {
-    const html = permission();
-    expect(html).toContain('step-row--attention');
-    expect(html).toContain('Wants to run');
-    expect(html).toMatch(/role="group"[^>]*aria-label="Permission"|aria-label="Permission"[^>]*role="group"/);
-    expect(html).toContain('Allow this command?');
-    expect(count(html, 'btn--attention')).toBe(1);
-    expect(count(html, 'role="radio"')).toBe(2);
-  });
-
-  it('draws a question', () => {
-    const html = question();
-    expect(html).toContain('Asks');
-    expect(html).toContain('1 of 1');
-    expect(html).toContain('attention-block');
-    expect(html).toContain('Accept recommended');
-    expect(count(html, 'btn--attention')).toBe(1);
+describe('a pending ask is a reminder that grants nothing (PLIC-31)', () => {
+  it.each([['an approval', permission], ['a question', question]] as const)('%s', (_, draw) => {
+    const html = draw();
+    expect(html).toContain('ask-reminder');
+    expect(html).not.toContain('btn--attention');
+    expect(html).not.toContain('role="radio"');
   });
 });
 
@@ -77,7 +63,7 @@ describe('an outcome is one settled step', () => {
       const html = permission({ state, isStreaming: false });
       expect(html).toContain(`step-row--${state}`);
       expect(html).toContain(label);
-      expect(html).not.toContain('attention-block');
+      expect(html).not.toContain('ask-reminder');
     }
   });
 
@@ -93,6 +79,6 @@ describe('an outcome is one settled step', () => {
     const html = question({ state: 'answered', isStreaming: false, answers: { 'Which base branch?': 'main (Recommended)' } });
     expect(html).toContain('Answered');
     expect(html).toContain('main — ');
-    expect(html).not.toContain('attention-block');
+    expect(html).not.toContain('ask-reminder');
   });
 });

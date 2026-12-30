@@ -1,41 +1,14 @@
-/* session-questions — what a question puts inside its attention block (FRAN-51,
-   Figma T1 · Question / Pending 373:37496): the question, the options as rows on
-   the violet wash, "Something else" as one more line, the foot. No box around
-   any of them — the chosen row is a stronger wash. The `Asks` / `Answered` row
-   and the block itself are shared: src/ui/step-row.css. Tokens only, so the
-   light frame follows without a branch.
+/* session-questions — what a question shows in the approval zone (PLIC-31): its
+   options and "Something else". The card is ui/ask-frame.css, the `Answered` step
+   ui/step-row.css. Every colour is a theme token, so the light theme follows.
 
    Motion: none — no @keyframes, no animation, no transition (state changes are
    instant swaps, spec §8). */
-.attention-block.qcard {
-  gap: var(--space-4);
-}
 
-.qcard__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--space-8);
-  padding-bottom: var(--space-6);
-}
-.qcard__title {
-  flex: 1 1 180px;
-}
-.qcard__accept {
-  flex-shrink: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--text-faint);
-  font: var(--type-small);
-  line-height: 20px;
-  cursor: pointer;
-}
-.qcard__accept:hover:not(:disabled) {
+/* ── in the approval zone's box (ui/AskFrame): the question, then its options ── */
+.qzone__title {
   color: var(--text-primary);
-}
-.qcard__accept:disabled {
-  cursor: default;
+  font: var(--type-ui-medium);
 }
 
 /* ── options ── */
@@ -48,10 +21,10 @@
 .qcard__option {
   display: flex;
   align-items: center;
-  gap: var(--space-10);
+  gap: var(--space-12);
   width: 100%;
-  padding: var(--space-7) var(--space-8);
-  border: 0;
+  padding: var(--space-10) var(--space-12);
+  border: 1px solid var(--line-subtle);
   border-radius: var(--radius-5);
   background: transparent;
   color: var(--text-primary);
@@ -59,29 +32,30 @@
   cursor: pointer;
 }
 .qcard__option:hover:not(:disabled) {
-  background: var(--tint-attention);
+  background: var(--bg-raised);
 }
 .qcard__option:disabled {
   cursor: default;
 }
 .qcard__option--on,
 .qcard__option--on:hover:not(:disabled) {
-  background: var(--tint-attention-strong);
+  background: var(--bg-raised);
+  border-color: var(--line-strong);
 }
-.qcard__option:focus-visible,
-.qcard__accept:focus-visible {
+/* Inside: the box that scrolls would cut it. */
+.qcard__option:focus-visible {
   outline: 2px solid var(--border-focus);
-  outline-offset: 1px;
+  outline-offset: -2px;
 }
 
-/* The radio: a 14px ring; selected turns violet with a 6px dot. The checkbox
+/* The radio: a 16px ring; selected turns violet with an 8px dot. The checkbox
    is the same box squared off, with the dot squared to match. */
 .qcard__radio,
 .qcard__check {
   position: relative;
   flex-shrink: 0;
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   border: 1.5px solid var(--line-strong);
   border-radius: 50%;
 }
@@ -114,9 +88,8 @@
 
 .qcard__option-title {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2) var(--space-8);
+  gap: var(--space-8);
   min-width: 0;
 }
 
@@ -125,31 +98,41 @@
   color: var(--text-primary);
 }
 
+.qcard__rec {
+  flex-shrink: 0;
+  padding: 1px var(--space-6);
+  border-radius: var(--radius-3);
+  background: var(--tint-attention-strong);
+  color: var(--state-attention-text);
+  font: var(--type-small-medium);
+}
+
 .qcard__desc {
   font: var(--type-small);
   color: var(--text-muted);
 }
 
-/* ── "Something else" — an always-open field that reads as one more option: its
-   text starts under the labels (32px = padding 8 + radio 14 + gap 10). Typing in
-   it, or having typed, gives it the chosen row's wash. ── */
+/* ── "Something else" — an always-open input on the recessed input surface ── */
 .qcard__other {
   display: flex;
   align-items: center;
   gap: var(--space-10);
-  padding: 0 var(--space-8) 0 32px;
+  min-height: 36px;
+  padding: 0 var(--space-12);
+  border: 1px solid var(--line-subtle);
   border-radius: var(--radius-5);
+  background: var(--bg-input);
   cursor: text;
 }
 .qcard__other--on,
 .qcard__other:focus-within {
-  background: var(--tint-attention-strong);
+  border-color: var(--line-strong);
 }
 
 .qcard__other-input {
   flex: 1 1 auto;
   min-width: 0;
-  padding: var(--space-7) 0;
+  padding: var(--space-8) 0;
   border: 0;
   outline: none;
   background: transparent;
@@ -161,31 +144,4 @@
 }
 .qcard__other-input:disabled {
   cursor: default;
-}
-
-/* FR-17: the hovered-or-selected option's preview — a ground for code, no edge. */
-.qcard__preview {
-  max-height: 200px;
-  overflow: auto;
-  padding: var(--space-10) var(--space-12);
-  border-radius: var(--radius-6);
-  background: var(--bg-input);
-  color: var(--text-muted);
-  font: var(--type-mono);
-  white-space: pre;
-}
-
-/* ── foot ── */
-.qcard__foot {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  align-items: center;
-  gap: var(--space-6);
-  padding-top: var(--space-8);
-}
-
-.qcard__hint {
-  flex: 1 1 180px;
-  min-width: 0;
 }

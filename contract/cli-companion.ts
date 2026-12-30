@@ -33,7 +33,11 @@ export type CliMethod =
   | 'agents.status'
   | 'session.status'
   | 'session.wait'
-  | 'session.spawn';
+  | 'session.spawn'
+  // PLIC-28: Hameau's mission verbs (contract/mission-offer.ts). Start/Refuse are never pipe verbs.
+  | 'mission.offer'
+  | 'mission.wait'
+  | 'mission.cancel';
 
 export interface CliRequest {
   id: number; // the CLI always sends 1
@@ -51,6 +55,8 @@ export interface CliResponse {
 export interface VersionResult {
   app: string;
   protocol: number;
+  /** PLIC-28: present ⇔ this Francois takes `mission.offer` (contract/mission-offer.ts). */
+  missions?: number;
 }
 
 // ---- sessions.list ----

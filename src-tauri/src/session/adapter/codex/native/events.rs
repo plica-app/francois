@@ -100,7 +100,9 @@ pub(super) fn asked(request: &PendingRequest, cwd: &str) -> RuntimeEvent {
             tool_name: tool,
             summary,
             input_json: input.to_string(),
+            input_truncated: false,
             cwd: cwd.into(),
+            agent_id: None,
             pattern: String::new(),
             pattern_label: String::new(),
             allowed_decisions: Some(

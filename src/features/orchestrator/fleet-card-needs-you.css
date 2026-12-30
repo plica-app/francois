@@ -41,18 +41,11 @@
   color: var(--text-primary);
   font: var(--type-mono);
   text-align: left;
-  cursor: pointer;
 }
-.fleet-ask__cmd:focus-visible {
-  outline: 1px solid var(--border-focus);
-}
-/* Unfolded, it is the command as written: its own lines, all of it, selectable. */
-.fleet-ask__cmd--unfolded {
-  max-height: 240px;
-  overflow-y: auto;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-  user-select: text;
+/* Read in the order it runs, right-to-left letters or not (PLIC-31 V6-2). */
+.fleet-ask__cmd {
+  direction: ltr;
+  unicode-bidi: bidi-override;
 }
 .fleet-ask .fleet-card__foot {
   padding-top: var(--space-4);

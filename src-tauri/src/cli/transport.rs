@@ -7,7 +7,7 @@
 //! so the protocol is tested with in-memory streams.
 
 use super::methods::handle_request;
-use super::{Caller, CliHello, CliResponse, Host, CLI_PROTOCOL_VERSION};
+use super::{Caller, CliHello, CliResponse, Host, PeerOrigin, CLI_PROTOCOL_VERSION};
 use crate::ipc::{AppError, ErrorCode};
 use std::io::{self, Read, Write};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -64,6 +64,17 @@ pub(crate) fn socket_path(
     }
 }
 
+/// PLIC-31 (MI-11 N2): what a connection says about its client process. The default — no check
+/// on this transport — is [`PeerOrigin::Unknown`].
+pub(crate) trait Peer {
+    fn origin(&self) -> PeerOrigin {
+        PeerOrigin::Unknown
+    }
+}
+
+#[cfg(unix)]
+impl Peer for std::os::unix::net::UnixStream {}
+
 /// The accept loop. Runs until the listener fails repeatedly.
 pub(crate) fn serve(mut listener: Listener, host: Arc<dyn Host>) {
     let active = Arc::new(AtomicUsize::new(0));
@@ -96,7 +107,7 @@ impl Drop for Slot {
 }
 
 /// FR-4: serve on a worker thread, or — past 16 — answer `CLI_BUSY` and close.
-fn dispatch<C: Read + Write + Send + 'static>(
+fn dispatch<C: Read + Write + Peer + Send + 'static>(
     mut conn: C,
     host: &Arc<dyn Host>,
     active: &Arc<AtomicUsize>,
@@ -119,7 +130,8 @@ fn dispatch<C: Read + Write + Send + 'static>(
         .name("cli-conn".into())
         .spawn(move || {
             let _slot = slot;
-            handle_connection(&mut conn, &*host);
+            let origin = conn.origin();
+            handle_connection_from(&mut conn, &*host, origin);
         });
     if let Err(e) = spawned {
         // The closure (and with it the slot) was dropped by the failed spawn.
@@ -182,10 +194,21 @@ fn reject(message: &str) -> CliResponse {
     CliResponse::rejection(AppError::new(ErrorCode::InvalidInput, message))
 }
 
-/// FR-5..FR-9 over any byte stream: one hello, one request, one response.
+/// [`handle_connection_from`] for a client placed outside every session (the tests' default).
+#[cfg(test)]
 pub(crate) fn handle_connection<S: Read + Write>(stream: &mut S, host: &dyn Host) {
+    handle_connection_from(stream, host, PeerOrigin::Outside)
+}
+
+/// FR-5..FR-9 over any byte stream: one hello, one request, one response. `origin`: where the
+/// transport placed the client process (PLIC-31 MI-11 N2).
+pub(crate) fn handle_connection_from<S: Read + Write>(
+    stream: &mut S,
+    host: &dyn Host,
+    origin: PeerOrigin,
+) {
     let mut frames = Frames::new();
-    let response = match exchange(&mut frames, stream, host) {
+    let response = match exchange(&mut frames, stream, host, origin) {
         Some(r) => r,
         None => return,
     };
@@ -197,6 +220,7 @@ fn exchange<S: Read + Write>(
     frames: &mut Frames,
     stream: &mut S,
     host: &dyn Host,
+    origin: PeerOrigin,
 ) -> Option<CliResponse> {
     let hello = match frames.next(stream) {
         Frame::Line(l) => l,
@@ -219,7 +243,8 @@ fn exchange<S: Read + Write>(
     }
     // FR-13: authenticated before the request is read; an invalid caller
     // still gets its request's id echoed with `CLI_CALLER_INVALID`.
-    let caller = Caller::authenticate(hello.caller.as_ref(), host);
+    // PLIC-31 (MI-11 N2): and placed by what the OS says about the client process.
+    let caller = Caller::authenticate(hello.caller.as_ref(), host).placed(origin);
     let request = match frames.next(stream) {
         Frame::Line(l) => l,
         Frame::TooLarge => return Some(reject("frame too large")),
@@ -463,6 +488,7 @@ mod tests {
     /// Write side shared with the test after the connection has been moved.
     #[derive(Clone, Default)]
     struct Shared(Arc<std::sync::Mutex<Vec<u8>>>);
+    impl Peer for Shared {}
     impl Read for Shared {
         fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
             Ok(0)
@@ -513,8 +539,8 @@ mod tests {
             r"\\.\pipe\com.francois.desktop-Antoine Gimenez"
         );
         assert_eq!(
-            pipe_name("com.francois.dev", "gnzan"),
-            r"\\.\pipe\com.francois.dev-gnzan"
+            pipe_name("com.francois.dev", "alice"),
+            r"\\.\pipe\com.francois.dev-alice"
         );
     }
 

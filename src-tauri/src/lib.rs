@@ -34,6 +34,7 @@ pub(crate) mod ids;
 pub(crate) mod ipc;
 pub mod jira;
 pub mod lsp;
+pub mod mission;
 pub(crate) mod orchestrator;
 pub mod permissions;
 pub(crate) mod process_util;

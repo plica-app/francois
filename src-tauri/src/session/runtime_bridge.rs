@@ -220,6 +220,24 @@ pub(crate) fn resolve_execution_with(
     Ok(())
 }
 
+/// The last step of a turn's environment. cli-companion FR-10: a real turn spawn (never a
+/// preflight or a resource probe) carries the session's caller identity, the core's values
+/// winning — except a session of remote origin, which gets none and whose environment is
+/// finished by `remote_origin::env::apply` (PLIC-31 MI-11 N1), applied last so nothing
+/// composed before it can take its values back.
+pub(crate) fn finish_environment(ctx: &mut TurnContext) {
+    let env = std::mem::take(&mut ctx.execution.environment);
+    ctx.execution.environment = if ctx.execution.remote_env {
+        // MI-11 M-d: the filters of the session's worktree neutralised too.
+        crate::session::remote_origin::env::for_worktree(
+            &ctx.cwd,
+            crate::session::remote_origin::env::apply(env),
+        )
+    } else {
+        crate::caller_identity::turn_env(env, &ctx.session_id, &ctx.runtime)
+    };
+}
+
 pub(crate) fn start_runtime(
     app: &AppHandle,
     runtime: AgentRuntime,
@@ -227,13 +245,7 @@ pub(crate) fn start_runtime(
 ) -> Result<(), AppError> {
     let account = crate::account::execution_account(app, &ctx.account_id)?;
     resolve_execution(&mut ctx, runtime, account, signed_in)?;
-    // cli-companion FR-10: a real turn spawn (never a preflight or a resource
-    // probe) carries the session's caller identity, the core's values winning.
-    ctx.execution.environment = crate::caller_identity::turn_env(
-        std::mem::take(&mut ctx.execution.environment),
-        &ctx.session_id,
-        &ctx.runtime,
-    );
+    finish_environment(&mut ctx);
     let engine = app.state::<Engine>();
     let state = EngineState(&engine);
     let effects = Arc::new(AppEffects {

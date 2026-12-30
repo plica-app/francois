@@ -92,6 +92,9 @@ struct SpawnedHost {
     /// Still wrapped in the C7 teardown guard — `remote_start` disarms it once
     /// the entry is safely on its way into the registry.
     guard: KillOnErr,
+    /// PLIC-31 (MI-11 N2): the host is an agent; its tree is in a job, so a pipe client it
+    /// starts is never placed outside Francois's sessions. Lives as long as the child.
+    job: crate::process_util::PidJob,
 }
 
 /// Opens the PTY, builds argv/env exactly like a normal turn
@@ -151,6 +154,19 @@ fn spawn_host_process(
     })?;
     drop(pair.slave);
     let mut guard = KillOnErr(Some(child));
+    // PLIC-31 (MI-11 N2): contained like every other agent process, or not started.
+    let job = guard
+        .0
+        .as_ref()
+        .and_then(|c| c.process_id())
+        .ok_or_else(|| std::io::Error::other("no process id"))
+        .and_then(crate::process_util::contain_pid)
+        .map_err(|err| {
+            AppError::new(
+                ErrorCode::SpawnFailed,
+                format!("could not contain the Remote Control host: {err}"),
+            )
+        })?;
 
     // C7: every fallible step from here to the return goes through `guard` — an
     // early return drops it and reaps the child.
@@ -169,6 +185,7 @@ fn spawn_host_process(
         killer,
         watchdog_killer,
         guard,
+        job,
     })
 }
 
@@ -188,8 +205,11 @@ fn spawn_reader_thread(
     stopped: Arc<AtomicBool>,
     mut reader: Box<dyn Read + Send>,
     mut child: Box<dyn Child + Send + Sync>,
+    job: crate::process_util::PidJob,
 ) {
     std::thread::spawn(move || {
+        // Held for the host's lifetime; dropped (the tree killed) when this thread ends.
+        let _job = job;
         let mut buf = [0u8; 8192];
         let mut carry = String::new();
         loop {
@@ -342,6 +362,13 @@ pub fn remote_start(
     if let Err((code, msg)) = engine.require_capability(&session_id, "remoteControl") {
         return err(code, msg);
     }
+    // PLIC-29 (MI-9): the host is an interactive claude in the session's cwd that loads the
+    // repository's settings, hooks and MCP servers — never for a session of remote origin.
+    if engine.with_session(&session_id, |s| s.remote_origin.is_some()) == Some(true) {
+        return crate::session::remote_origin::Refusal::Unsupported
+            .error("Remote Control is not available on a session of remote origin")
+            .into();
+    }
     if let Some(native) = adapter::session_adapter(&engine, &session_id).and_then(|a| {
         let host = engine
             .with_session(&session_id, |s| resolve_host_name(name.clone(), &s.name))
@@ -459,6 +486,7 @@ pub fn remote_start(
         stopped.clone(),
         host.reader,
         child,
+        host.job,
     );
     spawn_watchdog_thread(
         app.clone(),

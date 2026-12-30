@@ -32,7 +32,13 @@ struct PiAdapter;
 
 /// claude-process-adapter FR-7: Claude-shaped context decoding lives with the adapter.
 pub(crate) use claude_code::context::ContextTracker;
+/// PLIC-30: the trapped-repository tests drive a remote turn's real argv; PLIC-31: a remote
+/// launch checks its first turn against the plan with it.
+pub(crate) use claude_code::native_turn_args;
+#[cfg(test)]
+pub(crate) use claude_code::user_line as claude_code_user_line;
 pub(crate) use claude_code::ClaudeCodeAdapter;
+pub(crate) use claude_code::{native_args, NativeArgs};
 // `session_compact` is a synchronous side-run, not a full turn: its spawn and
 // decoding stay behind the adapter too (claude-process-adapter FR-6/FR-7).
 pub(crate) use claude_code::run_compact;

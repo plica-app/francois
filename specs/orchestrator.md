@@ -78,12 +78,12 @@ composer) and the **Fleet** (one card per step, in plan order, with live state, 
    (*Wants to spawn 5 sessions*), a notification fires, and the main pane shows the plan card in
    the Conductor plus PROPOSED PLAN on the right.
 3. **Review.** You edit step 3's task, drop a step, drag step 5 up, add one, and click
-   **Approve & spawn** (`⌘⏎`). Or you click **Deny**, which asks for an optional reason. The
+   **Review**, then **Approve & spawn** (`⌘⏎`) in the approval zone. Or you click **Deny**, which asks for an optional reason. The
    orchestrator's `session wait --request` returns `accepted` or `denied`.
 4. **Conduct.** The steps without `after` start, up to *Max in parallel*. The rest show as dashed
    `queued` cards (`after 1 · 2`). Children appear nested under the orchestrator. When a child
-   asks to `git push`, it goes to NEEDS YOU with *via release-0.47 · step 2*. You answer it inline
-   from the roster or its Fleet card. When steps 1 and 2 finish their first turns, step 5 starts.
+   asks to `git push`, it goes to NEEDS YOU with *via release-0.47 · step 2*. *Review*, on the
+   roster or its Fleet card, opens it in the approval zone. When steps 1 and 2 finish their first turns, step 5 starts.
 5. **Steer.** You type into the Conductor's composer (*Steer the orchestrator…*). **Start now**
    on a queued card starts it ignoring `after`. **Pause fleet** holds the queue, and **Stop
    all** brakes every running turn in the tree and pauses.
@@ -255,8 +255,9 @@ composer) and the **Fleet** (one card per step, in plan order, with live state, 
   orchestrator in NEEDS YOU while a step is active or queued (*Budget reached — new spawns paused*).
   The app-wide badge, the notification and its cue still follow the pending plan alone.
 - **FR-22 Approvals come to you.** A child's approvals and questions use permission-guardrails and
-  session-questions unchanged. The Fleet card and the roster row offer the same inline
-  **Allow / Deny** as any NEEDS YOU row. The modal shows this toggle **on and locked**, and no
+  session-questions unchanged. The Fleet card and the roster row offer the same
+  **Review / Deny** as any NEEDS YOU row; *Allow* is in the approval zone only (PLIC-31,
+  `specs/mission-offer.md` §9). The modal shows this toggle **on and locked**, and no
   field stores it.
 - **FR-22a Waiting since** *(added 2026-12-12, FRAN-89).* For any session, orchestrated or not, the
   app knows since when it waits on the user: epoch ms, set when it enters `awaiting_approval` or
@@ -543,8 +544,9 @@ The full brief will be authored to `specs/design/orchestrator.md` on freeze.
   - **Start orchestrator ⌘⏎**.
 - **61 · Pending plan**: the Conductor (452px) holds the transcript and an inline **Spawn N
   sessions?** card with the attention icon. It carries a summary sentence, the resolved chips,
-  the FR-11 argv in a mono block, **Approve & spawn ⌘⏎** (violet/attention), **Edit plan** and
-  **Deny**. On the right is **PROPOSED PLAN · N sessions · P projects · draft**: dashed draft
+  the FR-11 argv in a mono block, every step whole (task, project, place, model, permissions —
+  PLIC-31), **Review**, **Edit plan** and **Deny**; **Approve & spawn ⌘⏎** is in the approval zone
+  only (`specs/mission-offer.md` §9). On the right is **PROPOSED PLAN · N sessions · P projects · draft**: dashed draft
   cards (index, name, task, chips *Project · branch · Model*, pencil + ×), *Drag to reorder ·
   ⌫ drops a step*, and *+ Add a session to the plan*. The composer placeholder reads *Change the
   plan…*.
@@ -581,8 +583,8 @@ The full brief will be authored to `specs/design/orchestrator.md` on freeze.
     unknown.
     - An approval says *wants to run git push*, the program its rule covers, or *a command* when it
       has no such rule. Under it: the task, the exact command on one line (a click unfolds all of
-      it), the reason a hook gave, the diffstat, then **Open · Deny · Allow**. A decision sent from
-      any surface disables Deny and Allow on every inline card; a refused one is written on the card
+      it), the reason a hook gave, the diffstat, then **Review · Deny** (PLIC-31). A decision sent from
+      any surface disables Deny on every inline card; a refused one is written on the card
       that sent it.
     - A question says *asks you a question*, then its text (two lines at most, *Asked you a
       question.* when it is unknown) and **Answer in session**.
@@ -689,7 +691,7 @@ The full brief will be authored to `specs/design/orchestrator.md` on freeze.
    otherwise pinned above the composer (§8). It never depends on the agent's wording.
 5. **The modal is titled *New task* in both modes**: the segment names the kind, and the title
    names the act.
-6. **Approve is `⌘⏎` while the plan card or PROPOSED PLAN has focus.** *Edit plan* puts the
+6. **`⌘⏎` in PROPOSED PLAN opens the approval zone, where `⌘⏎` approves** (PLIC-31). *Edit plan* puts the
    PROPOSED PLAN pane into edit mode (pencil, ×, drag, *+ Add*). Until then the cards are
    read-only.
 7. **Check order (2026-12-10).** FR-7's checks run in their listed order — `scope`,
@@ -754,7 +756,7 @@ durable-sessions JSON records gain optional fields.
 - **Calm conducting view.** The Fleet's per-child cards become one list of single-line rows in
   the transcript's Thinking pattern (glyph · name · project · one-line activity · time · chevron),
   collapsed by default, opening to the activity trail and the diff/token meta line; a child
-  that needs you is forced open with its command and Allow / Deny inline. In the Conductor, the
+  that needs you is forced open with its command and Review / Deny inline (PLIC-31). In the Conductor, the
   spawn table folds into one `Spawned N sessions` line and the needs-you box into a one-line
   pointer to the fleet row. Figma 63 (`356:35614`).
 

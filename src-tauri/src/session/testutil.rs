@@ -214,6 +214,7 @@ pub fn test_session() -> Session {
         orchestrator: None,
         fleet: None,
         ticket: None,
+        remote_origin: None,
     }
 }
 

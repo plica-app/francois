@@ -144,6 +144,8 @@ fn main() {
             // orchestrator FR-6: the real spawn gate replaces DenyAllGate —
             // installed before the server can take its first request.
             session::install_orchestrator_gate(app.handle());
+            // PLIC-28 (MI-8): the mission desk, before the server can take an offer.
+            francois::mission::runtime::install(app.handle());
             cli::start(app.handle());
             // usage-bar FR-11/FR-12: probe once now, then every 5 minutes.
             usage::start_timers(app.handle().clone());
@@ -172,6 +174,11 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            francois::mission::runtime::mission_current,
+            francois::mission::runtime::mission_accept,
+            francois::mission::runtime::mission_shown,
+            francois::mission::runtime::mission_decline,
+            francois::mission::runtime::mission_dismiss,
             shell::commands::shell_ensure,
             shell::commands::shell_create,
             shell::commands::shell_restart,
