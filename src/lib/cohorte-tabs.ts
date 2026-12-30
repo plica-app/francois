@@ -4,18 +4,20 @@
 import type { CohorteTicketAsk, CohorteTicketDetail } from '../../contract/cohorte-tickets';
 import { askId } from './cohorte-answers';
 
-export type CohorteTab = 'plan' | 'ticket';
+export type CohorteTab = 'plan' | 'changes' | 'ticket';
 
-export const TAB_LABELS: Record<CohorteTab, string> = { plan: 'Plan', ticket: 'Ticket' };
+export const TAB_LABELS: Record<CohorteTab, string> = { plan: 'Plan', changes: 'Changes', ticket: 'Ticket' };
 
-/** The tab that holds what the ticket asks; `null`: it asks nothing. */
+/** The tab that holds what the ticket asks; `null`: it asks nothing. Never *Changes*. */
 export function askTab(ask: CohorteTicketAsk | undefined): CohorteTab | null {
   if (!ask) return null;
   return ask.kind === 'lead' || (ask.kind === 'checkpoint' && ask.checkpoint === 1) ? 'plan' : 'ticket';
 }
 
-export function ticketTabs(detail: CohorteTicketDetail): CohorteTab[] {
-  return detail.plan || askTab(detail.ask) === 'plan' ? ['plan', 'ticket'] : ['ticket'];
+/** `changes`: the *Changes* tab is there (cohorteChangesStore decides). */
+export function ticketTabs(detail: CohorteTicketDetail, changes = false): CohorteTab[] {
+  const plan: CohorteTab[] = detail.plan || askTab(detail.ask) === 'plan' ? ['plan'] : [];
+  return [...plan, ...(changes ? (['changes'] as const) : []), 'ticket'];
 }
 
 export interface TabChoice {
@@ -27,10 +29,10 @@ export interface TabChoice {
 }
 
 /** What a read of the ticket leaves of the choice. `null` in: the ticket was just chosen. */
-export function nextTabChoice(prev: TabChoice | null, detail: CohorteTicketDetail): TabChoice {
+export function nextTabChoice(prev: TabChoice | null, detail: CohorteTicketDetail, changes = false): TabChoice {
   const id = detail.ask ? askId(detail.ask) : null;
   const wanted = askTab(detail.ask) ?? 'ticket';
-  if (prev === null || !ticketTabs(detail).includes(prev.tab)) return { tab: wanted, picked: false, askId: id };
+  if (prev === null || !ticketTabs(detail, changes).includes(prev.tab)) return { tab: wanted, picked: false, askId: id };
   if (!prev.picked && id !== null && id !== prev.askId) return { tab: wanted, picked: false, askId: id };
   return { ...prev, askId: id };
 }

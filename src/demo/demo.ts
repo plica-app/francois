@@ -77,6 +77,7 @@ import { cohorteDemoSync } from './cohorte-sync-demo';
 import { cohorteDemoAdvance, cohorteDemoDrop, cohorteDemoReply, cohorteDemoStart } from './cohorte-talk-fixtures';
 import { cohorteAct, cohorteAnswer, cohorteDemoState, cohorteDetail, cohorteSnapshot, type CohorteDemoState } from './cohorte-fixtures';
 import { cohorteEpic, cohorteEpicAct } from './cohorte-epic-fixtures';
+import { cohorteFileDiff, cohorteTicketMore } from './cohorte-changes-fixtures';
 import { cohorteDemoDecide, cohorteDemoShell, cohorteDemoTerminal } from './cohorte-terminal-demo';
 
 // Every guard here and at the call sites tests the `__FRANCOIS_DEMO__` literal
@@ -326,6 +327,10 @@ function route(cmd: string, a: Args): unknown {
       if (!read.ok) return read;
       return ok({ ...read.data, terminal: cohorteDemoTerminal(String(a?.projectId), String(a?.id)) });
     }
+    case 'cohorte_ticket_more':
+      return cohorteTicketMore(String(a?.id));
+    case 'cohorte_file_diff':
+      return cohorteFileDiff(String(a?.path));
     case 'cohorte_epic':
       return cohorteEpic(cohorteState(), a as unknown as CohorteEpicRequest);
     case 'cohorte_epic_act': {

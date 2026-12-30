@@ -1,5 +1,6 @@
+// The word-level marks, shared by the session's DIFF tab and a ticket's changes.
 import { describe, expect, it } from 'vitest';
-import type { DiffLine } from '../../../contract/diff-view';
+import type { DiffLine } from '../../contract/diff-view';
 import { computeIntralineSpans, type IntralineSpan } from './intraline';
 
 function del(text: string): DiffLine {

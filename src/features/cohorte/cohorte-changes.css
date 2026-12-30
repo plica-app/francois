@@ -1,0 +1,246 @@
+/* The Changes tab — Figma L107 (534:48799). Two columns that scroll on their own, the page not; under
+   720px of panel the list goes above the diff. Line and heading heights match CohorteChangesTab. */
+.cohorte-ticket__content.cohorte-ticket__content--changes {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.cohorte-changes {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+.cohorte-changes p {
+  margin: 0;
+}
+.cohorte-changes__stale {
+  font: var(--type-small);
+  color: var(--state-danger-text);
+}
+.cohorte-changes__said {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-8);
+  font: var(--type-ui);
+  color: var(--text-primary);
+}
+.cohorte-changes__said p {
+  margin: 0;
+}
+.cohorte-changes__why {
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.cohorte-changes__cols {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: var(--space-24);
+}
+
+/* ── the list ── */
+.cohorte-changes__list {
+  flex: 0 0 280px;
+  min-width: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+.cohorte-changes__parts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-18);
+}
+.cohorte-changes__part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.cohorte-changes__heading,
+.cohorte-changes__file {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+  padding: 0 var(--space-8);
+}
+.cohorte-changes__heading {
+  height: 22px;
+  font: var(--type-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.cohorte-changes__heading .cohorte-changes__figures {
+  letter-spacing: 0;
+}
+.cohorte-changes__file {
+  height: 30px;
+  border: 0;
+  border-radius: var(--radius-5);
+  background: transparent;
+  font: var(--type-ui);
+  text-align: left;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.cohorte-changes__file:hover {
+  background: var(--bg-card);
+}
+.cohorte-changes__file--chosen,
+.cohorte-changes__file--chosen:hover {
+  background: var(--bg-selected);
+  font: var(--type-ui-medium);
+}
+.cohorte-changes__file:focus-visible {
+  outline: 2px solid var(--state-info);
+  outline-offset: -2px;
+}
+.cohorte-changes__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cohorte-changes__word {
+  flex-shrink: 0;
+  font: var(--type-small);
+  color: var(--text-muted);
+}
+.cohorte-changes__figures {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--space-8);
+  font: var(--type-mono-small);
+}
+.cohorte-changes__added {
+  color: var(--state-success-text);
+}
+.cohorte-changes__removed {
+  color: var(--state-danger-text);
+}
+.cohorte-changes__more {
+  padding: 0 var(--space-8);
+  font: var(--type-small);
+  color: var(--text-muted);
+}
+
+/* ── the diff ── */
+.cohorte-diff {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-5);
+  background: var(--bg-card);
+}
+.cohorte-diff__head {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-8);
+  height: 37px;
+  padding: 0 var(--space-14);
+  border-bottom: 1px solid var(--line-subtle);
+}
+.cohorte-diff__path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--type-mono);
+  color: var(--text-primary);
+}
+.cohorte-diff__at {
+  flex-shrink: 0;
+  font: var(--type-small);
+  color: var(--text-muted);
+}
+.cohorte-diff__body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.cohorte-diff__body:focus-visible {
+  outline: 2px solid var(--state-info);
+  outline-offset: -2px;
+}
+.cohorte-diff__said,
+.cohorte-diff__note {
+  padding: var(--space-6) var(--space-14);
+  font: var(--type-small);
+  color: var(--text-muted);
+}
+.cohorte-diff__said {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-8);
+}
+.cohorte-diff__loading {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-16);
+}
+
+/* The shared rows, as the frame draws them: one number column, 24px lines, no band on a heading. */
+.cohorte-diff .diff-rows {
+  font: var(--type-mono);
+  tab-size: 4;
+}
+.cohorte-diff .diff-row {
+  height: 24px;
+  color: var(--text-primary);
+}
+.cohorte-diff .diff-row__sign {
+  width: 8px;
+  margin: 0 var(--space-12);
+  color: var(--text-muted);
+}
+.cohorte-diff .diff-row--add .diff-row__sign {
+  color: var(--state-success-text);
+}
+.cohorte-diff .diff-row--del .diff-row__sign {
+  color: var(--state-danger-text);
+}
+.cohorte-diff .diff-row__no {
+  color: var(--text-faint);
+}
+.cohorte-diff .diff-row__text {
+  padding-right: var(--space-14);
+}
+.cohorte-diff .diff-row--hunk {
+  height: 30px;
+  background: transparent;
+  color: var(--text-muted);
+}
+.cohorte-diff .diff-row--note {
+  color: var(--text-muted);
+}
+.cohorte-diff .diff-row--hunk .diff-row__text,
+.cohorte-diff .diff-row--note .diff-row__text {
+  padding-left: var(--space-14);
+}
+
+@container cohorte-ticket (max-width: 719px) {
+  .cohorte-changes__cols {
+    flex-direction: column;
+    gap: var(--space-12);
+  }
+  .cohorte-changes__list {
+    flex: 0 1 auto;
+    max-height: 33.333%;
+  }
+}

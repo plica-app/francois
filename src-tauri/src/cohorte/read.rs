@@ -67,6 +67,14 @@ pub(super) fn succeeded(command: CommandBuilder) -> Result<Vec<u8>, AppError> {
     run(command, LIMITS)
 }
 
+/// [`succeeded`] with its own time limit.
+pub(super) fn succeeded_within(
+    command: CommandBuilder,
+    timeout: Duration,
+) -> Result<Vec<u8>, AppError> {
+    run(command, Limits { timeout, ..LIMITS })
+}
+
 /// The same run, whatever it exited with: for an answer that is read by its content.
 pub(super) fn answered(command: CommandBuilder) -> Result<Vec<u8>, AppError> {
     bounded(command, LIMITS).map(|(out, _)| out)

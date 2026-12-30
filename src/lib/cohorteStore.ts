@@ -25,6 +25,7 @@ import {
 } from './api';
 import { askId, canSend, SETTLE_MS, settledDraft, type CohorteAnswerFailure, type CohorteDraft } from './cohorte-answers';
 import { lateResume } from './cohorte-late-resume';
+import { changesHidden, changesLeft, changesShown, changesTicketRead, hasChangesTab, useCohorteChangesStore } from './cohorteChangesStore';
 import { nextTabChoice, type CohorteTab, type TabChoice } from './cohorte-tabs';
 import type { NewTicketDraft, TalkDraft } from './cohorte-talks';
 
@@ -240,9 +241,12 @@ async function read(ticket: CohorteTicketRequest, waiting: (() => void)[]): Prom
   reading = false;
   if (!stale && detail !== null) settleAnswer(ticketKey(ticket), detail, startedAt);
   if (!stale && sameTicket(useCohorteStore.getState().chosen, ticket)) {
-    useCohorteStore.setState((s) => (detail === null ? { failed: true } : { detail, failed: false, tab: nextTabChoice(s.tab, detail) }));
+    useCohorteStore.setState((s) =>
+      detail === null ? { failed: true } : { detail, failed: false, tab: nextTabChoice(s.tab, detail, hasChangesTab(useCohorteChangesStore.getState())) },
+    );
     if (detail !== null && !detail.actions.includes('stop')) useCohorteStore.setState({ confirming: false });
     forgetMootFailure();
+    if (detail !== null && watchers > 0) changesTicketRead(detail);
   }
   // A dropped answer serves nobody: whoever waited for it waits for the next read.
   if (stale) afterRead.push(...waiting);
@@ -368,10 +372,18 @@ useCohorteStore.subscribe((s, prev) => {
   if (s.snapshot !== prev.snapshot) sync();
 });
 
+// *Changes* came or went: a selected tab that is gone gives way (tabs spec, rule 5).
+useCohorteChangesStore.subscribe((s, prev) => {
+  const there = hasChangesTab(s);
+  if (there === hasChangesTab(prev)) return;
+  useCohorteStore.setState((c) => (c.detail && c.tab ? { tab: nextTabChoice(c.tab, c.detail, there) } : {}));
+});
+
 /** Leaves what was chosen, ticket or conversation, and the form, for what `next` chooses. */
 function replaceChoice(next: Partial<CohorteState>): void {
   const { chosen, failures } = useCohorteStore.getState();
   disposeEnded();
+  changesLeft();
   readAt = null;
   useCohorteStore.setState({
     chosen: null,
@@ -550,9 +562,14 @@ export async function closeTerminal(shellId: ShellId): Promise<void> {
 export function watchTicket(): () => void {
   watchers += 1;
   sync();
+  const { detail } = useCohorteStore.getState();
+  if (detail) changesShown(detail);
   return () => {
     watchers -= 1;
-    if (watchers === 0) giveUp();
+    if (watchers === 0) {
+      giveUp();
+      changesHidden();
+    }
   };
 }
 

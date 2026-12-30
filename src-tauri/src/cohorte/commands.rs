@@ -1,6 +1,6 @@
 //! `francois:cohorte:tickets`, `check`, `ticket`, `act`, `answer`, `decide`, `epic`, `epicAct`,
-//! `startTalk`, `replyTalk`, `dropTalk`, `folders`, the event, and the app wiring (start,
-//! refresh, stop).
+//! `startTalk`, `replyTalk`, `dropTalk`, `folders`, `ticketMore`, `fileDiff`, the event, and
+//! the app wiring (start, refresh, stop).
 
 use super::act::{self, Acting, CohorteAction};
 use super::answer::{self, CohorteAnswer};
@@ -11,8 +11,9 @@ use super::elsewhere::Candidate;
 use super::folder::{self, AccountFolder, ProjectInput};
 use super::offer::Sources;
 use super::{
-    command, epic, read, stream, sync, CohorteEpicAction, CohorteEpicDetail, CohorteEvent,
-    CohorteFolders, CohorteSnapshot, CohorteTicketDetail, Hub, Plan,
+    changes, command, epic, read, stream, sync, CohorteEpicAction, CohorteEpicDetail, CohorteEvent,
+    CohorteFileDiff, CohorteFolders, CohorteSnapshot, CohorteTicketDetail, CohorteTicketMore, Hub,
+    Plan,
 };
 use crate::ipc::{err, ok, AppError, ErrorCode, IpcResult};
 use crate::shell::ShellOwner;
@@ -92,6 +93,35 @@ pub async fn cohorte_ticket(
                 detail
             })
             .into(),
+        None => err(ErrorCode::InvalidInput, "no such Cohorte ticket"),
+    })
+    .await
+}
+
+/// francois:cohorte:ticketMore — what `ticket show --detail` adds to a ticket.
+#[tauri::command]
+pub async fn cohorte_ticket_more(
+    app: AppHandle,
+    project_id: String,
+    id: String,
+) -> IpcResult<CohorteTicketMore> {
+    crate::ipc::blocking(move || match hub_of(&app) {
+        Some(hub) => changes::ticket_more(&hub, &project_id, &id).into(),
+        None => err(ErrorCode::InvalidInput, "no such Cohorte ticket"),
+    })
+    .await
+}
+
+/// francois:cohorte:fileDiff — the diff of one file the ticket changed.
+#[tauri::command]
+pub async fn cohorte_file_diff(
+    app: AppHandle,
+    project_id: String,
+    id: String,
+    path: String,
+) -> IpcResult<CohorteFileDiff> {
+    crate::ipc::blocking(move || match hub_of(&app) {
+        Some(hub) => changes::file_diff(&hub, &project_id, &id, &path).into(),
         None => err(ErrorCode::InvalidInput, "no such Cohorte ticket"),
     })
     .await
