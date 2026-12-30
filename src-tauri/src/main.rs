@@ -231,6 +231,8 @@ fn main() {
             cohorte::cohorte_check,
             cohorte::cohorte_sync,
             cohorte::cohorte_ticket,
+            cohorte::cohorte_ticket_more,
+            cohorte::cohorte_file_diff,
             cohorte::cohorte_act,
             cohorte::cohorte_answer,
             cohorte::cohorte_decide,

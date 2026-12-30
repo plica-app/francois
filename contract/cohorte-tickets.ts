@@ -6,6 +6,9 @@
 //
 // Also specs/read-a-ticket-in-tabs-its-steps-on-one-line-and.md §5 (the ticket's notes and feedback).
 //
+// Also specs/read-what-a-ticket-changed-in-a-changes-tab.md (francois:cohorte:ticketMore →
+// cohorte_ticket_more; francois:cohorte:fileDiff → cohorte_file_diff).
+//
 // Also specs/start-pause-or-stop-an-epic-run-from-the-view.md (francois:cohorte:epic → cohorte_epic;
 // francois:cohorte:epicAct → cohorte_epic_act).
 //
@@ -18,6 +21,7 @@
 // francois:cohorte:event → event francois://cohorte/event.
 
 import type { AccountId, ProjectId, Result } from './common';
+import type { DiffLine } from './diff-view';
 import type { ShellId } from './shell-terminal';
 
 /** Display order. `unknown` comes last and is never counted. */
@@ -527,6 +531,71 @@ export interface CohorteTicketRequest {
  * 'INTERNAL'.
  */
 export type CohorteTicketResponse = Result<CohorteTicketDetail>;
+
+// ---------- what a ticket changed (specs/read-what-a-ticket-changed-in-a-changes-tab.md §5) ----------
+
+export interface CohorteChangedFile {
+  path: string; // from the project's root, "/" separated, one line, ≤ 1000
+  status: 'added' | 'modified' | 'deleted';
+  additions: number;
+  deletions: number;
+  binary: boolean;
+  /** Cohorte did not count its lines: the two figures say nothing. */
+  uncounted?: true;
+}
+
+/** A part of the project, as Cohorte names it. */
+export interface CohorteChangeGroup {
+  name: string; // ≤ 200
+  additions: number;
+  deletions: number;
+  files: CohorteChangedFile[];
+}
+
+/** What the ticket changed, compared to the commit it left the default branch at. */
+export interface CohorteChanges {
+  groups: CohorteChangeGroup[]; // Cohorte's order
+  files: number; // every changed file, the ones left out included
+  more: number; // files left out of `groups`, by Cohorte or by the limit of 2000
+  /** Why the changes cannot be read (its worktree is gone…): Cohorte's words, ≤ 300. `groups` is then []. */
+  error?: string;
+}
+
+/** What `ticket show --detail` adds to a ticket. One read for every tab that needs it: FRAN-198 adds its own field here. */
+export interface CohorteTicketMore {
+  /** Absent: this Cohorte does not publish it (before 1.16), or the ticket has no worktree on record. */
+  changes?: CohorteChanges;
+}
+
+// francois:cohorte:ticketMore — one short process, ≤ 30 s. invoke('cohorte_ticket_more', payload)
+//   payload: CohorteTicketRequest
+/** ok:false codes, as for CohorteTicketResponse. */
+export type CohorteTicketMoreResponse = Result<CohorteTicketMore>;
+
+// francois:cohorte:fileDiff — one short process, ≤ 10 s. invoke('cohorte_file_diff', payload)
+export interface CohorteFileDiffRequest {
+  projectId: ProjectId;
+  id: string;
+  path: string; // CohorteChangedFile.path
+}
+
+/** `hunk`: Cohorte's heading as it is ("lines 382–402  export interface X {"). `note`: its words between two lines. */
+export type CohorteDiffLine = DiffLine | { kind: 'note'; text: string };
+
+export interface CohorteFileDiff {
+  path: string;
+  /** Cohorte's order and numbers. Texts ≤ 2000. [] when nothing can be shown. */
+  lines: CohorteDiffLine[];
+  note?: string; // Cohorte's words on what is not shown, ≤ 300; absent when it gives none
+  /** Francois left lines out to fit its limit of 5000. */
+  cut?: true;
+}
+
+/**
+ * ok:false codes: 'INVALID_INPUT' (no such ticket, or a path that is empty, absolute, too long, starts with "-", or holds
+ * ".." or a control character; nothing was started) · 'COHORTE_READ_FAILED' · 'INTERNAL'.
+ */
+export type CohorteFileDiffResponse = Result<CohorteFileDiff>;
 
 // ---------- one epic and its run (specs/start-pause-or-stop-an-epic-run-from-the-view.md §5) ----------
 

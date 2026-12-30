@@ -43,6 +43,25 @@ describe('ticketTabs', () => {
   });
 });
 
+describe('the Changes tab', () => {
+  it('sits between Plan and Ticket, only when it is there', () => {
+    expect(ticketTabs(detail(), true)).toEqual(['changes', 'ticket']);
+    expect(ticketTabs(detail({ plan }), true)).toEqual(['plan', 'changes', 'ticket']);
+    expect(ticketTabs(detail({ plan }), false)).toEqual(['plan', 'ticket']);
+  });
+
+  it('is never opened by an ask', () => {
+    for (const a of [cp1, cp3, lead]) expect(nextTabChoice(null, detail({ ask: a }), true).tab).not.toBe('changes');
+  });
+
+  it('keeps a picked Changes tab while it is there, and leaves it for the ask tab when it goes', () => {
+    const picked: TabChoice = { tab: 'changes', picked: true, askId: null };
+    expect(nextTabChoice(picked, detail(), true)).toMatchObject({ tab: 'changes', picked: true });
+    expect(nextTabChoice(picked, detail({ ask: cp1 }), false)).toMatchObject({ tab: 'plan', picked: false });
+    expect(nextTabChoice(picked, detail(), false)).toMatchObject({ tab: 'ticket', picked: false });
+  });
+});
+
 describe('nextTabChoice', () => {
   it('opens a ticket on the tab of its ask, else Ticket, with nothing picked', () => {
     expect(nextTabChoice(null, detail({ ask: cp1 }))).toMatchObject({ tab: 'plan', picked: false });

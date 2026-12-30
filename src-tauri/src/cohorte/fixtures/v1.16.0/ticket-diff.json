@@ -1,0 +1,194 @@
+{
+  "schema": "cohorte.ticket-diff/1",
+  "path": "contract/cohorte-tickets.ts",
+  "state": "changed",
+  "lines": [
+    {
+      "hunk": "lines 4–11"
+    },
+    {
+      "s": " ",
+      "o": 4,
+      "n": 4,
+      "t": "// type-my-own-decisions-in-a-terminal-inside-the-v and write-a-new-ticket-with-the-product-owner-from-t."
+    },
+    {
+      "s": " ",
+      "o": 5,
+      "n": 5,
+      "t": "// Imports shared vocabulary from common.ts; never redefines it."
+    },
+    {
+      "s": " ",
+      "o": 6,
+      "n": 6,
+      "t": "//"
+    },
+    {
+      "s": "+",
+      "o": null,
+      "n": 7,
+      "t": "// Also specs/read-a-ticket-in-tabs-its-steps-on-one-line-and.md §5 (the ticket's notes and feedback)."
+    },
+    {
+      "s": "+",
+      "o": null,
+      "n": 8,
+      "t": "//"
+    },
+    {
+      "s": " ",
+      "o": 7,
+      "n": 9,
+      "t": "// Also specs/start-pause-or-stop-an-epic-run-from-the-view.md (francois:cohorte:epic → cohorte_epic;"
+    },
+    {
+      "s": " ",
+      "o": 8,
+      "n": 10,
+      "t": "// francois:cohorte:epicAct → cohorte_epic_act)."
+    },
+    {
+      "s": " ",
+      "o": 9,
+      "n": 11,
+      "t": "//"
+    },
+    {
+      "hunk": "lines 382–402  export interface CohorteTicketDetail {"
+    },
+    {
+      "s": " ",
+      "o": 380,
+      "n": 382,
+      "t": "  dependsOn: string[];"
+    },
+    {
+      "s": " ",
+      "o": 381,
+      "n": 383,
+      "t": "  createdAt?: number; // epoch ms"
+    },
+    {
+      "s": " ",
+      "o": 382,
+      "n": 384,
+      "t": "  updatedAt?: number; // epoch ms"
+    },
+    {
+      "s": "-",
+      "o": 383,
+      "n": null,
+      "t": "  /** The five below need a taken ticket. */"
+    },
+    {
+      "s": "+",
+      "o": null,
+      "n": 385,
+      "t": "  /**"
+    },
+    {
+      "s": "+",
+      "o": null,
+      "n": 386,
+      "t": "   * The ticket's notes: Markdown source, sanitized, line breaks kept, ≤ 20000 chars. Drawn as Markdown, never as HTML."
+    },
+    {
+      "s": "+",
+      "o": null,
+      "n": 387,
+      "t": "   * Absent when there are none."
+    },
+    {
+      "s": "+",
+      "o": null,
+      "n": 388,
+      "t": "   */"
+    },
+    {
+      "s": "+",
+      "o": null,
+      "n": 389,
+      "t": "  notes?: string;"
+    },
+    {
+      "s": "+",
+      "o": null,
+      "n": 390,
+      "t": "  /** `notes` was shortened to fit. */"
+    },
+    {
+      "s": "+",
+      "o": null,
+      "n": 391,
+      "t": "  notesCut?: true;"
+    },
+    {
+      "s": "+",
+      "o": null,
+      "n": 392,
+      "t": "  /** What the user answered about this ticket, in Cohorte's order. Sanitized plain text, ≤ 100 × 4000. [] when none. */"
+    },
+    {
+      "s": "+",
+      "o": null,
+      "n": 393,
+      "t": "  feedback: string[];"
+    },
+    {
+      "s": "+",
+      "o": null,
+      "n": 394,
+      "t": "  /** The four below need a taken ticket. */"
+    },
+    {
+      "s": " ",
+      "o": 384,
+      "n": 395,
+      "t": "  branch?: string;"
+    },
+    {
+      "s": " ",
+      "o": 385,
+      "n": 396,
+      "t": "  worktree?: string;"
+    },
+    {
+      "s": " ",
+      "o": 386,
+      "n": 397,
+      "t": "  costUsd?: number;"
+    },
+    {
+      "s": " ",
+      "o": 387,
+      "n": 398,
+      "t": "  rounds?: number;"
+    },
+    {
+      "s": "+",
+      "o": null,
+      "n": 399,
+      "t": "  /** Cohorte's record of it, else the number written on the ticket, then without `state` or `checks`. */"
+    },
+    {
+      "s": " ",
+      "o": 388,
+      "n": 400,
+      "t": "  pr?: CohortePullRequest;"
+    },
+    {
+      "s": " ",
+      "o": 389,
+      "n": 401,
+      "t": "  flow: CohorteFlowLine[];"
+    },
+    {
+      "s": " ",
+      "o": 390,
+      "n": 402,
+      "t": "  /** The line in hand. Absent when the ticket is over, or Cohorte does not say. */"
+    }
+  ],
+  "note": ""
+}
