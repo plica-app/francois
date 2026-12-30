@@ -1,0 +1,154 @@
+{
+  "schema": "cohorte.ticket-answer/1",
+  "answered": "one",
+  "state": "kept",
+  "feature": {
+    "v": 1,
+    "id": "x",
+    "projectId": "d2ca84b9fc",
+    "ticketId": "x",
+    "title": "X",
+    "worktree": "/w/wt",
+    "branch": "feature/x",
+    "phase": "pr",
+    "checkpoint": null,
+    "leadRunId": null,
+    "currentRunId": null,
+    "stages": [
+      {
+        "stage": "ship",
+        "runId": "ship-by-hand",
+        "model": "sonnet",
+        "status": "done",
+        "costUsd": 0,
+        "startedAt": "2026-12-30T11:18:06.805Z",
+        "endedAt": "2026-12-30T11:18:06.805Z"
+      }
+    ],
+    "rounds": 0,
+    "decisions": [
+      {
+        "id": "f90671",
+        "runId": "build-by-hand",
+        "stage": "build",
+        "question": "Which one?",
+        "header": "Format",
+        "options": [
+          "A",
+          "B"
+        ],
+        "chosen": "C, as we said",
+        "by": "remote",
+        "agreement": null,
+        "category": null,
+        "source": null,
+        "rationale": "relayed by a tool — its run had stopped; applied when the stage resumes",
+        "at": "2026-12-30T11:18:09.107Z",
+        "contested": null,
+        "confirmed": false
+      }
+    ],
+    "corrections": [],
+    "pr": {
+      "number": 7,
+      "url": "",
+      "state": "OPEN",
+      "checks": "failure"
+    },
+    "plan": null,
+    "error": null,
+    "warning": null,
+    "createdAt": "2026-12-30T11:18:06.867Z",
+    "updatedAt": "2026-12-30T11:18:09.107Z",
+    "costUsd": 0,
+    "reservationsAck": false,
+    "lastBlocking": null,
+    "failures": {},
+    "prFix": null,
+    "pending": null,
+    "counters": {
+      "permissions": {
+        "asked": 0,
+        "granted": 0,
+        "denied": 0
+      },
+      "humanWaitMs": 14
+    },
+    "questions": [
+      {
+        "runId": "build-by-hand",
+        "requestId": "one",
+        "stage": "build",
+        "at": "2026-12-30T11:18:06.805Z",
+        "questions": [
+          {
+            "question": "Which one?",
+            "header": "Format",
+            "multiSelect": false,
+            "options": [
+              {
+                "label": "A",
+                "description": ""
+              },
+              {
+                "label": "B",
+                "description": ""
+              }
+            ]
+          }
+        ],
+        "remote": true,
+        "answers": {
+          "Which one?": "C, as we said"
+        },
+        "answeredAt": "2026-12-30T11:18:09.106Z"
+      },
+      {
+        "runId": "build-by-hand",
+        "requestId": "two",
+        "stage": "build",
+        "at": "2026-12-30T11:18:06.805Z",
+        "questions": [
+          {
+            "question": "Which two?",
+            "header": "Format",
+            "multiSelect": false,
+            "options": [
+              {
+                "label": "A",
+                "description": ""
+              },
+              {
+                "label": "B",
+                "description": ""
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "runId": "build-by-hand",
+        "requestId": "three",
+        "stage": "lead",
+        "at": "2026-12-30T11:18:06.805Z",
+        "questions": [
+          {
+            "question": "Which three?",
+            "header": "Format",
+            "multiSelect": false,
+            "options": [
+              {
+                "label": "A",
+                "description": ""
+              },
+              {
+                "label": "B",
+                "description": ""
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

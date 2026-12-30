@@ -18,7 +18,7 @@ export function useTicketActions(detail: CohorteTicketDetail): { notes: ReactNod
   const key = ticketKey(detail);
   const acting = useCohorteStore((s) => s.acting[key]);
   const failure = useCohorteStore((s) => s.failures[key]);
-  const answering = useCohorteStore((s) => s.answers[key]?.status === 'busy');
+  const answering = useCohorteStore((s) => s.answers[key]?.status === 'busy' || s.requests[key]?.status === 'busy');
   const confirming = useCohorteStore((s) => s.confirming);
   const snapshot = useCohorteStore((s) => s.snapshot);
   const block = actionsBlock(detail, snapshot, confirming);

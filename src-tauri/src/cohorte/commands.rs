@@ -1,9 +1,10 @@
-//! `francois:cohorte:tickets`, `check`, `ticket`, `act`, `answer`, `decide`, `epic`, `epicAct`,
-//! `startTalk`, `replyTalk`, `dropTalk`, `folders`, `ticketMore`, `fileDiff`, the event, and
-//! the app wiring (start, refresh, stop).
+//! `francois:cohorte:tickets`, `check`, `ticket`, `act`, `answer`, `answerQuestion`, `decide`,
+//! `epic`, `epicAct`, `startTalk`, `replyTalk`, `dropTalk`, `folders`, `ticketMore`, `fileDiff`,
+//! the event, and the app wiring (start, refresh, stop).
 
 use super::act::{self, Acting, CohorteAction};
 use super::answer::{self, CohorteAnswer};
+use super::answer_question::{self, CohorteQuestionAnswer};
 use super::ask;
 use super::command::Host;
 use super::decide::{CohorteDecision, CohorteTerminal, Found, Offer, Shells};
@@ -257,6 +258,26 @@ pub async fn cohorte_answer(
         Some((hub, acting)) => {
             let ticket = (project_id.as_str(), id.as_str());
             answer::answer(&hub, &acting, ticket, answer, &words, asked_at).into()
+        }
+        None => err(ErrorCode::InvalidInput, "no such Cohorte ticket"),
+    })
+    .await
+}
+
+/// francois:cohorte:answerQuestion — one request of a stage, answered whole.
+#[tauri::command]
+pub async fn cohorte_answer_question(
+    app: AppHandle,
+    project_id: String,
+    id: String,
+    request: String,
+    answers: Vec<CohorteQuestionAnswer>,
+) -> IpcResult<()> {
+    let found = running_of(&app);
+    crate::ipc::blocking(move || match found {
+        Some((hub, acting)) => {
+            let ticket = (project_id.as_str(), id.as_str());
+            answer_question::answer_question(&hub, &acting, ticket, &request, &answers).into()
         }
         None => err(ErrorCode::InvalidInput, "no such Cohorte ticket"),
     })
