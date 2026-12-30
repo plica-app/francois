@@ -118,6 +118,12 @@ export type ErrorCode =
   | 'PROFILE_NOT_FOUND' // session-profiles: a profileId that is not in the registry
   | 'PROFILE_ARG_DENIED' // session-profiles: extraArgs carried a denied flag (detail: { flag, reason })
   | 'SESSION_ENV_DENIED' // session-env: an `env` entry outside the allow-list / malformed (detail: SessionEnvDeniedDetail)
+  | 'REMOTE_ORIGIN_REFUSED' // PLIC-29 (MI-9): a remote-origin session refused a launch or a widening (detail: { reason })
+  | 'MISSION_DISABLED' // PLIC-28 (MI-8): missions are off in this Francois (local setting, off by default)
+  | 'MISSION_UNKNOWN_PROJECT' // PLIC-28: mission.offer's cwd is the root of no known project
+  | 'MISSION_PROVIDER_UNAVAILABLE' // PLIC-28: the asked tool cannot run a mission here
+  | 'MISSION_BUSY' // PLIC-28: another mission offer is already pending
+  | 'MISSION_NOT_FOUND' // PLIC-28: an offerId Francois does not hold
   | 'RUNTIME_UNAVAILABLE' | 'RUNTIME_INCOMPATIBLE'
   | 'RUNTIME_PROTOCOL_ERROR'
   | 'RUNTIME_TIMEOUT'

@@ -1,7 +1,7 @@
 // One session in the live roster — Figma "Roster Live / Row" (415:42574). Tile on the left (which
 // project, what state), body on the right: a head line, then what that state has to say.
 //
-//   NEEDS YOU  a tinted card. An approval carries its command and Allow / Deny; a question quotes
+//   NEEDS YOU  a tinted card. An approval carries its command, Review and Deny; a question quotes
 //              itself; a failure gives its first line, on the danger tint.
 //   RUNNING    the step in flight and a caret, subagent dots beside the clock.
 //   settled    one line — plus the diffstat while work is uncommitted.
@@ -13,13 +13,15 @@ import type { SessionMeta } from '../../../contract/common';
 import { formatElapsed } from '../../../contract/conversation-view';
 import { formatRelativeTime } from '../../../contract/fleet-board';
 import { splitActivity } from '../../lib/activity-line';
-import { useInlineDecision } from '../../lib/hooks/useInlineDecision';
+import { revealHidden } from '../../lib/ask-content';
+import { useAskZone } from '../../lib/askZoneStore';
+import { useInlineDeny } from '../../lib/hooks/useInlineDeny';
 import { optionsOfTicket } from '../../lib/jira-resolve';
 import { useJiraStore } from '../../lib/jiraStore';
 import { refUid } from '../../lib/ticket-uid';
 import { runningAgentsLine } from '../../lib/live-agents';
 import { askReasonLine } from '../../lib/permission-actions';
-import type { RosterAsk } from '../../lib/rosterStore';
+import { othersWaiting, othersWaitingText, type RosterAsk } from '../../lib/rosterStore';
 import { useStore } from '../../lib/store';
 import { Button } from '../../ui/Button';
 import { workLine } from '../../ui/diff-stat';
@@ -49,9 +51,9 @@ interface BodyProps {
 }
 
 export function RosterRow({ session, state, ctx }: { session: SessionMeta; state: SessionState; ctx: RosterRowContext }): JSX.Element {
-  const parked = useStore((s) => (session.status === 'awaiting_approval' ? s.pendingAsk.get(session.id) : undefined));
+  const parked = useStore((s) => (session.status === 'awaiting_approval' ? s.pendingAsks.get(session.id)?.[0] : undefined));
   if (session.orchestrator) {
-    return <ConductorCard session={session} state={state} ctx={ctx} ask={parked ? <AskBody session={session} parked={parked} /> : null} />;
+    return <ConductorCard session={session} state={state} ctx={ctx} ask={parked ? <AskBody key={parked.blockId} session={session} parked={parked} /> : null} />;
   }
   const nested = ctx.ticketNested.has(session.id);
   const tone = state !== 'attention' ? null : session.status === 'error' ? 'danger' : 'attention';
@@ -84,7 +86,7 @@ export function RosterRow({ session, state, ctx }: { session: SessionMeta; state
 }
 
 function AttentionRow({ session, ctx, ticket, parked }: BodyProps & { parked: RosterAsk | undefined }) {
-  const question = useStore((s) => s.pendingQuestion.get(session.id)?.text ?? null);
+  const question = useStore((s) => s.pendingQuestions.get(session.id)?.[0]?.text ?? null);
   const ticketLine = useTicketLine(session, ticket, false, null);
   return (
     <>
@@ -98,13 +100,14 @@ function AttentionRow({ session, ctx, ticket, parked }: BodyProps & { parked: Ro
         <ViaLine text={ctx.placement.via.get(session.id)} />
         {ticketLine && (ticket.keyed || !parked) && <div className="roster-row__sub truncate">{ticketLine}</div>}
         {parked ? (
-          <AskBody session={session} parked={parked} />
+          <AskBody key={parked.blockId} session={session} parked={parked} />
         ) : (
           <AttentionNote
             text={attentionNote(session, question)}
             kind={session.status === 'error' ? 'danger' : session.status === 'awaiting_input' ? 'question' : 'note'}
           />
         )}
+        {!parked && <OthersWaiting id={session.id} />}
       </div>
     </>
   );
@@ -127,17 +130,16 @@ export function AttentionNote({ text, kind }: { text: string; kind: 'question' |
 }
 
 /**
- * The parked ask: what it wants to run, and Allow / Deny. Once-only decisions — "always" writes a
- * rule, a trust decision that stays in the transcript's own card, beside the full tool input.
- * Clicking anywhere else on the row opens the session, so there is no Open button.
+ * The parked ask: what it wants to run, *Review*, which opens the approval zone on it — the one place
+ * that allows it (PLIC-31) — and Deny. Clicking anywhere else on the row opens the session.
  */
 function AskBody({ session, parked }: { session: SessionMeta; parked: RosterAsk }) {
-  const { actions, writable, inFlight, failed, decide } = useInlineDecision(session, parked);
   const pill = askPill(parked.ask);
+  const { denials, open, failed, deny } = useInlineDeny(session, parked);
   const reason = askReasonLine(parked.ask);
   return (
     <>
-      <div className="roster-row__command" title={parked.ask.summary || parked.ask.toolName}>
+      <div className="roster-row__command" title={revealHidden(parked.ask.summary || parked.ask.toolName)}>
         <code className="truncate">
           {pill.prefix && <span className="roster-row__command-prefix">{pill.prefix} </span>}
           {pill.text}
@@ -149,23 +151,25 @@ function AskBody({ session, parked }: { session: SessionMeta; parked: RosterAsk 
         </div>
       )}
       {failed && <AttentionNote text={failed} kind="danger" />}
+      <OthersWaiting id={session.id} />
       <div className="roster-row__actions" onClick={(e) => e.stopPropagation()}>
-        {actions.map((action) => (
-          <Button
-            key={action.decision}
-            size="sm"
-            variant={action.allow ? 'attention' : 'ghost'}
-            className="roster-row__decide"
-            title={action.label}
-            disabled={inFlight || !writable}
-            onClick={() => decide(action.decision)}
-          >
+        <Button size="sm" variant="attention" className="roster-row__decide" onClick={() => useAskZone.getState().openAsk(session.id, parked.blockId)}>
+          Review
+        </Button>
+        {denials.map((action) => (
+          <Button key={action.decision} size="sm" variant="ghost" className="roster-row__decide" title={action.label} disabled={!open} onClick={() => deny(action)}>
             {action.short}
           </Button>
         ))}
       </div>
     </>
   );
+}
+
+/** PLIC-31 V6-6: the row shows one request; the others are not hidden behind it. */
+function OthersWaiting({ id }: { id: string }) {
+  const text = useStore((s) => othersWaitingText(othersWaiting(s, id)));
+  return text === null ? null : <div className="roster-row__sub">{text}</div>;
 }
 
 /** RUNNING: the only rows whose numbers move. */

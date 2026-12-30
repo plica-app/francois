@@ -8,6 +8,10 @@ depends_on: [session-engine, conversation-view, durable-sessions]
 
 # Question cards — answer Claude Code's questions from the SESSION tab
 
+> **Amended by PLIC-31 (approval zone).** Questions are answered in the zone at the foot of the app; the transcript keeps a reminder.
+> *Accept all recommended* is gone (the recommended option is picked in advance), and the preview shown
+> is the chosen option's, not the hovered one's. See `specs/mission-offer.md` §9.
+
 ## 1. Summary
 
 Claude Code can ask the user structured multiple-choice questions mid-turn via its

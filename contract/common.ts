@@ -521,6 +521,7 @@ export interface SessionMeta {
   orchestrator?: OrchestratorMarker;
   /** jira-tickets FR-19: the Jira ticket this session works; set at creation only, never edited. */
   ticket?: TicketRef;
+  remoteOrigin?: import('./remote-origin').RemoteOrigin; // PLIC-29 (MI-9): core-stamped, never by a caller
 }
 
 /** orchestrator FR-1: presence on SessionMeta = the session kind. Kept tiny, because SessionMeta
@@ -846,9 +847,7 @@ export interface SessionQuestion {
 }
 
 // ---------- permission guardrails ----------
-// Shared vocabulary for permission-guardrails (the SessionEvent union below
-// needs both types — same placement rule as SessionQuestion).
-// contract/permission-guardrails.ts re-exports them. Spec §5.2.
+// Shared by the SessionEvent union below; contract/permission-guardrails.ts re-exports both. Spec §5.2.
 
 /** Where a permission rule is written. 'local' = <cwd>/.claude/settings.local.json. */
 export type PermissionTier = 'local' | 'global';
@@ -865,14 +864,15 @@ export interface PermissionAsk {
   allowedDecisions?: PermissionDecision[];
   toolName: string; // verbatim from the control request, e.g. 'Bash'
   summary: string; // one-line human rendering (command / path / url); '' when none
-  inputJson: string; // whole tool input, pretty JSON, truncated to 4000 chars
+  inputJson: string; // whole tool input, pretty JSON, while pending; cut to 4000 chars once resolved
+  inputTruncated?: boolean; // PLIC-31 V5-1: `inputJson` is not the whole input — a pending ask cannot be allowed
   cwd: string; // the session's working directory
+  agentId?: string; // PLIC-31 V7-6: the subagent that asks, which may work in another folder than `cwd`; absent for the main agent
   pattern: string; // the Claude rule an "always" decision would write, e.g. 'Bash(npm test:*)'
   patternLabel: string; // human reading of that pattern, e.g. 'npm test (any arguments)'
   /**
    * hook-diagnostics: WHY the CLI is asking — the `can_use_tool` request's
-   * `decision_reason`, trimmed. Absent on every ask raised before this field
-   * existed, and whenever the CLI states none or a blank one.
+   * `decision_reason`, trimmed. Absent when the CLI states none, and on older asks.
    */
   decisionReason?: string;
   /** `decision_reason_type` — 'hook' when a PreToolUse hook answered `ask`; other values pass through verbatim. */

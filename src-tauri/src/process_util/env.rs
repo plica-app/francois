@@ -1,7 +1,7 @@
 //! The environment half of the spawn facade (core-architecture-wave3 FR-7):
 //! WHAT a scrubbed child may keep, and how two environment variable names are
 //! compared at all. Split out of `process_util.rs` for CLAUDE.md's ~1000-line
-//! file cap — the facade methods that APPLY this (`scrubbed_env`/`exact_env`)
+//! file cap — the facade methods that APPLY this (`scrubbed_env`/`inherit_only`)
 //! stay in the parent, which is also the only file in the crate allowed to
 //! clear a child's environment.
 

@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CapabilityState, SessionId } from '../../../contract/common';
 import { mcpDecide, remoteGet, remoteStart, remoteStop } from '../../lib/api';
+import { revealInline } from '../../lib/ask-content';
 import { useStore } from '../../lib/store';
 import { LoaderCaret } from '../../ui/Loaders';
 import './remote.css';
@@ -229,7 +230,7 @@ export function RemoteControlBadge({ sessionId, capability }: { sessionId: Sessi
           {approval && (
             <div className="rc-popover-note">
               {approval.pending.length > 0
-                ? `Claude Code has not been told whether to run ${approval.pending.join(', ')} in this project.`
+                ? `Claude Code has not been told whether to run ${approval.pending.map(revealInline).join(', ')} in this project.`
                 : 'Claude Code has not been told whether it may run in this folder.'}
               {approval.pending.length > 0 && approval.trustRequired && ' This folder is not trusted yet either.'}
             </div>

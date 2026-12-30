@@ -61,6 +61,11 @@ describe('parseInline', () => {
       { type: 'text', value: '.' },
     ]);
   });
+  it("keeps a link's title, and whatever else follows its address (PLIC-31 V9-4)", () => {
+    expect(parseInline('[a](https://x.com "PROD goes")')).toEqual([{ type: 'link', href: 'https://x.com', title: '"PROD goes"', children: [{ type: 'text', value: 'a' }] }]);
+    expect(parseInline('[a](https://x.com b c)')[0]).toMatchObject({ href: 'https://x.com', title: 'b c' });
+  });
+
 
   it('backslash escapes a literal asterisk', () => {
     expect(parseInline('a \\* b')).toEqual([{ type: 'text', value: 'a * b' }]);

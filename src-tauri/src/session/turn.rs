@@ -37,7 +37,7 @@ pub(crate) fn build_turn_context(
 ) -> Option<TurnContext> {
     engine.with_session_mut(session_id, |s| {
         let resume = s.claude_session_id.clone();
-        TurnContext {
+        let mut ctx = TurnContext {
             scope: Default::default(),
             execution: Default::default(),
             session_id: session_id.to_string(),
@@ -66,7 +66,12 @@ pub(crate) fn build_turn_context(
             // response-mode FR-5: snapshotted at spawn like everything else
             // here — a switch mid-turn cannot reach the running turn (FR-4).
             response_mode: s.response_mode,
+        };
+        // PLIC-29 (MI-9): whatever the record says, a remote-origin turn runs under the ceiling.
+        if s.remote_origin.is_some() {
+            remote_origin::policy::enforce_turn(&mut ctx, s.agent_runtime);
         }
+        ctx
     })
 }
 
@@ -122,6 +127,37 @@ pub fn begin_turn(
         .extend(crate::session::commands::turn_args_for(
             app, &engine, session_id,
         ));
+    // PLIC-29 (MI-9): again after every addition, on the runtime that will actually spawn (the
+    // account's, not the stored field) — and only a tool the launch itself would accept now
+    // (proven neutralisation, this OS) runs remotely (PLIC-31 F10).
+    if engine.with_session(session_id, |s| s.remote_origin.is_some()) == Some(true) {
+        if let Err(e) = remote_origin::launch::check_tool(agent_runtime) {
+            fail_session_error(app, session_id, e);
+            return;
+        }
+        // PLIC-31 (M3): the known claude, never PATH, and only while it is the pinned file.
+        // Strict (the very file the card showed) until the first turn has a thread.
+        let (pin, first) = engine
+            .with_session(session_id, |s| {
+                (
+                    s.remote_origin.as_ref().and_then(|o| o.program.clone()),
+                    s.claude_session_id.is_none(),
+                )
+            })
+            .unwrap_or((None, true));
+        // MI-11 N8: and natively, on the runtime that will actually spawn.
+        match remote_origin::program::remote_claude(pin.as_ref(), first, &ctx.runtime) {
+            Ok(p) => ctx.execution.program = Some(p.path().to_string()),
+            Err(e) => {
+                fail_session_error(app, session_id, e);
+                return;
+            }
+        }
+        remote_origin::policy::enforce_turn(&mut ctx, agent_runtime);
+        ctx.execution.remote_env = true;
+        // MI-11 M-d: the filters git sees in the worktree now, for this turn's environment.
+        remote_origin::worktrees::register(&ctx.cwd);
+    }
 
     if let Err(e) = adapter.preflight(app, &ctx) {
         fail_session_error(app, session_id, e);

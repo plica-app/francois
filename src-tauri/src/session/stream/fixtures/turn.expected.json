@@ -551,7 +551,7 @@
     "sessionId": "s1",
     "blockId": "id-11",
     "tool": "AskUserQuestion",
-    "summary": "{\"questions\":[{\"question\":\"Which environment do you want me "
+    "summary": "{\"questions\":[{\"question\":\"Which environment do you want me…"
   },
   {
     "type": "tool.done",

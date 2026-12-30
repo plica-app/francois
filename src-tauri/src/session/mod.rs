@@ -110,6 +110,8 @@ mod workflows;
 // worktree_list_entries, fetch_with_timeout, worktree_slug, …) instead of
 // duplicating them.
 pub(crate) mod worktree;
+// PLIC-29 (MI-9): the remote-origin policy — marker, ceiling, neutralisation, launch.
+pub(crate) mod remote_origin;
 
 // ---------------------------------------------------------------------------
 // core-architecture-wave3 FR-1: the session domain's module map.
@@ -223,7 +225,8 @@ pub(crate) use control::parse_questions;
 pub(crate) use control::QuestionOption;
 pub use control::{
     allow_response, allow_tool_response, decide_control_request, decide_control_request_for,
-    deny_response, stop_task_request, ControlDecision, SessionQuestion, PERMISSION_DENY_MSG,
+    decide_control_request_in, deny_response, stop_task_request, ControlDecision, SessionQuestion,
+    PERMISSION_DENY_MSG,
 };
 // core-architecture-wave3 FR-3: `pub`, not `pub(crate)` — `parse_stream` takes
 // `&dyn SessionEnv` and is itself `pub`, so the trait was already part of the
@@ -412,7 +415,7 @@ const AGENT_EVENT_CHANNEL: &str = "francois://agents/event";
 /// contract/common.ts (which owns SessionEvent) is import-free.
 const WORKFLOW_EVENT_CHANNEL: &str = "francois://workflows/event";
 const QUEUE_CAP: usize = 20;
-const DEFAULT_MODEL: &str = "sonnet";
+pub(crate) const DEFAULT_MODEL: &str = "sonnet";
 /// interactive-commands FR-10: a /usage//cost probe is killed after this long.
 /// Reused by the app-scoped usage-bar probe (usage.rs, usage-bar FR-8).
 pub(crate) const PROBE_TIMEOUT_SECS: u64 = 30;
@@ -539,6 +542,10 @@ pub struct SessionMeta {
     /// only, never edited. Omitted (never null) on every other session.
     #[serde(skip_serializing_if = "Option::is_none")]
     ticket: Option<crate::jira::TicketRef>,
+    /// PLIC-29 (MI-9): present ⇔ the session is of remote origin; stamped by the core at
+    /// creation, never edited or removed. Omitted (never null) on every other session.
+    #[serde(rename = "remoteOrigin", skip_serializing_if = "Option::is_none")]
+    remote_origin: Option<remote_origin::RemoteOrigin>,
 }
 
 #[derive(Serialize, Clone)]
@@ -1087,6 +1094,9 @@ pub struct Session {
     fleet: Option<crate::orchestrator::persist::PersistedFleet>,
     /// jira-tickets FR-19: `SessionMeta.ticket`, persisted, set at creation only.
     ticket: Option<crate::jira::TicketRef>,
+    /// PLIC-29 (MI-9): `SessionMeta.remoteOrigin`, persisted, stamped by the core at creation
+    /// only (`remote_origin::launch`). No verb sets or clears it.
+    remote_origin: Option<remote_origin::RemoteOrigin>,
 }
 
 impl Engine {
@@ -1269,6 +1279,7 @@ impl Session {
             orchestrator: None,
             fleet: None,
             ticket: None,
+            remote_origin: None,
         }
     }
 
@@ -1366,6 +1377,7 @@ impl Session {
             parent_id: self.parent_id.clone(),
             orchestrator: self.orchestrator.clone(),
             ticket: self.ticket.clone(),
+            remote_origin: self.remote_origin.clone(),
         }
     }
 
@@ -1610,6 +1622,9 @@ impl Session {
             .find(|b| b.block_id == block_id && b.kind == BlockKind::Permission)?;
         if let Some(card) = b.card.as_mut() {
             card["state"] = Value::String(state.into());
+            if let Some(ask) = card.get_mut("ask") {
+                crate::permissions::shrink_resolved_ask(ask);
+            }
             if let Some(r) = rule {
                 card["rule"] = r.clone();
             }

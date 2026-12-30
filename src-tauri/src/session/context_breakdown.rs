@@ -419,6 +419,10 @@ pub(crate) struct ProbeTarget {
     runtime: String,
     worktree_distro: Option<String>,
     resume: Option<String>,
+    /// PLIC-29: the session is of remote origin — the probe gets its ceiling and neutralisation.
+    remote: bool,
+    /// PLIC-31 (M3): the absolute program a remote-origin probe runs (`pinned_claude`).
+    program: Option<String>,
 }
 
 /// A fully built spawn: program, argv, extra env, cwd (`None` for WSL, whose
@@ -428,19 +432,32 @@ pub(crate) struct ProbeSpawn {
     argv: Vec<String>,
     env: Vec<(String, String)>,
     cwd: Option<String>,
+    /// PLIC-31 V5-8: a remote session's claude inherits a fixed list of variables only.
+    remote: bool,
 }
 
 /// FR-5: the production spawn — the same path `usage_probe.rs` takes (session
 /// runtime incl. WSL + stored distro, account config dir, session cwd).
 fn claude_spawn(t: &ProbeTarget, config_dir: Option<&str>) -> ProbeSpawn {
-    let args = probe_args(&t.model_id, t.resume.as_deref());
+    let mut args = probe_args(&t.model_id, t.resume.as_deref());
+    args.extend(super::remote_origin::policy::claude_side_args(t.remote));
     let (program, argv) =
         super::claude_invocation(&t.runtime, &t.cwd, args, t.worktree_distro.as_deref());
+    let program = t.program.clone().unwrap_or(program);
     ProbeSpawn {
         program,
         argv,
-        env: super::account_env(config_dir, &t.runtime, &[]),
+        // PLIC-31 (MI-11 N1): a remote session's probe gets the same finished environment.
+        env: super::remote_origin::env::for_worktree_if(
+            t.remote,
+            &t.cwd,
+            super::remote_origin::env::apply_if(
+                t.remote,
+                super::account_env(config_dir, &t.runtime, &[]),
+            ),
+        ),
         cwd: (t.runtime != "wsl").then(|| t.cwd.clone()),
+        remote: t.remote,
     }
 }
 
@@ -467,17 +484,20 @@ fn run_probe(
     timeout: Duration,
     still_wanted: impl FnOnce() -> bool,
 ) -> Result<ContextBreakdown, AppError> {
-    let mut cmd = crate::process_util::spawn(&spawn.program)
-        .args(&spawn.argv)
+    let cmd = crate::process_util::spawn(&spawn.program).args(&spawn.argv);
+    let mut cmd = super::remote_origin::env::inherit(spawn.remote, cmd)
         .envs(spawn.env)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped());
     if let Some(cwd) = &spawn.cwd {
         cmd = cmd.current_dir(cwd);
     }
-    let mut child = cmd
-        .start()
-        .map_err(|e| unavailable(&format!("Could not start Claude Code ({e}).")))?;
+    // PLIC-31 (MI-11 M-c): a claude in the session's folder, in a job like every agent launch;
+    // the job outlives the probe's reaping (`_job` lives to the end of this function).
+    let (mut child, _job) = cmd
+        .start_in_job()
+        .map_err(|e| unavailable(&format!("Could not start Claude Code ({e}).")))?
+        .split();
     let stdout = child.stdout.take();
     let mut stdin = child.stdin.take();
     *flight.child.lock().unwrap_or_else(|p| p.into_inner()) = Some(child);
@@ -536,6 +556,25 @@ fn breakdown_in_engine(
     timeout: Duration,
     make_spawn: impl FnOnce(&ProbeTarget) -> ProbeSpawn,
 ) -> Result<ContextBreakdownResponse, AppError> {
+    // PLIC-31 (M3): a remote session's probe runs its pinned program. Resolved before anything
+    // is reserved (and outside the sessions lock), so a refusal leaves no flight behind.
+    let (pin, runtime) = engine
+        .with_session(session_id, |s| {
+            (
+                s.remote_origin.as_ref().map(|o| o.program.clone()),
+                s.runtime.clone(),
+            )
+        })
+        .unwrap_or((None, String::new()));
+    let program = match pin {
+        None => None,
+        // MI-11 N8: natively only.
+        Some(p) => Some(
+            super::remote_origin::program::remote_claude(p.as_ref(), false, &runtime)?
+                .path()
+                .to_string(),
+        ),
+    };
     let step = engine
         .with_session_mut(session_id, |s| {
             if s.agent_runtime != AgentRuntime::ClaudeCode {
@@ -556,6 +595,8 @@ fn breakdown_in_engine(
                 runtime: s.runtime.clone(),
                 worktree_distro: s.worktree_distro.clone(),
                 resume: s.claude_session_id.clone(),
+                remote: s.remote_origin.is_some(),
+                program: program.clone(),
             };
             Ok(Step::Launch(flight, target, now, super::now_ms()))
         })

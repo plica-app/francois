@@ -1,0 +1,48 @@
+/* PLIC-28: the mission card. Plain text everywhere; the Jira block reads as untrusted. */
+.mission-card__header {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.mission-card__clock,
+.mission-card__muted,
+.mission-card__origin {
+  color: var(--text-tertiary);
+}
+.mission-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.mission-card__lines {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  white-space: pre-wrap;
+}
+.mission-card__line {
+  display: grid;
+  grid-template-columns: minmax(70px, 140px) 1fr;
+  gap: 8px;
+}
+.mission-card__line dt {
+  color: var(--text-secondary);
+}
+.mission-card__line dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+  direction: ltr;
+  unicode-bidi: bidi-override;
+}
+.mission-card__line--note dd {
+  color: var(--state-attention);
+}
+.mission-card__blocked {
+  color: var(--state-danger);
+}
+.mission-card__footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

@@ -44,19 +44,15 @@ it('does not expose removal or worktree confirmation for read-only history', () 
   expect(action).not.toHaveBeenCalled();
 });
 
-it('renders pending historic permission and question actions disabled', async () => {
+it('offers no way to answer a pending historic permission or question', async () => {
   const { useStore } = await import('../../lib/store');
   useStore.getState().setSessions([{ id: 'pi', agentRuntime: 'pi', status: 'idle', effectiveCapabilities: { permissions: {available:true} } } as SessionMeta]);
   const PermissionCard = (await import('../permissions/PermissionCard')).default;
   const QuestionCard = (await import('../questions/QuestionCard')).default;
   const permission = renderToStaticMarkup(createElement(PermissionCard, { sessionId: 'pi', b: {kind:'permission', blockId:'p', isStreaming:false, state:'pending', ask:{toolName:'Bash',summary:'npm test',inputJson:'{}',cwd:'/repo',pattern:'Bash(npm test:*)',patternLabel:'npm test'}} }));
   const question = renderToStaticMarkup(createElement(QuestionCard, { sessionId: 'pi', b: {kind:'question',blockId:'q',isStreaming:false,state:'pending',questions:[{header:'Choice',question:'Pick one',multiSelect:false,options:[{label:'Yes (Recommended)',description:'yes'}]}]} }));
-  for (const markup of [permission, question]) {
-    const actions = markup.match(/<(?:button|input)[^>]*>/g) ?? [];
-    expect(actions.length).toBeGreaterThan(0);
-    // Disclosure buttons may still expose historical details; execution options cannot.
-    const execution = actions.filter(a => /pcard__(choice|tier)|qcard__(accept|option|other)/.test(a));
-    expect(execution.length).toBeGreaterThan(0);
-    for (const action of execution) expect(action).toContain('disabled=""');
-  }
+  expect(permission).toContain('npm test');
+  expect(question).toContain('Pick one');
+  // Not even the way to the approval zone.
+  for (const markup of [permission, question]) expect(markup).not.toMatch(/<(?:button|input)/);
 });

@@ -17,11 +17,13 @@ export interface DiffRow {
 
 /** 9b: "two lines of unchanged context" — one pair, so the change stays the subject. */
 const CONTEXT_LINES = 2;
-/** A change taller than this is elided: the card is a decision, not a code review. */
+/** A settled step's change taller than this is elided. A pending approval passes no limit (PLIC-31 V5-1). */
 const MAX_CHANGE_ROWS = 12;
 
 export interface Hunk {
   context: { before: string[]; after: string[] };
+  /** Unchanged lines of the fragment left out before and after the context (PLIC-31 V6-9). */
+  omitted: { before: number; after: number };
   removed: string[];
   added: string[];
 }
@@ -50,9 +52,14 @@ export function hunkOf(oldText: string, newText: string): Hunk {
       before: olds.slice(Math.max(0, lead - CONTEXT_LINES), lead),
       after: olds.slice(olds.length - trail, olds.length - trail + CONTEXT_LINES),
     },
+    omitted: { before: Math.max(0, lead - CONTEXT_LINES), after: Math.max(0, trail - CONTEXT_LINES) },
     removed: olds.slice(lead, olds.length - trail),
     added: news.slice(lead, news.length - trail),
   };
+}
+
+function omittedRow(n: number): DiffRow[] {
+  return n > 0 ? [{ kind: 'elision', text: `${n} unchanged line${n === 1 ? '' : 's'} not shown` }] : [];
 }
 
 /**
@@ -64,12 +71,13 @@ export function hunkOf(oldText: string, newText: string): Hunk {
  * it in the header. The sign column, the row tint and the context lines carry
  * the same information without inviting that misreading.
  */
-export function diffRows(hunks: Hunk[]): DiffRow[] {
+export function diffRows(hunks: Hunk[], maxChangeRows: number = MAX_CHANGE_ROWS): DiffRow[] {
   const rows: DiffRow[] = [];
   let dropped = 0;
   for (const h of hunks) {
     const changed = h.removed.length + h.added.length;
-    const budget = Math.max(0, MAX_CHANGE_ROWS - rows.filter((r) => r.kind !== 'context').length);
+    const budget = Math.max(0, maxChangeRows - rows.filter((r) => r.kind === 'add' || r.kind === 'del').length);
+    rows.push(...omittedRow(h.omitted.before));
     for (const text of h.context.before) rows.push({ kind: 'context', text });
     let shown = 0;
     for (const text of h.removed) {
@@ -86,6 +94,7 @@ export function diffRows(hunks: Hunk[]): DiffRow[] {
     }
     if (dropped === 0 || changed <= budget) {
       for (const text of h.context.after) rows.push({ kind: 'context', text });
+      rows.push(...omittedRow(h.omitted.after));
     }
   }
   if (dropped > 0) rows.push({ kind: 'elision', text: `${dropped} more line${dropped === 1 ? '' : 's'}` });
@@ -116,9 +125,10 @@ export function editHunks(toolName: string, input: Record<string, unknown>): Hun
       .map((e) => hunkOf(str(e, 'old_string'), str(e, 'new_string')))
       .filter((h) => h.removed.length > 0 || h.added.length > 0);
   }
-  // A Write is an edit with no old side: every line is an addition.
-  const oldText = toolName === 'Write' ? '' : str(input, 'old_string');
-  const newText = toolName === 'Write' ? str(input, 'content') : str(input, 'new_string');
+  // A Write (or a notebook cell) is an edit with no old side: every line is an addition.
+  const whole = toolName === 'Write' ? 'content' : toolName === 'NotebookEdit' ? 'new_source' : null;
+  const oldText = whole !== null ? '' : str(input, 'old_string');
+  const newText = str(input, whole ?? 'new_string');
   if (oldText === '' && newText === '') return [];
   const h = hunkOf(oldText, newText);
   return h.removed.length > 0 || h.added.length > 0 ? [h] : [];

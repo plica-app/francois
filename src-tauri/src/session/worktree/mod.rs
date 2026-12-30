@@ -252,7 +252,7 @@ pub fn adopt_host(cwd: &str, adopt: bool) -> GitHost {
     GitHost::of(cwd)
 }
 
-fn compute_worktree_path(host: &GitHost, repo_root: &str, branch: &str) -> String {
+pub(crate) fn compute_worktree_path(host: &GitHost, repo_root: &str, branch: &str) -> String {
     let (base, _sep) = worktree_target(repo_root, branch);
     suffix_until_free(&base, |p| path_exists(host, p))
 }

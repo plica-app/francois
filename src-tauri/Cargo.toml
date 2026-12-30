@@ -1,6 +1,6 @@
 [package]
 name = "francois"
-version = "0.129.0"
+version = "0.131.0"
 description = "Francois — Claude Code session orchestrator (preview)"
 edition = "2021"
 license = "AGPL-3.0-only"
@@ -71,6 +71,9 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 # for test/bench targets without enabling it for the library itself.
 [dev-dependencies]
 francois = { path = ".", features = ["harness"] }
+# The local HTTPS receiver of the missions' opt-in trap (closed_list_trap_tests): already in the
+# tree through `ureq`, same features.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

@@ -8,6 +8,7 @@
 // beside it goes through src/lib/api.ts, and every payload shape comes from
 // contract/extensions.ts, which is read-only for this surface.
 
+import { revealInline } from '../../lib/ask-content';
 import type { AppError } from '../../../contract/common';
 import { formatRelativeTime } from '../../../contract/fleet-board';
 import {
@@ -466,12 +467,12 @@ export function sanitizeForDisplay(value: string): string {
 
 /**
  * FR-16: one argv, joined for display — the dialog renders one of these per
- * line. Each token is sanitized (see `sanitizeForDisplay`) then wrapped in a
+ * line. Each hidden character is named, never dropped (PLIC-31 V6-2: what runs has it), then the token is wrapped in a
  * Unicode isolate (LRI…PDI) so a bidi-override that slipped past the core's
  * own stripping still cannot escape its own token and reorder its neighbors.
  */
 export function formatArgv(argv: readonly string[]): string {
-  return argv.map((token) => `\u2066${sanitizeForDisplay(token)}\u2069`).join(' ');
+  return argv.map((token) => `\u2066${revealInline(token)}\u2069`).join(' ');
 }
 
 /**
