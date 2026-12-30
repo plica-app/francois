@@ -1,0 +1,120 @@
+/* A stage's question — Figma L110 (536:48874): choices as full-width rows, the chosen one on the
+   attention wash, the field for own words under them. */
+.cohorte-stages,
+.cohorte-stage,
+.cohorte-stage__head,
+.cohorte-stage__choices,
+.cohorte-stage__own,
+.cohorte-option__body,
+.cohorte-gone,
+.cohorte-gone__entry {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.cohorte-stages {
+  gap: var(--space-32);
+}
+.cohorte-stages > .cohorte-stage + .cohorte-stage {
+  padding-top: var(--space-32);
+  border-top: 1px solid var(--line-subtle);
+}
+.cohorte-stage {
+  gap: var(--space-20);
+}
+.cohorte-stage__head {
+  gap: var(--space-4);
+}
+.cohorte-stage__text,
+.cohorte-stage__quiet,
+.cohorte-gone__message,
+.cohorte-gone__text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cohorte-stage__text {
+  font: 500 14px/20px var(--font-ui);
+  color: var(--text-primary);
+}
+.cohorte-stage__quiet {
+  font: var(--type-small);
+  color: var(--text-muted);
+}
+.cohorte-stage__choices {
+  gap: var(--space-8);
+}
+.cohorte-option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-10);
+  padding: var(--space-12) var(--space-14);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-6);
+  cursor: pointer;
+}
+.cohorte-option--chosen {
+  border-color: var(--state-attention);
+  background: var(--tint-attention);
+}
+.cohorte-option input {
+  flex-shrink: 0;
+  margin: var(--space-2) 0 0;
+  accent-color: var(--state-attention);
+}
+.cohorte-option input:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+.cohorte-option input:disabled {
+  cursor: default;
+}
+.cohorte-option__body {
+  gap: var(--space-4);
+}
+.cohorte-option__label {
+  font: var(--type-ui-medium);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.cohorte-option__recommended {
+  margin-left: var(--space-8);
+  font: var(--type-small);
+  color: var(--state-success-text);
+}
+.cohorte-option__description {
+  display: block;
+  font: var(--type-small);
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cohorte-stage__own {
+  gap: var(--space-8);
+}
+.cohorte-answer__field.cohorte-stage__field {
+  min-height: 56px;
+}
+.cohorte-stage__unused {
+  opacity: 0.55;
+}
+
+/* What was typed for a question that is gone. */
+.cohorte-gone {
+  align-items: flex-start;
+  gap: var(--space-10);
+  padding: var(--space-12) var(--space-14);
+  border: 1px solid var(--line-default);
+  border-radius: var(--radius-6);
+}
+.cohorte-gone__entry {
+  gap: var(--space-4);
+}
+.cohorte-gone__message,
+.cohorte-gone__text {
+  font: var(--type-ui);
+  color: var(--text-primary);
+}
+.cohorte-gone__text {
+  user-select: text;
+}

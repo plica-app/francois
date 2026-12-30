@@ -109,7 +109,7 @@ pub(super) fn items(value: &Value) -> impl Iterator<Item = &Value> {
 }
 
 /// A one-line text; empty reads as absent.
-fn line(value: &Value, max: usize, cut: &mut bool) -> Option<String> {
+pub(super) fn line(value: &Value, max: usize, cut: &mut bool) -> Option<String> {
     fit(sanitize(value.as_str()?, usize::MAX), max, cut)
 }
 
@@ -119,7 +119,7 @@ pub(super) fn prose(value: &Value, max: usize, cut: &mut bool) -> Option<String>
 }
 
 /// Cut at its end when over `max` characters, and said so.
-fn fit(mut text: String, max: usize, cut: &mut bool) -> Option<String> {
+pub(super) fn fit(mut text: String, max: usize, cut: &mut bool) -> Option<String> {
     if let Some((end, _)) = text.char_indices().nth(max) {
         *cut = true;
         text.truncate(text[..end].trim_end().len());

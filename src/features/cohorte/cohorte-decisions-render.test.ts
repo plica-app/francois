@@ -7,6 +7,7 @@ import type { CohorteTicketDetail } from '../../../contract/cohorte-tickets';
 import { askTab } from '../../lib/cohorte-tabs';
 import CohorteBar from './CohorteBar';
 import CohortePlanTab from './CohortePlanTab';
+import CohorteQuestionTab from './CohorteQuestionTab';
 import CohorteTicketTab from './CohorteTicketTab';
 
 // xterm needs a DOM.
@@ -30,7 +31,9 @@ const detail = (over: Partial<CohorteTicketDetail> = {}): CohorteTicketDetail =>
 const bar = (d: CohorteTicketDetail) => renderToStaticMarkup(createElement(CohorteBar, { detail: d, tab: askTab(d.ask) ?? 'ticket' }));
 const content = (d: CohorteTicketDetail) =>
   renderToStaticMarkup(
-    askTab(d.ask) === 'plan' ? createElement(CohortePlanTab, { detail: d }) : createElement(CohorteTicketTab, { detail: d, now: 0 }),
+    askTab(d.ask) === 'plan'
+      ? createElement(CohortePlanTab, { detail: d })
+      : createElement(askTab(d.ask) === 'question' ? CohorteQuestionTab : CohorteTicketTab, { detail: d, now: 0 }),
   );
 const page = (d: CohorteTicketDetail) => content(d) + bar(d);
 const buttons = (markup: string) => [...markup.matchAll(/<button[^>]*>([^<]*)/g)].map((m) => m[1]);

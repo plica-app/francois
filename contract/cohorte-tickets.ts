@@ -333,6 +333,36 @@ export interface CohorteTicketAsk {
   terminalOnly?: true;
   /** What the lead asks. Only for kind 'lead', and absent when Cohorte publishes neither form. */
   lead?: CohorteLeadAsk;
+  /** What a stage asks, in full. Only for kind 'question'. Absent when Cohorte did not give it: `questions` is then shown. */
+  request?: CohorteStageRequest;
+}
+
+/** One request of a stage. Every text is sanitized plain text. */
+export interface CohorteStageRequest {
+  id: string; // Cohorte's, opaque, ≤ 200
+  stage?: string; // Cohorte's word (build, review, fix…), ≤ 40
+  at?: number; // epoch ms, when Cohorte says it
+  questions: CohorteStageQuestion[]; // 1 to 20, in Cohorte's order
+  /**
+   * It can be answered with francois:cohorte:answerQuestion. False: only in the terminal — also when the
+   * answers could not fit one command line. Decided by the core.
+   */
+  answerable: boolean;
+  /** Something was left out or shortened to fit these limits; `answerable` is then false. */
+  cut?: true;
+}
+
+export interface CohorteStageQuestion {
+  question: string; // ≤ 4000, line breaks kept
+  header?: string; // ≤ 200
+  multiSelect: boolean;
+  options: CohorteStageOption[]; // ≤ 20
+}
+
+export interface CohorteStageOption {
+  label: string; // ≤ 300, without its "(Recommended)" mark
+  description?: string; // ≤ 2000, line breaks kept
+  recommended?: true; // the label ended with that mark
 }
 
 /** Exactly one of the two: `questions` when there are any, else `message`. Sanitized plain text, line breaks kept. */
@@ -518,7 +548,36 @@ export interface CohorteAnswerRequest {
  */
 export type CohorteAnswerResponse = Result<null>;
 
-// francois:cohorte:ticket — reads one ticket now (one short process, ≤ 10 s).
+// francois:cohorte:answerQuestion — answers one request, whole. Resolves when Cohorte has answered (≤ 60 s).
+//   invoke('cohorte_answer_question', payload) → Promise<Result<null>>
+export interface CohorteAnswerQuestionRequest {
+  projectId: ProjectId;
+  id: string; // the ticket
+  /** `ask.request.id` of the request on screen. No longer waiting in the fresh read: nothing is sent. */
+  request: string;
+  /** One per question, in the order of `request.questions`. */
+  answers: CohorteQuestionAnswer[];
+}
+
+export interface CohorteQuestionAnswer {
+  /** Indexes in `options`, without repeats. One at most when `multiSelect` is false. */
+  chosen: number[];
+  /** The user's own words, sent as they are. Absent: none. With `chosen` only when `multiSelect` is true. */
+  words?: string;
+}
+
+/**
+ * ok: Cohorte took the answers; the new state is read from Cohorte, never from this answer. ok:false codes:
+ * 'INVALID_INPUT' (no such ticket; an empty answer; an index or a number of answers that does not fit; words blank,
+ * holding a hidden control character, or over COHORTE_WORDS_MAX in total) ·
+ * 'COHORTE_REFUSED' (Cohorte's words, sanitized, ≤ 1000) ·
+ * 'COHORTE_ACTION_FAILED' (message: one sentence of spec §8) · 'COHORTE_READ_FAILED' (nothing was sent) · 'INTERNAL'.
+ * No message ever repeats the user's words.
+ */
+export type CohorteAnswerQuestionResponse = Result<null>;
+
+// francois:cohorte:ticket — reads one ticket now: one short process, or two when a stage asks a question,
+// each ≤ 10 s.
 //   invoke('cohorte_ticket', payload) → Promise<Result<CohorteTicketDetail>>
 export interface CohorteTicketRequest {
   projectId: ProjectId;

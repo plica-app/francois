@@ -5,6 +5,8 @@ import type {
   CohorteActRequest,
   CohorteActResponse,
   CohorteAction,
+  CohorteAnswerQuestionRequest,
+  CohorteAnswerQuestionResponse,
   CohorteAnswerRequest,
   CohorteAnswerResponse,
   CohorteDecision,
@@ -12,12 +14,15 @@ import type {
   CohorteLeadAsk,
   CohorteLineId,
   CohorteSnapshot,
+  CohorteStageQuestion,
+  CohorteStageRequest,
   CohorteSync,
   CohorteTalk,
   CohorteTicketDetail,
   CohorteTicketResponse,
   CohorteTicketRow,
 } from '../../contract/cohorte-tickets';
+import { GONE_MESSAGE } from '../lib/cohorte-requests';
 import { cohorteEpicRows, type EpicRun } from './cohorte-epic-fixtures';
 import { demoTalks } from './cohorte-talk-fixtures';
 import { PROJECT_INFRA, PROJECT_LEDGER, PROJECT_ORBIT, T0 } from './fixtures';
@@ -98,6 +103,9 @@ function demoSnapshot(): Omit<CohorteSnapshot, 'talks' | 'epics'> {
       { id: 'export-timezones', key: 'ORB-424', projectId: PROJECT_ORBIT, title: 'Show times in the patient’s zone', lane: 'needsYou', ask: 'lead', state: 'framing', waitingSince: T0 - 40 * MINUTE },
       { id: 'audit-retention', key: 'ORB-426', projectId: PROJECT_ORBIT, title: 'Keep audit entries for a year', lane: 'needsYou', ask: 'lead', state: 'framing', waitingSince: T0 - 30 * MINUTE },
       { id: 'sync-calendar', key: 'ORB-428', projectId: PROJECT_ORBIT, title: 'Sync the practitioners’ calendar', lane: 'needsYou', ask: 'lead', state: 'framing', waitingSince: T0 - 20 * MINUTE },
+      { id: 'export-format', key: 'ORB-434', projectId: PROJECT_ORBIT, title: 'Export appointments as CSV', lane: 'needsYou', ask: 'question', state: 'autopilot', detail: 'Three questions about the file', waitingSince: T0 - 3 * MINUTE },
+      { id: 'rotate-keys', key: 'ORB-435', projectId: PROJECT_ORBIT, title: 'Rotate the API keys', lane: 'needsYou', ask: 'question', state: 'autopilot', detail: 'May the old keys be revoked now?', waitingSince: T0 - 6 * MINUTE },
+      { id: 'seat-map', key: 'ORB-436', projectId: PROJECT_ORBIT, title: 'Show a map of the waiting room', lane: 'needsYou', ask: 'question', state: 'autopilot', detail: 'Which drawing should be used?', waitingSince: T0 - 9 * MINUTE },
       { id: 'csv-export', key: 'LED-91', projectId: PROJECT_LEDGER, title: 'Export the ledger as CSV', lane: 'needsYou', ask: 'validate', state: 'validate' },
       { id: 'virtual-roster', key: 'ORB-415', projectId: PROJECT_ORBIT, title: 'Move the roster to virtual rows', lane: 'running', state: 'autopilot' },
       { id: 'manual-entry-audit', key: 'LED-90', projectId: PROJECT_LEDGER, title: 'Audit log for manual entries', lane: 'readyToMerge', state: 'pr', pr: 214 },
@@ -178,6 +186,9 @@ type Ticket = Omit<CohorteTicketDetail, 'id' | 'projectId' | 'title' | 'state' |
 const DECISIONS: Record<string, CohorteDecision[]> = {
   'sms-provider': ['takeOver'],
   'round-currency': ['answer'],
+  'export-format': ['answer'],
+  'rotate-keys': ['answer'],
+  'seat-map': ['answer'],
   'audit-export': ['answer'],
   'freeze-contract': ['abandon'],
   'public-api-limit': ['ship', 'abandon'],
@@ -208,6 +219,24 @@ const base = (need: string, criteria: string[], over: Partial<Ticket>): Ticket =
   flow: [],
   ...over,
 });
+
+const stageRequest = (id: string, questions: CohorteStageQuestion[]): CohorteStageRequest => ({
+  id,
+  stage: 'build',
+  at: T0 - 3 * MINUTE,
+  questions,
+  answerable: true,
+});
+
+/** A ticket whose build stage asks. */
+function questionTicket(need: string, request: CohorteStageRequest): Ticket {
+  return base(need, [], {
+    ...taken('question', 0.5),
+    flow: flow({ id: 'build', state: 'waiting', costUsd: 0.2 }, 'go'),
+    current: 'build',
+    ask: { kind: 'question', line: 'build', since: T0 - 3 * MINUTE, questions: [], answers: [], request },
+  });
+}
 
 /** A ticket whose lead waits while it frames the plan. */
 function leadTicket(need: string, lead?: CohorteLeadAsk): Ticket {
@@ -245,8 +274,43 @@ function tickets(): Record<string, Ticket> {
         since: T0 - 5 * HOUR,
         answers: [],
         questions: [{ question: 'Which rounding mode should refunds use?', options: ['Half up, like the invoices', 'Half even', 'Toward zero'] }],
+        request: stageRequest('rounding', [
+          {
+            question: 'Which rounding mode should refunds use?',
+            multiSelect: false,
+            options: [
+              { label: 'Half up', description: 'Like the invoices', recommended: true },
+              { label: 'Half even', description: 'The accountant’s habit' },
+              { label: 'Toward zero' },
+            ],
+          },
+        ]),
       },
     }),
+    'export-format': questionTicket('The front desk opens the export in Excel.', stageRequest('export', [
+      {
+        question: 'Which separator should the file use?',
+        multiSelect: false,
+        options: [
+          { label: 'Semicolon', description: 'Opens as columns in Excel, in French', recommended: true },
+          { label: 'Comma', description: 'The usual CSV, for other programs' },
+          { label: 'Let the user choose', description: 'One more field on the export page' },
+        ],
+      },
+      { question: 'Which columns belong in it?', multiSelect: true, options: [{ label: 'Patient' }, { label: 'Practitioner' }, { label: 'Notes' }] },
+      { header: 'File name', question: 'What should the file be called?', multiSelect: false, options: [] },
+    ])),
+    'rotate-keys': questionTicket(
+      'The keys are a year old.',
+      {
+        ...stageRequest('rotate', [{ question: 'May the old keys be revoked now?', multiSelect: false, options: [{ label: 'Revoke' }, { label: 'Keep' }] }]),
+        answerable: false,
+      },
+    ),
+    'seat-map': questionTicket(
+      'Patients do not know where to sit.',
+      stageRequest('seats', [{ question: 'Which drawing should be used?', multiSelect: false, options: [{ label: 'The architect’s' }, { label: 'A new one' }] }]),
+    ),
     'freeze-contract': base('The webview and the core drift apart on session payloads.', ['One file declares each payload'], {
       ...taken('freeze-contract', 0.62),
       flow: [
@@ -398,6 +462,23 @@ export function cohorteAnswer(state: CohorteDemoState, { projectId, id, answer }
   state.tickets[id] = 'answered';
   state.revision += 1;
   return { ok: true, data: null };
+}
+
+/** The demo's question that someone else has answered by the time it is sent. */
+const ANSWERED_ELSEWHERE = 'seat-map';
+
+/** A stage's request, without Cohorte: only an answerable one on screen moves the ticket. */
+export function cohorteAnswerQuestion(
+  state: CohorteDemoState,
+  { projectId, id, request }: CohorteAnswerQuestionRequest,
+): CohorteAnswerQuestionResponse {
+  const detail = cohorteDetail(projectId, id, state);
+  const shown = detail.ok ? detail.data.ask?.request : undefined;
+  const gone: CohorteAnswerQuestionResponse = { ok: false, error: { code: 'COHORTE_ACTION_FAILED', message: GONE_MESSAGE } };
+  if (!shown?.answerable || shown.id !== request) return gone;
+  state.tickets[id] = 'answered';
+  state.revision += 1;
+  return id === ANSWERED_ELSEWHERE ? gone : { ok: true, data: null };
 }
 
 const AFTER: Record<CohorteAction, Acted> = { take: 'taken', pause: 'pausing', resume: 'held', stop: 'stopped' };

@@ -4,6 +4,8 @@
 //!  * act      — the one runner of what moves a ticket; take, pause, resume, stop.
 //!  * answer   — reply, approve, correct, continue, in the user's words.
 //!  * lead_ask — what a waiting lead asks.
+//!  * question — what a stage asks, from the second read.
+//!  * answer_question — answering it, by choices or words.
 //!  * talk     — the conversations with the product owner.
 //!  * ask      — start, reply to and drop one.
 //!  * decide   — what can be decided, its command, and the one terminal per ticket.
@@ -26,6 +28,7 @@
 
 mod act;
 mod answer;
+mod answer_question;
 mod ask;
 mod changes;
 mod command;
@@ -41,6 +44,7 @@ mod lane;
 mod lead_ask;
 mod offer;
 mod problem;
+mod question;
 mod read;
 mod stream;
 mod sync;
@@ -53,6 +57,7 @@ mod testutil;
 mod title;
 
 pub use answer::CohorteAnswer;
+pub use answer_question::CohorteQuestionAnswer;
 pub use changes::{CohorteFileDiff, CohorteTicketMore};
 pub use commands::*;
 pub use decide::{CohorteDecision, CohorteTerminal};
@@ -60,6 +65,7 @@ pub use detail::*;
 pub use epic::{CohorteEpicAction, CohorteEpicDetail, CohorteEpicRow};
 pub use lead_ask::{CohorteLeadAsk, CohorteLeadOption, CohorteLeadQuestion};
 pub use problem::CohorteProblem;
+pub use question::{CohorteStageOption, CohorteStageQuestion, CohorteStageRequest};
 pub use talk::CohorteTalk;
 
 use document::Document;

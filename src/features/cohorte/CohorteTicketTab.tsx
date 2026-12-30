@@ -1,5 +1,5 @@
 // The Ticket tab (frame 108): what was asked, and the record beside it. What Cohorte does not
-// publish is not drawn. An ask that is not about the plan sits at the top.
+// publish is not drawn. An ask that is not about the plan, a question or a permission sits at the top.
 
 import type { CohorteTicketDetail } from '../../../contract/cohorte-tickets';
 import { askTab } from '../../lib/cohorte-tabs';
@@ -15,7 +15,7 @@ export default function CohorteTicketTab({ detail, now }: { detail: CohorteTicke
   const { ask, criteria, feedback } = detail;
   const owner = askTab(ask);
   // FR-15: words refused on a ticket that moved on have no ask left to sit in.
-  const orphan = owner === null || (owner === 'plan' && ask?.answers.length === 0);
+  const orphan = owner === null || (owner !== 'ticket' && ask?.answers.length === 0);
   const facts = ticketFacts(detail, now);
 
   return (

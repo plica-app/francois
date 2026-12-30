@@ -44,9 +44,9 @@ export function wordsProblem(words: string): string | null {
 
 export const canSend = (words: string): boolean => words.trim() !== '' && wordsProblem(words) === null;
 
-/** An ask is its kind, checkpoint, `since` and, for a lead, what it asks (FR-8). */
-export const askId = ({ kind, checkpoint, since, lead }: CohorteTicketAsk): string =>
-  JSON.stringify([kind, checkpoint ?? null, since ?? null, lead ?? null]);
+/** An ask is its kind, checkpoint, `since` and what a lead asks or which request a stage made (FR-8, FR-19). */
+export const askId = ({ kind, checkpoint, since, lead, request }: CohorteTicketAsk): string =>
+  JSON.stringify([kind, checkpoint ?? null, since ?? null, lead ?? null, request?.id ?? null]);
 
 /** Refused words, unedited, now face another ask: the chord must not send them to it. */
 export const heldBack = (draft: CohorteDraft | undefined, ask: CohorteTicketAsk | undefined): boolean =>

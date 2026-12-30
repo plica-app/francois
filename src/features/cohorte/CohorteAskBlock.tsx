@@ -1,6 +1,7 @@
-// What the chosen ticket asks when it is not about the plan: its title, Cohorte's reason, the
-// questions, and the field for the user's words. Its buttons are in the bar. No Allow or Deny:
-// nothing is granted by a click.
+// What the chosen ticket asks on the Ticket tab: its title, Cohorte's reason, what it published and
+// the field for the user's words. Its buttons are in the bar. A stage's question and an agent's
+// permission request are in the Question tab (CohorteQuestionTab.tsx); Francois offers no Allow or
+// Deny there either, Cohorte takes that answer only in the terminal that runs the stage.
 
 import type { CohorteTicketAsk, CohorteTicketDetail } from '../../../contract/cohorte-tickets';
 import { AttentionBlock } from '../../ui/StepRow';
@@ -42,7 +43,7 @@ export default function CohorteAskBlock({ detail, ask }: { detail: CohorteTicket
   return (
     <AttentionBlock label={title} className={ask.kind === 'failed' || ask.kind === 'lost' ? 'cohorte-ask cohorte-ask--danger' : 'cohorte-ask'}>
       <h3 className="attention-block__title cohorte-ask__title">{title}</h3>
-      {!!ask.reason && <p className={ask.kind === 'permission' ? 'cohorte-ask__code' : 'cohorte-ask__reason'}>{ask.reason}</p>}
+      {!!ask.reason && <p className="cohorte-ask__reason">{ask.reason}</p>}
       {noReasonText(ask).map((text) => (
         <p key={text} className="cohorte-ask__missing">
           {text}

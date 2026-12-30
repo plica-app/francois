@@ -49,6 +49,7 @@ export function decisionButtons(decisions: CohorteDecision[], tone: DecisionTone
 export function answeredElsewhere(detail: CohorteTicketDetail): boolean {
   const ask = detail.ask;
   if (!ask || (ask.kind !== 'question' && ask.kind !== 'permission' && ask.kind !== 'checkpoint')) return false;
+  if (ask.request?.answerable) return false;
   return ask.answers.length === 0 && !ask.terminalOnly && detail.decisions.length === 0 && !detail.terminal;
 }
 

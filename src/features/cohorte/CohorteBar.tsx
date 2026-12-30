@@ -6,6 +6,7 @@ import type { CohorteTicketDetail } from '../../../contract/cohorte-tickets';
 import type { CohorteTab } from '../../lib/cohorte-tabs';
 import { useCohorteStore } from '../../lib/cohorteStore';
 import { useAnswerButtons, useAnswerMessages } from './useCohorteAnswer';
+import { useQuestionButtons, useQuestionMessages } from './useCohorteQuestion';
 import { barDecisions } from './cohorte-bar';
 import { DECISIONS_HINT, isLive } from './cohorte-decisions';
 import { useTicketActions } from './CohorteActions';
@@ -21,12 +22,14 @@ export default function CohorteBar({ detail, tab }: { detail: CohorteTicketDetai
   const actions = useTicketActions(detail);
   const messages = useAnswerMessages(detail);
   const answers = useAnswerButtons(detail, tab);
+  const questionMessages = useQuestionMessages(detail);
+  const question = useQuestionButtons(detail, tab);
   const hint = quiet.length > 0 || main !== null;
-  const said = hint || !!messages || !!actions.notes || error !== null || !!terminal;
-  const row = hint || !!answers || !!actions.buttons;
+  const said = hint || !!messages || !!questionMessages || !!actions.notes || error !== null || !!terminal;
+  const row = hint || !!answers || !!question || !!actions.buttons;
   if (!said && !row) return null;
   // Only the empty focus holder: the row stays in the tree, out of the layout.
-  const bare = !hint && !answers && actions.empty;
+  const bare = !hint && !answers && !question && actions.empty;
 
   return (
     <div className="cohorte-bar">
@@ -34,6 +37,7 @@ export default function CohorteBar({ detail, tab }: { detail: CohorteTicketDetai
         <div className="cohorte-bar__said">
           {hint && <p className="cohorte-decisions__hint">{DECISIONS_HINT}</p>}
           {messages}
+          {questionMessages}
           {actions.notes}
           {error !== null && (
             <p className="cohorte-decisions__error" role="alert">
@@ -53,6 +57,7 @@ export default function CohorteBar({ detail, tab }: { detail: CohorteTicketDetai
           <div className="cohorte-bar__group cohorte-bar__group--end">
             {actions.buttons}
             {answers}
+            {question}
             {main !== null && <DecisionButtons buttons={[main]} />}
           </div>
         </div>

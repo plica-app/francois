@@ -135,6 +135,8 @@ import { demoInvoke, demoListen } from '../demo/demo';
 import type {
   CohorteActRequest,
   CohorteActResponse,
+  CohorteAnswerQuestionRequest,
+  CohorteAnswerQuestionResponse,
   CohorteAnswerRequest,
   CohorteAnswerResponse,
   CohorteCheckResponse,
@@ -926,6 +928,9 @@ export const cohorteEpic = (req: CohorteEpicRequest) => ipc<CohorteEpicResponse>
 export const cohorteEpicAct = (req: CohorteEpicActRequest) => ipc<CohorteEpicActResponse>('cohorte_epic_act', req);
 /** francois:cohorte:answer — sends one answer in the user's words; answers once Cohorte has. */
 export const cohorteAnswer = (req: CohorteAnswerRequest) => ipc<CohorteAnswerResponse>('cohorte_answer', req);
+/** francois:cohorte:answerQuestion — answers one stage request, whole. */
+export const cohorteAnswerQuestion = (req: CohorteAnswerQuestionRequest) =>
+  ipc<CohorteAnswerQuestionResponse>('cohorte_answer_question', req);
 
 /** francois:cohorte:decide — opens the ticket's terminal on a decision. Decides nothing. */
 export const cohorteDecide = (req: CohorteDecideRequest) => ipc<CohorteDecideResponse>('cohorte_decide', req);

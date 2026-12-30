@@ -148,6 +148,31 @@ pub(super) trait Request {
 
     /// How what it printed is read.
     fn answer(&self, out: &[u8]) -> Result<(), AppError>;
+
+    /// The read made just before, which must succeed.
+    fn read(
+        &self,
+        found: &Located,
+        project_id: &str,
+        id: &str,
+        commands: Commands,
+    ) -> Result<CohorteTicketDetail, AppError> {
+        read::read_found(found, project_id, id, commands).map_err(|_| unread())
+    }
+
+    /// Why what was asked does not fit this read, when that is the request's own fault.
+    fn check(&self, _detail: &CohorteTicketDetail) -> Result<(), AppError> {
+        Ok(())
+    }
+
+    /// What is said when this read no longer allows it.
+    fn gone(&self) -> &'static str {
+        MOVED_ON
+    }
+}
+
+pub(super) fn unread() -> AppError {
+    AppError::new(ErrorCode::CohorteReadFailed, UNREAD)
 }
 
 impl Request for CohorteAction {
@@ -183,11 +208,11 @@ pub(super) fn act_with(
 ) -> Result<(), AppError> {
     let found = read::find(hub, project_id, id)?;
     let claim = acting.claim(project_id, id).ok_or_else(|| failed(BUSY))?;
-    let detail = read::read_found(&found, project_id, id, commands)
-        .map_err(|_| AppError::new(ErrorCode::CohorteReadFailed, UNREAD))?;
+    let detail = request.read(&found, project_id, id, commands)?;
+    request.check(&detail)?;
     let args = request
         .args(&detail, id, &found)
-        .ok_or_else(|| failed(MOVED_ON))?;
+        .ok_or_else(|| failed(request.gone()))?;
     let command = request.command(commands, &found.key, &args)?;
     let out = run(command, limits, claim, TICKET)?;
     request.answer(&out)
