@@ -243,6 +243,7 @@ fn main() {
             cohorte::cohorte_act,
             cohorte::cohorte_answer,
             cohorte::cohorte_answer_question,
+            cohorte::cohorte_repair,
             cohorte::cohorte_decide,
             cohorte::cohorte_epic,
             cohorte::cohorte_epic_act,

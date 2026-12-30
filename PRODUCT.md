@@ -86,6 +86,9 @@ There are no accounts, roles or permissions inside Francois: it is a single-pers
 - Read a Cohorte ticket's notes, laid out, and the feedback you gave on it.
 - Read the files a Cohorte ticket changed, by part of the project, with the lines added and removed in each.
 - Read the diff of each of those files beside the list, and go from one to the next with the arrow keys.
+- Before shipping a Cohorte ticket, read which criteria are not proven and why, which are proven, what was decided for you, what the review left aside, the size of the changes, the cost and the time.
+- When a Cohorte ticket stops on open points or on items no stage can do, read what each one is and what it needs from you.
+- When the checks of a Cohorte ticket's pull request fail, read which jobs failed and their first errors, and let Cohorte repair them, or read why it cannot.
 - Keep the buttons of a Cohorte ticket in view at the bottom of its page, whatever you are reading.
 - Say, per project, which Claude folder holds its Cohorte tickets when it is not the one of the project's account; the setting says which folder it wants, with an example.
 - Pick, in one click, the Claude folder of this computer where Francois found the project's Cohorte tickets.
@@ -111,6 +114,7 @@ There are no accounts, roles or permissions inside Francois: it is a single-pers
 - Approve a Cohorte ticket's plan, or reply to the lead to change it, in your own words, without a terminal.
 - Read the questions the lead asks when it waits for you, and reply in your own words.
 - At checkpoint 2, tell a Cohorte ticket to continue, or what to correct, in your own words.
+- At checkpoint 3, tell a Cohorte ticket what to correct, in its terminal.
 - When Cohorte refuses an answer, read why and find your text as you left it.
 - Describe an idea or a bug to Cohorte's product owner from the Cohorte view, in your own words, for the project you choose; the N key opens it there, instead of a new task.
 - Close the New ticket form of the Cohorte view with a button, or with Escape while nothing is typed; what you were looking at comes back and your text is kept.

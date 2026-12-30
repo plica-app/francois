@@ -13,6 +13,8 @@ import type {
   CohorteFlowLine,
   CohorteLeadAsk,
   CohorteLineId,
+  CohorteRepairRequest,
+  CohorteRepairResponse,
   CohorteSnapshot,
   CohorteStageQuestion,
   CohorteStageRequest,
@@ -23,6 +25,7 @@ import type {
   CohorteTicketRow,
 } from '../../contract/cohorte-tickets';
 import { GONE_MESSAGE } from '../lib/cohorte-requests';
+import { decideOf } from './cohorte-decide-fixtures';
 import { cohorteEpicRows, type EpicRun } from './cohorte-epic-fixtures';
 import { demoTalks } from './cohorte-talk-fixtures';
 import { PROJECT_INFRA, PROJECT_LEDGER, PROJECT_ORBIT, T0 } from './fixtures';
@@ -31,7 +34,7 @@ const HOUR = 3_600_000;
 const MINUTE = 60_000;
 
 /** Where the demo's actions have left a ticket. */
-type Acted = 'taken' | 'pausing' | 'held' | 'stopped' | 'answered';
+type Acted = 'taken' | 'pausing' | 'held' | 'stopped' | 'answered' | 'repairing';
 
 export interface CohorteDemoState {
   /** Bumped by every action, as a project's revision is. */
@@ -59,7 +62,7 @@ export const cohorteDemoState = (): CohorteDemoState => ({
 /** What an action leaves behind: the ticket's row in the list. */
 function actedRow(row: CohorteTicketRow, acted: Acted | undefined): CohorteTicketRow {
   if (acted === 'taken') return { ...row, lane: 'running', state: 'autopilot' };
-  if (acted === 'answered') {
+  if (acted === 'answered' || acted === 'repairing') {
     return { id: row.id, key: row.key, projectId: row.projectId, title: row.title, lane: 'running', state: 'autopilot' };
   }
   if (acted === 'stopped') return { ...row, lane: 'needsYou', ask: 'checkpoint', checkpoint: 2, state: 'cp2', detail: 'Stopped from the view' };
@@ -191,7 +194,7 @@ const DECISIONS: Record<string, CohorteDecision[]> = {
   'seat-map': ['answer'],
   'audit-export': ['answer'],
   'freeze-contract': ['abandon'],
-  'public-api-limit': ['ship', 'abandon'],
+  'public-api-limit': ['ship', 'correct', 'abandon'],
   'reconcile-the-supplier-invoices-imported-twice': ['reframe', 'defer', 'abandon'],
   'csv-export': ['validate', 'reject'],
   'manual-entry-audit': ['merge'],
@@ -262,6 +265,7 @@ function tickets(): Record<string, Ticket> {
       notes: NOTES,
       feedback: ['Send it the evening before, not the same morning.', 'No message on Sundays.'],
       ask: { kind: 'lost', line: 'review', reason: 'The terminal that drove it was closed', since: T0 - 3 * HOUR, questions: [], answers: [] },
+      pr: { number: 231, state: 'OPEN', checks: 'red' },
     }),
     'round-currency': base('Refunds and invoices round differently.', ['One rounding rule for every amount'], {
       ...taken('round-currency', 1.12),
@@ -329,7 +333,15 @@ function tickets(): Record<string, Ticket> {
       ...taken('public-api-limit', 0.2),
       flow: flow({ id: 'ship', state: 'waiting' }, 'go'),
       current: 'ship',
-      ask: { kind: 'checkpoint', checkpoint: 3, line: 'ship', reason: 'Ready to ship', since: T0 - HOUR, questions: [], answers: [] },
+      ask: {
+        kind: 'checkpoint',
+        checkpoint: 3,
+        line: 'ship',
+        reason: 'The review and the checks are clean. Shipping commits, pushes and opens the pull request.',
+        since: T0 - HOUR,
+        questions: [],
+        answers: [],
+      },
     }),
     'reconcile-the-supplier-invoices-imported-twice': base('Some supplier invoices are booked twice.', ['An invoice imported again is ignored'], {
       ...taken('reconcile-the-supplier-invoices-imported-twice', 3.2),
@@ -376,7 +388,7 @@ function tickets(): Record<string, Ticket> {
       ...taken('manual-entry-audit', 3.4),
       flow: flow({ id: 'merge', state: 'waiting' }, 'yes'),
       current: 'merge',
-      pr: { number: 214, state: 'OPEN', checks: 'green' },
+      pr: { number: 214, state: 'OPEN', checks: 'red' },
     }),
     'dark-invoices': base('Invoices stay white in the dark theme.', [], {
       need: undefined,
@@ -479,6 +491,17 @@ export function cohorteAnswerQuestion(
   state.tickets[id] = 'answered';
   state.revision += 1;
   return id === ANSWERED_ELSEWHERE ? gone : { ok: true, data: null };
+}
+
+/** *Repair*, without Cohorte: only red checks that say they can be repaired, for the same pull request. */
+export function cohorteRepair(state: CohorteDemoState, { id, pr }: CohorteRepairRequest): CohorteRepairResponse {
+  const red = decideOf(id, state.tickets[id] === 'repairing').red;
+  if (red?.repair !== 'start' || red.pr !== pr) {
+    return { ok: false, error: { code: 'COHORTE_ACTION_FAILED', message: 'The ticket has moved on. Nothing was done.' } };
+  }
+  state.tickets[id] = 'repairing';
+  state.revision += 1;
+  return { ok: true, data: null };
 }
 
 const AFTER: Record<CohorteAction, Acted> = { take: 'taken', pause: 'pausing', resume: 'held', stop: 'stopped' };

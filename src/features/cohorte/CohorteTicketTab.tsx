@@ -3,6 +3,7 @@
 
 import type { CohorteTicketDetail } from '../../../contract/cohorte-tickets';
 import { askTab } from '../../lib/cohorte-tabs';
+import { useCohorteChangesStore } from '../../lib/cohorteChangesStore';
 import Markdown from '../conversation/MarkdownView';
 import CohorteAnswerField from './CohorteAnswer';
 import CohorteAskBlock from './CohorteAskBlock';
@@ -13,7 +14,8 @@ import './cohorte-ticket.css';
 
 export default function CohorteTicketTab({ detail, now }: { detail: CohorteTicketDetail; now: number }) {
   const { ask, criteria, feedback } = detail;
-  const owner = askTab(ask);
+  const more = useCohorteChangesStore((s) => s.more);
+  const owner = askTab(ask, more);
   // FR-15: words refused on a ticket that moved on have no ask left to sit in.
   const orphan = owner === null || (owner !== 'ticket' && ask?.answers.length === 0);
   const facts = ticketFacts(detail, now);

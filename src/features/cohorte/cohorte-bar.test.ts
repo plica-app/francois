@@ -1,8 +1,15 @@
 // The order of the bottom bar (FR-10) and what a click on an answer does (FR-11).
 import { describe, expect, it } from 'vitest';
-import type { CohorteAsk, CohorteDecision, CohorteTicketAsk, CohorteTicketDetail } from '../../../contract/cohorte-tickets';
+import type {
+  CohorteAsk,
+  CohorteDecision,
+  CohorteRedChecks,
+  CohorteRepair,
+  CohorteTicketAsk,
+  CohorteTicketDetail,
+} from '../../../contract/cohorte-tickets';
 import { chooseOption, newDraft, type RequestDraft } from '../../lib/cohorte-requests';
-import { answerClick, barDecisions, questionButton, questionMessages } from './cohorte-bar';
+import { answerClick, barDecisions, questionButton, questionMessages, repairBar, repairVariant } from './cohorte-bar';
 
 const ask = (kind: CohorteAsk, over: Partial<CohorteTicketAsk> = {}): CohorteTicketAsk => ({ kind, questions: [], answers: [], ...over });
 const detail = (over: Partial<CohorteTicketDetail> = {}): CohorteTicketDetail => ({
@@ -21,7 +28,7 @@ const detail = (over: Partial<CohorteTicketDetail> = {}): CohorteTicketDetail =>
 
 const split = (over: Partial<CohorteTicketDetail>, live = false) => {
   const { quiet, main } = barDecisions(detail(over), live);
-  return { quiet: quiet.map((b) => `${b.decision}:${b.variant}`), main: main && `${main.decision}:${main.variant}` };
+  return { quiet: quiet.map((b) => `${b.decision}:${b.variant}`), main: main.map((b) => `${b.decision}:${b.variant}`) };
 };
 
 describe('barDecisions', () => {
@@ -34,27 +41,56 @@ describe('barDecisions', () => {
     ['failed', 'takeOver'],
     ['lost', 'takeOver'],
   ])('fills the first decision of a %s ask, on the right, with the others quiet', (kind, first) => {
-    expect(split({ ask: ask(kind), decisions: [first, 'abandon'] })).toEqual({ quiet: ['abandon:ghost'], main: `${first}:attention` });
+    expect(split({ ask: ask(kind), decisions: [first, 'abandon'] })).toEqual({ quiet: ['abandon:ghost'], main: [`${first}:attention`] });
   });
 
   it('never makes Abandon the main one', () => {
-    expect(split({ ask: ask('failed'), decisions: ['abandon'] })).toEqual({ quiet: ['abandon:ghost'], main: null });
-    expect(split({ ask: ask('failed'), decisions: ['abandon', 'defer'] })).toEqual({ quiet: ['abandon:ghost', 'defer:ghost'], main: null });
+    expect(split({ ask: ask('failed'), decisions: ['abandon'] })).toEqual({ quiet: ['abandon:ghost'], main: [] });
+    expect(split({ ask: ask('failed'), decisions: ['abandon', 'defer'] })).toEqual({ quiet: ['abandon:ghost', 'defer:ghost'], main: [] });
   });
 
   it('keeps every decision quiet beside answers', () => {
     expect(split({ ask: ask('checkpoint', { answers: ['reply', 'approve'] }), decisions: ['defer', 'abandon'] })).toEqual({
       quiet: ['defer:ghost', 'abandon:ghost'],
-      main: null,
+      main: [],
     });
   });
 
   it('outlines the main one with no ask', () => {
-    expect(split({ decisions: ['merge'] })).toEqual({ quiet: [], main: 'merge:secondary' });
+    expect(split({ decisions: ['merge'] })).toEqual({ quiet: [], main: ['merge:secondary'] });
   });
 
   it('offers none while a terminal runs', () => {
-    expect(split({ ask: ask('checkpoint'), decisions: ['ship'] }, true)).toEqual({ quiet: [], main: null });
+    expect(split({ ask: ask('checkpoint'), decisions: ['ship', 'correct'] }, true)).toEqual({ quiet: [], main: [] });
+  });
+});
+
+describe('checkpoint 3 (FR-15)', () => {
+  it('puts Correct just before Ship, the filled one, and leaves Abandon quiet', () => {
+    expect(split({ ask: ask('checkpoint', { checkpoint: 3 }), decisions: ['ship', 'correct', 'abandon'] })).toEqual({
+      quiet: ['abandon:ghost'],
+      main: ['correct:secondary', 'ship:attention'],
+    });
+  });
+});
+
+describe('Repair (FR-13)', () => {
+  const red = (repair: CohorteRepair, pr = 7): CohorteRedChecks => ({ pr, failed: [], other: [], repair });
+
+  it('is offered only for start, and confirms only the pull request asked about', () => {
+    expect(repairBar(red('start'), null)).toBe('offer');
+    expect(repairBar(red('start'), 7)).toBe('confirm');
+    expect(repairBar(red('start', 8), 7)).toBe('offer');
+    expect(repairBar(undefined, null)).toBeNull();
+    for (const r of ['ask', 'off', 'other', 'gone', 'unpushed', 'late', 'elsewhere', 'unknown'] as const) {
+      expect(repairBar(red(r), null)).toBeNull();
+    }
+  });
+
+  it('is never filled beside Merge or an answer', () => {
+    expect(repairVariant(true, false)).toBe('secondary');
+    expect(repairVariant(false, true)).toBe('secondary');
+    expect(repairVariant(false, false)).toBe('primary');
   });
 });
 

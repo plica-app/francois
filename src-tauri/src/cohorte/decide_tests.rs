@@ -44,13 +44,13 @@ fn a_ticket_another_terminal_drives_offers_nothing() {
     assert_eq!(of(&value), []);
     // A detached run: it is followed, not owned.
     value["drive"] = json!({"running": true});
-    assert_eq!(of(&value), [D::Answer, D::Ship, D::Abandon]);
+    assert_eq!(of(&value), [D::Answer, D::Ship, D::Correct, D::Abandon]);
 }
 
 #[test]
 fn each_checkpoint_and_status_gives_its_decisions() {
     assert_eq!(of(&feature("cp1")), [D::Abandon]);
-    assert_eq!(of(&feature("cp3")), [D::Ship, D::Abandon]);
+    assert_eq!(of(&feature("cp3")), [D::Ship, D::Correct, D::Abandon]);
     assert_eq!(of(&feature("pr")), [D::Merge]);
     assert_eq!(of(&bare("validate")), [D::Validate, D::Reject]);
     for value in [
@@ -109,6 +109,7 @@ fn every_decision_has_its_fixed_argv() {
         (D::Validate, "ticket move t-1 backlog"),
         (D::Reject, "ticket move t-1 rejected"),
         (D::Ship, "checkpoint f-1 approve --detach"),
+        (D::Correct, "checkpoint f-1 correct --detach"),
         (D::Merge, "merge f-1 --detach"),
         (D::Defer, "checkpoint f-1 defer --detach"),
         (D::Reframe, "checkpoint f-1 reframe --detach"),
@@ -148,7 +149,8 @@ fn the_contract_shapes() {
         json!({"shellId": "s", "decision": "takeOver", "command": "cohorte take-over f", "follows": false})
     );
     for name in [
-        "validate", "reject", "ship", "merge", "defer", "reframe", "abandon", "takeOver", "answer",
+        "validate", "reject", "ship", "correct", "merge", "defer", "reframe", "abandon",
+        "takeOver", "answer",
     ] {
         let decision: D = serde_json::from_value(json!(name)).unwrap();
         assert_eq!(serde_json::to_value(decision).unwrap(), name);

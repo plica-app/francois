@@ -43,9 +43,12 @@ const checkpoint = { kind: 'checkpoint' as const, checkpoint: 3 as const, line: 
 
 describe('the ask', () => {
   it('lists the decisions, the main one last on the right, with the line that says what a click does', () => {
-    const out = page(detail({ ask: checkpoint, decisions: ['ship', 'abandon'] }));
-    expect(buttons(out)).toEqual(['Abandon…', 'Ship…']);
+    const out = page(detail({ ask: checkpoint, decisions: ['ship', 'correct', 'abandon'] }));
+    expect(buttons(out)).toEqual(['Abandon…', 'Correct…', 'Ship…']);
     expect(out).toContain('Opens a terminal, where you type the decision');
+    expect(out).not.toContain('<textarea');
+    expect(out).not.toContain('⌘⏎');
+    expect(out).toMatch(/btn--secondary[^>]*>Correct…/);
   });
 
   it('shows a permission in the code face, with no Allow or Deny', () => {
@@ -71,7 +74,7 @@ describe('the ask', () => {
   it.each([
     [1, ['approve', 'reply'], ['defer', 'abandon'], ['Reply to the lead']],
     [2, ['correct', 'continue'], ['abandon', 'reframe', 'defer'], ['Continue']],
-    [3, [], ['ship', 'abandon'], ['Ship…']],
+    [3, [], ['ship', 'correct', 'abandon'], ['Ship…']],
   ] as const)('fills exactly one button at checkpoint %i', (n, answers, decisions, expected) => {
     const out = page(detail({ ask: { ...checkpoint, checkpoint: n, answers: [...answers] }, decisions: [...decisions] }));
     expect(filled(out)).toEqual(expected);

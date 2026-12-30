@@ -65,6 +65,7 @@ import {
 import type {
   CohorteActRequest,
   CohorteAnswerQuestionRequest,
+  CohorteRepairRequest,
   CohorteAnswerRequest,
   CohorteDecision,
   CohorteDropTalkRequest,
@@ -76,7 +77,16 @@ import type {
 } from '../../contract/cohorte-tickets';
 import { cohorteDemoSync } from './cohorte-sync-demo';
 import { cohorteDemoAdvance, cohorteDemoDrop, cohorteDemoReply, cohorteDemoStart } from './cohorte-talk-fixtures';
-import { cohorteAct, cohorteAnswer, cohorteAnswerQuestion, cohorteDemoState, cohorteDetail, cohorteSnapshot, type CohorteDemoState } from './cohorte-fixtures';
+import {
+  cohorteAct,
+  cohorteAnswer,
+  cohorteAnswerQuestion,
+  cohorteDemoState,
+  cohorteDetail,
+  cohorteRepair,
+  cohorteSnapshot,
+  type CohorteDemoState,
+} from './cohorte-fixtures';
 import { cohorteEpic, cohorteEpicAct } from './cohorte-epic-fixtures';
 import { cohorteFileDiff, cohorteTicketMore } from './cohorte-changes-fixtures';
 import { cohorteDemoDecide, cohorteDemoShell, cohorteDemoTerminal } from './cohorte-terminal-demo';
@@ -329,7 +339,7 @@ function route(cmd: string, a: Args): unknown {
       return ok({ ...read.data, terminal: cohorteDemoTerminal(String(a?.projectId), String(a?.id)) });
     }
     case 'cohorte_ticket_more':
-      return cohorteTicketMore(String(a?.id));
+      return cohorteTicketMore(String(a?.id), cohorteState().tickets[String(a?.id)] === 'repairing');
     case 'cohorte_file_diff':
       return cohorteFileDiff(String(a?.path));
     case 'cohorte_epic':
@@ -342,7 +352,8 @@ function route(cmd: string, a: Args): unknown {
     }
     case 'cohorte_act':
     case 'cohorte_answer':
-    case 'cohorte_answer_question': {
+    case 'cohorte_answer_question':
+    case 'cohorte_repair': {
       const state = cohorteState();
       const before = state.revision;
       const response =
@@ -350,7 +361,9 @@ function route(cmd: string, a: Args): unknown {
           ? cohorteAct(state, a as unknown as CohorteActRequest)
           : cmd === 'cohorte_answer'
             ? cohorteAnswer(state, a as unknown as CohorteAnswerRequest)
-            : cohorteAnswerQuestion(state, a as unknown as CohorteAnswerQuestionRequest);
+            : cmd === 'cohorte_repair'
+              ? cohorteRepair(state, a as unknown as CohorteRepairRequest)
+              : cohorteAnswerQuestion(state, a as unknown as CohorteAnswerQuestionRequest);
       // A question answered elsewhere moves the ticket and still refuses.
       if (state.revision !== before) emit('francois://cohorte/event', { type: 'cohorte.snapshot', snapshot: cohorteSnapshot(state) });
       return response;

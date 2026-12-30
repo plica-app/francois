@@ -1,0 +1,76 @@
+{
+  "schema": "cohorte.ticket-detail/1",
+  "ticket": {
+    "id": "read-what-a-ticket-changed-in-a-changes-tab",
+    "title": "Read what a ticket changed in a Changes tab",
+    "type": "feature",
+    "status": "checkpoint",
+    "created": "2026-12-29",
+    "updated": "2026-12-30T10:04:42.911Z"
+  },
+  "feature": {
+    "id": "read-what-a-ticket-changed-in-a-changes-tab",
+    "projectId": "b896873310",
+    "ticketId": "read-what-a-ticket-changed-in-a-changes-tab",
+    "title": "Read what a ticket changed in a Changes tab",
+    "phase": "cp2",
+    "checkpoint": {
+      "kind": "cp2",
+      "reason": "the spec had a reservation — ambiguity: how Cohorte marks a file whose lines it did not count in the --detail answer (core) — check the direction of the first build before the review",
+      "openedAt": "2026-12-30T10:04:42.803Z"
+    },
+    "stages": [],
+    "decisions": [],
+    "pr": null,
+    "plan": {
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "A ticket with a worktree: its files are listed by part of the project, with the lines added and removed, compared to the default branch"
+        }
+      ]
+    },
+    "costUsd": 4.319,
+    "createdAt": "2026-12-29T17:17:12.615Z",
+    "updatedAt": "2026-12-30T10:04:42.805Z"
+  },
+  "detail": {
+    "stages": [],
+    "findings": [],
+    "deferred": [],
+    "says": "",
+    "pr": null,
+    "red": null,
+    "decide": {
+      "points": [
+        {
+          "kind": "ambiguity",
+          "where": "core",
+          "what": "how Cohorte marks a file whose lines it did not count in the --detail answer",
+          "needs": "a real `ticket show --detail` answer with an uncounted file, or your ok on reading a null or missing figure (or an `uncounted: true` flag) as not counted"
+        }
+      ],
+      "items": [],
+      "criteria": {
+        "total": 0,
+        "open": 0,
+        "more": 0
+      },
+      "unproven": [],
+      "proven": {
+        "n": 0,
+        "ids": [],
+        "by": []
+      },
+      "findings": null,
+      "decided": {
+        "choices": [],
+        "steps": 0
+      },
+      "time": null,
+      "kind": "reservations"
+    },
+    "changes": null,
+    "questions": []
+  }
+}

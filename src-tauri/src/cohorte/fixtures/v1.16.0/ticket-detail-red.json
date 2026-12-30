@@ -1,0 +1,145 @@
+{
+  "schema": "cohorte.ticket-detail/1",
+  "ticket": {
+    "id": "x",
+    "title": "X",
+    "type": "tech",
+    "status": "building",
+    "requester": "",
+    "priority": "medium",
+    "size": "?",
+    "created": "2026-12-30",
+    "updated": "2026-12-30T11:12:18.781Z",
+    "parent": null,
+    "pr": null,
+    "dependsOn": [],
+    "conversation": null,
+    "need": "x",
+    "value": "",
+    "criteria": [
+      "it works"
+    ],
+    "outOfScope": [],
+    "notes": "",
+    "feedback": []
+  },
+  "feature": {
+    "v": 1,
+    "id": "x",
+    "projectId": "391274556e",
+    "ticketId": "x",
+    "title": "X",
+    "worktree": "/w/wt",
+    "branch": "feature/x",
+    "phase": "pr",
+    "checkpoint": null,
+    "leadRunId": null,
+    "currentRunId": null,
+    "stages": [
+      {
+        "stage": "ship",
+        "runId": "ship-by-hand",
+        "model": "sonnet",
+        "status": "done",
+        "costUsd": 0,
+        "startedAt": "2026-12-30T11:12:17.534Z",
+        "endedAt": "2026-12-30T11:12:17.534Z"
+      }
+    ],
+    "rounds": 0,
+    "decisions": [],
+    "corrections": [],
+    "pr": {
+      "number": 7,
+      "url": "",
+      "state": "OPEN",
+      "checks": "failure"
+    },
+    "plan": null,
+    "error": null,
+    "warning": null,
+    "createdAt": "2026-12-30T11:12:17.645Z",
+    "updatedAt": "2026-12-30T11:12:19.116Z",
+    "costUsd": 0,
+    "reservationsAck": false,
+    "lastBlocking": null,
+    "failures": {},
+    "prFix": null,
+    "pending": null,
+    "counters": {
+      "permissions": {
+        "asked": 0,
+        "granted": 0,
+        "denied": 0
+      },
+      "humanWaitMs": 16
+    }
+  },
+  "detail": {
+    "stages": [
+      {
+        "stage": "ship",
+        "status": "done",
+        "costUsd": 0,
+        "verdict": null,
+        "note": "",
+        "startedAt": "2026-12-30T11:12:17.534Z",
+        "endedAt": "2026-12-30T11:12:17.534Z"
+      }
+    ],
+    "findings": [],
+    "deferred": [],
+    "says": "",
+    "pr": {
+      "number": 7,
+      "url": "",
+      "state": "OPEN",
+      "checks": "failure"
+    },
+    "red": {
+      "pr": 7,
+      "failed": [
+        {
+          "name": "test",
+          "tookMs": null,
+          "errors": [
+            "error: boom"
+          ],
+          "why": ""
+        }
+      ],
+      "other": [],
+      "passed": 0,
+      "reading": false,
+      "next": "start",
+      "cap": 2,
+      "rounds": 0,
+      "note": ""
+    },
+    "decide": null,
+    "changes": {
+      "base": "e3e6a43ddf059c8146386f33a142d7c993fcd423",
+      "groups": [
+        {
+          "name": "project root",
+          "files": [
+            {
+              "path": "new.txt",
+              "status": "A",
+              "plus": 2,
+              "minus": 0,
+              "binary": false,
+              "untracked": true
+            }
+          ],
+          "plus": 2,
+          "minus": 0
+        }
+      ],
+      "files": 1,
+      "more": 0,
+      "error": ""
+    },
+    "questions": []
+  }
+}
