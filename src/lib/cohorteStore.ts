@@ -709,9 +709,10 @@ export function attachedBefore(owner: ShellOwner, shellId: ShellId): boolean {
 
 /** Opens the ticket's terminal on `decision`. It decides nothing: the user types it there. */
 export async function decide(decision: CohorteDecision): Promise<void> {
-  const { chosen, deciding } = useCohorteStore.getState();
+  const { chosen, deciding, hand } = useCohorteStore.getState();
   if (chosen === null || deciding !== null) return;
-  useCohorteStore.setState({ deciding: decision, decideError: null });
+  // An old refusal says nothing about the terminal being opened.
+  useCohorteStore.setState({ deciding: decision, decideError: null, ...(hand?.phase === 'failed' ? { hand: null } : {}) });
   let error: string;
   const opening = { ...chosen };
   pending.add(opening);

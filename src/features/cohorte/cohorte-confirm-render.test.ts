@@ -86,6 +86,23 @@ describe('to confirm', () => {
     }
   });
 
+  it.each([
+    ['reject', 'CP0 — reject "Print the agenda"'],
+    ['ship', 'CP3 — ship rate-limit (opens the PR)'],
+    ['merge', 'Merge the PR of audit-log'],
+    ['abandon', 'Abandon drop-importer'],
+    ['takeOver', 'Take over retry-webhooks (no live holder)'],
+    ['takeOver', 'Take over retry-mails from another process (pid 45636, still running — it will no longer be obeyed)'],
+  ] as const)('%s shows the line without what there is to type', (decision, line) => {
+    for (const h of [
+      { phase: 'confirm', decision, token: 'tk', asks: `${line} — type yes to confirm: `, shownAt: 0 },
+      { phase: 'sending', decision, asks: `${line} — type yes to confirm:`, run: 1 },
+    ] as DecisionHand[]) {
+      const shown = /class="cohorte-confirm__asks[^"]*"[^>]*>([^<]*)</.exec(render(h))?.[1];
+      expect(shown).toBe(line.replace(/"/g, '&quot;'));
+    }
+  });
+
   it('disables Cancel while sending', () => {
     const out = render({ phase: 'sending', decision: 'ship', asks: 'q', run: 1 });
     expect(out).toMatch(/<button[^>]*disabled=""[^>]*>Cancel/);

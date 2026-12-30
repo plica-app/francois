@@ -3,7 +3,8 @@
 User authorized a complete Codex feature audit and fixes. Preserve native account isolation, actual protocol behavior, and distinguish deterministic from live validation.
 
 ## frontend
-- [ ] LOW · src/lib/cohorteStore.ts:710 · quality · `decide()` leaves a `failed` hand in place, so after a refused decision, opening the terminal with *Correct…* keeps the old refusal beside it: clear `hand` when `hand.phase === 'failed'`, test that `decide` after a refused decision clears its message · deferred:decide-with-a-button-not-a-terminal
+- [ ] LOW · src/demo/cohorte-confirm-demo.ts:2 · quality · the header comment says the module is imported only by `demo.ts`, but its importer is `cohorte-demo.ts`: name that file in the comment · deferred:decide-with-a-button-not-a-terminal
+- [x] LOW · src/lib/cohorteStore.ts:710 · quality · `decide()` leaves a `failed` hand in place, so after a refused decision, opening the terminal with *Correct…* keeps the old refusal beside it: clear `hand` when `hand.phase === 'failed'`, test that `decide` after a refused decision clears its message · deferred:decide-with-a-button-not-a-terminal
 - [ ] LOW · src/features/cohorte/CohorteRepair.tsx:24 · quality · also count `s.requests[key]?.status === 'busy'` in `answering`, as `CohorteActions.tsx:21` does, so *Repair* is disabled while a question answer is being sent, with a test · deferred:see-what-there-is-to-decide-in-a-decide-tab
 - [ ] LOW · src/lib/cohorteChangesStore.ts:168 · quality · do not start the hold in `changesShown` when the page is already drawn (view left during the first ticket read) · deferred:see-what-there-is-to-decide-in-a-decide-tab
 - [ ] LOW · src/lib/cohorte-requests.ts:15 · quality · the space after `=` is missing in the `NOT_CONFIRMED` declaration: write `NOT_CONFIRMED = '…'` · deferred:answer-a-question-or-a-permission-request-with-a

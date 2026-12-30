@@ -3,6 +3,7 @@
 
 import {
   COHORTE_CONFIRMED,
+  type CohorteDecision,
   type CohorteEndDecisionRequest,
   type CohorteEndDecisionResponse,
   type CohorteStartDecisionRequest,
@@ -18,10 +19,23 @@ const REFUSED = 'reconcile-the-supplier-invoices-imported-twice';
 const pending = new Map<string, CohorteStartDecisionRequest>();
 let seq = 0;
 
-const asks = ({ decision, id }: CohorteStartDecisionRequest) =>
-  decision === 'ship'
-    ? `Ship ${id} as a pull request? 1 criterion is not proven, and 2 choices were made for you.\nType yes to ship: `
-    : `Type yes to ${decision === 'takeOver' ? 'take over' : decision} ${id}: `;
+/** Cohorte's lines, as captured in `src-tauri/src/cohorte/fixtures/v1.16.0`. */
+const LINES: Partial<Record<CohorteDecision, (id: string, title: string) => string>> = {
+  validate: (_, title) => `CP0 — validate "${title}"`,
+  reject: (_, title) => `CP0 — reject "${title}"`,
+  ship: (id) => `CP3 — ship ${id} (opens the PR)`,
+  merge: (id) => `Merge the PR of ${id}`,
+  defer: (id) => `CP2 defer on ${id}`,
+  reframe: (id) => `CP2 reframe on ${id}`,
+  abandon: (id) => `Abandon ${id}`,
+  takeOver: (id) => `Take over ${id} (no live holder)`,
+};
+
+/** A decision with no captured line gets the question's end alone. */
+export function cohorteDemoPrompt(decision: CohorteDecision, id: string, title: string): string {
+  const line = LINES[decision]?.(id, title);
+  return `${line === undefined ? '' : `${line} — `}type yes to confirm: `;
+}
 
 function take(state: CohorteDemoState, id: string): void {
   state.tickets[id] = 'answered';
@@ -48,7 +62,7 @@ export function cohorteDemoStartDecision(state: CohorteDemoState, request: Cohor
   seq += 1;
   const token = `demo-decision-${seq}`;
   pending.set(token, request);
-  return { ok: true, data: { kind: 'confirm', token, asks: asks(request) } };
+  return { ok: true, data: { kind: 'confirm', token, asks: cohorteDemoPrompt(decision, id, read.ok ? read.data.title : id) } };
 }
 
 export function cohorteDemoEndDecision(state: CohorteDemoState, { token, confirm }: CohorteEndDecisionRequest): CohorteEndDecisionResponse {

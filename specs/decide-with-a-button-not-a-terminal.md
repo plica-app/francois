@@ -1,12 +1,12 @@
 ---
 feature_id: decide-with-a-button-not-a-terminal
 title: Decide with a button, not a terminal
-status: in-review
+status: shipped
 branch: feat/decide-with-a-button-not-a-terminal
 created: 2026-12-30
 migrations: false
-reviewed_base: bc76b0a0e91320a96e94fcaf92499be9b3d3c803
-reviewed_digest: 7cb8f28d100d21c8
+reviewed_base: bdd78d1f740c67e51d3dbb9b3b9ac59495fd55f2
+reviewed_digest: 60fcbf2c4ade2a14
 design_files:
   - https://www.figma.com/design/YEY4c6AiWq1bKYuaju9qdV/?node-id=536-49349
   - https://www.figma.com/design/YEY4c6AiWq1bKYuaju9qdV/?node-id=536-48382
@@ -246,8 +246,8 @@ No task commits, pushes, or touches a workflow or CI.
 - [x] C7 — One run writes at most one yes, two clicks at once included; nothing is retried or stored
 - [ ] C7 — Francois closed during a decision: at the next start the page shows what Cohorte reports · runtime
 - [ ] The prompts are recognised through Windows' console, and the Rust tests pass there · pr-checks
-- [ ] The two frames and their light twins match, without the parts §2 leaves out · runtime
-- [ ] Holds at 720px wide, in both themes · runtime
+- [x] The two frames and their light twins match, without the parts §2 leaves out · runtime — checked by hand by the developer, 2026-12-30 (demo of this branch with FRAN-197 merged in, 720 and 1440 px, both themes, against both frames: the layout matches); no stage does it again
+- [x] Holds at 720px wide, in both themes · runtime — checked by hand by the developer, 2026-12-30 (nothing overflows because of this ticket); no stage does it again
 - [x] Every contract interface implemented exactly; each surface's tests (TDD) green
 - [x] `npm run quality`, `npm test` and `cargo test` green
 - [x] User-facing copy in English
@@ -309,3 +309,7 @@ they were not there when the spec was approved at CP1)
 ### 2026-12-30 — merge with the Activity tab
 
 - 2026-12-30 — 1 finding, fixed (conflicts resolved: `startDecision` / `endDecision` moved to `src/lib/cohorte-api.ts` and their demo handlers to `src/demo/cohorte-demo.ts`, where `main` now keeps the Cohorte code; both rows kept in the feature map).
+
+### 2026-12-30 — the developer's screen check, two corrections
+
+- 2026-12-30 — 2 findings, all fixed (the confirmation bar no longer shows ` — type yes to confirm:`, display only, and the demo uses the captured prompts; `decide()` clears a failed hand, ticked in the backlog).

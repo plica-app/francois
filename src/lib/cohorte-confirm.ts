@@ -31,6 +31,10 @@ export const takesWords = (d: CohorteClickDecision): d is WordsDecision => d ===
 
 export const inFlight = (hand: DecisionHand | null): boolean => hand?.phase === 'starting' || hand?.phase === 'sending';
 
+/** A recognised confirmation as the bar shows it: the button is the yes, there is nothing to type.
+    For display only; `asks` stays Cohorte's whole line. */
+export const shownAsks = (asks: string): string => asks.replace(/ — type yes to confirm:\s*$/, '');
+
 /** `approve` is never listed: the ask offers it. */
 export function decisionOffered(detail: CohorteTicketDetail, decision: CohorteClickDecision): boolean {
   return decision === 'approve' ? (detail.ask?.answers.includes('approve') ?? false) : detail.decisions.includes(decision);

@@ -76,6 +76,25 @@ beforeEach(() => {
   calls.length = 0;
 });
 
+describe('the terminal after a refused decision', () => {
+  it('drops the old refusal when Correct… opens it', async () => {
+    const s = await fresh();
+    void s.startDecision(detail(), 'ship');
+    await refuse('cohorte_start_decision', 'COHORTE_REFUSED', 'no');
+    await readOk();
+    expect(s.state().hand?.phase).toBe('failed');
+    void s.decide('correct');
+    expect(s.state().hand).toBeNull();
+    expect(of('cohorte_decide')).toHaveLength(1);
+  });
+
+  it('leaves any other hand in place', async () => {
+    const s = await asked();
+    void s.decide('correct');
+    expect(s.state().hand?.phase).toBe('confirm');
+  });
+});
+
 describe('a confirmed decision', () => {
   it('starts at the click, busy until Cohorte asks, and writes nothing else', async () => {
     const s = await fresh();

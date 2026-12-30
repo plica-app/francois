@@ -4,7 +4,7 @@
 import { useEffect, useId, useRef, type KeyboardEvent } from 'react';
 import type { CohorteTicketDetail } from '../../../contract/cohorte-tickets';
 import { wordsProblem, type CohorteAnswerFailure } from '../../lib/cohorte-answers';
-import { decisionOffered, mayStartWords, type DecisionHand, type WordsDecision } from '../../lib/cohorte-confirm';
+import { decisionOffered, mayStartWords, shownAsks, type DecisionHand, type WordsDecision } from '../../lib/cohorte-confirm';
 import {
   cancelDecision,
   confirmDecision,
@@ -33,7 +33,8 @@ const ignoreRepeat = (e: KeyboardEvent<HTMLDivElement>) => {
 };
 
 export function ConfirmView({ hand }: { hand: Extract<DecisionHand, { phase: 'confirm' | 'sending' }> }) {
-  const { decision, asks, phase } = hand;
+  const { decision, phase } = hand;
+  const asks = shownAsks(hand.asks);
   const sending = phase === 'sending';
   const root = useRef<HTMLDivElement>(null);
   const sentenceId = useId();

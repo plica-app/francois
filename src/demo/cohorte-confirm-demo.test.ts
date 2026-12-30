@@ -26,6 +26,19 @@ describe('the demo decisions', () => {
     expect(kind(start(id, decision))).toBe(expected);
   });
 
+  it.each<[string, CohorteClickDecision, (title: string) => string]>([
+    ['csv-export', 'reject', (title) => `CP0 — reject "${title}"`],
+    ['public-api-limit', 'ship', () => 'CP3 — ship public-api-limit (opens the PR)'],
+    ['manual-entry-audit', 'merge', () => 'Merge the PR of manual-entry-audit'],
+    ['public-api-limit', 'abandon', () => 'Abandon public-api-limit'],
+    ['sms-provider', 'takeOver', () => 'Take over sms-provider (no live holder)'],
+  ])('asks about %s (%s) in Cohorte’s own line', (id, decision, line) => {
+    const read = cohorteDetail(projectOf(id), id, cohorteDemoState());
+    const asked = start(id, decision);
+    const asks = asked.ok && asked.data.kind === 'confirm' ? asked.data.asks : '';
+    expect(asks).toBe(`${line(read.ok ? read.data.title : '')} — type yes to confirm: `);
+  });
+
   it('moves the ticket on the yes only, once', () => {
     const state = cohorteDemoState();
     const asked = start('public-api-limit', 'ship', state);
