@@ -27,7 +27,7 @@ describe('the demo decisions', () => {
       if (!r.ok) throw new Error(r.error.message);
       const { shellId } = r.data;
       const ensured = cohorteDemoShell('shell_ensure', { shellId, owner: { kind: 'cohorte', projectId: project, ticketId: 'public-api-limit' } }, () => {});
-      expect(ensured).toMatchObject({ ok: true, data: { scrollbackReplay: expect.stringContaining('Type yes to ship:') } });
+      expect(ensured).toMatchObject({ ok: true, data: { scrollbackReplay: expect.stringContaining('CP3 — ship public-api-limit (opens the PR) — type yes to confirm: ') } });
       expect(events).toHaveLength(0);
       type(shellId, typed);
       expect(output()).toContain(said);

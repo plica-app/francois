@@ -8,6 +8,7 @@ import { WORDS } from './cohorte-actions';
 
 export const ANSWER_WORDS = {
   field: 'Your words',
+  optional: 'optional to approve',
   writeFirst: 'Write your words first.',
   planIntro: 'The lead wrote the plan. Approve it, or reply to the lead to change it. Your words are recorded as your decision.',
   terminalOnly: 'Cohorte takes this answer only in a terminal.',
@@ -51,7 +52,7 @@ export function relayLine(id: string, answers: CohorteAnswer[]): string | null {
 
 function placeholder(ask: CohorteTicketAsk): string {
   if (ask.kind === 'lead') return 'Your reply to the lead';
-  if (ask.answers.includes('approve')) return 'Your words — required to approve, or to reply to the lead';
+  if (ask.answers.includes('approve')) return 'Say what to change, or what you agree to';
   if (ask.answers.includes('continue')) return 'Your words — required to continue or to correct';
   return 'Your words — required to correct';
 }

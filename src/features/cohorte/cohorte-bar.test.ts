@@ -162,6 +162,13 @@ describe('answerClick (SEC-1)', () => {
     expect(answerClick(false, 'go')).toEqual({ send: false, blank: false });
   });
 
+  it('approves a blank field in one click, only with the plan in view (FR-13)', () => {
+    expect(answerClick(true, '  \n', 'approve')).toEqual({ approve: true });
+    expect(answerClick(false, '', 'approve')).toEqual({ send: false, blank: false });
+    expect(answerClick(true, 'go', 'approve')).toEqual({ send: true });
+    expect(answerClick(true, '', 'reply')).toEqual({ send: false, blank: true });
+  });
+
   it('goes to the field, without that sentence, when the words are too long or hold a control character', () => {
     expect(answerClick(true, 'x'.repeat(6001))).toEqual({ send: false, blank: false });
     expect(answerClick(true, 'a\u0007')).toEqual({ send: false, blank: false });

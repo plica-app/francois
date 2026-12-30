@@ -1,4 +1,5 @@
 //! `francois:cohorte:tickets`, `check`, `ticket`, `act`, `answer`, `answerQuestion`, `decide`,
+//! `startDecision`, `endDecision`,
 //! `epic`, `epicAct`, `startTalk`, `replyTalk`, `dropTalk`, `folders`, `ticketMore`, `fileDiff`,
 //! `repair`, the event, and the app wiring (start, refresh, stop).
 
@@ -7,7 +8,8 @@ use super::answer::{self, CohorteAnswer};
 use super::answer_question::{self, CohorteQuestionAnswer};
 use super::ask;
 use super::command::Host;
-use super::decide::{CohorteDecision, CohorteTerminal, Found, Offer, Shells};
+use super::confirm::{self, CohorteDecisionStep, Decision, Env};
+use super::decide::{allowed, CohorteDecision, CohorteTerminal, Found, Offer, Shells};
 use super::elsewhere::Candidate;
 use super::folder::{self, AccountFolder, ProjectInput};
 use super::log::{self, Follows};
@@ -268,17 +270,70 @@ pub async fn cohorte_decide(
             return err(ErrorCode::InvalidInput, "no such Cohorte ticket");
         };
         let shells = AppShells(app);
+        hub.confirms.close(&project_id, &id);
         hub.terminals
             .decide(&shells, &project_id, &id, decision, || {
                 let (found, detail) = read::reading(&hub, &project_id, &id)?;
                 Ok(Offer {
                     found,
-                    decisions: detail.decisions,
+                    decisions: allowed(&detail),
                 })
             })
             .into()
     })
     .await
+}
+
+/// francois:cohorte:startDecision — runs a decision up to Cohorte's confirmation.
+#[tauri::command]
+pub async fn cohorte_start_decision(
+    app: AppHandle,
+    project_id: String,
+    id: String,
+    decision: CohorteDecision,
+    words: Option<String>,
+    asked_at: Option<u64>,
+) -> IpcResult<CohorteDecisionStep> {
+    let found = running_of(&app);
+    crate::ipc::blocking(move || match found {
+        Some((hub, acting)) => {
+            let request = Decision {
+                project_id: &project_id,
+                id: &id,
+                decision,
+                words: words.as_deref(),
+                asked_at,
+            };
+            confirm::start(&deciding(&hub, &acting), &request).into()
+        }
+        None => err(ErrorCode::InvalidInput, "no such Cohorte ticket"),
+    })
+    .await
+}
+
+/// francois:cohorte:endDecision — the user's click on a confirmation, or Cancel.
+#[tauri::command]
+pub async fn cohorte_end_decision(
+    app: AppHandle,
+    token: String,
+    confirm: bool,
+) -> IpcResult<Option<CohorteDecisionStep>> {
+    let found = running_of(&app);
+    crate::ipc::blocking(move || match found {
+        Some((hub, acting)) => confirm::end(&deciding(&hub, &acting), &token, confirm).into(),
+        None => err(ErrorCode::InvalidInput, "no such Cohorte ticket"),
+    })
+    .await
+}
+
+fn deciding<'a>(hub: &'a Hub, acting: &'a Acting) -> Env<'a> {
+    Env {
+        hub,
+        acting,
+        commands: &command::command,
+        launch: &confirm::launch,
+        rules: confirm::RULES,
+    }
 }
 
 /// francois:cohorte:answer — one answer in the user's words; answers when Cohorte has.

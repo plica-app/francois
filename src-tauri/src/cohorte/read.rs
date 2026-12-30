@@ -231,6 +231,18 @@ pub(super) fn read_found(
     answer_of(found, project_id, id, commands).map(|(_, detail)| detail)
 }
 
+/// The same read, with the ticket's title as Cohorte wrote it: what it prints when it asks.
+pub(super) fn read_titled(
+    found: &Located,
+    project_id: &str,
+    id: &str,
+    commands: Commands,
+) -> Result<(CohorteTicketDetail, Option<String>), AppError> {
+    let (value, detail) = answer_of(found, project_id, id, commands)?;
+    let title = value["ticket"]["title"].as_str().map(String::from);
+    Ok((detail, title))
+}
+
 /// That run's answer, as Cohorte gave it and as the detail read from it.
 fn answer_of(
     found: &Located,

@@ -38,12 +38,21 @@ fn pty_error(message: impl Into<String>) -> AppError {
 
 /// A freshly spawned shell child plus the handles the caller needs to keep
 /// (registry entry) or hand to the reader thread.
-struct SpawnedShell {
-    master: Box<dyn portable_pty::MasterPty + Send>,
-    writer: Box<dyn Write + Send>,
-    reader: Box<dyn Read + Send>,
-    killer: Box<dyn portable_pty::ChildKiller + Send + Sync>,
-    child: Box<dyn portable_pty::Child + Send + Sync>,
+pub(crate) struct SpawnedShell {
+    pub(crate) master: Box<dyn portable_pty::MasterPty + Send>,
+    pub(crate) writer: Box<dyn Write + Send>,
+    pub(crate) reader: Box<dyn Read + Send>,
+    pub(crate) killer: Box<dyn portable_pty::ChildKiller + Send + Sync>,
+    pub(crate) child: Box<dyn portable_pty::Child + Send + Sync>,
+}
+
+/// `program` in a PTY of its own that no shell strip lists: the caller keeps its handles.
+pub(crate) fn spawn_program(
+    program: &Program,
+    cols: u16,
+    rows: u16,
+) -> Result<SpawnedShell, AppError> {
+    spawn_shell_child(open_session_pty(cols, rows)?, program)
 }
 
 /// Build `program`'s command and spawn it on `pair`'s slave side, then take the

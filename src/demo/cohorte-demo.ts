@@ -7,11 +7,13 @@ import type {
   CohorteAnswerRequest,
   CohorteDecision,
   CohorteDropTalkRequest,
+  CohorteEndDecisionRequest,
   CohorteEpicActRequest,
   CohorteEpicRequest,
   CohorteFollowLogRequest,
   CohorteRepairRequest,
   CohorteReplyTalkRequest,
+  CohorteStartDecisionRequest,
   CohorteStartTalkRequest,
   CohorteSyncRequest,
   CohorteUnfollowLogRequest,
@@ -20,6 +22,7 @@ import type { Result } from '../../contract/common';
 import type { ShellEvent } from '../../contract/shell-terminal';
 import { demoActivity, demoFollowLog, demoUnfollowLog } from './cohorte-activity-demo';
 import { cohorteFileDiff, cohorteTicketMore } from './cohorte-changes-fixtures';
+import { cohorteDemoEndDecision, cohorteDemoStartDecision } from './cohorte-confirm-demo';
 import { cohorteEpic, cohorteEpicAct } from './cohorte-epic-fixtures';
 import {
   cohorteAct,
@@ -107,6 +110,17 @@ export function routeCohorte(cmd: string, a: Args, io: CohorteDemoIo): unknown {
       const state = cohorteState();
       const response = cohorteEpicAct(state, a as unknown as CohorteEpicActRequest);
       if (response.ok) emitSnapshot(io, state);
+      return response;
+    }
+    case 'cohorte_start_decision':
+    case 'cohorte_end_decision': {
+      const state = cohorteState();
+      const before = state.revision;
+      const response =
+        cmd === 'cohorte_start_decision'
+          ? cohorteDemoStartDecision(state, a as unknown as CohorteStartDecisionRequest)
+          : cohorteDemoEndDecision(state, a as unknown as CohorteEndDecisionRequest);
+      if (state.revision !== before) emitSnapshot(io, state);
       return response;
     }
     case 'cohorte_act':

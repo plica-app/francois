@@ -11,6 +11,8 @@
 //!  * talk     — the conversations with the product owner.
 //!  * ask      — start, reply to and drop one.
 //!  * decide   — what can be decided, its command, and the one terminal per ticket.
+//!  * confirm  — a decision taken with a button: its run, and the one yes.
+//!  * prompt   — the confirmations Francois recognises.
 //!  * read     — the one short command for the chosen ticket.
 //!  * detail   — its answer, as the contract's types.
 //!  * flow     — the steps and where the ticket stands.
@@ -38,6 +40,9 @@ mod ask;
 mod changes;
 mod command;
 mod commands;
+mod confirm;
+#[cfg(test)]
+mod confirm_tests;
 mod decide;
 mod decide_detail;
 mod detail;
@@ -51,6 +56,7 @@ mod lead_ask;
 mod log;
 mod offer;
 mod problem;
+mod prompt;
 mod question;
 mod read;
 mod repair;
@@ -68,6 +74,7 @@ pub use answer::CohorteAnswer;
 pub use answer_question::CohorteQuestionAnswer;
 pub use changes::{CohorteFileDiff, CohorteTicketMore};
 pub use commands::*;
+pub use confirm::CohorteDecisionStep;
 pub use decide::{CohorteDecision, CohorteTerminal};
 pub use detail::*;
 pub use epic::{CohorteEpicAction, CohorteEpicDetail, CohorteEpicRow};
@@ -363,6 +370,8 @@ struct Hub {
     timing: Timing,
     /// The terminal open on each ticket.
     terminals: decide::Terminals,
+    /// The decisions that wait for the user's yes.
+    confirms: confirm::Confirms,
     /// Set by `enable_sync`.
     tools: OnceLock<sync::Tools>,
 }
@@ -379,6 +388,7 @@ impl Hub {
             sink,
             timing,
             terminals: decide::Terminals::default(),
+            confirms: confirm::Confirms::default(),
             tools: OnceLock::new(),
         })
     }
@@ -669,6 +679,8 @@ impl Hub {
 
     /// FR-6: every stream, look and child stops; none starts afterwards.
     fn stop_all(&self) {
+        // A confirmation left open is hung up unanswered.
+        self.confirms.close_all();
         let _changing = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
         let (workers, looker): (Vec<Worker>, _) = {
             let mut groups = self.lock();

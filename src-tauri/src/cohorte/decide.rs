@@ -1,7 +1,7 @@
 //! What only a person decides, at a terminal: which decisions a ticket takes now, the command each
 //! one types into, and the one terminal per ticket. Nothing here decides anything.
 
-use super::GroupKey;
+use super::{CohorteAnswer, CohorteTicketAsk, CohorteTicketDetail, GroupKey};
 use crate::ipc::{AppError, ErrorCode};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -21,6 +21,8 @@ pub enum CohorteDecision {
     Abandon,
     TakeOver,
     Answer,
+    /// A plan, approved with no words. Never listed by [`decisions`].
+    Approve,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -106,6 +108,16 @@ pub(super) fn decisions(at: &Situation) -> Vec<CohorteDecision> {
     found
 }
 
+/// What a fresh read allows now: the listed decisions, and `approve` when the ask takes it.
+pub(super) fn allowed(detail: &CohorteTicketDetail) -> Vec<CohorteDecision> {
+    let mut allowed = detail.decisions.clone();
+    let approves = |ask: &CohorteTicketAsk| ask.answers.contains(&CohorteAnswer::Approve);
+    if detail.ask.as_ref().is_some_and(approves) {
+        allowed.push(CohorteDecision::Approve);
+    }
+    allowed
+}
+
 // ---------- the command (FR-2) ----------
 
 /// The arguments of `cohorte` for a decision, and whether it only follows. `None`: the decision
@@ -120,7 +132,7 @@ pub(super) fn command_of(
     let args: Vec<&str> = match decision {
         D::Validate => vec!["ticket", "move", ticket, "backlog"],
         D::Reject => vec!["ticket", "move", ticket, "rejected"],
-        D::Ship => vec!["checkpoint", feature?, "approve", "--detach"],
+        D::Ship | D::Approve => vec!["checkpoint", feature?, "approve", "--detach"],
         D::Correct => vec!["checkpoint", feature?, "correct", "--detach"],
         D::Merge => vec!["merge", feature?, "--detach"],
         D::Defer => vec!["checkpoint", feature?, "defer", "--detach"],

@@ -42,13 +42,18 @@ const filled = (markup: string) => [...markup.matchAll(/<button[^>]*btn--attenti
 const checkpoint = { kind: 'checkpoint' as const, checkpoint: 3 as const, line: 'ship' as const, questions: [], answers: [] };
 
 describe('the ask', () => {
-  it('lists the decisions, the main one last on the right, with the line that says what a click does', () => {
+  it('lists the decisions, the main one last on the right, with no line about a terminal', () => {
     const out = page(detail({ ask: checkpoint, decisions: ['ship', 'correct', 'abandon'] }));
     expect(buttons(out)).toEqual(['Abandon…', 'Correct…', 'Ship…']);
-    expect(out).toContain('Opens a terminal, where you type the decision');
+    expect(out).not.toContain('Opens a terminal');
     expect(out).not.toContain('<textarea');
     expect(out).not.toContain('⌘⏎');
     expect(out).toMatch(/btn--secondary[^>]*>Correct…/);
+  });
+
+  it('marks the plan field as optional to approve', () => {
+    const out = content(detail({ ask: { ...checkpoint, checkpoint: 1, line: 'plan', answers: ['reply', 'approve'] } }));
+    expect(out).toContain('optional to approve');
   });
 
   it('shows a permission in the code face, with no Allow or Deny', () => {

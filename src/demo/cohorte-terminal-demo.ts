@@ -3,6 +3,7 @@
 
 import type { CohorteDecideResponse, CohorteDecision, CohorteTerminal } from '../../contract/cohorte-tickets';
 import type { ShellEvent, ShellOwner } from '../../contract/shell-terminal';
+import { cohorteDemoPrompt } from './cohorte-confirm-demo';
 import { cohorteDetail } from './cohorte-fixtures';
 
 interface Demo {
@@ -28,12 +29,13 @@ const COMMANDS: Record<CohorteDecision, (id: string) => string> = {
   abandon: (id) => `checkpoint ${id} abandon`,
   takeOver: (id) => `take-over ${id}`,
   answer: (id) => `autopilot ${id}`,
+  approve: (id) => `checkpoint ${id} approve --detach`,
 };
 
-const prompt = (decision: CohorteDecision, ticketId: string) =>
+const prompt = (decision: CohorteDecision, ticketId: string, title: string) =>
   decision === 'answer'
     ? `? (build) What should ${ticketId} do?\r\n  1  Go on\r\n  2  your own words\r\nYour answer: `
-    : `${COMMANDS[decision](ticketId)}\r\nType yes to ${decision === 'takeOver' ? 'take over' : decision}: `;
+    : `${COMMANDS[decision](ticketId)}\r\n${cohorteDemoPrompt(decision, ticketId, title)}`;
 
 const of = (projectId: string, ticketId: string) => [...demos.values()].find((d) => d.projectId === projectId && d.ticketId === ticketId);
 
@@ -56,7 +58,7 @@ export function cohorteDemoDecide(projectId: string, ticketId: string, decision:
     command: `cohorte ${COMMANDS[decision](ticketId)}`,
     follows: false,
   };
-  demos.set(terminal.shellId, { projectId, ticketId, terminal, output: prompt(decision, ticketId), line: '' });
+  demos.set(terminal.shellId, { projectId, ticketId, terminal, output: prompt(decision, ticketId, detail.data.title), line: '' });
   return { ok: true, data: terminal };
 }
 

@@ -1,7 +1,7 @@
 // The order of the bottom bar (FR-10), what a click on an answer does (FR-11) and *Repair*
 // (decide-tab spec FR-13, FR-15).
 
-import type { CohorteRedChecks, CohorteTicketDetail } from '../../../contract/cohorte-tickets';
+import type { CohorteAnswer, CohorteRedChecks, CohorteTicketDetail } from '../../../contract/cohorte-tickets';
 import { canSend } from '../../lib/cohorte-answers';
 import { left, newDraft, payload, type RequestDraft } from '../../lib/cohorte-requests';
 import type { ButtonKind } from '../../ui/Button';
@@ -76,7 +76,16 @@ export function repairBar(red: CohorteRedChecks | undefined, asked: number | nul
 /** One filled button: *Repair* is it only when nothing else is offered to the right. */
 export const repairVariant = (main: boolean, answers: boolean): ButtonKind => (main || answers ? 'secondary' : 'primary');
 
-/** SEC-1: words are sent only when the user has them in view; else the click leads to the field. */
-export function answerClick(inView: boolean, words: string): { send: true } | { send: false; blank: boolean } {
-  return inView && canSend(words) ? { send: true } : { send: false, blank: words.trim() === '' };
+/**
+ * SEC-1: words are sent only when the user has them in view; else the click leads to the field.
+ * *Approve* over a blank field approves the plan with no words, under the same condition (FR-13).
+ */
+export function answerClick(
+  inView: boolean,
+  words: string,
+  answer?: CohorteAnswer,
+): { approve: true } | { send: true } | { send: false; blank: boolean } {
+  const blank = words.trim() === '';
+  if (answer === 'approve' && blank) return inView ? { approve: true } : { send: false, blank: false };
+  return inView && canSend(words) ? { send: true } : { send: false, blank };
 }

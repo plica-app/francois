@@ -43,7 +43,7 @@ describe('decision buttons', () => {
     const all: CohorteDecision[] = ['answer', 'validate', 'reject', 'ship', 'correct', 'merge', 'defer', 'reframe', 'abandon', 'takeOver'];
     expect(decisionButtons(all, 'attention').map((b) => b.label)).toEqual([
       'Open the terminal',
-      'Validate…',
+      'Validate',
       'Reject…',
       'Ship…',
       'Correct…',
