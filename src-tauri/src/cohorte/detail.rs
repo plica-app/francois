@@ -6,6 +6,7 @@ use super::decide::{self, CohorteDecision, CohorteTerminal};
 use super::flow::{self, Approval, Published, Run};
 use super::lane::{classify, millis, sanitize, sanitize_lines, Facts};
 use super::lead_ask::{lead_ask, prose as prose_cut, CohorteLeadAsk};
+use super::question::CohorteStageRequest;
 use super::{title, CohorteAsk};
 use serde::Serialize;
 use serde_json::Value;
@@ -110,6 +111,9 @@ pub struct CohorteTicketAsk {
     /// What a waiting lead asks; only on a `lead` ask.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lead: Option<CohorteLeadAsk>,
+    /// What a stage asks, in full; only on a `question` ask, from the second read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub request: Option<CohorteStageRequest>,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -490,6 +494,7 @@ pub(super) fn read_detail(
                 answers: Vec::new(),
                 terminal_only: false,
                 lead: None,
+                request: None,
             };
         }
         // What the agent asks to run, in Cohorte's words.
@@ -505,6 +510,7 @@ pub(super) fn read_detail(
                 answers: Vec::new(),
                 terminal_only: false,
                 lead: None,
+                request: None,
             };
         }
         let number = match checkpoint["kind"].as_str().or(phase) {
@@ -528,6 +534,7 @@ pub(super) fn read_detail(
                 .find_map(|text| prose(text, MAX_REASON)),
             since: at(&checkpoint["openedAt"]),
             questions: questions(&value["waiting"]),
+            request: None,
         }
     });
     let flow = flow::flow(&published, Some(flow::state_in_hand(&facts)));

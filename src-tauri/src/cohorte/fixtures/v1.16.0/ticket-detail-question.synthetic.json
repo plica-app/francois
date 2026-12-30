@@ -1,0 +1,53 @@
+{
+  "schema": "cohorte.ticket-detail/1",
+  "ticket": { "id": "add-login", "title": "Add login", "type": "feature", "status": "building" },
+  "feature": {
+    "id": "add-login",
+    "phase": "autopilot",
+    "waiting": { "requestId": "q7", "stage": "build", "at": "2026-12-30T09:51:11.403Z" }
+  },
+  "detail": {
+    "questions": [
+      {
+        "requestId": "q-lead",
+        "stage": "lead",
+        "answer": "lead",
+        "questions": [{ "question": "What does the lead want to know?", "options": [] }]
+      },
+      {
+        "requestId": "q-kept",
+        "stage": "build",
+        "answer": "here",
+        "kept": true,
+        "questions": [{ "question": "A question kept for later?", "options": [] }]
+      },
+      {
+        "requestId": "q-term",
+        "stage": "review",
+        "answer": "terminal",
+        "questions": [{ "question": "May this be deleted?", "options": [{ "label": "Yes" }] }]
+      },
+      {
+        "requestId": "q7",
+        "stage": "build",
+        "answer": "here",
+        "questions": [
+          {
+            "question": "Which store should hold the drafts?",
+            "header": "Store",
+            "multiSelect": false,
+            "options": [
+              { "label": "Memory (Recommended)", "description": "Gone when the app quits." },
+              { "label": "Disk" }
+            ]
+          },
+          {
+            "question": "Which screens get it?",
+            "multiSelect": true,
+            "options": [{ "label": "List" }, { "label": "Page (Recommended)" }, { "label": "Palette" }]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -144,6 +144,8 @@
 - 2026-12-30 · api · All that `cohorte ticket show --detail` publishes is read by one command, `ticketMore`; a tab adds its field to it, never a second run — because it compares a whole tree · read-what-a-ticket-changed-in-a-changes-tab
 - 2026-12-30 · api · A Cohorte ticket's diff is Cohorte's own (`ticket diff`), never worked out by Francois with git — because both screens must show the same changes · read-what-a-ticket-changed-in-a-changes-tab
 - 2026-12-30 · security · In code shown for review, a control or bidirectional character is drawn as `<U+202E>`, not removed — because the reader must see it before shipping · amends 2026-08-04 security · read-what-a-ticket-changed-in-a-changes-tab
+- 2026-12-30 · scope · An answer to a stage's question may also hold the labels of the choices the user clicked, as Cohorte published them — because Cohorte takes them from a tool and has them confirmed at ship · amends 2026-12-26 scope · answer-a-question-or-a-permission-request-with-a
+- 2026-12-30 · security · A Cohorte question is answered from Francois only when Cohorte says `here`; permissions and the rest stay in the terminal, with no Allow or Refuse — because Cohorte keeps them for a person · answer-a-question-or-a-permission-request-with-a
 
 ## Superseded
 

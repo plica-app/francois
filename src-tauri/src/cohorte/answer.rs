@@ -23,7 +23,7 @@ pub enum CohorteAnswer {
 }
 
 /// In UTF-16 code units, as the contract counts them.
-const WORDS_MAX: usize = 6_000;
+pub(super) const WORDS_MAX: usize = 6_000;
 
 const ELSEWHERE: &str = "Another process is driving this ticket. Your answer was not sent.";
 pub(super) const NOT_UNCHANGED: &str =

@@ -1,10 +1,11 @@
-//! FR-1 and FR-2: which command reads the chosen ticket, and one bounded run of it.
+//! FR-1 and FR-2: which command reads the chosen ticket, and one bounded run of it; then the
+//! second read of a ticket whose stage asks a question.
 
 use super::command::{self, Kind};
 use super::decide::{situation, Found};
 use super::detail::{parse_answer, read_detail, Answer, CohorteTicketDetail};
 use super::stream::Running;
-use super::{GroupKey, Hub, Located};
+use super::{act, question, CohorteAsk, GroupKey, Hub, Located};
 use crate::ipc::{AppError, ErrorCode};
 use crate::process_util::CommandBuilder;
 use std::io::Read as _;
@@ -151,8 +152,53 @@ pub(super) fn ticket(
     project_id: &str,
     id: &str,
 ) -> Result<CohorteTicketDetail, AppError> {
-    reading(hub, project_id, id).map(|(_, detail)| detail)
+    ticket_with(hub, project_id, id, &command::command, TIMEOUT)
 }
+
+/// The page's read: the ticket, and what its stage asks when it asks something.
+pub(super) fn ticket_with(
+    hub: &Hub,
+    project_id: &str,
+    id: &str,
+    commands: Commands,
+    second: Duration,
+) -> Result<CohorteTicketDetail, AppError> {
+    let found = find(hub, project_id, id)?;
+    let mut detail = read_found(&found, project_id, id, commands)?;
+    // FR-5: without it the page still shows the question, and the terminal.
+    let _ = read_request(&found, id, &mut detail, None, commands, second);
+    Ok(detail)
+}
+
+/// FR-1: the second read, made only for a `question` ask. An error: it failed, so nothing is
+/// known of the request. `wanted` is the request being answered; `None` reads the page's (FR-2).
+pub(super) fn read_request(
+    found: &Located,
+    id: &str,
+    detail: &mut CohorteTicketDetail,
+    wanted: Option<&str>,
+    commands: Commands,
+    timeout: Duration,
+) -> Result<(), AppError> {
+    let Some(ask) = detail
+        .ask
+        .as_mut()
+        .filter(|ask| ask.kind == CohorteAsk::Question)
+    else {
+        return Ok(());
+    };
+    let args = super::changes::more_args(id, &root_argument(found));
+    let out = succeeded_within(commands(Kind::Read, &found.key, &args), timeout)?;
+    let value = serde_json::from_slice(&out)
+        .ok()
+        .filter(|value| act::is_schema(value, "cohorte.ticket-detail/"))
+        .ok_or_else(|| failed("Cohorte's answer is unreadable"))?;
+    ask.request = question::stage_request(&value, wanted);
+    Ok(())
+}
+
+/// The time each of the two reads of a ticket is given.
+pub(super) const TIMEOUT: Duration = LIMITS.timeout;
 
 /// One read of a ticket, with where its commands run. The hub is only locked to find the ticket.
 pub(super) fn reading(

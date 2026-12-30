@@ -276,7 +276,7 @@ fn failed(why: &str) -> AppError {
     AppError::new(ErrorCode::CohorteReadFailed, why)
 }
 
-fn more_args(id: &str, root: &str) -> Vec<String> {
+pub(super) fn more_args(id: &str, root: &str) -> Vec<String> {
     [
         "ticket",
         "show",

@@ -64,6 +64,7 @@ import {
 } from './github-fixtures';
 import type {
   CohorteActRequest,
+  CohorteAnswerQuestionRequest,
   CohorteAnswerRequest,
   CohorteDecision,
   CohorteDropTalkRequest,
@@ -75,7 +76,7 @@ import type {
 } from '../../contract/cohorte-tickets';
 import { cohorteDemoSync } from './cohorte-sync-demo';
 import { cohorteDemoAdvance, cohorteDemoDrop, cohorteDemoReply, cohorteDemoStart } from './cohorte-talk-fixtures';
-import { cohorteAct, cohorteAnswer, cohorteDemoState, cohorteDetail, cohorteSnapshot, type CohorteDemoState } from './cohorte-fixtures';
+import { cohorteAct, cohorteAnswer, cohorteAnswerQuestion, cohorteDemoState, cohorteDetail, cohorteSnapshot, type CohorteDemoState } from './cohorte-fixtures';
 import { cohorteEpic, cohorteEpicAct } from './cohorte-epic-fixtures';
 import { cohorteFileDiff, cohorteTicketMore } from './cohorte-changes-fixtures';
 import { cohorteDemoDecide, cohorteDemoShell, cohorteDemoTerminal } from './cohorte-terminal-demo';
@@ -340,11 +341,18 @@ function route(cmd: string, a: Args): unknown {
       return response;
     }
     case 'cohorte_act':
-    case 'cohorte_answer': {
+    case 'cohorte_answer':
+    case 'cohorte_answer_question': {
       const state = cohorteState();
+      const before = state.revision;
       const response =
-        cmd === 'cohorte_act' ? cohorteAct(state, a as unknown as CohorteActRequest) : cohorteAnswer(state, a as unknown as CohorteAnswerRequest);
-      if (response.ok) emit('francois://cohorte/event', { type: 'cohorte.snapshot', snapshot: cohorteSnapshot(state) });
+        cmd === 'cohorte_act'
+          ? cohorteAct(state, a as unknown as CohorteActRequest)
+          : cmd === 'cohorte_answer'
+            ? cohorteAnswer(state, a as unknown as CohorteAnswerRequest)
+            : cohorteAnswerQuestion(state, a as unknown as CohorteAnswerQuestionRequest);
+      // A question answered elsewhere moves the ticket and still refuses.
+      if (state.revision !== before) emit('francois://cohorte/event', { type: 'cohorte.snapshot', snapshot: cohorteSnapshot(state) });
       return response;
     }
     case 'cohorte_start_talk':

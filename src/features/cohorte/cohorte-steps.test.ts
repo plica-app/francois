@@ -98,8 +98,8 @@ describe('the words of the current step (first row that matches)', () => {
   });
 
   it.each([
-    ['question', 'question'],
-    ['permission', 'permission'],
+    ['question', 'asks a question'],
+    ['permission', 'asks for a permission'],
     ['lead', 'your reply'],
     ['validate', 'to validate'],
   ] as const)('%s reads %s', (kind, expected) => {

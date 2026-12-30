@@ -23,13 +23,38 @@ const cp3 = ask('checkpoint', { checkpoint: 3 });
 const lead = ask('lead', { since: 1 });
 
 describe('askTab', () => {
-  it('puts checkpoint 1 and the lead in Plan, everything else in Ticket', () => {
+  it('puts checkpoint 1 and the lead in Plan, a question and a permission in Question, the rest in Ticket', () => {
     expect(askTab(cp1)).toBe('plan');
     expect(askTab(lead)).toBe('plan');
-    for (const other of [cp3, ask('checkpoint'), ask('validate'), ask('question'), ask('permission'), ask('failed'), ask('lost')]) {
+    expect(askTab(ask('question'))).toBe('question');
+    expect(askTab(ask('permission'))).toBe('question');
+    for (const other of [cp3, ask('checkpoint'), ask('validate'), ask('failed'), ask('lost')]) {
       expect(askTab(other)).toBe('ticket');
     }
     expect(askTab(undefined)).toBeNull();
+  });
+});
+
+describe('the Question tab', () => {
+  it('is first, for a question, a permission or a held notice only', () => {
+    expect(ticketTabs(detail({ plan, ask: ask('question') }), true)).toEqual(['question', 'plan', 'changes', 'ticket']);
+    expect(ticketTabs(detail({ ask: ask('permission') }))).toEqual(['question', 'ticket']);
+    expect(ticketTabs(detail({ ask: cp3 }))).toEqual(['ticket']);
+    expect(ticketTabs(detail(), false, true)).toEqual(['question', 'ticket']);
+  });
+
+  it('is selected on a new ask, and kept while held', () => {
+    const at = nextTabChoice(null, detail({ ask: ask('question') }));
+    expect(at.tab).toBe('question');
+    expect(nextTabChoice(at, detail(), false, true)).toMatchObject({ tab: 'question' });
+    expect(nextTabChoice(at, detail(), false, false)).toMatchObject({ tab: 'ticket' });
+  });
+
+  it('is another ask for another request of the same stage', () => {
+    const request = (id: string) => ({ id, answerable: true, questions: [] });
+    const at = nextTabChoice(null, detail({ plan, ask: ask('question', { request: request('a') }) }));
+    const next = nextTabChoice(at, detail({ plan, ask: ask('question', { request: request('b') }) }));
+    expect(next.askId).not.toBe(at.askId);
   });
 });
 
