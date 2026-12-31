@@ -188,6 +188,7 @@ fn the_two_fields_serialize_to_the_contract_shape() {
         talks: None,
         tracker,
         sync,
+        grouped: None,
     };
     let json = serde_json::to_value(state(None, None)).unwrap();
     assert!(json.get("tracker").is_none() && json.get("sync").is_none());

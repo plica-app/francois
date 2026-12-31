@@ -3,8 +3,8 @@
 
 import type { CohorteSnapshot, CohorteTicketDetail } from '../../../contract/cohorte-tickets';
 import { lateResume, MOVED_ON } from '../../lib/cohorte-late-resume';
+import { inTracker } from '../../lib/cohorte-rows';
 import type { CohorteFailure } from '../../lib/cohorteStore';
-import { inTracker } from './cohorte-list';
 
 export const WORDS = {
   takeNote: 'Cohorte writes a plan, then waits for your approval.',

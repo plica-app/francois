@@ -11,7 +11,8 @@ import { useStore } from '../../lib/store';
 import { EmptyPane } from '../../ui/EmptyPane';
 import { LoaderPane } from '../../ui/Loaders';
 import { isTalkOf, isTicket, itemCursorId } from '../../lib/cohorte-rows';
-import { cohorteList, DEFAULT_FOLDED, headerScope, LANE_LABELS, toggleLane, waitingLabel } from './cohorte-list';
+import { cohorteList, DEFAULT_FOLDED, headerScope, LANE_LABELS, laneCount, toggleLane, waitingLabel } from './cohorte-list';
+import CohorteBacklog from './CohorteBacklog';
 import { cohortePanel } from './cohorte-panel';
 import { noCohorteCard, problemCards, problemLines, syncLines, type ProblemCard } from './cohorte-problems';
 import CohorteDetail from './CohorteDetail';
@@ -55,6 +56,7 @@ export default function CohorteView({ home }: { home: string }) {
   const composing = useCohorteStore((s) => s.composing);
   const epic = useCohorteEpicStore((s) => s.chosen);
   const epicAtList = useCohorteEpicStore((s) => s.atList);
+  const foldedEpics = useCohorteEpicStore((s) => s.folded);
   const canStart = cohorteInView(snapshot, activeProjectId);
   const shown = cohortePanel({ groups, chosen, talk: chosenTalk, epic, composing: composing && canStart, atList, epicAtList });
   const form = shown.panel === 'form';
@@ -104,7 +106,9 @@ export default function CohorteView({ home }: { home: string }) {
           <CohorteProblems cards={cards} lines={lines} />
           {status === 'loading' && (error !== null ? <p className="cohorte__error">{error}</p> : <LoaderPane label="Reading Cohorte" />)}
           {status === 'empty' && <EmptyPane>No Cohorte tickets</EmptyPane>}
-          {groups.map(({ lane, epics, rows }) => {
+          {groups.map((group) => {
+            const { lane, tree } = group;
+            const { epics, rows } = tree ? { epics: tree.plainEpics, rows: tree.plainRows } : group;
             const open = !folded.has(lane);
             return (
               <section key={lane} className="cohorte-lane">
@@ -114,7 +118,7 @@ export default function CohorteView({ home }: { home: string }) {
                       {open ? '▾' : '▸'}
                     </span>
                     {LANE_LABELS[lane]}
-                    <span className="cohorte-lane__count">{epics.length + rows.length}</span>
+                    <span className="cohorte-lane__count">{laneCount(group)}</span>
                   </button>
                 </h2>
                 {open && (
@@ -136,6 +140,16 @@ export default function CohorteView({ home }: { home: string }) {
                         chosen={!form && ((chosen !== null && isTicket(row, chosen)) || (chosenTalk !== null && isTalkOf(row, chosenTalk)))}
                       />
                     ))}
+                    {tree && (
+                      <CohorteBacklog
+                        tree={tree}
+                        folded={foldedEpics}
+                        scope={activeProjectId}
+                        chosenEpic={form ? null : epic}
+                        chosenTicket={form ? null : chosen}
+                        projectName={activeProjectId === null ? projectName : null}
+                      />
+                    )}
                   </ul>
                 )}
               </section>

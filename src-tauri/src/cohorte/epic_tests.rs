@@ -205,7 +205,7 @@ fn an_epic_changes_no_ticket() {
 // ---------- the page ----------
 
 fn page(list: &Value, run: Option<&Value>, id: &str) -> CohorteEpicDetail {
-    detail(list, run, "p1", id).expect("the epic")
+    detail(list, run, "p1", id, false).expect("the epic")
 }
 
 fn main_page() -> CohorteEpicDetail {
@@ -283,7 +283,7 @@ fn a_runs_words_about_a_ticket_are_cleaned_and_cut() {
 
 #[test]
 fn a_list_without_the_epic_gives_no_page() {
-    assert!(detail(&value(LIST), None, "p1", "nothing").is_none());
+    assert!(detail(&value(LIST), None, "p1", "nothing", false).is_none());
 }
 
 #[test]

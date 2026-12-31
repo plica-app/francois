@@ -19,6 +19,7 @@ import {
   useCohorteStore,
   watchTicket,
 } from '../../lib/cohorteStore';
+import { cohorteName } from '../../lib/cohorte-rows';
 import { useElapsedClock } from '../../lib/hooks/useElapsedClock';
 import { Button } from '../../ui/Button';
 import { LoaderPane } from '../../ui/Loaders';
@@ -42,7 +43,9 @@ function Head({ detail }: { detail: CohorteTicketDetail }) {
   return (
     <header className="cohorte-detail__head">
       <div className="cohorte-detail__ids">
-        <span className="cohorte-detail__id">{detail.id}</span>
+        <span className="cohorte-detail__id truncate" title={detail.id}>
+          {cohorteName(detail)}
+        </span>
         {[detail.kind, detail.priority, detail.size].map((tag, i) => (tag ? <Tag key={i}>{tag}</Tag> : null))}
         <span className="cohorte-detail__branch">{[detail.branch, spent].filter(Boolean).join(' · ')}</span>
       </div>

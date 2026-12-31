@@ -1,5 +1,6 @@
-// Demo Cohorte epics: one running with a ticket that waits, one never started. Imported only by the
-// demo fleet, so it is dropped from a normal build with the rest of it.
+// Demo Cohorte epics: in the grouped project one running with a ticket that waits, one never started
+// and one with nothing left in the backlog; in the older project one never started. Imported only by
+// the demo fleet, so it is dropped from a normal build with the rest of it.
 
 import type {
   CohorteEpicAction,
@@ -22,8 +23,9 @@ export interface EpicDemoState {
   epics: Record<string, EpicRun>;
 }
 
-const member = (id: string, title: string, state: string, dependsOn: string[] = []): CohorteEpicTicket => ({
+const member = (id: string, key: string, title: string, state: string, dependsOn: string[] = []): CohorteEpicTicket => ({
   id,
+  key,
   title,
   state,
   dependsOn,
@@ -35,11 +37,17 @@ interface Epic {
   id: string;
   key: string;
   title: string;
-  goal: string;
+  goal?: string;
+  value?: string;
+  requester?: string;
+  priority?: string;
+  createdAt?: number;
   initial?: EpicRun;
   notValidated: number;
   tickets: CohorteEpicTicket[];
 }
+
+const DAY = 24 * 3_600_000;
 
 const EPICS: Epic[] = [
   {
@@ -48,13 +56,44 @@ const EPICS: Epic[] = [
     key: 'ORB-400',
     title: 'Agenda v2',
     goal: 'The agenda the practitioners asked for: a week at a glance, no double bookings, and reminders that cut the no-shows.',
+    value: 'The front desk stops keeping a second agenda on paper.',
+    requester: 'Claire · front desk',
+    priority: 'high',
+    createdAt: T0 - 9 * DAY,
     initial: 'running',
     notValidated: 0,
     tickets: [
-      member('agenda-scroll', 'Month view keeps its scroll position', 'done'),
-      member('virtual-roster', 'Move the roster to virtual rows', 'review', ['agenda-scroll']),
-      member('freeze-contract', 'Freeze the session contract', 'cp1', ['agenda-scroll']),
-      member('dark-invoices', 'Dark mode for the invoices', 'backlog', ['virtual-roster']),
+      member('agenda-scroll', 'ORB-405', 'Month view keeps its scroll position', 'done'),
+      member('virtual-roster', 'ORB-415', 'Move the roster to virtual rows', 'review', ['agenda-scroll']),
+      member('freeze-contract', 'ORB-418', 'Freeze the session contract', 'cp1', ['agenda-scroll']),
+      member('dark-invoices', 'ORB-430', 'Dark mode for the invoices', 'backlog', ['virtual-roster']),
+    ],
+  },
+  {
+    projectId: PROJECT_ORBIT,
+    id: 'patient-reminders',
+    key: 'ORB-460',
+    title: 'Patient reminders',
+    goal: 'Each patient is reminded the way they chose, the day before.',
+    value: 'Fewer missed appointments.',
+    requester: 'Dr. Martin',
+    priority: 'medium',
+    createdAt: T0 - 2 * DAY,
+    notValidated: 0,
+    tickets: [
+      member('reminder-choice', 'ORB-461', 'Choose how each patient is reminded', 'backlog'),
+      member('reminder-email', 'ORB-462', 'Send the reminder by e-mail', 'backlog', ['reminder-choice']),
+    ],
+  },
+  {
+    projectId: PROJECT_ORBIT,
+    id: 'audit-trail',
+    key: 'ORB-470',
+    title: 'Audit trail for the clinic',
+    notValidated: 0,
+    tickets: [
+      member('audit-export', 'ORB-425', 'Export the audit log', 'autopilot'),
+      member('audit-retention', 'ORB-426', 'Keep audit entries for a year', 'framing'),
     ],
   },
   {
@@ -65,20 +104,26 @@ const EPICS: Epic[] = [
     goal: 'The accountant closes a month without a spreadsheet of their own.',
     notValidated: 2,
     tickets: [
-      member('manual-entry-audit', 'Audit log for manual entries', 'pr'),
-      member('csv-export', 'Export the ledger as CSV', 'validate', ['manual-entry-audit']),
-      member('multi-currency', 'Accounts in several currencies', 'discussion', ['csv-export']),
+      member('manual-entry-audit', 'LED-90', 'Audit log for manual entries', 'pr'),
+      member('csv-export', 'LED-91', 'Export the ledger as CSV', 'validate', ['manual-entry-audit']),
+      member('multi-currency', 'LED-95', 'Accounts in several currencies', 'discussion', ['csv-export']),
     ],
   },
 ];
 
+/** Its Cohorte says each ticket's epic (1.18); the ledger's is older. */
+const grouped = (epic: Epic) => epic.projectId === PROJECT_ORBIT;
+
 const runOf = (epic: Epic, state: EpicDemoState): EpicRun | undefined => state.epics[epic.id] ?? epic.initial;
+
+const count = (epic: Epic, word: string) => epic.tickets.filter((t) => t.state === word).length;
 
 /** The demo's run figures, the same on the row and on the page. */
 function figures(epic: Epic) {
-  const count = (word: string) => epic.tickets.filter((t) => t.state === word).length;
-  return { total: epic.tickets.length, merged: count('done'), active: count('review'), waiting: count('cp1') };
+  return { total: epic.tickets.length, merged: count(epic, 'done'), active: count(epic, 'review'), waiting: count(epic, 'cp1') };
 }
+
+const progress = (epic: Epic) => ({ done: count(epic, 'done'), total: epic.tickets.length });
 
 export function cohorteEpicRows(state: EpicDemoState): CohorteEpicRow[] {
   return EPICS.map((epic): CohorteEpicRow => {
@@ -89,9 +134,10 @@ export function cohorteEpicRows(state: EpicDemoState): CohorteEpicRow[] {
       projectId: epic.projectId,
       title: epic.title,
       key: epic.key,
-      lane: running ? 'running' : 'backlog',
+      lane: running && !grouped(epic) ? 'running' : 'backlog',
       state: running ? 'running' : 'backlog',
       ...(run ? { run: { running, ...figures(epic) } } : {}),
+      ...(grouped(epic) ? { progress: progress(epic) } : {}),
     };
   }).sort((a, b) => Number(a.lane !== 'running') - Number(b.lane !== 'running'));
 }
@@ -108,13 +154,19 @@ export function cohorteEpic(state: EpicDemoState, { projectId, id }: CohorteEpic
   const epic = EPICS.find((e) => e.projectId === projectId && e.id === id);
   if (!epic) return { ok: false, error: { code: 'INVALID_INPUT', message: 'No such epic.' } };
   const run = runOf(epic, state);
+  const { goal, value, requester, priority, createdAt } = epic;
   const detail: CohorteEpicDetail = {
     id,
     projectId,
     title: epic.title,
     state: run && run !== 'stopped' ? 'running' : 'backlog',
     key: epic.key,
-    goal: epic.goal,
+    goal,
+    value,
+    requester,
+    priority,
+    createdAt,
+    progress: progress(epic),
     tickets: epic.tickets,
     left: epic.tickets.filter((t) => t.state !== 'done').length,
     notValidated: epic.notValidated,

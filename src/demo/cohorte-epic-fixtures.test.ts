@@ -13,12 +13,21 @@ const read = (state: ReturnType<typeof cohorteDemoState>, ref: typeof NEW) => {
 };
 
 describe('the demo epics', () => {
-  it('lists one never started and one running with a ticket that waits', () => {
-    const { epics, tickets } = cohorteSnapshot();
-    expect(epics.map((e) => [e.id, e.lane, !!e.run])).toEqual([
-      ['agenda-v2', 'running', true],
-      ['month-close', 'backlog', false],
+  it('groups the newer project’s epics and leaves the older one as before', () => {
+    const { epics, projects, tickets } = cohorteSnapshot();
+    expect(projects.filter((p) => p.grouped).map((p) => p.projectId)).toEqual([PROJECT_ORBIT]);
+    expect(epics.map((e) => [e.id, e.lane, !!e.run, !!e.progress])).toEqual([
+      ['agenda-v2', 'backlog', true, true],
+      ['patient-reminders', 'backlog', false, true],
+      ['audit-trail', 'backlog', false, true],
+      ['month-close', 'backlog', false, false],
     ]);
+    const under = (epic: string) => tickets.filter((t) => t.epic === epic && t.lane === 'backlog');
+    expect(under('patient-reminders')).toHaveLength(2);
+    // Nothing left in the backlog: the line alone.
+    expect(under('audit-trail')).toHaveLength(0);
+    const loose = tickets.filter((t) => t.projectId === PROJECT_ORBIT && t.lane === 'backlog' && !t.epic);
+    expect(loose.some((t) => t.key === undefined)).toBe(true);
     const waits = read(cohorteDemoState(), LIVE).tickets.filter((t) => tickets.find((r) => r.id === t.id)?.lane === 'needsYou');
     expect(waits).toHaveLength(1);
     expect(tickets.some((t) => epics.some((e) => e.id === t.id))).toBe(false);

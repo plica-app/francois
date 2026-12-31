@@ -206,6 +206,11 @@ describe('facts', () => {
     ]);
   });
 
+  it('names a dependency by its key when it has one', () => {
+    const facts = ticketFacts(detail({ dependsOn: ['a', 'b'] }), NOW, (id) => (id === 'a' ? 'AGD-44' : id));
+    expect(facts).toEqual([{ label: 'Depends on', value: 'AGD-44, b' }]);
+  });
+
   it('names a pull request known only by the ticket with its number alone', () => {
     expect(ticketFacts(detail({ pr: { number: 7 } }), NOW)).toEqual([{ label: 'Pull request', value: '#7' }]);
   });

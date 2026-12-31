@@ -1,7 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import type { CohorteAsk, CohorteLane, CohorteSnapshot, CohorteTicketRow } from '../../contract/cohorte-tickets';
 import { cohorteList } from '../features/cohorte/cohorte-list';
-import { epicsInScope, isTalk, isTicket, rowName, rowsInScope, rowStateKind, rowTone, ticketCursorId, waitingRows, type CohorteRowItem } from './cohorte-rows';
+import { cohorteName, cohorteNamer, epicsInScope, inTracker, isTalk, isTicket, rowName, rowsInScope, rowStateKind, rowTone, ticketCursorId, waitingRows, type CohorteRowItem } from './cohorte-rows';
+
+describe('names', () => {
+  it('is the key, else the id', () => {
+    expect(cohorteName({ id: 'long-id', key: 'AGD-4' })).toBe('AGD-4');
+    expect(cohorteName({ id: 'long-id', key: '' })).toBe('long-id');
+  });
+
+  it('finds a ticket by id in the lists given, the first key winning, else the id', () => {
+    const name = cohorteNamer([{ id: 'a' }, { id: 'b', key: 'B-1' }], [{ id: 'a', key: 'A-1' }]);
+    expect(['a', 'b', 'c'].map(name)).toEqual(['A-1', 'B-1', 'c']);
+  });
+
+  it('knows a ticket in progress in the tracker', () => {
+    expect(inTracker({ lane: 'backlog', state: 'framing' })).toBe(true);
+    expect(inTracker({ lane: 'running', state: 'framing' })).toBe(false);
+  });
+});
 
 const names = (rows: CohorteRowItem[]) => rows.map((r) => (isTalk(r) ? r.runId : r.id));
 

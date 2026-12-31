@@ -1,0 +1,137 @@
+/* The Backlog under its epics — Figma 112 (554:49892) and 113 (554:50402), light 554:50840 and
+   554:51089: a 34px line per epic, a 32px line per ticket. */
+.cohorte-tree__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cohorte-tree__epic,
+.cohorte-tree__rest,
+.cohorte-tree__ticket {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  border-radius: var(--radius-6);
+}
+.cohorte-tree__epic {
+  height: 34px;
+}
+.cohorte-tree__epic:hover {
+  background: var(--bg-card);
+}
+.cohorte-tree__epic--chosen,
+.cohorte-tree__epic--chosen:hover,
+.cohorte-tree__ticket[aria-current='true'] {
+  background: var(--bg-selected);
+}
+
+.cohorte-tree__fold,
+.cohorte-tree__open,
+.cohorte-tree__rest,
+.cohorte-tree__ticket {
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cohorte-tree__fold,
+.cohorte-tree__open {
+  height: 100%;
+  border-radius: var(--radius-6);
+  background: none;
+}
+.cohorte-tree__fold {
+  flex-shrink: 0;
+  width: 28px;
+  padding: 0 0 0 var(--space-12);
+}
+.cohorte-tree__open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 0 var(--space-12) 0 0;
+}
+.cohorte-tree__fold:focus-visible,
+.cohorte-tree__open:focus-visible,
+.cohorte-tree__rest:focus-visible,
+.cohorte-tree__ticket:focus-visible {
+  outline: 1px solid var(--line-strong);
+  outline-offset: -1px;
+}
+.cohorte-tree__caret {
+  font: var(--type-small);
+  color: var(--text-muted);
+}
+
+.cohorte-tree__rest {
+  gap: var(--space-8);
+  height: 34px;
+  padding: 0 var(--space-12);
+  background: none;
+  color: var(--text-muted);
+}
+.cohorte-tree__rest:hover,
+.cohorte-tree__ticket:hover:not([aria-current='true']) {
+  background: var(--bg-card);
+}
+.cohorte-tree__rest .cohorte-tree__title {
+  color: var(--text-muted);
+}
+
+.cohorte-tree__ticket {
+  gap: var(--space-8);
+  height: 32px;
+  padding: 0 var(--space-12) 0 44px;
+  background: none;
+}
+.cohorte-tree__tile {
+  display: flex;
+  flex-shrink: 0;
+}
+.cohorte-tree__state {
+  flex-shrink: 0;
+}
+
+/* The title gives way first; a key stays whole, a long id is cut. */
+.cohorte-tree__title {
+  flex: 1 1 0;
+  min-width: 6ch;
+  font: var(--type-ui);
+  color: var(--text-primary);
+}
+.cohorte-tree__open .cohorte-tree__title {
+  font: var(--type-ui-medium);
+}
+.cohorte-tree__ticket--muted .cohorte-tree__title {
+  color: var(--text-muted);
+}
+.cohorte-tree__words {
+  flex-shrink: 0;
+  font: var(--type-small);
+  color: var(--text-muted);
+}
+.cohorte-tree__name,
+.cohorte-tree__progress {
+  font: var(--type-mono-small);
+  color: var(--text-muted);
+}
+.cohorte-tree__name {
+  flex: 0 1 auto;
+  min-width: 6ch;
+  max-width: 40%;
+}
+.cohorte-tree__progress {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+.cohorte-tree__open .cohorte-tree__progress {
+  margin-left: 0;
+}

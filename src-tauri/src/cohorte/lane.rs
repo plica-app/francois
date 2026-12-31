@@ -1,5 +1,6 @@
 //! FR-7 (lane), FR-8 (order) and FR-11 (safety): a document's entries become the contract's rows.
 
+use super::backlog::{Backlog, TicketOrder};
 use super::document::{Document, Feature, Ticket, Wait};
 use super::{comparable_root, title, CohorteAsk, CohorteLane, CohorteTicketRow, Member};
 use serde_json::Value;
@@ -30,6 +31,8 @@ pub(super) struct Ranked {
     /// Cohorte's own position in its document.
     position: usize,
     project_name: String,
+    /// Set on a Backlog row of a grouped project, which has an order of its own.
+    backlog: Option<TicketOrder>,
 }
 
 /// A status the list spec names.
@@ -187,10 +190,24 @@ pub(super) struct Entry<'a> {
 /// The rows of one document that belong to `members`, unsorted.
 pub(super) fn rows(document: &Document, members: &[Member]) -> Vec<Ranked> {
     let (roots, entries) = entries(document, members);
+    let backlog = document.grouped.then(|| Backlog::new(&entries));
     entries
-        .into_iter()
+        .iter()
         .enumerate()
-        .filter_map(|(position, entry)| ranked(document, &roots, position, &entry))
+        .filter_map(|(position, entry)| {
+            let mut ranked = ranked(document, &roots, position, entry)?;
+            if let Some(backlog) = &backlog {
+                let row = &mut ranked.row;
+                row.epic = backlog.epic_of(entry).map(|id| sanitize(id, MAX_TITLE));
+                row.waits_for = backlog
+                    .waits_for(entry)
+                    .into_iter()
+                    .map(|id| sanitize(id, MAX_TITLE))
+                    .collect();
+                ranked.backlog = (row.lane == CohorteLane::Backlog).then(|| backlog.order(entry));
+            }
+            Some(ranked)
+        })
         .collect()
 }
 
@@ -330,6 +347,7 @@ fn ranked(document: &Document, roots: &Roots, position: usize, entry: &Entry) ->
     Some(Ranked {
         position,
         project_name: member.name.to_lowercase(),
+        backlog: None,
         row: CohorteTicketRow {
             id: id_text,
             project_id: member.project_id.clone(),
@@ -342,6 +360,8 @@ fn ranked(document: &Document, roots: &Roots, position: usize, entry: &Entry) ->
             detail,
             pr: feature.and_then(|f| f.pr.get("number")?.as_u64()),
             waiting_since: wait.and_then(|w| w.at.as_deref()).and_then(millis),
+            epic: None,
+            waits_for: Vec::new(),
         },
     })
 }
@@ -356,13 +376,20 @@ pub(super) fn ordered(mut rows: Vec<Ranked>) -> Vec<CohorteTicketRow> {
             r.position as u64
         }
     };
+    // In the Backlog, the projects that are not grouped come first, as today.
     rows.sort_by(|a, b| {
         a.row
             .lane
             .cmp(&b.row.lane)
-            .then_with(|| key(a).cmp(&key(b)))
-            .then_with(|| a.project_name.cmp(&b.project_name))
+            .then_with(|| a.backlog.is_some().cmp(&b.backlog.is_some()))
+            .then_with(|| match (a.backlog, b.backlog) {
+                (Some(x), Some(y)) => (&a.project_name, x).cmp(&(&b.project_name, y)),
+                _ => key(a)
+                    .cmp(&key(b))
+                    .then_with(|| a.project_name.cmp(&b.project_name)),
+            })
             .then_with(|| a.row.id.cmp(&b.row.id))
+            .then_with(|| a.row.project_id.cmp(&b.row.project_id))
     });
     rows.into_iter().map(|r| r.row).collect()
 }

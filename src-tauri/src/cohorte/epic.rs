@@ -3,7 +3,9 @@
 //! A run is moved through [`super::act`]'s runner, which kills nothing.
 
 use super::act::{self, failed, Acting, Limits};
+use super::backlog::{self, Backlog};
 use super::command::{self, Kind};
+use super::detail::{day_or_instant, prose};
 use super::document::{Document, Run};
 use super::lane::{self, quoted, sanitize, sanitize_lines};
 use super::read::{self, Commands};
@@ -17,6 +19,8 @@ const MAX_STATE: usize = 40;
 const MAX_KEY: usize = 40;
 const MAX_GOAL: usize = 4_000;
 const MAX_ERROR: usize = 300;
+const MAX_REQUESTER: usize = 200;
+const MAX_PRIORITY: usize = 40;
 /// Tickets at a time when no run says otherwise.
 const PARALLEL: u64 = 2;
 const MAX_PARALLEL: u64 = 8;
@@ -62,6 +66,21 @@ pub struct CohorteEpicRow {
     pub state: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub run: Option<CohorteEpicRowRun>,
+    /// Only, and always, in a grouped project.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub progress: Option<CohorteEpicProgress>,
+}
+
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CohorteEpicProgress {
+    pub done: u32,
+    pub total: u32,
+}
+
+impl From<(u32, u32)> for CohorteEpicProgress {
+    fn from((done, total): (u32, u32)) -> Self {
+        CohorteEpicProgress { done, total }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -92,6 +111,8 @@ pub struct CohorteEpicTicket {
     pub in_run: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
 }
 
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
@@ -143,6 +164,15 @@ pub struct CohorteEpicDetail {
     pub actions: Vec<CohorteEpicAction>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hold: Option<CohorteEpicHold>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requester: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub priority: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<u64>,
+    pub progress: CohorteEpicProgress,
 }
 
 /// Counted on the states the run gives its tickets.
@@ -171,6 +201,8 @@ pub(super) struct Ranked {
     row: CohorteEpicRow,
     position: usize,
     project_name: String,
+    /// The number of its key, on a Backlog row of a grouped project: it has an order of its own.
+    backlog: Option<u64>,
 }
 
 /// The run of epic `id` the feed names; the first when there are several.
@@ -201,8 +233,9 @@ fn lane_of(run: Option<&Run>, status: Option<&str>) -> CohorteEpicLane {
 /// The epics of one document that belong to `members`, unsorted.
 pub(super) fn rows(document: &Document, members: &[Member]) -> Vec<Ranked> {
     let (roots, entries) = lane::entries(document, members);
+    let grouped = document.grouped.then(|| Backlog::new(&entries));
     entries
-        .into_iter()
+        .iter()
         .enumerate()
         .filter_map(|(position, entry)| {
             let ticket = entry.ticket?;
@@ -212,14 +245,22 @@ pub(super) fn rows(document: &Document, members: &[Member]) -> Vec<Ranked> {
             let run = run_named(document, &roots, entry.member, entry.id);
             let status = ticket.status.as_deref();
             let id = sanitize(entry.id, MAX_TITLE);
+            let lane = match &grouped {
+                Some(backlog) if backlog.is_over(entry) => CohorteEpicLane::Done,
+                Some(_) => CohorteEpicLane::Backlog,
+                None => lane_of(run, status),
+            };
             Some(Ranked {
                 position,
                 project_name: entry.member.name.to_lowercase(),
+                backlog: (grouped.is_some() && lane == CohorteEpicLane::Backlog)
+                    .then(|| backlog::key_number(&ticket.key)),
                 row: CohorteEpicRow {
                     project_id: entry.member.project_id.clone(),
                     title: title_or(ticket.title.as_deref(), &id),
                     key: quoted(ticket.key.as_str(), MAX_KEY),
-                    lane: lane_of(run, status),
+                    lane,
+                    progress: grouped.as_ref().map(|b| b.progress_of(entry).into()),
                     state: sanitize(status.unwrap_or_default(), MAX_STATE),
                     run: run.and_then(|r| {
                         Some(CohorteEpicRowRun {
@@ -234,33 +275,49 @@ pub(super) fn rows(document: &Document, members: &[Member]) -> Vec<Ranked> {
         .collect()
 }
 
-/// Lane order, then Cohorte's.
+/// Lane order, then Cohorte's. In the Backlog, the epics of the grouped projects come after,
+/// by project name, the number of their key, then id.
 pub(super) fn ordered(mut rows: Vec<Ranked>) -> Vec<CohorteEpicRow> {
     rows.sort_by(|a, b| {
-        (a.row.lane, a.position, &a.project_name, &a.row.id).cmp(&(
-            b.row.lane,
-            b.position,
-            &b.project_name,
-            &b.row.id,
-        ))
+        a.row
+            .lane
+            .cmp(&b.row.lane)
+            .then_with(|| a.backlog.is_some().cmp(&b.backlog.is_some()))
+            .then_with(|| match (a.backlog, b.backlog) {
+                (Some(x), Some(y)) => (&a.project_name, x).cmp(&(&b.project_name, y)),
+                _ => (a.position, &a.project_name).cmp(&(b.position, &b.project_name)),
+            })
+            .then_with(|| a.row.id.cmp(&b.row.id))
+            .then_with(|| a.row.project_id.cmp(&b.row.project_id))
     });
     rows.into_iter().map(|r| r.row).collect()
 }
 
-/// The epic in one document: whose it is, and whether the feed names a run of it.
+/// What the feed says of an epic, beyond its existence.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Seen {
+    /// The feed names a run of it.
+    pub(super) has_run: bool,
+    pub(super) grouped: bool,
+}
+
+/// The epic in one document: whose it is, and what the feed says of it.
 pub(super) fn named<'a>(
     document: &'a Document,
     members: &'a [Member],
     project_id: &str,
     id: &str,
-) -> Option<(&'a Member, bool)> {
+) -> Option<(&'a Member, Seen)> {
     let (roots, entries) = lane::entries(document, members);
     let entry = entries
         .into_iter()
         .filter(|e| e.ticket.and_then(|t| t.kind.as_deref()) == Some("epic"))
         .find(|e| e.member.project_id == project_id && e.id == id)?;
-    let has_run = run_named(document, &roots, entry.member, id).is_some();
-    Some((entry.member, has_run))
+    let seen = Seen {
+        has_run: run_named(document, &roots, entry.member, id).is_some(),
+        grouped: document.grouped,
+    };
+    Some((entry.member, seen))
 }
 
 // ---------- one epic (FR-2, FR-3, FR-11) ----------
@@ -356,11 +413,13 @@ fn offer(o: &Offer) -> (Vec<CohorteEpicAction>, Option<CohorteEpicHold>) {
 }
 
 /// The page, from the list's answer and the run's. `None`: the list has no such epic.
-fn detail(
+/// `grouped`: the tickets outside the run follow the Backlog's order.
+pub(super) fn detail(
     list: &Value,
     run: Option<&Value>,
     project_id: &str,
     id: &str,
+    grouped: bool,
 ) -> Option<CohorteEpicDetail> {
     let all = list["tickets"].as_array()?;
     let epic = all.iter().find(|t| t["id"] == id)?;
@@ -387,8 +446,19 @@ fn detail(
         .copied()
         .filter(|t| position(t).is_some() || t["status"] != "rejected")
         .collect();
-    // Stable: those outside the run keep Cohorte's order.
-    shown.sort_by_key(|t| position(t).unwrap_or(usize::MAX));
+    // Stable: those outside the run keep Cohorte's order, unless the project is grouped.
+    shown.sort_by_cached_key(|t| {
+        let at = position(t);
+        let outside =
+            (grouped && at.is_none()).then(|| (backlog::listed_order(all, t), t["id"].as_str()));
+        (at.unwrap_or(usize::MAX), outside)
+    });
+    let progress = backlog::progress(
+        children
+            .iter()
+            .filter(|t| t["type"] != "epic")
+            .map(|t| (t["feature"]["phase"].as_str(), t["status"].as_str())),
+    );
     let tickets = shown
         .into_iter()
         .filter_map(|t| {
@@ -409,6 +479,7 @@ fn detail(
                     .collect(),
                 in_run: run.is_none() || position(t).is_some(),
                 error,
+                key: quoted(t["key"].as_str(), MAX_KEY),
                 id,
             })
         })
@@ -460,6 +531,11 @@ fn detail(
             .unwrap_or(PARALLEL),
         actions,
         hold,
+        value: prose(&epic["value"], MAX_GOAL),
+        requester: quoted(epic["requester"].as_str(), MAX_REQUESTER),
+        priority: quoted(epic["priority"].as_str(), MAX_PRIORITY),
+        created_at: day_or_instant(&epic["created"]),
+        progress: progress.into(),
         id: shown_id,
     })
 }
@@ -484,7 +560,7 @@ fn run_of(out: &[u8], id: &str, feed_names_one: bool) -> Result<Option<Value>, A
 }
 
 /// The epic in the last known state, with an id safe to put in an argv.
-fn find(hub: &Hub, project_id: &str, id: &str) -> Result<(Located, bool), AppError> {
+fn find(hub: &Hub, project_id: &str, id: &str) -> Result<(Located, Seen), AppError> {
     read::valid_id(id)
         .then(|| hub.locate_epic(project_id, id))
         .flatten()
@@ -493,7 +569,7 @@ fn find(hub: &Hub, project_id: &str, id: &str) -> Result<(Located, bool), AppErr
 
 /// The two runs of FR-2.
 fn read_found(
-    (found, feed_names_one): &(Located, bool),
+    (found, seen): &(Located, Seen),
     project_id: &str,
     id: &str,
     commands: Commands,
@@ -513,8 +589,8 @@ fn read_found(
     }
     let status = argv(&["run", id, "--status"]);
     let out = read::answered(commands(Kind::Read, &found.key, &status))?;
-    let run = run_of(&out, id, *feed_names_one)?;
-    detail(&list, run.as_ref(), project_id, id).ok_or_else(unreadable)
+    let run = run_of(&out, id, seen.has_run)?;
+    detail(&list, run.as_ref(), project_id, id, seen.grouped).ok_or_else(unreadable)
 }
 
 fn read_epic(

@@ -70,9 +70,26 @@ export function talkCursorId(ref: { projectId: ProjectId; runId: string }): stri
 
 export const itemCursorId = (row: CohorteRowItem): string => (isTalk(row) ? talkCursorId(row) : ticketCursorId(row));
 
+/** How a ticket or an epic is shown: its tracker key, else its id. The id stays in the tooltip. */
+export const cohorteName = (item: { id: string; key?: string }): string => item.key || item.id;
+
+/**
+ * Names a ticket known only by its id (*after …*, *waits for …*, *Depends on*): by the first key the
+ * lists give it, else by the id. Give the lists of one project only: an id is unique inside it.
+ */
+export function cohorteNamer(...lists: { id: string; key?: string }[][]): (id: string) => string {
+  const keys = new Map<string, string>();
+  for (const { id, key } of lists.flat()) if (key && !keys.has(id)) keys.set(id, key);
+  return (id) => keys.get(id) ?? id;
+}
+
+/** In progress in the tracker and never taken by Cohorte: the core sends this pair in no other case. */
+export const inTracker = ({ lane, state }: Pick<CohorteTicketRow, 'lane' | 'state'>): boolean =>
+  lane === 'backlog' && (state === 'building' || state === 'framing');
+
 /** The tracker key, else the ticket's id (FR-5). A conversation is a new ticket. */
 export function rowName(row: CohorteRowItem): string {
-  return isTalk(row) ? 'new ticket' : row.key || row.id;
+  return isTalk(row) ? 'new ticket' : cohorteName(row);
 }
 
 export type CohorteTone = 'attention' | 'danger' | 'running' | 'success' | 'neutral';

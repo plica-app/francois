@@ -63,7 +63,7 @@ export const cohorteDemoState = (): CohorteDemoState => ({
 function actedRow(row: CohorteTicketRow, acted: Acted | undefined): CohorteTicketRow {
   if (acted === 'taken') return { ...row, lane: 'running', state: 'autopilot' };
   if (acted === 'answered' || acted === 'repairing') {
-    return { id: row.id, key: row.key, projectId: row.projectId, title: row.title, lane: 'running', state: 'autopilot' };
+    return { id: row.id, key: row.key, projectId: row.projectId, title: row.title, epic: row.epic, lane: 'running', state: 'autopilot' };
   }
   if (acted === 'stopped') return { ...row, lane: 'needsYou', ask: 'checkpoint', checkpoint: 2, state: 'cp2', detail: 'Stopped from the view' };
   return row;
@@ -89,7 +89,7 @@ function demoSnapshot(): Omit<CohorteSnapshot, 'talks' | 'epics'> {
   return {
     planned: true,
     projects: [
-      { projectId: PROJECT_ORBIT, read: 'ready', revision: 1, source: 1, talks: true },
+      { projectId: PROJECT_ORBIT, read: 'ready', revision: 1, source: 1, talks: true, grouped: true },
       // An older Cohorte: its tickets are read, but it holds no conversation.
       { projectId: PROJECT_LEDGER, read: 'ready', revision: 1, source: 2, talks: false },
       // Its saved `cohorteDir` is a project's .claude: nothing is read, and a folder is offered.
@@ -99,21 +99,25 @@ function demoSnapshot(): Omit<CohorteSnapshot, 'talks' | 'epics'> {
       { id: 'sms-provider', key: 'ORB-422', projectId: PROJECT_ORBIT, title: 'Send reminders by SMS', lane: 'needsYou', ask: 'lost', state: 'autopilot', detail: 'The terminal that drove it was closed', waitingSince: T0 - 3 * HOUR },
       { id: 'retry-webhooks', key: 'ORB-412', projectId: PROJECT_ORBIT, title: 'Retry webhooks with a backoff', lane: 'needsYou', ask: 'failed', state: 'failed', detail: 'The gate failed three times on the same test', waitingSince: T0 - 26 * HOUR },
       { id: 'round-currency', key: 'LED-88', projectId: PROJECT_LEDGER, title: 'Round currency at the edge only', lane: 'needsYou', ask: 'question', state: 'autopilot', detail: 'Which rounding mode should refunds use?', waitingSince: T0 - 5 * HOUR },
-      { id: 'freeze-contract', key: 'ORB-418', projectId: PROJECT_ORBIT, title: 'Freeze the session contract', lane: 'needsYou', ask: 'checkpoint', checkpoint: 1, state: 'cp1', detail: 'The plan is ready to approve', waitingSince: T0 - 2 * HOUR },
+      { id: 'freeze-contract', key: 'ORB-418', projectId: PROJECT_ORBIT, title: 'Freeze the session contract', lane: 'needsYou', ask: 'checkpoint', checkpoint: 1, state: 'cp1', epic: 'agenda-v2', detail: 'The plan is ready to approve', waitingSince: T0 - 2 * HOUR },
       { id: 'reconcile-the-supplier-invoices-imported-twice', projectId: PROJECT_LEDGER, title: 'Reconcile invoices imported twice', lane: 'needsYou', ask: 'checkpoint', checkpoint: 2, state: 'cp2', detail: 'The review does not converge: the same finding comes back', waitingSince: T0 - 90 * 60_000 },
       { id: 'public-api-limit', key: 'ORB-420', projectId: PROJECT_ORBIT, title: 'Rate limit the public API', lane: 'needsYou', ask: 'checkpoint', checkpoint: 3, state: 'cp3', detail: 'Ready to ship', waitingSince: T0 - HOUR },
-      { id: 'audit-export', key: 'ORB-425', projectId: PROJECT_ORBIT, title: 'Export the audit log', lane: 'needsYou', ask: 'permission', state: 'autopilot', waitingSince: T0 - 4 * MINUTE },
+      { id: 'audit-export', key: 'ORB-425', projectId: PROJECT_ORBIT, title: 'Export the audit log', epic: 'audit-trail', lane: 'needsYou', ask: 'permission', state: 'autopilot', waitingSince: T0 - 4 * MINUTE },
       { id: 'export-timezones', key: 'ORB-424', projectId: PROJECT_ORBIT, title: 'Show times in the patient’s zone', lane: 'needsYou', ask: 'lead', state: 'framing', waitingSince: T0 - 40 * MINUTE },
-      { id: 'audit-retention', key: 'ORB-426', projectId: PROJECT_ORBIT, title: 'Keep audit entries for a year', lane: 'needsYou', ask: 'lead', state: 'framing', waitingSince: T0 - 30 * MINUTE },
+      { id: 'audit-retention', key: 'ORB-426', projectId: PROJECT_ORBIT, title: 'Keep audit entries for a year', epic: 'audit-trail', lane: 'needsYou', ask: 'lead', state: 'framing', waitingSince: T0 - 30 * MINUTE },
       { id: 'sync-calendar', key: 'ORB-428', projectId: PROJECT_ORBIT, title: 'Sync the practitioners’ calendar', lane: 'needsYou', ask: 'lead', state: 'framing', waitingSince: T0 - 20 * MINUTE },
       { id: 'export-format', key: 'ORB-434', projectId: PROJECT_ORBIT, title: 'Export appointments as CSV', lane: 'needsYou', ask: 'question', state: 'autopilot', detail: 'Three questions about the file', waitingSince: T0 - 3 * MINUTE },
       { id: 'rotate-keys', key: 'ORB-435', projectId: PROJECT_ORBIT, title: 'Rotate the API keys', lane: 'needsYou', ask: 'question', state: 'autopilot', detail: 'May the old keys be revoked now?', waitingSince: T0 - 6 * MINUTE },
       { id: 'seat-map', key: 'ORB-436', projectId: PROJECT_ORBIT, title: 'Show a map of the waiting room', lane: 'needsYou', ask: 'question', state: 'autopilot', detail: 'Which drawing should be used?', waitingSince: T0 - 9 * MINUTE },
       { id: 'csv-export', key: 'LED-91', projectId: PROJECT_LEDGER, title: 'Export the ledger as CSV', lane: 'needsYou', ask: 'validate', state: 'validate' },
-      { id: 'virtual-roster', key: 'ORB-415', projectId: PROJECT_ORBIT, title: 'Move the roster to virtual rows', lane: 'running', state: 'autopilot' },
+      { id: 'virtual-roster', key: 'ORB-415', projectId: PROJECT_ORBIT, title: 'Move the roster to virtual rows', epic: 'agenda-v2', lane: 'running', state: 'autopilot' },
       { id: 'manual-entry-audit', key: 'LED-90', projectId: PROJECT_LEDGER, title: 'Audit log for manual entries', lane: 'readyToMerge', state: 'pr', pr: 214 },
-      { id: 'dark-invoices', key: 'ORB-430', projectId: PROJECT_ORBIT, title: 'Dark mode for the invoices', lane: 'backlog', state: 'backlog' },
+      // Cohorte's order: those that wait for none first, then by their epic's key.
+      { id: 'reminder-choice', key: 'ORB-461', projectId: PROJECT_ORBIT, title: 'Choose how each patient is reminded', epic: 'patient-reminders', lane: 'backlog', state: 'backlog' },
       { id: 'bulk-edit', key: 'ORB-431', projectId: PROJECT_ORBIT, title: 'Edit several appointments at once', lane: 'backlog', state: 'building' },
+      { id: 'print-the-agenda-of-the-day', projectId: PROJECT_ORBIT, title: 'Print the agenda of the day', lane: 'backlog', state: 'backlog' },
+      { id: 'dark-invoices', key: 'ORB-430', projectId: PROJECT_ORBIT, title: 'Dark mode for the invoices', epic: 'agenda-v2', waitsFor: ['virtual-roster'], lane: 'backlog', state: 'backlog' },
+      { id: 'reminder-email', key: 'ORB-462', projectId: PROJECT_ORBIT, title: 'Send the reminder by e-mail', epic: 'patient-reminders', waitsFor: ['reminder-choice'], lane: 'backlog', state: 'backlog' },
       { id: 'multi-currency', key: 'LED-95', projectId: PROJECT_LEDGER, title: 'Accounts in several currencies', lane: 'backlog', state: 'discussion' },
       { id: 'drop-importer', key: 'LED-70', projectId: PROJECT_LEDGER, title: 'Drop the legacy importer', lane: 'done', state: 'done' },
       { id: 'inline-pdf', key: 'ORB-401', projectId: PROJECT_ORBIT, title: 'Render invoices inline as PDF', lane: 'done', state: 'rejected' },
@@ -400,6 +404,16 @@ function tickets(): Record<string, Ticket> {
     }),
     'bulk-edit': base('A moved clinic day is edited one appointment at a time.', ['Selected appointments move together'], {
       flow: STEPS.map((id): CohorteFlowLine => ({ id, state: id === 'ticket' ? 'done' : 'unknown' })),
+    }),
+    'reminder-choice': base('Some patients never read their e-mail.', ['Each patient has a preferred channel'], {
+      flow: STEPS.map((id): CohorteFlowLine => ({ id, state: id === 'ticket' ? 'done' : 'todo' })),
+    }),
+    'reminder-email': base('Patients forget the appointment.', ['An e-mail goes out the day before'], {
+      dependsOn: ['reminder-choice'],
+      flow: STEPS.map((id): CohorteFlowLine => ({ id, state: id === 'ticket' ? 'done' : 'todo' })),
+    }),
+    'print-the-agenda-of-the-day': base('The front desk wants the day on paper.', ['The day prints on one page'], {
+      flow: STEPS.map((id): CohorteFlowLine => ({ id, state: id === 'ticket' ? 'done' : 'todo' })),
     }),
     'multi-currency': base('Some customers pay in another currency.', ['An account holds one currency'], {
       flow: STEPS.map((id): CohorteFlowLine => ({ id, state: id === 'ticket' ? 'done' : 'todo' })),

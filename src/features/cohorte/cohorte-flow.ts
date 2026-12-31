@@ -208,7 +208,7 @@ export interface CohorteFact {
 }
 
 /** The *Record* lines of the Ticket tab (FR-16); an unpublished one is left out. */
-export function ticketFacts(detail: CohorteTicketDetail, now: number): CohorteFact[] {
+export function ticketFacts(detail: CohorteTicketDetail, now: number, name: (id: string) => string = (id) => id): CohorteFact[] {
   const { pr } = detail;
   const facts: (CohorteFact | false)[] = [
     !!detail.key && { label: 'Tracker', value: detail.key },
@@ -218,7 +218,7 @@ export function ticketFacts(detail: CohorteTicketDetail, now: number): CohorteFa
     detail.createdAt !== undefined && { label: 'Written', value: dayText(detail.createdAt, now) },
     detail.updatedAt !== undefined && { label: 'Updated', value: dayText(detail.updatedAt, now) },
     !!pr && { label: 'Pull request', value: joined(`#${pr.number}`, pr.state, pr.checks && `checks ${pr.checks}`) },
-    detail.dependsOn.length > 0 && { label: 'Depends on', value: detail.dependsOn.join(', ') },
+    detail.dependsOn.length > 0 && { label: 'Depends on', value: detail.dependsOn.map(name).join(', ') },
     !!detail.worktree && { label: 'Worktree', value: detail.worktree, mono: true },
     detail.rounds !== undefined && { label: 'Rounds', value: String(detail.rounds) },
     detail.costUsd !== undefined && { label: 'Cost', value: costText(detail.costUsd) },

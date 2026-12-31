@@ -151,6 +151,8 @@
 - 2026-12-30 · ui · A running Cohorte ticket that asks nothing opens on *Activity* — because what runs is what one comes to see · extends 2026-12-29 ui · follow-a-ticket-live-in-an-activity-tab
 - 2026-12-30 · security · The core types one `yes` to a Cohorte decision per user click, only to a prompt it recognises from a capture; the webview never writes in a terminal, and an inherited `COHORTE_RUN_ID` is kept — because a decision must cost a click, yet stay a person's · supersedes 2026-12-26 security, amends 2026-12-26 api · decide-with-a-button-not-a-terminal
 - 2026-12-30 · security · No `francois` verb, MCP tool or session tool may start or confirm a Cohorte decision — because Francois now types the yes, so its own doors must keep agents out · decide-with-a-button-not-a-terminal
+- 2026-12-31 · ui · A shortcut on a Cohorte action that starts paid agents only opens its confirmation, and none confirms it — because a habit key must not cost a run · extends 2026-12-30 ui · see-the-backlog-under-its-epics-and-an-epic-in-t
+- 2026-12-31 · api · The Cohorte Backlog's order, and what counts as done in an epic, are those of Cohorte's own screen, worked out in the core — because the two screens must agree · see-the-backlog-under-its-epics-and-an-epic-in-t
 
 ## Superseded
 

@@ -304,6 +304,7 @@ fn a_project_that_cannot_be_chosen_says_why() {
         talks,
         tracker: None,
         sync: None,
+        grouped: None,
     };
     use CohorteProjectRead::{Loading, Ready, Unavailable};
     let other = OtherAccount {

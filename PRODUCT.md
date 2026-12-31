@@ -78,7 +78,10 @@ There are no accounts, roles or permissions inside Francois: it is a single-pers
 - See in the app bar how many Cohorte tickets wait for you.
 - See the Cohorte tickets that wait for you in the Needs you group of the sessions list, next to the sessions that do, and open one from there.
 - See, on each Cohorte ticket that waits at a checkpoint, which checkpoint it is and what it waits for: the plan to approve, the reason the work stopped, or the go-ahead to ship.
-- Recognise a Cohorte ticket by its short tracker key when it has one, by its name otherwise.
+- A ticket or an epic with a tracker key shows it in place of its long name everywhere in the Cohorte view.
+- See the backlog of Cohorte under its epics, each with how many of its tickets are done, and fold the ones you do not follow.
+- See at a glance which tickets of the backlog wait for another one, and which one.
+- The backlog follows the order of Cohorte's own screen: priority, then what nothing holds back.
 - Choose a Cohorte ticket to see its seven steps from Ticket to Merge on one line, with the current one and its state.
 - Read what a waiting ticket asks and the reason Cohorte gives, without opening a terminal.
 - Read the plan of a ticket that waits for your approval, and any ticket's need and acceptance criteria.
@@ -135,6 +138,8 @@ There are no accounts, roles or permissions inside Francois: it is a single-pers
 - Start the run of a whole Cohorte epic after a confirmation; its plans, ships and merges still wait for you.
 - Pause or stop the run of a Cohorte epic: no other ticket of it starts.
 - Take a paused or stopped epic run up again; a ticket that waits for a decision keeps waiting for you.
+- Read an epic's goal, its value and who asked for it on a tab of its page.
+- The buttons of an epic stay at the bottom of its page.
 
 
 ### Accounts and usage

@@ -14,8 +14,9 @@ import {
 } from '../../../contract/cohorte-tickets';
 import type { ProjectId } from '../../../contract/common';
 import { formatRelativeTime } from '../../../contract/fleet-board';
-import { epicsInScope, rowsInScope, type CohorteRowItem } from '../../lib/cohorte-rows';
+import { epicsInScope, inTracker, rowsInScope, type CohorteRowItem } from '../../lib/cohorte-rows';
 import { abbreviate } from '../../lib/path';
+import { backlogTree, type BacklogTree } from './cohorte-backlog';
 
 export const LANE_LABELS: Record<CohorteLane, string> = {
   needsYou: 'Needs you',
@@ -46,8 +47,11 @@ export interface CohorteProjectProblem {
 
 export interface CohorteList {
   status: CohorteStatus;
-  /** Epics first in their lane; an epic is never in *Needs you*. */
-  groups: { lane: CohorteLane; epics: CohorteEpicRow[]; rows: CohorteRowItem[] }[];
+  /**
+   * Epics first in their lane; an epic is never in *Needs you*. `epics` and `rows` are whole, folded
+   * or not. `tree`: *Backlog* drawn under its epics, when a project in view is grouped.
+   */
+  groups: { lane: CohorteLane; epics: CohorteEpicRow[]; rows: CohorteRowItem[]; tree?: BacklogTree }[];
   problems: CohorteProjectProblem[];
   waiting: number;
   running: number;
@@ -65,11 +69,17 @@ export function cohorteList(snapshot: CohorteSnapshot | null, activeProjectId: P
   });
   const rows = rowsInScope(snapshot, activeProjectId);
   const epics = epicsInScope(snapshot, activeProjectId);
-  const groups = COHORTE_LANES.map((lane) => ({
+  const grouped = new Set(projects.filter((p) => p.grouped).map((p) => p.projectId));
+  const groups: CohorteList['groups'] = COHORTE_LANES.map((lane) => ({
     lane,
     epics: epics.filter((e) => e.lane === lane),
     rows: rows.filter((r) => r.lane === lane),
-  })).filter((g) => g.rows.length + g.epics.length > 0);
+  }))
+    .filter((g) => g.rows.length + g.epics.length > 0)
+    .map((g) => {
+      const tree = g.lane === 'backlog' ? backlogTree(g.epics, g.rows, grouped, snapshot.tickets) : null;
+      return tree ? { ...g, tree } : g;
+    });
 
   // FR-8: a known problem comes before the loader.
   let status: CohorteStatus = 'empty';
@@ -80,6 +90,11 @@ export function cohorteList(snapshot: CohorteSnapshot | null, activeProjectId: P
 
   const count = (lane: CohorteLane) => rows.filter((r) => r.lane === lane).length;
   return { status, groups, problems, waiting: count('needsYou'), running: count('running') };
+}
+
+/** A lane's figure: its rows, folded or not. A grouped epic is a heading: it is not counted (FR-8). */
+export function laneCount({ epics, rows, tree }: CohorteList['groups'][number]): number {
+  return rows.length + (tree ? tree.plainEpics : epics).length;
 }
 
 export function waitingLabel(waiting: number): string {
@@ -113,10 +128,6 @@ const fixedCheckpoint = (row: CohorteTicketRow): string | undefined =>
   row.checkpoint === undefined ? undefined : FIXED_CHECKPOINTS[row.checkpoint];
 
 export const IN_TRACKER = 'in progress in the tracker';
-
-/** In progress in the tracker and never taken by Cohorte: the core sends this pair in no other case. */
-export const inTracker = ({ lane, state }: Pick<CohorteTicketRow, 'lane' | 'state'>): boolean =>
-  lane === 'backlog' && (state === 'building' || state === 'framing');
 
 /** The coloured words of a row's second line: what is asked, the PR, else Cohorte's own word
     unless it only repeats the group's name (FR-6). `null` draws nothing. */

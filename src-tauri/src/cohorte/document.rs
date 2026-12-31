@@ -54,6 +54,13 @@ pub(super) struct Ticket {
     /// The tracker's key. Untyped so that a wrong type never drops the ticket.
     #[serde(default)]
     pub(super) key: Value,
+    /// The three below are Cohorte 1.18's, as untyped as `key`.
+    #[serde(default)]
+    pub(super) parent: Value,
+    #[serde(default)]
+    pub(super) priority: Value,
+    #[serde(rename = "dependsOn", default)]
+    pub(super) depends_on: Value,
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -97,6 +104,8 @@ pub(super) struct Document {
     /// Read by `talk`. `None`: not published (before 1.12), which an empty list is not.
     pub(super) talks: Option<Vec<Value>>,
     pub(super) runs: Vec<Run>,
+    /// FR-1 of the grouped backlog: a ticket has the property `parent`, even null (1.18).
+    pub(super) grouped: bool,
 }
 
 #[derive(Debug)]
@@ -132,6 +141,11 @@ pub(super) fn parse_hello(line: &str) -> Hello {
         waiting: entries(&value, "waiting"),
         talks: value.get("talks").and_then(Value::as_array).cloned(),
         runs: entries(&value, "runs"),
+        // On the raw JSON: a missing property and a null one do not read the same.
+        grouped: value
+            .get("tickets")
+            .and_then(Value::as_array)
+            .is_some_and(|tickets| tickets.iter().any(|t| t.get("parent").is_some())),
     })
 }
 

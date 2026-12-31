@@ -437,6 +437,7 @@ fn a_wrong_folder_starts_nothing_keeps_the_others_and_recovers() {
             talks: None,
             tracker: None,
             sync: None,
+            grouped: None,
         }
     );
     assert!(hub.project_of("b").is_none());
@@ -476,6 +477,7 @@ fn the_event_serializes_to_the_contract_shape() {
                     talks: None,
                     tracker: None,
                     sync: None,
+                    grouped: None,
                 },
                 CohorteProjectState {
                     project_id: "p2".into(),
@@ -486,6 +488,7 @@ fn the_event_serializes_to_the_contract_shape() {
                     talks: Some(false),
                     tracker: None,
                     sync: None,
+                    grouped: None,
                 },
             ],
             tickets: Vec::new(),

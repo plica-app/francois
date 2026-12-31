@@ -1,10 +1,11 @@
-/* The epic page — Figma 93 (515:47336), light 516:54690: the run's figures in a card, then the
-   tickets in order. The page's columns and breakpoints are the ticket's (cohorte-detail.css). */
+/* The epic page — Figma 112 (554:49892) and 113 (554:50402), light 554:50840 and 554:51089: the
+   run's figures in a card, then the tickets in order. The frame, its columns, its bar and its
+   breakpoints are the ticket's (cohorte-ticket.css). */
 .cohorte-epic__figures {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-14) var(--space-28);
-  margin: 0 0 var(--space-20);
+  margin: 0;
   padding: var(--space-14) var(--space-16);
   border: 1px solid var(--line-subtle);
   border-radius: var(--radius-6);
@@ -46,23 +47,15 @@
   font: var(--type-small);
   color: var(--text-muted);
 }
-.cohorte-epic__actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-8);
-  margin-left: auto;
-}
-.cohorte-epic__actions:focus-visible {
+.cohorte-epic__bar:focus-visible {
   outline: 2px solid var(--border-focus);
-  outline-offset: 1px;
+  outline-offset: -2px;
 }
-.cohorte-epic__confirm {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  align-items: center;
-  gap: var(--space-8);
+/* The line on the left, the buttons on the right; both wrap rather than leave the screen. */
+.cohorte-epic__question,
+.cohorte-epic__bar .cohorte-epic__line {
+  flex: 1 1 200px;
+  min-width: 0;
 }
 .cohorte-epic__question {
   font: var(--type-small);
@@ -147,10 +140,20 @@
 .cohorte-epic__title--muted {
   color: var(--text-muted);
 }
+.cohorte-epic__id,
+.cohorte-epic__after {
+  max-width: 100%;
+}
 .cohorte-epic__id {
   font: var(--type-mono-small);
   color: var(--text-muted);
-  overflow-wrap: anywhere;
+}
+/* `.tag` is inline-flex, where an ellipsis does not apply: two classes beat it in any load order. */
+.cohorte-epic__name .cohorte-epic__after {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .cohorte-epic__outside {
   font: var(--type-small);
