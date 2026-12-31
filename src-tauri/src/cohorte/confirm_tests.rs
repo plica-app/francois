@@ -76,6 +76,8 @@ fn rules() -> Rules {
 }
 
 /// Asks `question`, records every byte typed into it, then ends with `exit`.
+/// On Windows the last `cat` can end on "Resource temporarily unavailable": silenced, or it would
+/// read as the program's own words.
 fn asking(question: &str, exit: &str) -> String {
     format!(
         "record $$\nprintf '3 files\\n{question} [yes/no] '\n\
@@ -610,8 +612,9 @@ fn a_slow_run_is_not_hung_up() {
     let body = "printf 'Validate it? [yes/no] '\nIFS= read -r line\necho working\n\
                 while [ ! -f go ]; do sleep 0.05; done\necho done > done";
     let mut rig = rig(read_for(D::Validate), body);
-    rig.rules.silence = Duration::from_millis(200);
-    rig.rules.answer = Duration::from_secs(3);
+    // Shorter than the wait, but long enough for a shell to start on a busy Windows machine.
+    rig.rules.silence = Duration::from_secs(2);
+    rig.rules.answer = Duration::from_secs(4);
     assert_eq!(rig.start(D::Validate, None), not_done(UNCONFIRMED));
     assert!(!rig.free(), "the turn is held while it runs");
     rig.run.touch("go");
