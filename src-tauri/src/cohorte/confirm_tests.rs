@@ -76,11 +76,13 @@ fn rules() -> Rules {
 }
 
 /// Asks `question`, records every byte typed into it, then ends with `exit`.
+/// On Windows the last `cat` can end on "Resource temporarily unavailable": silenced, or it would
+/// read as the program's own words.
 fn asking(question: &str, exit: &str) -> String {
     format!(
         "record $$\nprintf '3 files\\n{question} [yes/no] '\n\
          IFS= read -r line\nprintf '%s\\n' \"$line\" >> typed\n\
-         stty -icanon min 0 time 3\ncat >> typed\n{exit}"
+         stty -icanon min 0 time 3\ncat >> typed 2>/dev/null\n{exit}"
     )
 }
 
