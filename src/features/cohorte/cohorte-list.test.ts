@@ -7,14 +7,13 @@ import {
   badgeTitle,
   cohorteList,
   headerScope,
-  inTracker,
   rowDetail,
   rowFigure,
   toggleLane,
   waitingLabel,
   DEFAULT_FOLDED,
 } from './cohorte-list';
-import { isTalk, rowStateKind, rowTone } from '../../lib/cohorte-rows';
+import { inTracker, isTalk, rowStateKind, rowTone } from '../../lib/cohorte-rows';
 
 const row = (id: string, over: Partial<CohorteTicketRow> = {}): CohorteTicketRow => ({
   id,

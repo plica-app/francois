@@ -4,6 +4,8 @@
 import type { CohorteTicketDetail } from '../../../contract/cohorte-tickets';
 import { askTab } from '../../lib/cohorte-tabs';
 import { useCohorteChangesStore } from '../../lib/cohorteChangesStore';
+import { useCohorteStore } from '../../lib/cohorteStore';
+import { cohorteNamer } from '../../lib/cohorte-rows';
 import Markdown from '../conversation/MarkdownView';
 import CohorteAnswerField from './CohorteAnswer';
 import CohorteAskBlock from './CohorteAskBlock';
@@ -18,7 +20,8 @@ export default function CohorteTicketTab({ detail, now }: { detail: CohorteTicke
   const owner = askTab(ask, more);
   // FR-15: words refused on a ticket that moved on have no ask left to sit in.
   const orphan = owner === null || (owner !== 'ticket' && ask?.answers.length === 0);
-  const facts = ticketFacts(detail, now);
+  const tickets = useCohorteStore((s) => s.snapshot?.tickets);
+  const facts = ticketFacts(detail, now, cohorteNamer(tickets?.filter((t) => t.projectId === detail.projectId) ?? []));
 
   return (
     <div className="cohorte-cols">

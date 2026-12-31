@@ -41,6 +41,7 @@ const epic = (over: Partial<CohorteEpicDetail> = {}): CohorteEpicDetail => ({
   notValidated: 0,
   parallel: 2,
   actions: [],
+  progress: { done: 3, total: 6 },
   ...over,
 });
 
@@ -233,6 +234,22 @@ describe('a ticket of the epic', () => {
     expect(v.map((t) => t.position)).toEqual([1, null, 2]);
     expect(v.map((t) => t.outside)).toEqual([false, true, false]);
     expect(v[2]).toMatchObject({ after: ['after a'], error: 'gate red' });
+  });
+
+  it('names every ticket by its key, else its id, in after and waits for too', () => {
+    const tickets = [member('a', { key: 'AGD-1' }), member('b'), member('c', { dependsOn: ['a', 'b'] })];
+    const v = views(tickets, [listed('a', { lane: 'running' }), listed('b'), listed('c')]);
+    expect(v.map((t) => t.name)).toEqual(['AGD-1', 'b', 'c']);
+    expect(v[2]).toMatchObject({ after: ['after AGD-1', 'after b'], right: 'waits for AGD-1' });
+    // A key only the list knows.
+    expect(views([member('a')], [listed('a', { key: 'AGD-9' })])[0].name).toBe('AGD-9');
+  });
+
+  it('follows the row’s waitsFor in a grouped project', () => {
+    const d = epic({ tickets: [member('a', { key: 'AGD-1' }), member('c', { dependsOn: ['a'] })] });
+    const at = (waitsFor?: string[]) => epicTicketViews(d, [listed('a', { lane: 'running' }), listed('c', { waitsFor })], true)[1].right;
+    expect(at(['a', 'zz'])).toBe('waits for AGD-1, zz');
+    expect(at()).toBe('to do');
   });
 
   it('takes the row of its own project only', () => {

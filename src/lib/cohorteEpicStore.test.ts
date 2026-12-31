@@ -37,6 +37,7 @@ const detail = (id: string, over: Partial<CohorteEpicDetail> = {}): CohorteEpicD
   notValidated: 0,
   parallel: 2,
   actions: ['start'],
+  progress: { done: 0, total: 2 },
   ...over,
 });
 const ok = (d: unknown) => ({ ok: true, data: d });
@@ -154,6 +155,37 @@ describe('the epic and the ticket', () => {
     choose(s);
     expect(s.tickets.useCohorteStore.getState().composing).toBe(false);
     expect(s.state().atList).toBe(false);
+  });
+});
+
+describe('the folds and the tab', () => {
+  it('keeps a fold through refreshes and a change of epic, and toggles it back', async () => {
+    const s = await onEpic();
+    s.toggleFold('p1/e1');
+    s.revise(2);
+    s.chooseEpic(B);
+    expect(s.state().folded).toEqual({ 'p1/e1': true });
+    s.toggleFold('p1/e1');
+    expect(s.state().folded).toEqual({});
+  });
+
+  it('folds without choosing, and chooses without folding', async () => {
+    const s = await fresh();
+    s.toggleFold('p1/e1');
+    expect(s.state().chosen).toBeNull();
+    s.chooseEpic(A);
+    expect(s.state().folded).toEqual({ 'p1/e1': true });
+  });
+
+  it('keeps a picked tab through a refresh and the same epic, and opens another on Tickets', async () => {
+    const s = await onEpic();
+    expect(s.state().tab).toBe('tickets');
+    s.pickEpicTab('goal');
+    s.revise(2);
+    s.chooseEpic(A);
+    expect(s.state().tab).toBe('goal');
+    s.chooseEpic(B);
+    expect(s.state().tab).toBe('tickets');
   });
 });
 

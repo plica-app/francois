@@ -253,7 +253,7 @@ fn title_of(value: &Value) -> Option<String> {
 }
 
 /// The same, line breaks kept.
-fn prose(value: &Value, max: usize) -> Option<String> {
+pub(super) fn prose(value: &Value, max: usize) -> Option<String> {
     let text = sanitize_lines(value.as_str()?, max);
     (!text.is_empty()).then_some(text)
 }
@@ -278,7 +278,7 @@ pub(super) fn at(value: &Value) -> Option<u64> {
 }
 
 /// Cohorte dates a ticket by the day: noon UTC shows that day in nearly every zone.
-fn day_or_instant(value: &Value) -> Option<u64> {
+pub(super) fn day_or_instant(value: &Value) -> Option<u64> {
     at(value).or_else(|| at(&Value::from(format!("{}T12:00:00Z", value.as_str()?))))
 }
 

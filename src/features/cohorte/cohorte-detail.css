@@ -55,10 +55,12 @@
   gap: var(--space-8);
   min-width: 0;
 }
+/* A key stays whole; a long id is cut (with `.truncate`), its tooltip has it. */
 .cohorte-detail__id {
+  min-width: 0;
+  max-width: 100%;
   font: var(--type-mono);
   color: var(--text-muted);
-  overflow-wrap: anywhere;
 }
 .cohorte-detail__branch {
   margin-left: auto;

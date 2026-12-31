@@ -10,10 +10,10 @@ import type {
   CohorteTicketRow,
 } from '../../../contract/cohorte-tickets';
 import type { CohorteEpicConfirmation } from '../../lib/cohorteEpicStore';
-import { rowStateKind, rowTone, type CohorteTone } from '../../lib/cohorte-rows';
+import { cohorteName, cohorteNamer, inTracker, rowStateKind, rowTone, type CohorteTone } from '../../lib/cohorte-rows';
 import type { StateKind } from '../../ui/state-kind';
-import { costText, durationText, whenText, type CohorteFact } from './cohorte-flow';
-import { askLabel, IN_TRACKER, inTracker } from './cohorte-list';
+import { costText, dayText, durationText, whenText, type CohorteFact } from './cohorte-flow';
+import { askLabel, IN_TRACKER } from './cohorte-list';
 
 export const EPIC_WORDS = {
   running: 'Pause lets the stages in flight finish and starts nothing else. Stop ends them now.',
@@ -26,6 +26,7 @@ export const EPIC_WORDS = {
   order: 'a ticket starts when what it depends on is merged',
   outside: 'not in this run',
   noTicket: 'This epic has no ticket yet',
+  nothingWritten: 'Nothing is written for this epic yet',
 } as const;
 
 const HOLDS: Record<Exclude<CohorteEpicHold, 'resumeNeeds112'>, string> = {
@@ -38,7 +39,7 @@ export const EPIC_ACTION_LABELS: Record<CohorteEpicAction, string> = {
   start: 'Start the run',
   pause: 'Pause',
   resume: 'Keep going',
-  stop: 'Stop',
+  stop: 'Stop…',
 };
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -51,6 +52,14 @@ export function epicRowWords({ run }: CohorteEpicRow): string {
   if (!run) return 'epic';
   const waits = run.waiting > 0 && `${run.waiting} ${run.waiting === 1 ? 'waits' : 'wait'} for you`;
   return ['epic', `${run.merged} of ${run.total} merged`, waits].filter(Boolean).join(' · ');
+}
+
+/** A grouped epic's line says in its tooltip what the two-line row said on the line. */
+export function epicLineTooltip({ title, run }: CohorteEpicRow): string {
+  if (!run) return title;
+  const waits = run.waiting > 0 && `${run.waiting} ${run.waiting === 1 ? 'waits' : 'wait'} for you`;
+  const said = [run.running && 'Running', waits].filter(Boolean).join(' · ');
+  return said ? `${title}\n${said}` : title;
 }
 
 const ROW_KINDS: Record<CohorteEpicRow['lane'], StateKind> = {
@@ -107,10 +116,24 @@ export function epicFacts({ run }: CohorteEpicDetail, now: number): CohorteFact[
   return facts.filter((f): f is CohorteFact => f !== false);
 }
 
+/** The *Record* of the Goal tab (FR-16); what Cohorte does not give is left out. */
+export function epicRecord({ key, requester, priority, progress, createdAt }: CohorteEpicDetail, now: number): CohorteFact[] {
+  const facts: (CohorteFact | false)[] = [
+    !!key && { label: 'Tracker', value: key },
+    !!requester && { label: 'Asked by', value: requester },
+    !!priority && { label: 'Priority', value: priority },
+    { label: 'Tickets', value: `${progress.done} of ${progress.total} merged` },
+    createdAt !== undefined && { label: 'Written', value: dayText(createdAt, now) },
+  ];
+  return facts.filter((f): f is CohorteFact => f !== false);
+}
+
 // ---------- the tickets, in order ----------
 
 export interface EpicTicketView {
   id: string;
+  /** Its key, else its id. */
+  name: string;
   /** `null`: not part of the run. */
   position: number | null;
   outside: boolean;
@@ -148,8 +171,10 @@ function rightText(ticket: CohorteEpicTicket, row: CohorteTicketRow, blocker: st
 }
 
 /** Each ticket as the snapshot lists it (FR-9), so it agrees with the list beside the page. */
-export function epicTicketViews(detail: CohorteEpicDetail, tickets: CohorteTicketRow[]): EpicTicketView[] {
-  const rows = new Map(tickets.filter((t) => t.projectId === detail.projectId).map((t) => [t.id, t]));
+export function epicTicketViews(detail: CohorteEpicDetail, tickets: CohorteTicketRow[], grouped = false): EpicTicketView[] {
+  const mine = tickets.filter((t) => t.projectId === detail.projectId);
+  const rows = new Map(mine.map((t) => [t.id, t]));
+  const name = cohorteNamer(detail.tickets, mine);
   const words = new Map(detail.tickets.map((t) => [t.id, t.state]));
   const over = (id: string) => {
     const row = rows.get(id);
@@ -157,22 +182,27 @@ export function epicTicketViews(detail: CohorteEpicDetail, tickets: CohorteTicke
     const state = words.get(id);
     return state !== undefined && (state === 'done' || DROPPED.has(state));
   };
+  // A grouped project's rows say what they wait for, so the page and the list agree.
+  const blockers = (ticket: CohorteEpicTicket, row: CohorteTicketRow): string[] =>
+    grouped ? (row.waitsFor ?? []) : ticket.dependsOn.filter((id) => !over(id)).slice(0, 1);
   let position = 0;
   return detail.tickets.map((ticket): EpicTicketView => {
     const row = rows.get(ticket.id);
     const tone = row ? rowTone(row) : 'neutral';
+    const waits = row ? blockers(ticket, row) : [];
     return {
       id: ticket.id,
+      name: cohorteName({ id: ticket.id, key: ticket.key || row?.key }),
       position: ticket.inRun ? ++position : null,
       outside: !ticket.inRun,
       title: row?.title ?? ticket.title,
       // An unlisted ticket only has Cohorte's word: a done one keeps its check.
       kind: row ? rowStateKind(row) : ticket.state === 'done' ? 'done' : 'idle',
-      right: row ? rightText(ticket, row, ticket.dependsOn.find((id) => !over(id))) : ticket.state,
+      right: row ? rightText(ticket, row, waits.length ? waits.map(name).join(', ') : undefined) : ticket.state,
       tone,
       tint: row?.lane === 'needsYou' ? (tone === 'danger' ? 'danger' : 'attention') : null,
       muted: row?.lane === 'backlog',
-      after: ticket.dependsOn.map((id) => `after ${id}`),
+      after: ticket.dependsOn.map((id) => `after ${name(id)}`),
       ...(ticket.error ? { error: ticket.error } : {}),
       listed: row !== undefined,
     };

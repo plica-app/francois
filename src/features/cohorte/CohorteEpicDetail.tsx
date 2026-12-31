@@ -1,97 +1,34 @@
-// The chosen epic (Figma 93): its head, the run's figures, its tickets in order and, beside them,
-// its goal and what the run has used. While this is mounted the epic is read again each time its
-// project changes (FR-8). The page answers nothing: a ticket is chosen to decide on it (FR-10).
+// The chosen epic (frames 112, 113), on the frame of the ticket page: head and tabs at the top, the
+// chosen tab scrolling, the bar at the foot. While this is mounted the epic is read again each time
+// its project changes.
 
 import { useEffect, useRef } from 'react';
 import type { CohorteEpicDetail as Epic } from '../../../contract/cohorte-tickets';
-import { backFromEpic, epicKey, retryEpic, useCohorteEpicStore, watchEpic } from '../../lib/cohorteEpicStore';
-import { chooseTicket, useCohorteStore } from '../../lib/cohorteStore';
+import { backFromEpic, pickEpicTab, retryEpic, useCohorteEpicStore, watchEpic, type CohorteEpicTab } from '../../lib/cohorteEpicStore';
+import { useCohorteStore } from '../../lib/cohorteStore';
+import { cohorteName } from '../../lib/cohorte-rows';
 import { useElapsedClock } from '../../lib/hooks/useElapsedClock';
 import { Button } from '../../ui/Button';
 import { LoaderPane } from '../../ui/Loaders';
-import { StateIcon } from '../../ui/StateIcon';
+import { TabStrip } from '../../ui/TabStrip';
 import { Tag } from '../../ui/Tag';
 import CohorteEpicActions from './CohorteEpicActions';
-import {
-  EPIC_WORDS,
-  epicActionsBlock,
-  epicFacts,
-  epicFailureText,
-  epicFigures,
-  epicHeadFigure,
-  epicTicketViews,
-  ticketCount,
-} from './cohorte-epic';
+import CohorteEpicGoal from './CohorteEpicGoal';
+import CohorteEpicTickets from './CohorteEpicTickets';
+import { epicHeadFigure, ticketCount } from './cohorte-epic';
 import './cohorte-detail.css';
+import './cohorte-ticket.css';
 import './cohorte-epic.css';
 
-function Order({ detail }: { detail: Epic }) {
+function Page({ detail, failed, page }: { detail: Epic; failed: boolean; page: React.RefObject<HTMLElement> }) {
+  const tab = useCohorteEpicStore((s) => s.tab);
   const snapshot = useCohorteStore((s) => s.snapshot);
-  const confirming = useCohorteEpicStore((s) => s.confirming);
-  const acting = useCohorteEpicStore((s) => !!s.acting[epicKey(detail)]);
-  const failure = useCohorteEpicStore((s) => s.failures[epicKey(detail)]);
-  const block = epicActionsBlock(detail, confirming);
-  const tickets = epicTicketViews(detail, snapshot?.tickets ?? []);
-  return (
-    <div className="cohorte-epic__order">
-      <div className="cohorte-epic__order-head">
-        <h3 className="cohorte-facts__label">Order</h3>
-        <span className="cohorte-epic__hint">{EPIC_WORDS.order}</span>
-        <CohorteEpicActions detail={detail} block={block} />
-      </div>
-      {/* While an action runs, a failure is the previous screen's. */}
-      {failure && !acting && (
-        <p className="cohorte-epic__failure" role="alert">
-          {epicFailureText(failure)}
-        </p>
-      )}
-      {tickets.length === 0 ? (
-        <p className="cohorte-epic__line">{EPIC_WORDS.noTicket}</p>
-      ) : (
-        <ol className="cohorte-epic__tickets">
-          {tickets.map((t) => (
-            <li key={t.id}>
-              <button
-                type="button"
-                className={t.tint ? `cohorte-epic__ticket cohorte-epic__ticket--${t.tint}` : 'cohorte-epic__ticket'}
-                title={t.error}
-                disabled={!t.listed}
-                // This button goes with the page: the ticket's panel takes the focus.
-                onClick={() => chooseTicket({ projectId: detail.projectId, id: t.id }, { focusPanel: true })}
-              >
-                <span className="cohorte-epic__position">{t.position}</span>
-                <StateIcon kind={t.kind} size={16} className="cohorte-epic__state" />
-                <span className="cohorte-epic__name">
-                  <span
-                    className={t.muted ? 'cohorte-epic__title cohorte-epic__title--muted truncate' : 'cohorte-epic__title truncate'}
-                    title={t.error ?? t.title}
-                  >
-                    {t.title}
-                  </span>
-                  <span className="cohorte-epic__id">{t.id}</span>
-                  {t.after.map((after) => (
-                    <Tag key={after}>{after}</Tag>
-                  ))}
-                  {t.outside && <span className="cohorte-epic__outside">{EPIC_WORDS.outside}</span>}
-                </span>
-                <span className={`cohorte-epic__right cohorte-epic__right--${t.tone}`}>{t.right}</span>
-              </button>
-            </li>
-          ))}
-        </ol>
-      )}
-      {block.kind === 'buttons' && block.lines.length > 0 && <p className="cohorte-epic__line">{block.lines.join(' ')}</p>}
-    </div>
-  );
-}
-
-function Page({ detail, failed }: { detail: Epic; failed: boolean }) {
+  const grouped = snapshot?.projects.some((p) => p.projectId === detail.projectId && p.grouped) ?? false;
   const now = useElapsedClock(true, 30_000);
-  const figures = epicFigures(detail);
-  const facts = epicFacts(detail, now);
+  const count = detail.tickets.length;
   return (
     <>
-      <div className="cohorte-detail__main" tabIndex={0} role="region" aria-label="Epic tickets">
+      <div className="cohorte-ticket__top">
         {failed && (
           <p className="cohorte-detail__stale" role="status">
             Could not refresh this epic
@@ -99,45 +36,35 @@ function Page({ detail, failed }: { detail: Epic; failed: boolean }) {
         )}
         <header className="cohorte-detail__head">
           <div className="cohorte-detail__ids">
-            <span className="cohorte-detail__id">{detail.id}</span>
+            <span className="cohorte-detail__id truncate" title={detail.id}>
+              {cohorteName(detail)}
+            </span>
             <Tag>epic</Tag>
-            <Tag>{ticketCount(detail.tickets.length)}</Tag>
+            <Tag>{ticketCount(count)}</Tag>
             <span className="cohorte-detail__branch">{epicHeadFigure(detail)}</span>
           </div>
           <h2 className="cohorte-detail__title">{detail.title}</h2>
         </header>
-        {figures.length > 0 && (
-          <dl className="cohorte-epic__figures">
-            {figures.map((f) => (
-              <div key={f.label} className="cohorte-epic__figure">
-                <dt>{f.label}</dt>
-                <dd className={f.tone ? `cohorte-epic__value--${f.tone}` : undefined}>{f.value}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
-        <Order detail={detail} />
+        <TabStrip<CohorteEpicTab>
+          idBase="cohorte-epic"
+          label="Epic views"
+          selected={tab}
+          onSelect={pickEpicTab}
+          tabs={[
+            { id: 'tickets', label: 'Tickets', count, countLabel: ticketCount(count) },
+            { id: 'goal', label: 'Goal' },
+          ]}
+        />
       </div>
-      {(!!detail.goal || facts.length > 0) && (
-        <aside className="cohorte-facts" aria-label="Epic facts">
-          {!!detail.goal && (
-            <>
-              <h3 className="cohorte-facts__label">Goal</h3>
-              <p className="cohorte-facts__text">{detail.goal}</p>
-            </>
-          )}
-          {facts.length > 0 && (
-            <dl className="cohorte-facts__list">
-              {facts.map((f) => (
-                <div key={f.label} className="cohorte-facts__row">
-                  <dt>{f.label}</dt>
-                  <dd>{f.value}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-        </aside>
-      )}
+      {/* Keyed: a selected tab opens at its top. */}
+      <div key={tab} className="cohorte-ticket__content" id="cohorte-epic-panel" role="tabpanel" aria-labelledby={`cohorte-epic-tab-${tab}`} tabIndex={0}>
+        {tab === 'goal' ? (
+          <CohorteEpicGoal detail={detail} now={now} />
+        ) : (
+          <CohorteEpicTickets detail={detail} tickets={snapshot?.tickets ?? []} grouped={grouped} now={now} />
+        )}
+      </div>
+      <CohorteEpicActions detail={detail} page={page} />
     </>
   );
 }
@@ -146,6 +73,7 @@ export default function CohorteEpicDetail() {
   const detail = useCohorteEpicStore((s) => s.detail);
   const failed = useCohorteEpicStore((s) => s.failed);
   const atList = useCohorteEpicStore((s) => s.atList);
+  const root = useRef<HTMLElement>(null);
   const back = useRef<HTMLDivElement>(null);
 
   useEffect(() => watchEpic(), []);
@@ -158,14 +86,14 @@ export default function CohorteEpicDetail() {
   }, [atList]);
 
   return (
-    <section className="cohorte-detail" aria-label="Epic">
+    <section ref={root} className="cohorte-ticket" aria-label="Epic">
       <div ref={back} className="cohorte-detail__back">
         <Button variant="ghost" size="sm" onClick={backFromEpic}>
           Back to tickets
         </Button>
       </div>
       {detail ? (
-        <Page detail={detail} failed={failed} />
+        <Page detail={detail} failed={failed} page={root} />
       ) : failed ? (
         <div className="cohorte-detail__failed" role="alert">
           <p>Could not read this epic</p>

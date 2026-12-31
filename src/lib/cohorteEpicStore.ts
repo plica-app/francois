@@ -16,6 +16,8 @@ export interface CohorteEpicFailure {
 
 export type CohorteEpicConfirmation = 'start' | 'stop';
 
+export type CohorteEpicTab = 'tickets' | 'goal';
+
 const NOT_CONFIRMED = 'Cohorte did not confirm. The epic shows what it reports.';
 
 interface CohorteEpicState {
@@ -32,6 +34,10 @@ interface CohorteEpicState {
   confirming: CohorteEpicConfirmation | null;
   /** *Back to tickets*: a narrow screen shows the list again, the choice is kept. */
   atList: boolean;
+  /** The tab of the chosen epic's page. Another epic opens on *Tickets*. */
+  tab: CohorteEpicTab;
+  /** The folded lines of the Backlog, by `cohorte-backlog`'s keys. Kept while the app runs, not on disk. */
+  folded: Record<string, true>;
 }
 
 export const useCohorteEpicStore = create<CohorteEpicState>(() => ({
@@ -42,6 +48,8 @@ export const useCohorteEpicStore = create<CohorteEpicState>(() => ({
   failures: {},
   confirming: null,
   atList: false,
+  tab: 'tickets',
+  folded: {},
 }));
 
 const without = <T>(record: Record<string, T>, key: string): Record<string, T> => {
@@ -153,6 +161,7 @@ function dropChoice(next: CohorteEpicRequest | null): void {
     failed: false,
     confirming: null,
     atList: false,
+    tab: 'tickets',
     failures: chosen ? without(failures, epicKey(chosen)) : failures,
   });
   giveUp();
@@ -169,6 +178,14 @@ export function chooseEpic({ projectId, id }: CohorteEpicRequest): void {
 }
 
 export const backFromEpic = (): void => useCohorteEpicStore.setState({ atList: true, confirming: null });
+
+export const pickEpicTab = (tab: CohorteEpicTab): void => useCohorteEpicStore.setState({ tab });
+
+/** Folding chooses nothing and closes nothing. */
+export function toggleFold(key: string): void {
+  const { folded } = useCohorteEpicStore.getState();
+  useCohorteEpicStore.setState({ folded: folded[key] ? without(folded, key) : { ...folded, [key]: true } });
+}
 
 useCohorteStore.subscribe((s, prev) => {
   const took = (s.chosen !== prev.chosen && s.chosen !== null) || (s.talk !== prev.talk && s.talk !== null);

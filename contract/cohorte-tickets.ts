@@ -69,6 +69,13 @@ export interface CohorteTicketRow {
   pr?: number;
   /** epoch ms, when Cohorte says it. */
   waitingSince?: number;
+  /**
+   * The epic it belongs to: the `id` of an entry of `epics` in the same project. Absent: none, or not
+   * `grouped` (specs/see-the-backlog-under-its-epics-and-an-epic-in-t.md §5).
+   */
+  epic?: string;
+  /** Ids of the tickets it depends on that are listed and not over, ≤ 50. Absent when there is none, or not `grouped`. */
+  waitsFor?: string[];
 }
 
 export type CohorteProjectRead = 'loading' | 'ready' | 'unavailable';
@@ -142,6 +149,8 @@ export interface CohorteProjectState {
   /** The project's tickets are in this tracker. Absent: they are not, it is not known yet, or a sync cannot be offered. */
   tracker?: CohorteTracker;
   sync?: CohorteSync;
+  /** Only with read 'ready'. True: this Cohorte (1.18) says which epic each ticket belongs to. */
+  grouped?: boolean;
 }
 
 // ---------- the tracker (specs/sync-the-tickets-with-jira-from-the-cohorte-view.md §5) ----------
@@ -178,7 +187,10 @@ export interface CohorteSnapshot {
   /** False until the core has worked out which projects use Cohorte; `projects` says nothing before. */
   planned: boolean;
   projects: CohorteProjectState[];
-  /** Sorted: lane order, then FR-8. */
+  /**
+   * Sorted: lane order, then FR-8. Inside *Backlog*, the order is FR-4's for `tickets` and FR-3's for
+   * `epics` (specs/see-the-backlog-under-its-epics-and-an-epic-in-t.md).
+   */
   tickets: CohorteTicketRow[];
   /** In Cohorte's order, newest first. Of the `filed` ones, the 20 newest per project, without questions or message. */
   talks: CohorteTalk[];
@@ -202,10 +214,21 @@ export interface CohorteEpicRow {
   projectId: ProjectId;
   title: string; // sanitized, ≤ 200
   key?: string; // ≤ 40
+  /**
+   * In a `grouped` project: 'done' once the epic is over, else 'backlog', its run going or not
+   * (`run.running` says it). Elsewhere: as before.
+   */
   lane: 'running' | 'backlog' | 'done' | 'unknown';
   state: string; // Cohorte's status word, ≤ 40
   /** The run of the epic that the feed names. */
   run?: { running: boolean } & CohorteEpicFigures;
+  /** Of all its tickets, the rejected ones left out. Present iff its project is `grouped`. */
+  progress?: CohorteEpicProgress;
+}
+
+export interface CohorteEpicProgress {
+  done: number;
+  total: number;
 }
 
 // ---------- conversations with the product owner (specs/write-a-new-ticket-with-the-product-owner-from-t.md §5) ----------
@@ -882,6 +905,7 @@ export interface CohorteEpicTicket {
   /** Part of the run. False: added to the epic since. True everywhere when there is no run. */
   inRun: boolean;
   error?: string; // the run's own words about this ticket, ≤ 300
+  key?: string; // ≤ 40
 }
 
 /** What the run has used so far, over its tickets. A figure Cohorte does not publish is absent, never 0. */
@@ -911,6 +935,11 @@ export interface CohorteEpicDetail {
   parallel: number;
   actions: CohorteEpicAction[]; // in the order of CohorteEpicAction; [] when nothing. Decided by the core.
   hold?: CohorteEpicHold;
+  value?: string; // why it is worth it, line breaks kept, ≤ 4000
+  requester?: string; // ≤ 200
+  priority?: string; // Cohorte's word, ≤ 40
+  createdAt?: number; // epoch ms, the day it was written
+  progress: CohorteEpicProgress; // from the same read as `tickets`
 }
 
 // francois:cohorte:epic — reads one epic now (two short processes, ≤ 10 s each).

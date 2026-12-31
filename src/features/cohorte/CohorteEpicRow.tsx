@@ -3,6 +3,7 @@
 
 import type { CohorteEpicRow as Epic } from '../../../contract/cohorte-tickets';
 import { chooseEpic } from '../../lib/cohorteEpicStore';
+import { cohorteName } from '../../lib/cohorte-rows';
 import { projectHue, projectMonogram } from '../../lib/project-tile';
 import { ProjectTile } from '../../ui/ProjectTile';
 import { StateIcon } from '../../ui/StateIcon';
@@ -26,7 +27,7 @@ export default function CohorteEpicRow({ row, projectName, chosen }: { row: Epic
           </span>
           <span className="cohorte-row__meta">
             <span className="cohorte-row__id truncate" title={row.id}>
-              {row.key || row.id}
+              {cohorteName(row)}
             </span>
             <span className="cohorte-row__sep" aria-hidden>
               ·

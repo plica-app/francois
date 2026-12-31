@@ -22,6 +22,7 @@
 //!  * stream   — one worker per group, its processes and retries (FR-3..FR-6).
 //!  * document — the `hello` line (FR-4).
 //!  * lane     — lanes, order, sanitizing (FR-7, FR-8, FR-11).
+//!  * backlog  — the Backlog under its epics: who waits, progress, its order.
 //!  * problem  — why a project's tickets are not shown.
 //!  * elsewhere — the other account that keeps a project's tickets.
 //!  * offer    — the folders of this computer to offer for a project.
@@ -37,6 +38,7 @@ mod activity;
 mod answer;
 mod answer_question;
 mod ask;
+mod backlog;
 mod changes;
 mod command;
 mod commands;
@@ -143,6 +145,12 @@ pub struct CohorteTicketRow {
     pub pr: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub waiting_since: Option<u64>,
+    /// The id of its epic; only in a grouped project.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub epic: Option<String>,
+    /// The listed tickets it depends on that are not done; only in a grouped project.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub waits_for: Vec<String>,
 }
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -172,6 +180,9 @@ pub struct CohorteProjectState {
     pub tracker: Option<CohorteTracker>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sync: Option<CohorteSync>,
+    /// Only on a `ready` project, and only `true`: its Cohorte says each ticket's epic.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grouped: Option<bool>,
 }
 
 /// A remote tracker Francois knows how to name.
@@ -611,6 +622,9 @@ impl Hub {
                         .map(|d| d.talks.is_some()),
                     tracker: sync.as_ref().map(|_| CohorteTracker::Jira),
                     sync,
+                    grouped: document
+                        .filter(|d| read == CohorteProjectRead::Ready && d.grouped)
+                        .map(|_| true),
                 }
             }));
         }
@@ -624,6 +638,7 @@ impl Hub {
             talks: None,
             tracker: None,
             sync: None,
+            grouped: None,
         }));
         projects.sort_by(|a, b| a.project_id.cmp(&b.project_id));
         // Stable: each document keeps Cohorte's order among the ones it dates alike.
@@ -637,22 +652,21 @@ impl Hub {
         }
     }
 
-    /// The epic in the last known state of a `ready` project, and whether the feed names a run
-    /// of it.
-    fn locate_epic(&self, project_id: &str, id: &str) -> Option<(Located, bool)> {
+    /// The epic in the last known state of a `ready` project, and what the feed says of it.
+    fn locate_epic(&self, project_id: &str, id: &str) -> Option<(Located, epic::Seen)> {
         let groups = self.lock();
         groups.by_key.iter().find_map(|(key, group)| {
             let Read::Ready(document) = &group.read else {
                 return None;
             };
-            let (member, has_run) = epic::named(document, &group.members, project_id, id)?;
+            let (member, seen) = epic::named(document, &group.members, project_id, id)?;
             let found = Located {
                 key: key.clone(),
                 root: member.written.clone(),
                 feature_id: None,
                 lost: false,
             };
-            Some((found, has_run))
+            Some((found, seen))
         })
     }
 
