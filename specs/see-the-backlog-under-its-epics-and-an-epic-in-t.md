@@ -6,7 +6,7 @@ branch: feat/see-the-backlog-under-its-epics-and-an-epic-in-t
 created: 2026-12-31
 migrations: false
 reviewed_base: 5027413583b95865074d640b650094c7fd4dcc07
-reviewed_digest: 27ed203e88344958
+reviewed_digest: 5309518b97301399
 design_files:
   - https://www.figma.com/design/YEY4c6AiWq1bKYuaju9qdV/?node-id=554-49892
   - https://www.figma.com/design/YEY4c6AiWq1bKYuaju9qdV/?node-id=554-50840
@@ -277,3 +277,7 @@ Frames 112 (`554:49892`, light `554:50840`) and 113 (`554:50402`, light `554:510
 ## Remediation
 
 - 2026-12-31 — 3 findings (1 critical, 2 low), all fixed
+
+### PR checks — round 1 (2026-12-31)
+
+- 2026-12-31 — 1 finding (`ci / rust (windows-latest)`, a test fixture), fixed from the CI log, not reproduced here (Windows only; `cohorte::confirm_tests` passes on macOS): `asking` in `src-tauri/src/cohorte/confirm_tests.rs` now discards `cat`'s stderr
