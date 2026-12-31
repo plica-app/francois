@@ -10,9 +10,10 @@ import { ANSWER_WORDS } from './cohorte-answer';
 import { ANSWER_ELSEWHERE, answeredElsewhere } from './cohorte-decisions';
 import { askTitle, noReasonText } from './cohorte-flow';
 import { askedBy, QUESTION_WORDS } from './cohorte-question';
-import { AskQuestions } from './CohorteAskBlock';
+import { AskQuestions, AskReason } from './CohorteAskBlock';
 import CohorteStageQuestion from './CohorteStageQuestion';
 import { Section } from './CohortePlanView';
+import { CohorteInline, CohorteText } from './CohorteText';
 import './cohorte-detail.css';
 import './cohorte-ticket.css';
 import './cohorte-question.css';
@@ -71,24 +72,28 @@ function Answerable({ detail, request }: { detail: CohorteTicketDetail; request:
   );
 }
 
-/** Plain text, nothing to click (FR-16). */
+/** Formatted text, nothing to pick (FR-16). */
 function ReadOnly({ request }: { request: CohorteStageRequest }) {
   return (
     <div className="cohorte-stages">
       {request.questions.map((q, i) => (
         <div key={i} className="cohorte-stage">
           <div className="cohorte-stage__head">
-            {!!q.header && <p className="cohorte-stage__quiet">{q.header}</p>}
-            <p className="cohorte-stage__text">{q.question}</p>
+            {!!q.header && (
+              <p className="cohorte-stage__quiet">
+                <CohorteInline text={q.header} />
+              </p>
+            )}
+            <CohorteText className="cohorte-stage__text" text={q.question} />
             {q.multiSelect && <p className="cohorte-stage__quiet">{QUESTION_WORDS.multi}</p>}
           </div>
           {q.options.length > 0 && (
             <ul className="cohorte-ask__options">
               {q.options.map((o, j) => (
                 <li key={j}>
-                  {o.label}
+                  <CohorteInline text={o.label} />
                   {o.recommended && <span className="cohorte-option__recommended">{QUESTION_WORDS.recommended}</span>}
-                  {!!o.description && <span className="cohorte-option__description">{o.description}</span>}
+                  {!!o.description && <CohorteText className="cohorte-option__description" text={o.description} />}
                 </li>
               ))}
             </ul>
@@ -109,7 +114,7 @@ function InTerminal({ detail, ask }: { detail: CohorteTicketDetail; ask: Cohorte
       ) : (
         <div className="cohorte-why">
           <h3 className="cohorte-why__title">{askTitle(ask)}</h3>
-          {!!ask.reason && <p className="cohorte-ask__reason">{ask.reason}</p>}
+          {!!ask.reason && <AskReason kind={ask.kind} text={ask.reason} />}
           {noReasonText(ask).map((text) => (
             <p key={text} className="cohorte-ask__missing">
               {text}

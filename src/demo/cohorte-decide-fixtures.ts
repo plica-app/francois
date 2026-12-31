@@ -37,7 +37,7 @@ const reads = (): Record<string, Pick<CohorteTicketMore, 'decide' | 'red'>> => (
         provenBy: ['tests', 'review'],
       },
       choices: [
-        { question: 'Where is the call over the limit refused?', chosen: 'In the core, before the handler', why: 'The plan said so' },
+        { question: 'Where is the call over the limit refused?', chosen: 'In the core, **before** the handler', why: 'The plan said so: `limit::check` runs first' },
         { question: 'What does the client see?', chosen: 'A 429 with the delay to wait', why: 'The recommended choice' },
       ],
       smallChoices: 3,

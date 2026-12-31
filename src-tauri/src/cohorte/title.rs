@@ -1,24 +1,112 @@
-//! FR-5 of show-under-running-only-what-cohorte-is-working: a title without its Markdown marks.
+//! The one reader of one-line texts (titles, reasons, notes): the plain string without its
+//! Markdown marks, and how each piece of it was written, from a single pass.
 //! The rules are those of Cohorte's own screen. Only marks with a partner go; the rest stays.
 
-use super::lane::sanitize;
+use super::lane::sanitize_lines;
+use serde::Serialize;
 
-const MAX_TITLE: usize = 200;
-/// What is read of a title, before its marks are taken out.
+/// What is read of a text, before its marks are taken out.
 const MAX_READ: usize = 2_000;
 /// Marks inside marks; deeper ones stay as written.
 const MAX_DEPTH: u8 = 8;
 /// What a backslash keeps alone.
 const ESCAPED: [char; 7] = ['*', '_', '`', '[', ']', '|', '#'];
 
-/// `text` as a title shows it: controls out, then the marks, then the cut. Empty when nothing is
-/// left.
-pub(super) fn plain(text: &str) -> String {
-    let read: Vec<char> = sanitize(text, MAX_READ).chars().collect();
-    let mut shown = String::new();
-    render(&read, 0, &mut shown);
-    let cut: String = shown.chars().take(MAX_TITLE).collect();
-    cut.trim().to_string()
+/// The contract's `CohorteTextPart`.
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct CohorteTextPart {
+    pub text: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub code: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub strong: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub em: bool,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+struct Style {
+    code: bool,
+    strong: bool,
+    em: bool,
+}
+
+/// The characters that are shown, each with how it is written.
+type Shown = Vec<(char, Style)>;
+
+/// A one-line text as read.
+pub(super) struct Line {
+    pub(super) plain: String,
+    /// `None` when nothing is styled: `plain` is then the whole truth.
+    pub(super) parts: Option<Vec<CohorteTextPart>>,
+    /// Something was left out for length.
+    pub(super) cut: bool,
+}
+
+/// `text` as one line shows it: controls out, the marks that start a line, the lines joined, the
+/// inline marks, then the cut at `max` characters. `plain` is empty when nothing is left.
+pub(super) fn line(text: &str, max: usize) -> Line {
+    // Line breaks stay until the marks that start a line are gone.
+    let kept = sanitize_lines(&text.replace('\r', "\n"), usize::MAX);
+    let joined = kept.split('\n').map(unmarked).collect::<Vec<_>>().join(" ");
+    let mut left = joined.chars();
+    let read: Vec<char> = left.by_ref().take(MAX_READ).collect();
+    let mut shown = Shown::new();
+    render(&read, 0, Style::default(), &mut shown);
+
+    let cut = left.next().is_some() || shown.len() > max;
+    shown.truncate(max);
+    let blank = |c: &(char, Style)| c.0.is_whitespace();
+    let start = shown.iter().position(|c| !blank(c)).unwrap_or(shown.len());
+    let end = shown
+        .iter()
+        .rposition(|c| !blank(c))
+        .map_or(start, |i| i + 1);
+    let shown = &shown[start..end];
+
+    let styled = shown.iter().any(|c| c.1 != Style::default());
+    Line {
+        plain: shown.iter().map(|c| c.0).collect(),
+        parts: styled.then(|| parts(shown)),
+        cut,
+    }
+}
+
+/// Neighbours with the same style are one part.
+fn parts(shown: &[(char, Style)]) -> Vec<CohorteTextPart> {
+    shown
+        .chunk_by(|a, b| a.1 == b.1)
+        .map(|run| {
+            let Style { code, strong, em } = run[0].1;
+            CohorteTextPart {
+                text: run.iter().map(|c| c.0).collect(),
+                code,
+                strong,
+                em,
+            }
+        })
+        .collect()
+}
+
+/// A line without the marks that start it: headings, quotes, bullets.
+fn unmarked(line: &str) -> &str {
+    let mut shown = line;
+    loop {
+        let at = shown.trim_start_matches(' ');
+        let hashes = at.len() - at.trim_start_matches('#').len();
+        let rest = if (1..=6).contains(&hashes) {
+            at[hashes..].strip_prefix(' ')
+        } else {
+            at.strip_prefix('>').or_else(|| {
+                at.strip_prefix(['-', '*', '+'])
+                    .and_then(|r| r.strip_prefix(' '))
+            })
+        };
+        match rest {
+            Some(rest) => shown = rest.trim_start_matches(' '),
+            None => return shown,
+        }
+    }
 }
 
 /// A stretch no mark is looked for inside, ending before `end`.
@@ -210,35 +298,46 @@ fn joins(c: char) -> bool {
     c.is_alphanumeric() || c == '/' || c == '*'
 }
 
-fn render(text: &[char], depth: u8, shown: &mut String) {
+fn push(shown: &mut Shown, text: &[char], style: Style) {
+    shown.extend(text.iter().map(|&c| (c, style)));
+}
+
+fn render(text: &[char], depth: u8, style: Style, shown: &mut Shown) {
     if depth > MAX_DEPTH {
-        shown.extend(text);
+        push(shown, text, style);
         return;
     }
     let scan = Scan::new(text);
     let mut at = 0;
     while at < text.len() {
         if let Some(Span { end, kind }) = scan.spans[at] {
-            let kept = match kind {
-                Kind::Escape => at + 1..end,
-                Kind::Code(run) => at + run..end - run,
-                Kind::Address => at + 1..end - 1,
-                Kind::Literal => at..end,
+            let (kept, style) = match kind {
+                Kind::Escape => (at + 1..end, style),
+                Kind::Code(run) => (
+                    at + run..end - run,
+                    Style {
+                        code: true,
+                        ..style
+                    },
+                ),
+                Kind::Address => (at + 1..end - 1, style),
+                Kind::Literal => (at..end, style),
             };
-            shown.extend(&text[kept]);
+            push(shown, &text[kept], style);
             at = end;
             continue;
         }
         if let Some(Link { open, close, end }) = scan.link(at) {
-            let mut label = String::new();
-            render(&text[open + 1..close], depth + 1, &mut label);
-            let url: String = text[close + 2..end].iter().collect();
-            let written: String = text[open + 1..close].iter().collect();
-            shown.push_str(&label);
-            if label != url && written != url {
-                shown.push_str(" (");
-                shown.push_str(&url);
-                shown.push(')');
+            let mut label = Shown::new();
+            render(&text[open + 1..close], depth + 1, style, &mut label);
+            let url = &text[close + 2..end];
+            let written = &text[open + 1..close];
+            let is_url = written == url || label.iter().map(|c| &c.0).eq(url);
+            shown.append(&mut label);
+            if !is_url {
+                push(shown, &[' ', '('], style);
+                push(shown, url, style);
+                push(shown, &[')'], style);
             }
             at = end + 1;
             continue;
@@ -252,13 +351,21 @@ fn render(text: &[char], depth: u8, shown: &mut String) {
             };
             if scan.opens(at, length) {
                 if let Some(close) = scan.partner(at, length) {
-                    render(&text[at + length..close], depth + 1, shown);
+                    let inner = if length == 2 {
+                        Style {
+                            strong: true,
+                            ..style
+                        }
+                    } else {
+                        Style { em: true, ..style }
+                    };
+                    render(&text[at + length..close], depth + 1, inner, shown);
                     at = close + length;
                     continue;
                 }
             }
         }
-        shown.push(mark);
+        shown.push((mark, style));
         at += 1;
     }
 }
@@ -267,9 +374,133 @@ fn render(text: &[char], depth: u8, shown: &mut String) {
 mod tests {
     use super::*;
 
+    /// The title `text` gives, after checking that its parts say the same as the plain string.
+    #[track_caller]
+    fn title(text: &str) -> Line {
+        let title = line(text, 200);
+        if let Some(parts) = &title.parts {
+            let joined: String = parts.iter().map(|p| p.text.as_str()).collect();
+            assert_eq!(joined, title.plain, "{text}");
+            assert!(parts.iter().all(|p| !p.text.is_empty()), "{text}");
+            assert!(parts.iter().any(|p| p.code || p.strong || p.em), "{text}");
+            let style = |p: &CohorteTextPart| (p.code, p.strong, p.em);
+            assert!(
+                parts.windows(2).all(|two| style(&two[0]) != style(&two[1])),
+                "{text}"
+            );
+        }
+        title
+    }
+
     #[track_caller]
     fn shows(written: &str, shown: &str) {
-        assert_eq!(plain(written), shown, "{written}");
+        assert_eq!(title(written).plain, shown, "{written}");
+    }
+
+    /// The parts of `text` as `(text, styles)`, the styles spelled `c`, `s`, `e`.
+    fn parts(text: &str) -> Vec<(String, String)> {
+        let styles = |p: &CohorteTextPart| {
+            [(p.code, 'c'), (p.strong, 's'), (p.em, 'e')]
+                .into_iter()
+                .filter_map(|(on, letter)| on.then_some(letter))
+                .collect()
+        };
+        title(text)
+            .parts
+            .unwrap_or_default()
+            .iter()
+            .map(|p| (p.text.clone(), styles(p)))
+            .collect()
+    }
+
+    fn of(all: &[(&str, &str)]) -> Vec<(String, String)> {
+        all.iter()
+            .map(|(text, styles)| (text.to_string(), styles.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn parts_say_how_each_piece_is_written_and_styles_nest() {
+        assert_eq!(
+            parts("a `code` b"),
+            of(&[("a ", ""), ("code", "c"), (" b", "")])
+        );
+        assert_eq!(parts("**a _b_**"), of(&[("a ", "s"), ("b", "se")]));
+        assert_eq!(parts("***both***"), of(&[("both", "se")]));
+        assert_eq!(parts("*word*"), of(&[("word", "e")]));
+        assert_eq!(parts("**`x`** y"), of(&[("x", "cs"), (" y", "")]));
+        // Neighbours with the same style are one part.
+        assert_eq!(parts("`a``b` `c` `d`")[0], of(&[("a``b", "c")])[0]);
+        assert_eq!(parts("**a** **b**").len(), 3);
+        assert_eq!(parts("_a_\\*"), of(&[("a", "e"), ("*", "")]));
+        assert_eq!(
+            parts("[**a**](u)"),
+            of(&[("a", "s"), (" (u)", "")]),
+            "a link is its label, then its address"
+        );
+    }
+
+    #[test]
+    fn a_text_with_nothing_styled_has_no_parts() {
+        for text in [
+            "plain",
+            "",
+            "2 * 3 * 4",
+            "[a](https://a.io)",
+            "# Heading",
+            "`  `",
+        ] {
+            assert_eq!(title(text).parts, None, "{text}");
+        }
+    }
+
+    #[test]
+    fn marks_at_the_start_of_a_line_go_before_the_lines_are_joined() {
+        for (written, shown) in [
+            ("# a", "a"),
+            ("###### a", "a"),
+            ("> a", "a"),
+            (">a", "a"),
+            ("- a", "a"),
+            ("* a", "a"),
+            ("+ a", "a"),
+            ("> - ## a", "a"),
+            ("## Why\n- one\n  - two\r\n> three", "Why one two  three"),
+            ("x\r- y", "x y"),
+            ("\u{1b}- a", "a"),
+        ] {
+            shows(written, shown);
+        }
+        for text in [
+            "####### a",
+            "#12",
+            "-1",
+            "*.ts",
+            "2. x",
+            "a - b",
+            "a # b",
+            "+1",
+        ] {
+            left(text);
+        }
+        assert_eq!(parts("- **a**"), of(&[("a", "s")]));
+    }
+
+    #[test]
+    fn the_cut_comes_last_and_the_parts_are_cut_with_it() {
+        let written = format!("{} **bold** end", "x".repeat(196));
+        assert_eq!(
+            parts(&written),
+            of(&[(&format!("{} ", "x".repeat(196)), ""), ("bol", "s")])
+        );
+        // What the cut leaves at the end is trimmed from the parts too.
+        let written = format!("**{}** `z`", "y".repeat(199));
+        assert_eq!(parts(&written), of(&[(&"y".repeat(199), "s")]));
+        // Another limit, and whether something was left out.
+        assert_eq!(line("abcdef", 3).plain, "abc");
+        assert!(line("abcd", 3).cut);
+        assert!(!line("**abc**", 3).cut);
+        assert!(line(&"`".repeat(2_001), 3_000).cut, "past what is read");
     }
 
     #[track_caller]
@@ -370,11 +601,23 @@ mod tests {
             "[", "]", "](", "[a](", "[[a](b)", "**a ", "*a ", "_a ", "` ", "`", "<", "\\", "![",
             "(*", "[**",
         ] {
-            let title = plain(&unit.repeat(100_000));
-            assert!(title.chars().count() <= 200, "{unit}");
+            let shown = title(&unit.repeat(100_000)).plain;
+            assert!(shown.chars().count() <= 200, "{unit}");
+        }
+        for unit in [
+            "- ",
+            "> ",
+            "# ",
+            "\n- ",
+            "**`a` *b* ** ",
+            "`a`**b**",
+            "_a_ ",
+        ] {
+            let shown = title(&unit.repeat(100_000)).plain;
+            assert!(shown.chars().count() <= 200, "{unit}");
         }
         let nested = format!("{}x{}", "[".repeat(900), "](u)".repeat(270));
-        assert!(plain(&nested).chars().count() <= 200);
+        assert!(title(&nested).plain.chars().count() <= 200);
         assert!(started.elapsed() < std::time::Duration::from_secs(30));
     }
 }

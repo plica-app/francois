@@ -72,7 +72,7 @@ describe('the Ticket tab', () => {
     inOrder(out, ['Tracker', 'Asked by', 'Priority', 'Size', 'Written', 'Pull request', 'Depends on', 'Worktree', 'Rounds', 'Cost']);
     expect(out).toContain('#214 · OPEN · checks green');
     expect(out).toContain('Monday');
-    expect(out).toContain('class="md-heading"');
+    expect(out).toContain('class="md-heading md-heading--h2"');
     expect(out).toContain('Shortened. The rest is in Cohorte.');
     expect(out).not.toContain('Updated');
   });
@@ -84,10 +84,13 @@ describe('the Ticket tab', () => {
     expect(out).toContain('&lt;img');
   });
 
-  it('keeps need and feedback plain text', () => {
-    const out = ticket(detail({ need: '**bold** <b>x</b>', feedback: ['# no'] }));
-    expect(out).toContain('**bold** &lt;b&gt;x&lt;/b&gt;');
-    expect(out).toContain('# no');
+  it('formats need and feedback, and shows their HTML as text', () => {
+    const out = ticket(detail({ need: '**bold** <b>x', feedback: ['# head'] }));
+    expect(out).toContain('<strong class="md-strong">');
+    expect(out).toContain('&lt;b&gt;x');
+    expect(out).toContain('md-heading--h1');
+    expect(out).not.toContain('**bold**');
+    expect(out).not.toContain('# head');
   });
 
   it('draws an ask that is not about the plan at the top, with its field and no button', () => {
@@ -128,8 +131,8 @@ describe('the Plan tab', () => {
   });
 
   it('shows the reason only when it differs from the title', () => {
-    expect(planTab(detail({ plan, ask: cp1 }))).toContain('The lead wrote the plan.</p>');
-    expect(planTab(detail({ plan, ask: { ...cp1, reason: 'The plan is ready.' } }))).not.toContain('The plan is ready.</p>');
+    expect(planTab(detail({ plan, ask: cp1 }))).toContain('>The lead wrote the plan.</span>');
+    expect(planTab(detail({ plan, ask: { ...cp1, reason: 'The plan is ready.' } }))).not.toContain('>The plan is ready.<');
   });
 
   it('says the plan is not available at checkpoint 1 without one', () => {

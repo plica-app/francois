@@ -1,6 +1,6 @@
 // One ticket (Figma "Ticket row", frames 85 / 88) or conversation with the product owner (94):
 // state glyph, title, then its name and what it asks, and how long it has waited. Choosing it shows
-// it beside the list. Every Cohorte string is rendered as plain text.
+// it beside the list. A title and a reason show their code and bold text, never a link.
 
 import { formatRelativeTime } from '../../../contract/fleet-board';
 import { isTalk, rowName, rowStateKind, rowTone, type CohorteRowItem } from '../../lib/cohorte-rows';
@@ -10,6 +10,7 @@ import { ProjectTile } from '../../ui/ProjectTile';
 import { StateIcon } from '../../ui/StateIcon';
 import { askLabel, askTooltip, rowDetail, rowFigure } from './cohorte-list';
 import { talkTitleWords } from './cohorte-talk';
+import { CohorteParts } from './CohorteText';
 import './cohorte.css';
 
 export interface CohorteRowProps {
@@ -44,7 +45,7 @@ export default function CohorteRow({ row, projectName, now, chosen }: CohorteRow
         <StateIcon kind={rowStateKind(row)} size={16} className="cohorte-row__state" />
         <span className="cohorte-row__body">
           <span className="cohorte-row__title truncate" title={row.title}>
-            {row.title}
+            <CohorteParts text={row.title} parts={row.titleParts} />
           </span>
           <span className={isTalk(row) ? 'cohorte-row__meta cohorte-row__meta--wrap' : 'cohorte-row__meta'}>
             <span className="cohorte-row__id truncate" title={isTalk(row) ? undefined : row.id}>
@@ -62,7 +63,7 @@ export default function CohorteRow({ row, projectName, now, chosen }: CohorteRow
             )}
             {detail !== null && (
               <span className={`cohorte-row__detail cohorte-row__ask--${rowTone(row)} truncate`} title={detail}>
-                · {detail}
+                · <CohorteParts text={detail} parts={isTalk(row) ? undefined : row.detailParts} />
               </span>
             )}
           </span>

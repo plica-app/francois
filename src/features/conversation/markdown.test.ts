@@ -18,6 +18,46 @@ function inlineText(nodes: MdInline[]): string {
     .join('');
 }
 
+describe('paths with stars and images (FR-7)', () => {
+  it.each(['**/*.ts', 'src/**/*.ts and **/*.rs', '**/*.ts and **/*.rs', 'a*b*c', '2 * 3 * 4', '*.log and *.tmp'])('%s stays as written', (source) => {
+    expect(parseInline(source)).toEqual([{ type: 'text', value: source }]);
+  });
+
+  it('keeps a leading glob whole when a later one ends in a slash and stars', () => {
+    const source = '**/*.ts and docs/**';
+    expect(parseInline(source)).toEqual([{ type: 'text', value: source }]);
+    expect(parseInline('**docs/**')[0]).toMatchObject({ type: 'strong' });
+  });
+
+  it.each(['**/node_modules/**', '**/*', '*/tmp/*', '*/ spaced *', '**/a.ts and **bold', '**/a.ts and lib/**'])('%s stays as written', (source) => {
+    expect(parseInline(source)).toEqual([{ type: 'text', value: source }]);
+  });
+
+  it.each([
+    ['**/compact**', 'strong', '/compact'],
+    ['**/etc/hosts**', 'strong', '/etc/hosts'],
+    ['*/tmp*', 'em', '/tmp'],
+  ])('draws %s formatted', (source, type, value) => {
+    expect(parseInline(source)).toEqual([{ type, children: [{ type: 'text', value }] }]);
+  });
+
+  it('does not let a glob borrow the stars of a later bold word', () => {
+    const nodes = parseInline('**/node_modules/** and **bold**');
+    expect(nodes[0]).toEqual({ type: 'text', value: '**/node_modules/** and ' });
+    expect(nodes[1]).toMatchObject({ type: 'strong' });
+  });
+
+  it('reads ***x*** as bold and italic, and keeps **file**s bold', () => {
+    expect(parseInline('***x***')).toEqual([{ type: 'strong', children: [{ type: 'em', children: [{ type: 'text', value: 'x' }] }] }]);
+    expect(parseInline('**file**s')[0]).toMatchObject({ type: 'strong' });
+  });
+
+  it('makes an image a link, with no `!` left', () => {
+    expect(parseInline('![the alt](http://x/y.png)')).toEqual([{ type: 'link', href: 'http://x/y.png', children: [{ type: 'text', value: 'the alt' }] }]);
+    expect(parseInline('![](http://x/y.png)')).toEqual([{ type: 'link', href: 'http://x/y.png', children: [{ type: 'text', value: 'http://x/y.png' }] }]);
+  });
+});
+
 describe('parseInline', () => {
   it('plain text is a single text node', () => {
     expect(parseInline('hello world')).toEqual([{ type: 'text', value: 'hello world' }]);

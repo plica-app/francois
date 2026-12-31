@@ -1,5 +1,5 @@
 // A conversation with the product owner beside the list (frames 94 / L94): the need, what the
-// product owner asks or says, and what comes next. Every text is plain text (SEC-4). Only a click,
+// product owner asks or says, and what comes next. The written texts are formatted. Only a click,
 // or the chord where there is one button, sends anything (SEC-1, FR-14).
 
 import { useCallback, useEffect, useRef, type KeyboardEvent } from 'react';
@@ -17,6 +17,7 @@ import { isSendChord } from './cohorte-answer';
 import { durationText } from './cohorte-flow';
 import { composeReply, failureText, hasAnswer, ownerLabel, replyMode, talkClock, TALK_WORDS } from './cohorte-talk';
 import CohorteTalkQuestion from './CohorteTalkQuestion';
+import { CohorteParts, CohorteText } from './CohorteText';
 import { useGrowingField } from './useGrowingField';
 import './cohorte-detail.css';
 import './cohorte-answer.css';
@@ -179,7 +180,7 @@ export default function CohorteTalk({ talk, projectName, now }: { talk: Talk; pr
   } else if (mode === 'none') {
     body = (
       <>
-        {!!talk.message && <p className="cohorte-talk__text">{talk.message}</p>}
+        {!!talk.message && <CohorteText className="cohorte-talk__text" text={talk.message} />}
         {actions}
       </>
     );
@@ -190,7 +191,7 @@ export default function CohorteTalk({ talk, projectName, now }: { talk: Talk; pr
           <CohorteTalkQuestion talk={talk} step={step} draft={draft} locked={locked} root={question} />
         ) : (
           <>
-            {talk.state === 'waits' && !!talk.message && <p className="cohorte-talk__text">{talk.message}</p>}
+            {talk.state === 'waits' && !!talk.message && <CohorteText className="cohorte-talk__text" text={talk.message} />}
             {talk.state === 'failed' && !!talk.error && <p className="cohorte-talk__error">{talk.error}</p>}
             {talk.state === 'lost' && <p className="cohorte-talk__error">{TALK_WORDS.lost}</p>}
             <textarea
@@ -225,7 +226,9 @@ export default function CohorteTalk({ talk, projectName, now }: { talk: Talk; pr
             <Tag>draft</Tag>
             <span className="cohorte-detail__branch">{projectName}</span>
           </div>
-          <h2 className="cohorte-detail__title">{talk.title}</h2>
+          <h2 className="cohorte-detail__title">
+            <CohorteParts text={talk.title} parts={talk.titleParts} />
+          </h2>
         </header>
         <ol className="cohorte-flow">
           <li className="cohorte-line cohorte-line--done">
@@ -235,7 +238,7 @@ export default function CohorteTalk({ talk, projectName, now }: { talk: Talk; pr
               <span className="cohorte-line__words" />
               <span className="cohorte-line__figure">{talk.at === undefined ? '' : talkClock(talk.at)}</span>
             </div>
-            <p className="cohorte-talk__need">{talk.need}</p>
+            <CohorteText className="cohorte-talk__need" text={talk.need} />
           </li>
           <li className={`cohorte-line cohorte-line--${state} cohorte-line--current`} aria-current="step">
             <StateIcon kind={rowStateKind(talk)} size={16} className="cohorte-line__glyph" />
@@ -258,7 +261,7 @@ export default function CohorteTalk({ talk, projectName, now }: { talk: Talk; pr
       </div>
       <aside className="cohorte-facts" aria-label="Facts">
         <h3 className="cohorte-facts__label">Need</h3>
-        <p className="cohorte-facts__text">{talk.need}</p>
+        <CohorteText className="cohorte-facts__text" text={talk.need} />
         <dl className="cohorte-facts__list">
           <div className="cohorte-facts__row">
             <dt>Project</dt>

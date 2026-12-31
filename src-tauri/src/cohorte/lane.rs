@@ -328,21 +328,32 @@ fn ranked(document: &Document, roots: &Roots, position: usize, entry: &Entry) ->
             .or_else(|| waits.first())
     };
     let id_text = sanitize(id, MAX_TITLE);
-    let title = ticket
+    let (title, title_parts) = ticket
         .and_then(|t| t.title.as_deref())
         .or_else(|| feature.and_then(|f| f.title.as_deref()))
-        .map(title::plain)
-        .filter(|t| !t.is_empty())
-        .unwrap_or_else(|| id_text.clone());
+        .map(|t| title::line(t, MAX_TITLE))
+        .filter(|t| !t.plain.is_empty())
+        .map_or_else(|| (id_text.clone(), None), |t| (t.plain, t.parts));
     let at_checkpoint = ask == Some(CohorteAsk::Checkpoint);
     let checkpoint = feature.filter(|_| at_checkpoint).map(|f| &f.checkpoint);
     let number = checkpoint
         .and_then(|c| checkpoint_number(c.get("kind").and_then(Value::as_str)))
         .or_else(|| checkpoint_number(phase.filter(|_| at_checkpoint)));
+    // What a permission asks is shown as asked; any other reason loses its marks.
+    let read = |text: Option<&str>| {
+        if ask == Some(CohorteAsk::Permission) {
+            quoted(text, MAX_DETAIL).map(|asked| (asked, None))
+        } else {
+            text.map(|t| title::line(t, MAX_DETAIL))
+                .filter(|t| !t.plain.is_empty())
+                .map(|t| (t.plain, t.parts))
+        }
+    };
     // The checkpoint's own reason first, else the wait's.
-    let detail = checkpoint
-        .and_then(|c| quoted(c.get("reason").and_then(Value::as_str), MAX_DETAIL))
-        .or_else(|| quoted(wait.and_then(|w| w.detail.as_deref()), MAX_DETAIL));
+    let (detail, detail_parts) = checkpoint
+        .and_then(|c| read(c.get("reason").and_then(Value::as_str)))
+        .or_else(|| read(wait.and_then(|w| w.detail.as_deref())))
+        .map_or((None, None), |(detail, parts)| (Some(detail), parts));
 
     Some(Ranked {
         position,
@@ -352,12 +363,14 @@ fn ranked(document: &Document, roots: &Roots, position: usize, entry: &Entry) ->
             id: id_text,
             project_id: member.project_id.clone(),
             title,
+            title_parts,
             lane,
             ask,
             state: sanitize(phase.or(status).unwrap_or_default(), MAX_STATE),
             key: quoted(ticket.and_then(|t| t.key.as_str()), MAX_KEY),
             checkpoint: number,
             detail,
+            detail_parts,
             pr: feature.and_then(|f| f.pr.get("number")?.as_u64()),
             waiting_since: wait.and_then(|w| w.at.as_deref()).and_then(millis),
             epic: None,

@@ -1,8 +1,21 @@
 // The words of the Question tab (spec §8) and who is said to ask.
 
+import type { MouseEvent } from 'react';
 import type { CohorteTicketAsk } from '../../../contract/cohorte-tickets';
 import { formatRelativeTime } from '../../../contract/fleet-board';
+import { isOpenModifier } from '../../lib/open-target';
 import { LINE_NAMES } from './cohorte-flow';
+
+/** FR-10: a plain click on a link of a choice's text picks it too; Ctrl/⌘-click only opens. */
+export const choicePicks = ({ onLink, modifier, locked }: { onLink: boolean; modifier: boolean; locked: boolean }): boolean =>
+  onLink && !modifier && !locked;
+
+/** On the choice's `<label>`, which a click on a link never activates: its input is clicked for it. */
+export function pickFromLink(e: MouseEvent<HTMLElement>): void {
+  const input = e.currentTarget.querySelector('input');
+  const onLink = !!(e.target as Element).closest('a');
+  if (choicePicks({ onLink, modifier: isOpenModifier(e), locked: input?.disabled ?? true })) input?.click();
+}
 
 export const QUESTION_WORDS = {
   multi: 'Several answers are possible',

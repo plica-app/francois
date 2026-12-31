@@ -295,10 +295,32 @@ function runLength(text: string, pos: number, ch: string): number {
   return n;
 }
 
+/** A run of `*` right after `/` is a path's (`src/**`): it never opens. */
+function followsSlash(text: string, pos: number): boolean {
+  let start = pos;
+  while (text[start - 1] === '*') start--;
+  return text[start - 1] === '/';
+}
+
+/**
+ * A run of `*` followed by `/` opens only before a name: `**\/compact**` is bold,
+ * `**\/*.ts` is a glob.
+ */
+const startsGlob = (text: string, slash: number): boolean => text[slash] === '/' && !/[^\s*]/.test(text[slash + 1] ?? '');
+
+/** A `*` that is not part of a longer run. */
+const alone = (text: string, pos: number): boolean => text[pos - 1] !== '*' && text[pos + 1] !== '*';
+
 function canOpen(text: string, pos: number, len: number, marker: string): boolean {
   const after = text[pos + len];
   if (after === undefined || /\s/.test(after)) return false;
   if (marker === '_' && isAlnum(text[pos - 1])) return false; // protect snake_case
+  if (marker === '*') {
+    // `**docs/**` still opens.
+    if (followsSlash(text, pos) || startsGlob(text, pos + runLength(text, pos, marker))) return false;
+    // `a*b*c` is arithmetic or a glob, not emphasis.
+    if (len === 1 && (!alone(text, pos) || isAlnum(text[pos - 1]))) return false;
+  }
   return true;
 }
 
@@ -306,23 +328,37 @@ function canClose(text: string, pos: number, len: number, marker: string): boole
   const before = text[pos - 1];
   if (before === undefined || /\s/.test(before)) return false;
   if (marker === '_' && isAlnum(text[pos + len])) return false;
+  if (marker === '*') {
+    const run = runLength(text, pos, marker);
+    if (text[pos + run] === '/') return false; // `**/` is a path's
+    if (len === 1 && !alone(text, pos)) return false;
+  }
   return true;
 }
 
+/** `***x***` is bold and italic; any other run tries bold, then italic. */
+const emphasisLengths = (openRun: number): number[] => (openRun === 3 ? [3, 2, 1] : openRun >= 2 ? [2, 1] : [1]);
+
+function emphasisNode(len: number, children: MdInline[]): MdInline {
+  if (len === 3) return { type: 'strong', children: [{ type: 'em', children }] };
+  return len === 2 ? { type: 'strong', children } : { type: 'em', children };
+}
+
 function matchEmphasis(text: string, start: number, marker: string, openRun: number): { node: MdInline; end: number } | null {
-  for (const len of openRun >= 2 ? [2, 1] : [1]) {
+  // Emphasis opened on a slash closes at the very next stars or not at all, and
+  // never on a path's (`**\/node_modules/**`).
+  const slashed = marker === '*' && text[start + openRun] === '/';
+  for (const len of emphasisLengths(openRun)) {
     if (!canOpen(text, start, len, marker)) continue;
     let j = start + len;
     while (j < text.length) {
       if (text[j] === marker) {
         const run = runLength(text, j, marker);
-        if (run >= len && canClose(text, j, len, marker)) {
+        if (run >= len) {
+          const closes = canClose(text, j, len, marker) && !(slashed && text[j - 1] === '/');
           const inner = text.slice(start + len, j);
-          if (inner.length > 0) {
-            const children = parseInline(inner);
-            const node: MdInline = len === 2 ? { type: 'strong', children } : { type: 'em', children };
-            return { node, end: j + len };
-          }
+          if (closes && inner.length > 0) return { node: emphasisNode(len, parseInline(inner)), end: j + len };
+          if (slashed) break;
         }
         j += run;
       } else {
@@ -418,6 +454,17 @@ export function parseInline(text: string): MdInline[] {
       buf += text.slice(i, i + run);
       i += run;
       continue;
+    }
+
+    // image — never drawn: a link with its alt text, else its address, and no `!`.
+    if (c === '!' && text[i + 1] === '[') {
+      const image = matchLink(text, i + 1);
+      if (image) {
+        const children = image.text ? parseInline(image.text) : [{ type: 'text' as const, value: image.href }];
+        push({ type: 'link', href: image.href, ...(image.title ? { title: image.title } : {}), children });
+        i = image.end;
+        continue;
+      }
     }
 
     // link

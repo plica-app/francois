@@ -225,6 +225,7 @@
 }
 .cohorte-plan__criteria li {
   display: flex;
+  align-items: baseline;
   gap: var(--space-10);
   padding: var(--space-6) 0;
   border-top: 1px solid var(--line-subtle);
@@ -269,9 +270,14 @@
 }
 .cohorte-facts__criteria li {
   display: flex;
+  align-items: baseline;
   gap: var(--space-10);
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+/* A criterion's text beside its number or id: it shrinks, so its tables scroll in it. */
+.cohorte-facts__criterion,
+.cohorte-plan__criteria .cohorte-md {
+  flex: 1;
 }
 .cohorte-facts__number {
   flex-shrink: 0;

@@ -42,12 +42,26 @@ export type CohorteAsk = 'validate' | 'checkpoint' | 'question' | 'permission' |
 /** The checkpoint a ticket waits at. */
 export type CohorteCheckpoint = 1 | 2 | 3;
 
+/**
+ * A piece of a one-line text and how it is written. The `text`s of a list, put together, are exactly the plain
+ * string beside it. Parts are absent when nothing in the text is styled: the plain string is then the whole truth.
+ * A mark never sits in `text`; neighbours with the same style are one part
+ * (specs/read-a-ticket-s-text-formatted-and-find-cohorte.md §5).
+ */
+export interface CohorteTextPart {
+  text: string; // never empty
+  code?: true;
+  strong?: true;
+  em?: true;
+}
+
 export interface CohorteTicketRow {
   id: string;
   /** Francois's project. */
   projectId: ProjectId;
   /** Sanitized by the core, without Markdown marks, ≤ 200 chars. */
   title: string;
+  titleParts?: CohorteTextPart[];
   lane: CohorteLane;
   /** Present iff lane === 'needsYou'. */
   ask?: CohorteAsk;
@@ -63,9 +77,11 @@ export interface CohorteTicketRow {
   checkpoint?: CohorteCheckpoint;
   /**
    * The reason Cohorte gives for a wait, sanitized, ≤ 300 chars. At a checkpoint: the checkpoint's own
-   * reason first, else the wait's.
+   * reason first, else the wait's. Without Markdown marks, except when ask === 'permission': exactly what is
+   * asked, no mark removed and no `detailParts`.
    */
   detail?: string;
+  detailParts?: CohorteTextPart[];
   pr?: number;
   /** epoch ms, when Cohorte says it. */
   waitingSince?: number;
@@ -212,7 +228,8 @@ export interface CohorteEpicFigures {
 export interface CohorteEpicRow {
   id: string;
   projectId: ProjectId;
-  title: string; // sanitized, ≤ 200
+  title: string; // sanitized, without Markdown marks, ≤ 200
+  titleParts?: CohorteTextPart[];
   key?: string; // ≤ 40
   /**
    * In a `grouped` project: 'done' once the epic is over, else 'backlog', its run going or not
@@ -236,11 +253,12 @@ export interface CohorteEpicProgress {
 /** Cohorte's word. `unknown`: a word this build does not know. */
 export type CohorteTalkState = 'writing' | 'asks' | 'waits' | 'filed' | 'failed' | 'lost' | 'unknown';
 
-/** A conversation with the product owner. Texts are sanitized plain text, line breaks kept. */
+/** A conversation with the product owner. `need` and `message` are Markdown source, sanitized, line breaks kept. */
 export interface CohorteTalk {
   runId: string;
   projectId: ProjectId;
-  title: string; // the first line of `need` that is not blank, one line, ≤ 200; else runId
+  title: string; // the first line of `need` that is not blank, one line, without Markdown marks, ≤ 200; else runId
+  titleParts?: CohorteTextPart[];
   need: string; // the user's first words, ≤ 6000
   state: CohorteTalkState;
   /** Where its row goes. Absent: it has no row. Decided by the core. */
@@ -341,7 +359,7 @@ export interface CohorteFlowLine {
   endedAt?: number; // epoch ms, of the last run; checkpoint1: when it was approved
   durationMs?: number; // sum of the finished runs of the step
   costUsd?: number; // sum of the runs of the step
-  note?: string; // ≤ 300; checkpoint1: the recorded rationale; steps: the note of the last run
+  note?: string; // without Markdown marks, ≤ 300; checkpoint1: the recorded rationale; steps: the note of the last run
 }
 
 export interface CohorteQuestion {
@@ -355,7 +373,10 @@ export interface CohorteTicketAsk {
   /** The line it belongs to. Absent when Cohorte does not say: shown above the flow. */
   line?: CohorteLineId;
   checkpoint?: 1 | 2 | 3;
-  /** Cohorte's words, ≤ 2000, line breaks kept. kind 'permission': what the agent asks to run. */
+  /**
+   * Cohorte's words: Markdown source, sanitized, line breaks kept, ≤ 2000. kind 'permission': what the agent asks
+   * to run, exactly as asked.
+   */
   reason?: string;
   since?: number; // epoch ms
   questions: CohorteQuestion[]; // [] when none is published
@@ -369,7 +390,7 @@ export interface CohorteTicketAsk {
   request?: CohorteStageRequest;
 }
 
-/** One request of a stage. Every text is sanitized plain text. */
+/** One request of a stage. Every text is Markdown source, sanitized, line breaks kept. */
 export interface CohorteStageRequest {
   id: string; // Cohorte's, opaque, ≤ 200
   stage?: string; // Cohorte's word (build, review, fix…), ≤ 40
@@ -397,7 +418,7 @@ export interface CohorteStageOption {
   recommended?: true; // the label ended with that mark
 }
 
-/** Exactly one of the two: `questions` when there are any, else `message`. Sanitized plain text, line breaks kept. */
+/** Exactly one of the two: `questions` when there are any, else `message`. Markdown source, sanitized, line breaks kept. */
 export interface CohorteLeadAsk {
   questions?: CohorteLeadQuestion[]; // 1 to 20
   message?: string; // ≤ 8000
@@ -412,7 +433,7 @@ export interface CohorteLeadQuestion {
   options: { label: string; description?: string }[]; // ≤ 20; label ≤ 300, description ≤ 2000
 }
 
-/** The published plan. Every text is sanitized plain text, line breaks kept, ≤ 4000 chars; lists ≤ 100. */
+/** The published plan. Every text is Markdown source, sanitized, line breaks kept, ≤ 4000 chars; lists ≤ 100. */
 export interface CohortePlan {
   summary: string;
   criteria: { id: string; text: string }[];
@@ -435,6 +456,7 @@ export interface CohorteTicketDetail {
   id: string;
   projectId: ProjectId;
   title: string;
+  titleParts?: CohorteTextPart[];
   /** Cohorte's phase, else its status. */
   state: string;
   kind?: string; // ≤ 200 each, down to requester
@@ -442,9 +464,9 @@ export interface CohorteTicketDetail {
   size?: string;
   key?: string;
   requester?: string;
-  need?: string; // ≤ 4000
-  value?: string; // ≤ 4000
-  criteria: string[];
+  need?: string; // Markdown source, sanitized, line breaks kept, ≤ 4000
+  value?: string; // Markdown source, sanitized, line breaks kept, ≤ 4000
+  criteria: string[]; // each Markdown source, sanitized, line breaks kept
   dependsOn: string[];
   createdAt?: number; // epoch ms
   updatedAt?: number; // epoch ms
@@ -455,7 +477,7 @@ export interface CohorteTicketDetail {
   notes?: string;
   /** `notes` was shortened to fit. */
   notesCut?: true;
-  /** What the user answered about this ticket, in Cohorte's order. Sanitized plain text, ≤ 100 × 4000. [] when none. */
+  /** What the user answered about this ticket, in Cohorte's order. Markdown source, sanitized, line breaks kept, ≤ 100 × 4000. [] when none. */
   feedback: string[];
   /** The four below need a taken ticket. */
   branch?: string;
@@ -718,7 +740,7 @@ export interface CohorteTicketMore {
 
 // ---------- what a ticket is doing (specs/follow-a-ticket-live-in-an-activity-tab.md §5) ----------
 
-/** Texts are sanitized plain text. */
+/** Texts are sanitized; a finding's `problem` is Markdown source. */
 export interface CohorteActivity {
   /** Oldest first, the 200 newest. The merges of the default branch (`sync`) are left out. */
   runs: CohorteRun[];
@@ -742,13 +764,14 @@ export interface CohorteRun {
   startedAt?: number; // epoch ms
   endedAt?: number;
   costUsd?: number;
-  note?: string; // one line, ≤ 300
+  note?: string; // one line, without Markdown marks, ≤ 300
+  noteParts?: CohorteTextPart[];
 }
 
 export interface CohorteFinding {
   severity: string; // Cohorte's word (MEDIUM, LOW…), ≤ 40
   where?: string; // ≤ 1000
-  problem: string; // ≤ 4000, line breaks kept
+  problem: string; // Markdown source, sanitized, line breaks kept, ≤ 4000
 }
 
 /** The end of the log, whole each time: a sliding window that replaces the one before. */
@@ -784,7 +807,7 @@ export type CohorteUnfollowLogResponse = Result<null>;
 
 // ---------- what there is to decide (specs/see-what-there-is-to-decide-in-a-decide-tab.md §5) ----------
 
-/** Texts are sanitized plain text, line breaks kept, ≤ 4000; lists ≤ 100, unless said otherwise. */
+/** Texts are Markdown source, sanitized, line breaks kept, ≤ 4000; lists ≤ 100, unless said otherwise. */
 export interface CohorteDecide {
   /** When the checkpoint it is about was opened (epoch ms), read in the same answer. Compared with `ask.since`. */
   since?: number;
@@ -899,7 +922,8 @@ export type CohorteEpicHold =
 
 export interface CohorteEpicTicket {
   id: string;
-  title: string; // ≤ 200
+  title: string; // without Markdown marks, ≤ 200
+  titleParts?: CohorteTextPart[];
   state: string; // the phase, else the status, ≤ 40; shown only for a ticket the snapshot does not list
   dependsOn: string[]; // ticket ids
   /** Part of the run. False: added to the epic since. True everywhere when there is no run. */
@@ -922,9 +946,10 @@ export interface CohorteEpicDetail {
   id: string;
   projectId: ProjectId;
   title: string;
+  titleParts?: CohorteTextPart[];
   state: string;
   key?: string;
-  goal?: string; // the epic's need, ≤ 4000
+  goal?: string; // the epic's need: Markdown source, sanitized, line breaks kept, ≤ 4000
   /** In the run's order, then the others in Cohorte's. A rejected ticket outside the run is left out. */
   tickets: CohorteEpicTicket[];
   run?: { running: boolean; paused: boolean; startedAt?: number; totals: CohorteEpicTotals } & CohorteEpicFigures;
@@ -935,7 +960,7 @@ export interface CohorteEpicDetail {
   parallel: number;
   actions: CohorteEpicAction[]; // in the order of CohorteEpicAction; [] when nothing. Decided by the core.
   hold?: CohorteEpicHold;
-  value?: string; // why it is worth it, line breaks kept, ≤ 4000
+  value?: string; // why it is worth it: Markdown source, sanitized, line breaks kept, ≤ 4000
   requester?: string; // ≤ 200
   priority?: string; // Cohorte's word, ≤ 40
   createdAt?: number; // epoch ms, the day it was written

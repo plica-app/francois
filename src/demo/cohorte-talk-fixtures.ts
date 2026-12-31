@@ -22,7 +22,7 @@ const REFUSES = 'talk-waits';
 const questions = (): CohorteLeadQuestion[] => [
   {
     header: 'Who',
-    question: 'Who should see the agenda?',
+    question: 'Who should see the agenda? It shows **names** and the `reason` of a visit.',
     multiSelect: false,
     options: [{ label: 'The front desk', description: 'Every practitioner at once' }, { label: 'Each practitioner' }],
   },

@@ -153,6 +153,8 @@
 - 2026-12-30 · security · No `francois` verb, MCP tool or session tool may start or confirm a Cohorte decision — because Francois now types the yes, so its own doors must keep agents out · decide-with-a-button-not-a-terminal
 - 2026-12-31 · ui · A shortcut on a Cohorte action that starts paid agents only opens its confirmation, and none confirms it — because a habit key must not cost a run · extends 2026-12-30 ui · see-the-backlog-under-its-epics-and-an-epic-in-t
 - 2026-12-31 · api · The Cohorte Backlog's order, and what counts as done in an epic, are those of Cohorte's own screen, worked out in the core — because the two screens must agree · see-the-backlog-under-its-epics-and-an-epic-in-t
+- 2026-12-31 · ui · In the Cohorte view, what a person or a model wrote is drawn as Markdown by the notes' component; what a program prints and what a permission asks stay exact — because one is read, the other is checked · read-a-ticket-s-text-formatted-and-find-cohorte
+- 2026-12-31 · api · A one-line Cohorte text crosses as plain text plus styled parts made in the core, never as Markdown source — because other views read it plain and a cut must not break a mark · read-a-ticket-s-text-formatted-and-find-cohorte
 
 ## Superseded
 

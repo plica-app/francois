@@ -15,6 +15,7 @@ import { Tag } from '../../ui/Tag';
 import CohorteEpicActions from './CohorteEpicActions';
 import CohorteEpicGoal from './CohorteEpicGoal';
 import CohorteEpicTickets from './CohorteEpicTickets';
+import { CohorteParts } from './CohorteText';
 import { epicHeadFigure, ticketCount } from './cohorte-epic';
 import './cohorte-detail.css';
 import './cohorte-ticket.css';
@@ -43,7 +44,9 @@ function Page({ detail, failed, page }: { detail: Epic; failed: boolean; page: R
             <Tag>{ticketCount(count)}</Tag>
             <span className="cohorte-detail__branch">{epicHeadFigure(detail)}</span>
           </div>
-          <h2 className="cohorte-detail__title">{detail.title}</h2>
+          <h2 className="cohorte-detail__title">
+            <CohorteParts text={detail.title} parts={detail.titleParts} />
+          </h2>
         </header>
         <TabStrip<CohorteEpicTab>
           idBase="cohorte-epic"

@@ -5,11 +5,11 @@
 use super::act::{self, failed, Acting, Limits};
 use super::backlog::{self, Backlog};
 use super::command::{self, Kind};
-use super::detail::{day_or_instant, prose};
+use super::detail::{block, day_or_instant};
 use super::document::{Document, Run};
-use super::lane::{self, quoted, sanitize, sanitize_lines};
+use super::lane::{self, quoted, sanitize};
 use super::read::{self, Commands};
-use super::{title, Hub, Located, Member};
+use super::{title, CohorteTextPart, Hub, Located, Member};
 use crate::ipc::{AppError, ErrorCode};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -61,6 +61,8 @@ pub struct CohorteEpicRow {
     pub project_id: String,
     pub title: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub title_parts: Option<Vec<CohorteTextPart>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
     pub lane: CohorteEpicLane,
     pub state: String,
@@ -106,6 +108,8 @@ pub enum CohorteEpicHold {
 pub struct CohorteEpicTicket {
     pub id: String,
     pub title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title_parts: Option<Vec<CohorteTextPart>>,
     pub state: String,
     pub depends_on: Vec<String>,
     pub in_run: bool,
@@ -150,6 +154,8 @@ pub struct CohorteEpicDetail {
     pub id: String,
     pub project_id: String,
     pub title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title_parts: Option<Vec<CohorteTextPart>>,
     pub state: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
@@ -186,12 +192,12 @@ fn figures(tickets: &[Value]) -> CohorteEpicFigures {
     }
 }
 
-/// A title without its marks, else the id.
-fn title_or(written: Option<&str>, id: &str) -> String {
+/// A title without its marks and its parts, else the id.
+fn title_or(written: Option<&str>, id: &str) -> (String, Option<Vec<CohorteTextPart>>) {
     written
-        .map(title::plain)
-        .filter(|t| !t.is_empty())
-        .unwrap_or_else(|| id.to_string())
+        .map(|t| title::line(t, MAX_TITLE))
+        .filter(|t| !t.plain.is_empty())
+        .map_or_else(|| (id.to_string(), None), |t| (t.plain, t.parts))
 }
 
 // ---------- the list's rows (FR-1) ----------
@@ -250,6 +256,7 @@ pub(super) fn rows(document: &Document, members: &[Member]) -> Vec<Ranked> {
                 Some(_) => CohorteEpicLane::Backlog,
                 None => lane_of(run, status),
             };
+            let (title, title_parts) = title_or(ticket.title.as_deref(), &id);
             Some(Ranked {
                 position,
                 project_name: entry.member.name.to_lowercase(),
@@ -257,7 +264,8 @@ pub(super) fn rows(document: &Document, members: &[Member]) -> Vec<Ranked> {
                     .then(|| backlog::key_number(&ticket.key)),
                 row: CohorteEpicRow {
                     project_id: entry.member.project_id.clone(),
-                    title: title_or(ticket.title.as_deref(), &id),
+                    title,
+                    title_parts,
                     key: quoted(ticket.key.as_str(), MAX_KEY),
                     lane,
                     progress: grouped.as_ref().map(|b| b.progress_of(entry).into()),
@@ -468,8 +476,10 @@ pub(super) fn detail(
                 .iter()
                 .find(|r| r["id"] == raw)
                 .and_then(|r| quoted(r["error"].as_str(), MAX_ERROR));
+            let (title, title_parts) = title_or(t["title"].as_str(), &id);
             Some(CohorteEpicTicket {
-                title: title_or(t["title"].as_str(), &id),
+                title,
+                title_parts,
                 state: sanitize(state_of(t), MAX_STATE),
                 depends_on: t["dependsOn"]
                     .as_array()
@@ -506,15 +516,15 @@ pub(super) fn detail(
     });
     let shown_id = sanitize(id, MAX_TITLE);
 
+    let (title, title_parts) = title_or(epic["title"].as_str(), &shown_id);
+
     Some(CohorteEpicDetail {
         project_id: project_id.into(),
-        title: title_or(epic["title"].as_str(), &shown_id),
+        title,
+        title_parts,
         state: sanitize(state_of(epic), MAX_STATE),
         key: quoted(epic["key"].as_str(), MAX_KEY),
-        goal: epic["need"]
-            .as_str()
-            .map(|need| sanitize_lines(need, MAX_GOAL))
-            .filter(|goal| !goal.is_empty()),
+        goal: block(&epic["need"], MAX_GOAL),
         tickets,
         run: run.map(|r| CohorteEpicRun {
             running: r["running"] == true,
@@ -531,7 +541,7 @@ pub(super) fn detail(
             .unwrap_or(PARALLEL),
         actions,
         hold,
-        value: prose(&epic["value"], MAX_GOAL),
+        value: block(&epic["value"], MAX_GOAL),
         requester: quoted(epic["requester"].as_str(), MAX_REQUESTER),
         priority: quoted(epic["priority"].as_str(), MAX_PRIORITY),
         created_at: day_or_instant(&epic["created"]),

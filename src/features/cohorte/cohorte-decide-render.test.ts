@@ -32,14 +32,15 @@ const draw = (more: CohorteTicketMore, changes: CohorteTicketMore['changes'] | n
 const criteria = { total: 1, notProven: 1, proven: 0, unknown: 0, open: [{ text: nasty }], provenIds: [], provenBy: [] };
 
 describe('the Decide tab', () => {
-  it('draws job names, errors and points as text', () => {
+  it('draws job names and errors as they are, formats points, and runs no HTML or script link', () => {
     const out = draw({
       red: { pr: 1, failed: [{ name: nasty, errors: [nasty] }], other: [{ name: nasty, conclusion: nasty }], repair: 'off', note: nasty },
       decide: { points: [{ what: nasty, needs: nasty }], items: [], criteria, choices: [] },
     });
     expect(out).not.toContain('<img');
-    expect(out).not.toContain('href=');
-    expect(out).not.toContain('<strong');
+    expect(out).not.toContain('href="javascript:');
+    expect(out).toContain('**b**');
+    expect(out).toContain('md-strong');
     expect(out).toContain('&lt;img');
   });
 

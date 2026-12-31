@@ -63,9 +63,10 @@ describe('an answerable request', () => {
     expect(out).toContain('Your answer, sent as you type it');
   });
 
-  it('runs no HTML or link from a question (SEC-4)', () => {
-    expect(out).toContain('&lt;b&gt;separator&lt;/b&gt;');
-    expect(out).not.toContain('<a ');
+  it('shows HTML as text, and gives a link no address of its own (SEC-4)', () => {
+    expect(out).not.toContain('<b>');
+    expect(out).toContain('&lt;b&gt;separator&lt;');
+    expect(out).not.toMatch(/href="(?!#")/);
   });
 
   it('says who asks and when, and what happens meanwhile', () => {
