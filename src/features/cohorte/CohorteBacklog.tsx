@@ -1,6 +1,6 @@
 // The grouped lines of the Backlog (frames 112, 113): an epic with its tickets under it, one line
 // each, then *Without an epic*. An epic's line holds two buttons: the caret folds, the rest opens its
-// page. Every Cohorte string is rendered as plain text.
+// page. Titles show their code and bold text.
 
 import type { CohorteEpicRequest, CohorteTicketRequest } from '../../../contract/cohorte-tickets';
 import { chooseEpic, toggleFold } from '../../lib/cohorteEpicStore';
@@ -11,6 +11,7 @@ import { ProjectTile } from '../../ui/ProjectTile';
 import { StateIcon } from '../../ui/StateIcon';
 import { epicFoldKey, restFoldKey, type BacklogEpic, type BacklogTicket, type BacklogTree } from './cohorte-backlog';
 import { epicLineTooltip } from './cohorte-epic';
+import { CohorteParts } from './CohorteText';
 import './cohorte-backlog.css';
 
 export interface CohorteBacklogProps {
@@ -51,7 +52,9 @@ function TicketLine({ line, tile, chosen }: { line: BacklogTicket; tile: string 
       >
         {tile !== null && <Tile projectId={row.projectId} name={tile} />}
         <StateIcon kind={rowStateKind(row)} size={16} className="cohorte-tree__state" />
-        <span className="cohorte-tree__title truncate">{row.title}</span>
+        <span className="cohorte-tree__title truncate">
+          <CohorteParts text={row.title} parts={row.titleParts} />
+        </span>
         {words !== null && (
           <span className="cohorte-tree__words" title={words.title}>
             {words.text}
@@ -75,7 +78,9 @@ function EpicNode({ node, open, chosen, tile, chosenTicket }: { node: BacklogEpi
         </button>
         <button type="button" className="cohorte-tree__open" aria-current={chosen ? 'true' : undefined} title={epicLineTooltip(row)} onClick={() => chooseEpic(row)}>
           {tile !== null && <Tile projectId={row.projectId} name={tile} />}
-          <span className="cohorte-tree__title truncate">{row.title}</span>
+          <span className="cohorte-tree__title truncate">
+            <CohorteParts text={row.title} parts={row.titleParts} />
+          </span>
           <span className="cohorte-tree__name truncate" title={row.id}>
             {cohorteName(row)}
           </span>

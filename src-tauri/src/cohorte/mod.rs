@@ -53,6 +53,8 @@ mod elsewhere;
 mod epic;
 mod flow;
 mod folder;
+#[cfg(test)]
+mod formatted_tests;
 mod lane;
 mod lead_ask;
 mod log;
@@ -84,6 +86,7 @@ pub use lead_ask::{CohorteLeadAsk, CohorteLeadOption, CohorteLeadQuestion};
 pub use problem::CohorteProblem;
 pub use question::{CohorteStageOption, CohorteStageQuestion, CohorteStageRequest};
 pub use talk::CohorteTalk;
+pub use title::CohorteTextPart;
 
 use document::Document;
 use elsewhere::{Candidate, Looks, Reads};
@@ -130,6 +133,8 @@ pub struct CohorteTicketRow {
     pub id: String,
     pub project_id: String,
     pub title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title_parts: Option<Vec<CohorteTextPart>>,
     pub lane: CohorteLane,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ask: Option<CohorteAsk>,
@@ -141,6 +146,9 @@ pub struct CohorteTicketRow {
     pub checkpoint: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+    /// Never on a permission: `detail` is then exactly what is asked.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail_parts: Option<Vec<CohorteTextPart>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pr: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]

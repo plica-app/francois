@@ -7,6 +7,7 @@ import type {
   CohorteLogLine,
   CohorteRun,
   CohorteRunState,
+  CohorteTextPart,
 } from '../../../contract/cohorte-tickets';
 import { formatStepElapsed } from '../../lib/tool-step';
 import { costText, durationText } from './cohorte-flow';
@@ -69,6 +70,7 @@ export interface RunRow {
   model?: string;
   verdict?: string;
   note?: string;
+  noteParts?: CohorteTextPart[];
 }
 
 /** FR-11. A figure Cohorte does not give is left out. */
@@ -82,6 +84,7 @@ export function runRow(run: CohorteRun, now: number): RunRow {
     model: run.model,
     verdict: run.verdict,
     note: ended ? run.note : undefined,
+    ...(ended && run.noteParts ? { noteParts: run.noteParts } : {}),
   };
 }
 

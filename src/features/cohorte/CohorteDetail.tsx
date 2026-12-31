@@ -35,6 +35,7 @@ import { costText } from './cohorte-flow';
 import CohortePlanTab from './CohortePlanTab';
 import CohorteSteps from './CohorteSteps';
 import CohorteTicketTab from './CohorteTicketTab';
+import { CohorteParts } from './CohorteText';
 import './cohorte-detail.css';
 import './cohorte-ticket.css';
 
@@ -49,7 +50,9 @@ function Head({ detail }: { detail: CohorteTicketDetail }) {
         {[detail.kind, detail.priority, detail.size].map((tag, i) => (tag ? <Tag key={i}>{tag}</Tag> : null))}
         <span className="cohorte-detail__branch">{[detail.branch, spent].filter(Boolean).join(' · ')}</span>
       </div>
-      <h2 className="cohorte-detail__title">{detail.title}</h2>
+      <h2 className="cohorte-detail__title">
+        <CohorteParts text={detail.title} parts={detail.titleParts} />
+      </h2>
     </header>
   );
 }

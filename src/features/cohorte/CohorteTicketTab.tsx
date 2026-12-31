@@ -6,11 +6,11 @@ import { askTab } from '../../lib/cohorte-tabs';
 import { useCohorteChangesStore } from '../../lib/cohorteChangesStore';
 import { useCohorteStore } from '../../lib/cohorteStore';
 import { cohorteNamer } from '../../lib/cohorte-rows';
-import Markdown from '../conversation/MarkdownView';
 import CohorteAnswerField from './CohorteAnswer';
 import CohorteAskBlock from './CohorteAskBlock';
 import { ticketFacts } from './cohorte-flow';
 import { Section } from './CohortePlanView';
+import { CohorteNotes, CohorteText } from './CohorteText';
 import './cohorte-detail.css';
 import './cohorte-ticket.css';
 
@@ -30,12 +30,12 @@ export default function CohorteTicketTab({ detail, now }: { detail: CohorteTicke
         {orphan && <CohorteAnswerField detail={detail} />}
         {!!detail.need && (
           <Section label="Need">
-            <p className="cohorte-plan__text">{detail.need}</p>
+            <CohorteText className="cohorte-plan__text" text={detail.need} />
           </Section>
         )}
         {!!detail.value && (
           <Section label="Value">
-            <p className="cohorte-plan__text">{detail.value}</p>
+            <CohorteText className="cohorte-plan__text" text={detail.value} />
           </Section>
         )}
         {criteria.length > 0 && (
@@ -44,7 +44,7 @@ export default function CohorteTicketTab({ detail, now }: { detail: CohorteTicke
               {criteria.map((text, i) => (
                 <li key={i}>
                   <span className="cohorte-facts__number">{i + 1}</span>
-                  <span>{text}</span>
+                  <CohorteText className="cohorte-facts__criterion" text={text} />
                 </li>
               ))}
             </ol>
@@ -52,9 +52,7 @@ export default function CohorteTicketTab({ detail, now }: { detail: CohorteTicke
         )}
         {!!detail.notes && (
           <Section label="Notes">
-            <div className="cohorte-notes">
-              <Markdown text={detail.notes} />
-            </div>
+            <CohorteNotes text={detail.notes} />
             {detail.notesCut && <p className="cohorte-ask__missing">Shortened. The rest is in Cohorte.</p>}
           </Section>
         )}
@@ -62,7 +60,9 @@ export default function CohorteTicketTab({ detail, now }: { detail: CohorteTicke
           <Section label="Your feedback" count={feedback.length}>
             <ul className="cohorte-plan__list">
               {feedback.map((text, i) => (
-                <li key={i}>{text}</li>
+                <li key={i}>
+                  <CohorteText text={text} />
+                </li>
               ))}
             </ul>
           </Section>

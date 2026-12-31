@@ -1,8 +1,9 @@
 // A headed part of a ticket's tab, and the parts of a published plan. An empty part is not drawn,
-// and every text is Cohorte's, rendered plain: never Markdown, never a link.
+// and every text is Cohorte's Markdown, formatted (CohorteText.tsx).
 
 import type { ReactNode } from 'react';
 import type { CohortePlan } from '../../../contract/cohorte-tickets';
+import { CohorteText } from './CohorteText';
 import './cohorte-detail.css';
 import './cohorte-ticket.css';
 
@@ -24,7 +25,9 @@ function Items({ label, items, count }: { label: string; items: string[]; count?
     <Section label={label} count={count ? items.length : undefined}>
       <ul className="cohorte-plan__list">
         {items.map((item, i) => (
-          <li key={i}>{item}</li>
+          <li key={i}>
+            <CohorteText text={item} />
+          </li>
         ))}
       </ul>
     </Section>
@@ -41,7 +44,7 @@ export function PlanParts({ plan }: { plan: CohortePlan }) {
             {plan.criteria.map((c, i) => (
               <li key={i}>
                 <span className="cohorte-plan__id">{c.id}</span>
-                <span className="cohorte-plan__text">{c.text}</span>
+                <CohorteText className="cohorte-plan__text" text={c.text} />
               </li>
             ))}
           </ul>
@@ -52,7 +55,7 @@ export function PlanParts({ plan }: { plan: CohortePlan }) {
       ))}
       {!!plan.contract && (
         <Section label="Contract">
-          <p className="cohorte-plan__text">{plan.contract}</p>
+          <CohorteText className="cohorte-plan__text" text={plan.contract} />
         </Section>
       )}
       <Items label="Points that clash" items={plan.coherence} />

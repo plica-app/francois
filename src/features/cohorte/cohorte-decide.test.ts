@@ -133,9 +133,9 @@ describe('criteria (FR-8)', () => {
     });
     const not = section(v, 'notProven');
     expect(not).toMatchObject({ label: 'Not proven', figure: '3 of 4 criteria', tone: 'attention', more: 'and 1 more' });
-    expect(not?.items.map((i) => [i.text, i.muted])).toEqual([
-      ['one', 'no data · you deferred it'],
-      ['two', undefined],
+    expect(not?.items.map((i) => [i.text, i.why, i.deferred])).toEqual([
+      ['one', 'no data', true],
+      ['two', undefined, undefined],
     ]);
   });
 
@@ -146,7 +146,7 @@ describe('criteria (FR-8)', () => {
       }),
     });
     const proven = section(v, 'proven');
-    expect(proven).toMatchObject({ figure: '3 of 3 criteria', tone: 'success', intro: 'Proven by tests, review', more: 'and 1 more' });
+    expect(proven).toMatchObject({ figure: '3 of 3 criteria', tone: 'success', provenBy: ['tests', 'review'], more: 'and 1 more' });
     expect(proven?.items.map((i) => i.text)).toEqual(['It works', 'C2']);
   });
 
@@ -164,7 +164,7 @@ describe('decided for you (FR-9)', () => {
   it('says shipping confirms them only when ready, and counts the small ones', () => {
     const v = view({ decide: decide({ ready: true, choices, smallChoices: 3 }) });
     expect(section(v, 'decided')).toMatchObject({ figure: 'shipping confirms them', more: 'and 3 small choices made without a question' });
-    expect(section(v, 'decided')?.items[0]).toMatchObject({ text: 'Where? Here', muted: 'The plan said so' });
+    expect(section(v, 'decided')?.items[0]).toMatchObject({ text: 'Where?', chosen: 'Here', why: 'The plan said so' });
     expect(section(view({ decide: decide({ choices, smallChoices: 1 }) }), 'decided')?.figure).toBeUndefined();
     expect(section(view({ decide: decide({ choices, smallChoices: 1 }) }), 'decided')?.more).toBe('and 1 small choice made without a question');
   });
@@ -185,10 +185,10 @@ describe('a stop (FR-10)', () => {
     });
     expect(section(v, 'points')).toMatchObject({ label: 'Open points' });
     expect(section(v, 'points')?.items).toEqual([
-      { glyph: 'approval', text: 'A', muted: 'src/a.ts', needs: 'a choice' },
-      { glyph: 'approval', text: 'B', muted: undefined, needs: null },
+      { glyph: 'approval', text: 'A', where: 'src/a.ts', needs: 'a choice' },
+      { glyph: 'approval', text: 'B', where: undefined, needs: null },
     ]);
-    expect(section(v, 'items')?.items[0]).toMatchObject({ text: 'C', muted: 'no key', needs: null });
+    expect(section(v, 'items')?.items[0]).toMatchObject({ text: 'C', why: 'no key', needs: null });
     expect(section(v, 'items')?.label).toBe('No stage can do this');
   });
 

@@ -24,15 +24,25 @@ export const DECIDE_WORDS = {
   changesFailed: 'The changes could not be read.',
   shortened: 'Shortened. The rest is in Cohorte.',
   errorsUnread: 'Cohorte could not read its errors.',
+  provenBy: 'Proven by',
+  deferred: 'you deferred it',
 } as const;
+
+/** FR-11: two texts read on one line only when each is one line. */
+export const isOneLine = (text: string): boolean => !text.trim().includes('\n');
 
 export type DecideGlyph = 'approval' | 'pending' | 'done' | 'unknown';
 
+/** Each Markdown text is its own field: none is joined to other words (FR-11). */
 export interface DecideItem {
   glyph: DecideGlyph;
   text: string;
-  /** The muted line under the text. */
-  muted?: string;
+  /** A choice's answer, after its question in `text`. */
+  chosen?: string;
+  why?: string;
+  /** A point's place, drawn plain. */
+  where?: string;
+  deferred?: true;
   /** `undefined`: no such line here; `null`: Cohorte does not say. */
   needs?: string | null;
 }
@@ -42,8 +52,8 @@ export interface DecideSection {
   label: string;
   figure?: string;
   tone?: 'attention' | 'success';
-  /** One line under the heading. */
-  intro?: string;
+  /** Who proved it, drawn after *Proven by* under the heading. */
+  provenBy?: string[];
   items: DecideItem[];
   /** The last line: what is only counted. */
   more?: string;
@@ -101,7 +111,8 @@ function proofSections(proof: CohorteProof, unsure: boolean): { notProven?: Deci
       items: open.map((o) => ({
         glyph: 'pending',
         text: o.text,
-        muted: [o.why, o.deferred && 'you deferred it'].filter(Boolean).join(' · ') || undefined,
+        why: o.why,
+        ...(o.deferred ? { deferred: true as const } : {}),
       })),
       more: andMore(notProven - open.length),
     };
@@ -120,7 +131,7 @@ function proofSections(proof: CohorteProof, unsure: boolean): { notProven?: Deci
       label: 'Proven',
       figure: ofCriteria(proven, total),
       tone: 'success',
-      intro: provenBy.length > 0 ? `Proven by ${provenBy.join(', ')}` : undefined,
+      provenBy: provenBy.length > 0 ? provenBy : undefined,
       items: provenIds.map((p) => ({ glyph: 'done', text: p.text ?? p.id })),
       more: andMore(proven - provenIds.length),
     };
@@ -133,14 +144,14 @@ function sectionsOf(d: CohorteDecide): DecideSection[] {
     ? {
         key: 'points',
         label: 'Open points',
-        items: d.points.map((p) => ({ glyph: 'approval', text: p.what, muted: p.where, needs: p.needs ?? null })),
+        items: d.points.map((p) => ({ glyph: 'approval', text: p.what, where: p.where, needs: p.needs ?? null })),
       }
     : undefined;
   const items: DecideSection | undefined = d.items.length
     ? {
         key: 'items',
         label: 'No stage can do this',
-        items: d.items.map((i) => ({ glyph: 'approval', text: i.item, muted: i.why, needs: i.needs ?? null })),
+        items: d.items.map((i) => ({ glyph: 'approval', text: i.item, why: i.why, needs: i.needs ?? null })),
       }
     : undefined;
   const small = d.smallChoices ?? 0;
@@ -150,7 +161,7 @@ function sectionsOf(d: CohorteDecide): DecideSection[] {
           key: 'decided',
           label: 'Decided for you',
           figure: d.ready ? DECIDE_WORDS.confirms : undefined,
-          items: d.choices.map((c) => ({ glyph: 'done', text: `${c.question} ${c.chosen}`, muted: c.why })),
+          items: d.choices.map((c) => ({ glyph: 'done', text: c.question, chosen: c.chosen, why: c.why })),
           more: small > 0 ? `and ${counted(small, 'small choice')} made without a question` : undefined,
         }
       : undefined;

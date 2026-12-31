@@ -1492,6 +1492,24 @@
   font-weight: 600;
   color: var(--text-bright);
 }
+.md-heading--h1 {
+  font-size: 15px;
+  letter-spacing: 0.01em;
+}
+.md-heading--h2 {
+  font-size: 14px;
+  letter-spacing: 0.01em;
+}
+.md-heading--h3 {
+  font-size: 13.5px;
+}
+.md-heading--h4 {
+  font-size: 13px;
+}
+.md-heading--h5,
+.md-heading--h6 {
+  font-size: 12.5px;
+}
 .md-code-wrap {
   position: relative;
 }

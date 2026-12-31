@@ -1,21 +1,26 @@
 // What the lead asks when it waits (FR-10): its unanswered questions, else its last message.
-// To read only: plain text, nothing that looks or behaves like a control.
+// To read only: formatted text, nothing that looks or behaves like a control.
 
 import type { CohorteLeadAsk as LeadAsk, CohorteLeadQuestion } from '../../../contract/cohorte-tickets';
+import { CohorteInline, CohorteText } from './CohorteText';
 import './cohorte-answer.css';
 
 function Question({ question, header, multiSelect, options }: CohorteLeadQuestion) {
   return (
     <div className="cohorte-lead__question">
-      {!!header && <p className="cohorte-lead__header">{header}</p>}
-      <p className="cohorte-lead__text">{question}</p>
+      {!!header && (
+        <p className="cohorte-lead__header">
+          <CohorteInline text={header} />
+        </p>
+      )}
+      <CohorteText className="cohorte-lead__text" text={question} />
       {multiSelect && <p className="cohorte-lead__quiet">Several answers are possible</p>}
       {options.length > 0 && (
         <ul className="cohorte-lead__options">
           {options.map((option, i) => (
             <li key={i}>
-              {option.label}
-              {!!option.description && <span className="cohorte-lead__description">{option.description}</span>}
+              <CohorteInline text={option.label} />
+              {!!option.description && <CohorteText className="cohorte-lead__description" text={option.description} />}
             </li>
           ))}
         </ul>
@@ -38,7 +43,7 @@ export default function CohorteLeadAsk({ lead }: { lead: LeadAsk }) {
       ) : (
         <>
           <p className="cohorte-lead__label">The lead's last message</p>
-          <p className="cohorte-lead__text">{message}</p>
+          <CohorteText className="cohorte-lead__text" text={message ?? ''} />
         </>
       )}
       {cut && <p className="cohorte-lead__quiet">Shortened. The rest is in Cohorte.</p>}

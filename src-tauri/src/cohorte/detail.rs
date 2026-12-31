@@ -7,7 +7,7 @@ use super::flow::{self, Approval, Published, Run};
 use super::lane::{classify, millis, sanitize, sanitize_lines, Facts};
 use super::lead_ask::{lead_ask, prose as prose_cut, CohorteLeadAsk};
 use super::question::CohorteStageRequest;
-use super::{title, CohorteAsk};
+use super::{title, CohorteAsk, CohorteTextPart};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -158,6 +158,8 @@ pub struct CohorteTicketDetail {
     pub id: String,
     pub project_id: String,
     pub title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title_parts: Option<Vec<CohorteTextPart>>,
     pub state: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
@@ -248,14 +250,25 @@ fn word(value: &Value, max: usize) -> Option<String> {
 }
 
 /// A title without its marks; blank reads as absent.
-fn title_of(value: &Value) -> Option<String> {
-    Some(title::plain(value.as_str()?)).filter(|t| !t.is_empty())
+fn title_of(value: &Value) -> Option<title::Line> {
+    Some(title::line(value.as_str()?, MAX_FACT)).filter(|t| !t.plain.is_empty())
+}
+
+/// A one-line note without its marks; blank reads as absent.
+fn note(value: &Value) -> Option<String> {
+    Some(title::line(value.as_str()?, MAX_NOTE).plain).filter(|t| !t.is_empty())
 }
 
 /// The same, line breaks kept.
 pub(super) fn prose(value: &Value, max: usize) -> Option<String> {
     let text = sanitize_lines(value.as_str()?, max);
     (!text.is_empty()).then_some(text)
+}
+
+/// A block of Markdown. A tab is indentation there; the sanitizer would leave one space of it.
+pub(super) fn block(value: &Value, max: usize) -> Option<String> {
+    let spaced = Value::from(value.as_str()?.replace('\t', "    "));
+    prose(&spaced, max)
 }
 
 fn items(value: &Value) -> impl Iterator<Item = &Value> {
@@ -267,9 +280,9 @@ fn list<T>(value: &Value, read: impl Fn(&Value) -> Option<T>) -> Vec<T> {
 }
 
 /// Entries given as text, or as an object with a `text`.
-fn texts(value: &Value) -> Vec<String> {
+fn texts(value: &Value, read: fn(&Value, usize) -> Option<String>) -> Vec<String> {
     list(value, |v| {
-        prose(v, MAX_TEXT).or_else(|| prose(&v["text"], MAX_TEXT))
+        read(v, MAX_TEXT).or_else(|| read(&v["text"], MAX_TEXT))
     })
 }
 
@@ -300,7 +313,7 @@ fn run(value: &Value) -> Option<Run> {
         started_at: at(&value["startedAt"]),
         ended_at: at(&value["endedAt"]),
         cost: cost(&value["costUsd"]),
-        note: word(&value["note"], MAX_NOTE),
+        note: note(&value["note"]),
     })
 }
 
@@ -311,7 +324,7 @@ fn approval(decisions: &Value) -> Option<Approval> {
         .last()?;
     (last["chosen"].as_str() == Some("approve")).then(|| Approval {
         at: at(&last["at"]),
-        rationale: word(&last["rationale"], MAX_NOTE),
+        rationale: note(&last["rationale"]),
     })
 }
 
@@ -348,24 +361,24 @@ fn questions(waiting: &Value) -> Vec<CohorteQuestion> {
 
 fn plan(value: &Value) -> Option<CohortePlan> {
     value.is_object().then(|| CohortePlan {
-        summary: prose(&value["summary"], MAX_TEXT).unwrap_or_default(),
+        summary: block(&value["summary"], MAX_TEXT).unwrap_or_default(),
         criteria: list(&value["criteria"], |c| {
             Some(CohorteCriterion {
                 id: word(&c["id"], MAX_WORD).unwrap_or_default(),
-                text: prose(&c["text"], MAX_TEXT)?,
+                text: block(&c["text"], MAX_TEXT)?,
             })
         }),
-        contract: prose(&value["contract"], MAX_TEXT),
+        contract: block(&value["contract"], MAX_TEXT),
         surfaces: list(&value["surfaces"], |s| {
             Some(CohorteSurface {
                 key: word(&s["key"], MAX_FACT)?,
-                tasks: texts(&s["tasks"]),
+                tasks: texts(&s["tasks"], block),
             })
         }),
-        risks: texts(&value["risks"]),
-        assumptions: texts(&value["assumptions"]),
-        coherence: texts(&value["coherence"]),
-        questions: texts(&value["questions"]),
+        risks: texts(&value["risks"], block),
+        assumptions: texts(&value["assumptions"], block),
+        coherence: texts(&value["coherence"], block),
+        questions: texts(&value["questions"], block),
         size: word(&value["size"], MAX_WORD),
     })
 }
@@ -548,11 +561,13 @@ pub(super) fn read_detail(
         .and_then(|text| prose_cut(&text, MAX_NOTES, &mut notes_cut));
     let id = sanitize(id, MAX_FACT);
     let fact = |name: &str| word(&ticket[name], MAX_FACT);
+    let (title, title_parts) = title_of(&ticket["title"])
+        .or_else(|| title_of(&feature["title"]))
+        .map_or_else(|| (id.clone(), None), |t| (t.plain, t.parts));
     CohorteTicketDetail {
         project_id: project_id.into(),
-        title: title_of(&ticket["title"])
-            .or_else(|| title_of(&feature["title"]))
-            .unwrap_or_else(|| id.clone()),
+        title,
+        title_parts,
         id,
         state: sanitize(phase.or(status).unwrap_or_default(), MAX_WORD),
         kind: fact("type"),
@@ -561,15 +576,15 @@ pub(super) fn read_detail(
         size: fact("size").filter(|s| s != "?"),
         key: fact("key"),
         requester: fact("requester"),
-        need: prose(&ticket["need"], MAX_TEXT),
-        value: prose(&ticket["value"], MAX_TEXT),
-        criteria: list(&ticket["criteria"], |c| prose(c, MAX_TEXT)),
+        need: block(&ticket["need"], MAX_TEXT),
+        value: block(&ticket["value"], MAX_TEXT),
+        criteria: list(&ticket["criteria"], |c| block(c, MAX_TEXT)),
         depends_on: list(&ticket["dependsOn"], |d| word(d, MAX_FACT)),
         created_at: day_or_instant(&ticket["created"]),
         updated_at: day_or_instant(&ticket["updated"]),
         notes,
         notes_cut,
-        feedback: texts(&ticket["feedback"]),
+        feedback: texts(&ticket["feedback"], prose),
         branch: word(&feature["branch"], MAX_FACT),
         worktree: word(&feature["worktree"], MAX_TEXT),
         cost_usd: cost(&feature["costUsd"]),

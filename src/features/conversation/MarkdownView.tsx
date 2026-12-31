@@ -136,21 +136,12 @@ export function InlineMarkdown({ text, addresses = false }: { text: string; addr
   );
 }
 
-const HEADING_SIZE: Record<number, number> = { 1: 15, 2: 14, 3: 13.5, 4: 13, 5: 12.5, 6: 12.5 };
-
 function BlockView({ block, first }: { block: MdBlock; first: boolean }) {
   const mt = first ? 0 : 8;
   switch (block.type) {
     case 'heading':
       return (
-        <div
-          className="md-heading"
-          style={{
-            marginTop: first ? 0 : 12,
-            fontSize: HEADING_SIZE[block.level] ?? 12.5,
-            letterSpacing: block.level <= 2 ? '0.01em' : undefined,
-          }}
-        >
+        <div className={`md-heading md-heading--h${block.level}`} style={{ marginTop: first ? 0 : 12 }}>
           <Inline nodes={block.children} />
         </div>
       );

@@ -6,11 +6,12 @@ use super::document::Document;
 use super::lane::{self, millis};
 use super::lead_ask::{all_questions, items, prose, CohorteLeadQuestion, MAX_MESSAGE};
 use super::read::valid_id;
-use super::{comparable_root, title, CohorteLane, GroupKey, Hub, Member};
+use super::{comparable_root, title, CohorteLane, CohorteTextPart, GroupKey, Hub, Member};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
+const MAX_TITLE: usize = 200;
 const MAX_NEED: usize = 6_000;
 const MAX_ERROR: usize = 1_000;
 /// Of the `filed` ones, per project.
@@ -35,6 +36,8 @@ pub struct CohorteTalk {
     pub run_id: String,
     pub project_id: String,
     pub title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title_parts: Option<Vec<CohorteTextPart>>,
     pub need: String,
     pub state: CohorteTalkState,
     /// Where its row goes; `None`: it has no row.
@@ -70,11 +73,14 @@ pub(super) fn talk(value: &Value, project_id: &str) -> Option<CohorteTalk> {
     };
     let mut cut = false;
     let need = prose(&value["need"], MAX_NEED, &mut cut).unwrap_or_default();
-    let title = need
+    let (title, title_parts) = need
         .lines()
-        .map(title::plain)
-        .find(|line| !line.is_empty())
-        .unwrap_or_else(|| run_id.to_string());
+        .map(|line| title::line(line, MAX_TITLE))
+        .find(|line| !line.plain.is_empty())
+        .map_or_else(
+            || (run_id.to_string(), None),
+            |line| (line.plain, line.parts),
+        );
     let questions = match state {
         State::Asks => all_questions(items(&value["questions"]), &mut cut),
         _ => Vec::new(),
@@ -88,6 +94,7 @@ pub(super) fn talk(value: &Value, project_id: &str) -> Option<CohorteTalk> {
         run_id: run_id.to_string(),
         project_id: project_id.to_string(),
         title,
+        title_parts,
         need,
         state,
         lane: None,

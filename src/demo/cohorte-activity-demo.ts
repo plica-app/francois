@@ -43,10 +43,10 @@ function activities(): Record<string, CohorteActivity> {
         run('rw-build', 'build', { model: 'sonnet', costUsd: 1.6, ...ended(1600, 12) }),
         run('rw-review', 'review', { model: 'sonnet', costUsd: 1.1, verdict: 'BLOCK', ...ended(1580, 9) }),
         run('rw-fix', 'fix', { state: 'stopped', note: 'Stopped from the view', ...ended(1570, 2) }),
-        run('rw-verify', 'verify', { state: 'failed', costUsd: 0.4, note: 'The gate failed three times on the same test', ...ended(1560, 3) }),
+        run('rw-verify', 'verify', { state: 'failed', costUsd: 0.4, note: 'The gate failed three times on the same test', noteParts: [{ text: 'The gate failed ' }, { text: 'three times', strong: true }, { text: ' on the same test' }], ...ended(1560, 3) }),
       ],
       findings: [
-        { severity: 'HIGH', where: 'core/src/webhooks/retry.rs:88', problem: 'A delivery is retried after the endpoint was removed' },
+        { severity: 'HIGH', where: 'core/src/webhooks/retry.rs:88', problem: 'A delivery is retried **after** the endpoint was removed: `retry()` never reads `removed_at`' },
         { severity: 'LOW', problem: 'The backoff is not written in the documentation' },
       ],
       leftAside: [],

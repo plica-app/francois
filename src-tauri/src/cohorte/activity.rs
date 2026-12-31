@@ -6,6 +6,7 @@
 use super::detail::{at, cost};
 use super::lane::{sanitize, sanitize_lines};
 use super::lead_ask::{fit, items};
+use super::{title, CohorteTextPart};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -46,6 +47,8 @@ pub struct CohorteRun {
     pub cost_usd: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note_parts: Option<Vec<CohorteTextPart>>,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -88,8 +91,19 @@ pub(super) fn stage_word(value: &Value, cut: &mut bool) -> Option<String> {
     one_line(value, MAX_WORD, cut)
 }
 
+/// A run's note without its escapes and its marks, and its parts; blank reads as absent.
+fn note(value: &Value, cut: &mut bool) -> (Option<String>, Option<Vec<CohorteTextPart>>) {
+    let Some(text) = value.as_str() else {
+        return (None, None);
+    };
+    let note = title::line(&crate::ansi::strip(text), MAX_NOTE);
+    *cut |= note.cut;
+    (Some(note.plain).filter(|n| !n.is_empty()), note.parts)
+}
+
 /// `None`: no id or no stage to show it under.
 fn run(value: &Value, cut: &mut bool) -> Option<CohorteRun> {
+    let (note, note_parts) = note(&value["note"], cut);
     Some(CohorteRun {
         id: run_id(&value["runId"], cut)?,
         stage: stage_word(&value["stage"], cut)?,
@@ -105,7 +119,8 @@ fn run(value: &Value, cut: &mut bool) -> Option<CohorteRun> {
         started_at: at(&value["startedAt"]),
         ended_at: at(&value["endedAt"]),
         cost_usd: cost(&value["costUsd"]),
-        note: one_line(&value["note"], MAX_NOTE, cut),
+        note,
+        note_parts,
     })
 }
 

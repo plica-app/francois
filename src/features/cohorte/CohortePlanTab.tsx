@@ -6,9 +6,10 @@ import { askTab } from '../../lib/cohorte-tabs';
 import { ANSWER_WORDS } from './cohorte-answer';
 import { askTitle, noReasonText, sameAsTitle } from './cohorte-flow';
 import CohorteAnswerField from './CohorteAnswer';
-import { AskElsewhere, AskQuestions } from './CohorteAskBlock';
+import { AskElsewhere, AskQuestions, AskReason } from './CohorteAskBlock';
 import CohorteLeadAsk from './CohorteLeadAsk';
 import { PlanBeside, PlanParts, Section } from './CohortePlanView';
+import { CohorteText } from './CohorteText';
 import './cohorte-ticket.css';
 
 function Heading({ detail, ask }: { detail: CohorteTicketDetail; ask: CohorteTicketAsk }) {
@@ -16,7 +17,7 @@ function Heading({ detail, ask }: { detail: CohorteTicketDetail; ask: CohorteTic
   return (
     <div className="cohorte-why">
       <h3 className="cohorte-why__title">{title}</h3>
-      {!!ask.reason && !sameAsTitle(ask.reason, title) && <p className="cohorte-ask__reason">{ask.reason}</p>}
+      {!!ask.reason && !sameAsTitle(ask.reason, title) && <AskReason kind={ask.kind} text={ask.reason} />}
       {noReasonText(ask).map((text) => (
         <p key={text} className="cohorte-ask__missing">
           {text}
@@ -33,7 +34,7 @@ export default function CohortePlanTab({ detail }: { detail: CohorteTicketDetail
   const { plan } = detail;
   const ask = askTab(detail.ask) === 'plan' ? detail.ask : undefined;
   const lead = ask?.kind === 'lead';
-  const summary = plan?.summary ? <p className="cohorte-plan__text">{plan.summary}</p> : null;
+  const summary = plan?.summary ? <CohorteText className="cohorte-plan__text" text={plan.summary} /> : null;
   const answerable = (ask?.answers.length ?? 0) > 0;
   // With nothing to answer, refused words are on the Ticket tab (FR-15).
   const field = answerable ? (

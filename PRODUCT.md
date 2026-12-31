@@ -74,8 +74,11 @@ There are no accounts, roles or permissions inside Francois: it is a single-pers
 - See the tickets Cohorte handles, for one project or all of them, grouped by what they ask: needs you, running, ready to merge, backlog, done.
 - See under Running only the tickets Cohorte is working on, or that are being framed in your own Claude Code session; the running count leaves out the others.
 - Find a ticket that is in progress in the tracker but that Cohorte never took in the backlog, where it says so.
-- Read the titles of Cohorte tickets, epics and conversations without their Markdown marks.
+- Read every text of a Cohorte ticket, epic, plan, question, report and conversation laid out as it was written: bold, headings, lists, code, links and tables.
+- See the titles of Cohorte tickets, epics and conversations with their code and bold text in the Cohorte view, and without any Markdown mark elsewhere.
+- Read a command, a path, a diff, a log and what a permission request asks to allow exactly as they are.
 - See in the app bar how many Cohorte tickets wait for you.
+- The Cohorte button of the app bar has Cohorte's logo.
 - See the Cohorte tickets that wait for you in the Needs you group of the sessions list, next to the sessions that do, and open one from there.
 - See, on each Cohorte ticket that waits at a checkpoint, which checkpoint it is and what it waits for: the plan to approve, the reason the work stopped, or the go-ahead to ship.
 - A ticket or an epic with a tracker key shows it in place of its long name everywhere in the Cohorte view.

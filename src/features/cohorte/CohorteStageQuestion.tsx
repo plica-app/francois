@@ -1,9 +1,10 @@
 // One question of a stage (frame L110): its choices, none chosen beforehand, then the user's own
-// words. Choosing sends nothing. Plain text only (SEC-4).
+// words. Choosing sends nothing. Texts are formatted; what is sent is their source (FR-4).
 
 import type { CohorteStageQuestion as StageQuestion } from '../../../contract/cohorte-tickets';
 import { unusedPart, type QuestionDraft } from '../../lib/cohorte-requests';
-import { QUESTION_WORDS } from './cohorte-question';
+import { pickFromLink, QUESTION_WORDS } from './cohorte-question';
+import { CohorteInline, CohorteText } from './CohorteText';
 import { useGrowingField } from './useGrowingField';
 import './cohorte-detail.css';
 import './cohorte-question.css';
@@ -38,10 +39,12 @@ export default function CohorteStageQuestion(props: CohorteStageQuestionProps) {
             {index + 1} of {total}
           </p>
         )}
-        {!!header && <p className="cohorte-stage__quiet">{header}</p>}
-        <p className="cohorte-stage__text" id={textId}>
-          {question.question}
-        </p>
+        {!!header && (
+          <p className="cohorte-stage__quiet">
+            <CohorteInline text={header} />
+          </p>
+        )}
+        <CohorteText className="cohorte-stage__text" id={textId} text={question.question} />
         {multiSelect && <p className="cohorte-stage__quiet">{QUESTION_WORDS.multi}</p>}
       </div>
       {options.length > 0 && (
@@ -49,7 +52,7 @@ export default function CohorteStageQuestion(props: CohorteStageQuestionProps) {
           {options.map((o, i) => {
             const checked = answer.chosen.includes(i);
             return (
-              <label key={i} className={checked ? 'cohorte-option cohorte-option--chosen' : 'cohorte-option'}>
+              <label key={i} className={checked ? 'cohorte-option cohorte-option--chosen' : 'cohorte-option'} onClick={pickFromLink}>
                 <input
                   type={multiSelect ? 'checkbox' : 'radio'}
                   name={id}
@@ -59,13 +62,13 @@ export default function CohorteStageQuestion(props: CohorteStageQuestionProps) {
                   // A radio already checked fires no change: a click on it makes it the answer again.
                   onClick={multiSelect || !checked ? undefined : () => onChoose(i)}
                 />
-                <span className="cohorte-option__body">
+                <div className="cohorte-option__body">
                   <span className="cohorte-option__label">
-                    {o.label}
+                    <CohorteInline text={o.label} />
                     {o.recommended && <span className="cohorte-option__recommended">{QUESTION_WORDS.recommended}</span>}
                   </span>
-                  {!!o.description && <span className="cohorte-option__description">{o.description}</span>}
-                </span>
+                  {!!o.description && <CohorteText className="cohorte-option__description" text={o.description} />}
+                </div>
               </label>
             );
           })}

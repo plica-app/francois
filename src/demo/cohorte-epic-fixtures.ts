@@ -55,7 +55,7 @@ const EPICS: Epic[] = [
     id: 'agenda-v2',
     key: 'ORB-400',
     title: 'Agenda v2',
-    goal: 'The agenda the practitioners asked for: a week at a glance, no double bookings, and reminders that cut the no-shows.',
+    goal: 'The agenda the practitioners asked for:\n\n- a **week** at a glance\n- no double bookings\n- reminders that cut the no-shows, sent at `18:00`',
     value: 'The front desk stops keeping a second agenda on paper.',
     requester: 'Claire · front desk',
     priority: 'high',
@@ -65,7 +65,7 @@ const EPICS: Epic[] = [
     tickets: [
       member('agenda-scroll', 'ORB-405', 'Month view keeps its scroll position', 'done'),
       member('virtual-roster', 'ORB-415', 'Move the roster to virtual rows', 'review', ['agenda-scroll']),
-      member('freeze-contract', 'ORB-418', 'Freeze the session contract', 'cp1', ['agenda-scroll']),
+      { ...member('freeze-contract', 'ORB-418', 'Freeze the session contract', 'cp1', ['agenda-scroll']), titleParts: [{ text: 'Freeze the ' }, { text: 'session', code: true }, { text: ' ' }, { text: 'contract', strong: true }] },
       member('dark-invoices', 'ORB-430', 'Dark mode for the invoices', 'backlog', ['virtual-roster']),
     ],
   },

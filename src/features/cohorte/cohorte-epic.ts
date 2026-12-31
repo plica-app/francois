@@ -7,6 +7,7 @@ import type {
   CohorteEpicHold,
   CohorteEpicRow,
   CohorteEpicTicket,
+  CohorteTextPart,
   CohorteTicketRow,
 } from '../../../contract/cohorte-tickets';
 import type { CohorteEpicConfirmation } from '../../lib/cohorteEpicStore';
@@ -138,6 +139,7 @@ export interface EpicTicketView {
   position: number | null;
   outside: boolean;
   title: string;
+  titleParts?: CohorteTextPart[];
   kind: StateKind;
   right: string;
   tone: CohorteTone;
@@ -170,6 +172,11 @@ function rightText(ticket: CohorteEpicTicket, row: CohorteTicketRow, blocker: st
   }
 }
 
+const titleOf = ({ title, titleParts }: { title: string; titleParts?: CohorteTextPart[] }) => ({
+  title,
+  ...(titleParts ? { titleParts } : {}),
+});
+
 /** Each ticket as the snapshot lists it (FR-9), so it agrees with the list beside the page. */
 export function epicTicketViews(detail: CohorteEpicDetail, tickets: CohorteTicketRow[], grouped = false): EpicTicketView[] {
   const mine = tickets.filter((t) => t.projectId === detail.projectId);
@@ -195,7 +202,8 @@ export function epicTicketViews(detail: CohorteEpicDetail, tickets: CohorteTicke
       name: cohorteName({ id: ticket.id, key: ticket.key || row?.key }),
       position: ticket.inRun ? ++position : null,
       outside: !ticket.inRun,
-      title: row?.title ?? ticket.title,
+      // Title and parts from one source, never one from each.
+      ...titleOf(row ?? ticket),
       // An unlisted ticket only has Cohorte's word: a done one keeps its check.
       kind: row ? rowStateKind(row) : ticket.state === 'done' ? 'done' : 'idle',
       right: row ? rightText(ticket, row, waits.length ? waits.map(name).join(', ') : undefined) : ticket.state,

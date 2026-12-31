@@ -1,5 +1,5 @@
 // One epic in the list: the ticket row's shape, without a figure. Choosing it shows its page
-// beside the list. Every Cohorte string is rendered as plain text.
+// beside the list. The title shows its code and bold text.
 
 import type { CohorteEpicRow as Epic } from '../../../contract/cohorte-tickets';
 import { chooseEpic } from '../../lib/cohorteEpicStore';
@@ -8,6 +8,7 @@ import { projectHue, projectMonogram } from '../../lib/project-tile';
 import { ProjectTile } from '../../ui/ProjectTile';
 import { StateIcon } from '../../ui/StateIcon';
 import { epicRowKind, epicRowWords } from './cohorte-epic';
+import { CohorteParts } from './CohorteText';
 import './cohorte.css';
 
 export default function CohorteEpicRow({ row, projectName, chosen }: { row: Epic; projectName: string | null; chosen: boolean }) {
@@ -23,7 +24,7 @@ export default function CohorteEpicRow({ row, projectName, chosen }: { row: Epic
         <StateIcon kind={epicRowKind(row)} size={16} className="cohorte-row__state" />
         <span className="cohorte-row__body">
           <span className="cohorte-row__title truncate" title={row.title}>
-            {row.title}
+            <CohorteParts text={row.title} parts={row.titleParts} />
           </span>
           <span className="cohorte-row__meta">
             <span className="cohorte-row__id truncate" title={row.id}>

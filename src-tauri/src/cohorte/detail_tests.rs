@@ -209,7 +209,7 @@ fn every_string_is_stripped_and_cut() {
     let d = read_detail(&hostile, "p1", "add-login", false);
     assert!(d.title.starts_with("a bx"));
     assert_eq!(d.title.chars().count(), 200);
-    assert_eq!(d.need.as_deref(), Some("one\n two"));
+    assert_eq!(d.need.as_deref(), Some("one\n    two"));
     let ask = d.ask.unwrap();
     assert_eq!(ask.reason.unwrap().len(), 2_000);
     assert_eq!(ask.questions[0].question.len(), 1_000);

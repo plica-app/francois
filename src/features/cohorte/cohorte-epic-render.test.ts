@@ -43,7 +43,8 @@ describe('the Goal tab', () => {
   it('draws no HTML from a goal or a value', () => {
     const out = goal(detail({ goal: '<img src=x>', value: '<b>v</b>' }));
     expect(out).not.toContain('<img');
-    expect(out).toContain('&lt;b&gt;v&lt;/b&gt;');
+    expect(out).not.toContain('<b>');
+    expect(out).toContain('&lt;b&gt;v&lt;');
   });
 });
 

@@ -1,0 +1,49 @@
+/* CohorteText.tsx: the notes' look, at the size and colour of the text each block replaces. */
+.cohorte-md {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cohorte-md .md-root {
+  font: inherit;
+  color: inherit;
+}
+.cohorte-md .md-heading {
+  font-size: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+.cohorte-md .md-strong {
+  color: inherit;
+}
+/* Tables and code blocks scroll in their own box; a cell breaks between words only. */
+.cohorte-md .md-cell,
+.cohorte-notes .md-cell {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+/* Titles and one-line texts: code is the mono face at the size around, so no row grows. */
+.cohorte-part__code {
+  font-family: var(--font-mono);
+  font-size: inherit;
+}
+.cohorte-inline .md-code {
+  font-size: inherit;
+  color: inherit;
+}
+.cohorte-inline .md-strong {
+  color: inherit;
+}
+
+/* Two one-line texts read as one line (a choice's question and answer). */
+.cohorte-joined .md-root,
+.cohorte-joined .md-root > div {
+  display: inline;
+}
+.cohorte-joined > .cohorte-md {
+  display: inline;
+}
+.cohorte-joined > .cohorte-md + .cohorte-md::before {
+  content: ' ';
+}

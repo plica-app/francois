@@ -1,6 +1,6 @@
 // The Decide tab (frame L105): what is proven, what is not, what was decided for the user and what
-// failed, with the ask's title and field. Buttons stay in the bar. Every text is Cohorte's or a CI's:
-// drawn plain.
+// failed, with the ask's title and field. Buttons stay in the bar. What Cohorte wrote is formatted; a
+// place and everything a CI says are drawn plain.
 
 import { CircleDashed, TriangleAlert } from 'lucide-react';
 import type { CohorteTicketDetail } from '../../../contract/cohorte-tickets';
@@ -9,9 +9,10 @@ import { useCohorteChangesStore } from '../../lib/cohorteChangesStore';
 import { StateIcon } from '../../ui/StateIcon';
 import CohorteAnswerField from './CohorteAnswer';
 import { ANSWER_WORDS } from './cohorte-answer';
-import { AskElsewhere, AskQuestions } from './CohorteAskBlock';
-import { DECIDE_WORDS, decideView, type DecideChanges, type DecideGlyph, type DecideItem, type DecideSection } from './cohorte-decide';
+import { AskElsewhere, AskQuestions, AskReason } from './CohorteAskBlock';
+import { DECIDE_WORDS, decideView, isOneLine, type DecideChanges, type DecideGlyph, type DecideItem, type DecideSection } from './cohorte-decide';
 import CohorteRedChecks from './CohorteRedChecks';
+import { CohorteInline, CohorteText } from './CohorteText';
 import { useAnswer } from './useCohorteAnswer';
 import './cohorte-decide.css';
 import './cohorte-detail.css';
@@ -33,7 +34,7 @@ export default function CohorteDecideTab({ detail }: { detail: CohorteTicketDeta
         {view.heading && (
           <div className="cohorte-decide__why">
             <h3 className={ask?.kind === 'failed' ? 'cohorte-why__title cohorte-decide__why--danger' : 'cohorte-why__title'}>{view.heading.title}</h3>
-            {!!view.heading.reason && <p className="cohorte-ask__reason">{view.heading.reason}</p>}
+            {!!view.heading.reason && ask && <AskReason kind={ask.kind} text={view.heading.reason} />}
             {view.heading.missing.map((text) => (
               <p key={text} className="cohorte-ask__missing">
                 {text}
@@ -74,7 +75,7 @@ export default function CohorteDecideTab({ detail }: { detail: CohorteTicketDeta
         {view.leftAside && (
           <section className="cohorte-section cohorte-decide__section">
             <Head label="Left aside by the review" figure={view.leftAside.figure} />
-            {!!view.leftAside.first && <p className="cohorte-decide__what">{view.leftAside.first}</p>}
+            {!!view.leftAside.first && <CohorteText className="cohorte-decide__what" text={view.leftAside.first} />}
           </section>
         )}
         {view.costs.length > 0 && (
@@ -108,7 +109,17 @@ function Section({ section }: { section: DecideSection }) {
   return (
     <section className="cohorte-section cohorte-decide__section">
       <Head label={section.label} figure={section.figure} tone={section.tone} />
-      {!!section.intro && <p className="cohorte-decide__muted">{section.intro}</p>}
+      {!!section.provenBy && (
+        <p className="cohorte-decide__muted">
+          {DECIDE_WORDS.provenBy}{' '}
+          {section.provenBy.map((by, i) => (
+            <span key={i}>
+              {i > 0 && ', '}
+              <CohorteInline text={by} />
+            </span>
+          ))}
+        </p>
+      )}
       {section.items.map((item, i) => (
         <Item key={i} item={item} />
       ))}
@@ -123,19 +134,31 @@ function Glyph({ glyph }: { glyph: DecideGlyph }) {
 }
 
 function Item({ item }: { item: DecideItem }) {
+  const what = item.glyph === 'unknown' ? 'cohorte-decide__muted' : 'cohorte-decide__what';
+  const joined = item.chosen !== undefined && isOneLine(item.text) && isOneLine(item.chosen);
   return (
     <div className="cohorte-decide__item">
       <Glyph glyph={item.glyph} />
       <div className="cohorte-decide__text">
-        <p className={item.glyph === 'unknown' ? 'cohorte-decide__muted' : 'cohorte-decide__what'}>{item.text}</p>
-        {!!item.muted && <p className="cohorte-decide__muted">{item.muted}</p>}
+        {item.chosen === undefined ? (
+          <CohorteText className={what} text={item.text} />
+        ) : (
+          <div className={joined ? `${what} cohorte-joined` : what}>
+            <CohorteText text={item.text} />
+            <CohorteText text={item.chosen} />
+          </div>
+        )}
+        {!!item.why && <CohorteText className="cohorte-decide__muted" text={item.why} />}
+        {!!item.where && <p className="cohorte-decide__muted">{item.where}</p>}
+        {item.deferred && <p className="cohorte-decide__muted">{DECIDE_WORDS.deferred}</p>}
         {item.needs !== undefined &&
           (item.needs === null ? (
             <p className="cohorte-decide__muted">{DECIDE_WORDS.noNeed}</p>
           ) : (
-            <p className="cohorte-decide__needs">
-              <span className="cohorte-decide__needs-label">{DECIDE_WORDS.needs}</span> {item.needs}
-            </p>
+            <div className={isOneLine(item.needs) ? 'cohorte-decide__needs cohorte-joined' : 'cohorte-decide__needs'}>
+              <span className="cohorte-decide__needs-label">{DECIDE_WORDS.needs}</span>{' '}
+              <CohorteText text={item.needs} />
+            </div>
           ))}
       </div>
     </div>

@@ -69,6 +69,9 @@ function actedRow(row: CohorteTicketRow, acted: Acted | undefined): CohorteTicke
   return row;
 }
 
+/** What `audit-export` asks to run, on its row and in its tab. */
+const AUDIT_COMMAND = 'git add src/**/*.ts && git commit -m "audit export `date +%F`"';
+
 /** A function, not a constant: nothing here may run at module scope (see demo.ts). */
 export function cohorteSnapshot(state: CohorteDemoState = cohorteDemoState()): CohorteSnapshot {
   const base = demoSnapshot();
@@ -98,11 +101,11 @@ function demoSnapshot(): Omit<CohorteSnapshot, 'talks' | 'epics'> {
     tickets: [
       { id: 'sms-provider', key: 'ORB-422', projectId: PROJECT_ORBIT, title: 'Send reminders by SMS', lane: 'needsYou', ask: 'lost', state: 'autopilot', detail: 'The terminal that drove it was closed', waitingSince: T0 - 3 * HOUR },
       { id: 'retry-webhooks', key: 'ORB-412', projectId: PROJECT_ORBIT, title: 'Retry webhooks with a backoff', lane: 'needsYou', ask: 'failed', state: 'failed', detail: 'The gate failed three times on the same test', waitingSince: T0 - 26 * HOUR },
-      { id: 'round-currency', key: 'LED-88', projectId: PROJECT_LEDGER, title: 'Round currency at the edge only', lane: 'needsYou', ask: 'question', state: 'autopilot', detail: 'Which rounding mode should refunds use?', waitingSince: T0 - 5 * HOUR },
-      { id: 'freeze-contract', key: 'ORB-418', projectId: PROJECT_ORBIT, title: 'Freeze the session contract', lane: 'needsYou', ask: 'checkpoint', checkpoint: 1, state: 'cp1', epic: 'agenda-v2', detail: 'The plan is ready to approve', waitingSince: T0 - 2 * HOUR },
+      { id: 'round-currency', key: 'LED-88', projectId: PROJECT_LEDGER, title: 'Round currency at the edge only', lane: 'needsYou', ask: 'question', state: 'autopilot', detail: 'Which rounding mode should refunds use?', detailParts: [{ text: 'Which rounding mode should ' }, { text: 'refunds', strong: true }, { text: ' use?' }], waitingSince: T0 - 5 * HOUR },
+      { id: 'freeze-contract', key: 'ORB-418', projectId: PROJECT_ORBIT, title: 'Freeze the session contract', titleParts: FREEZE_TITLE_PARTS, lane: 'needsYou', ask: 'checkpoint', checkpoint: 1, state: 'cp1', epic: 'agenda-v2', detail: 'The plan is ready to approve', waitingSince: T0 - 2 * HOUR },
       { id: 'reconcile-the-supplier-invoices-imported-twice', projectId: PROJECT_LEDGER, title: 'Reconcile invoices imported twice', lane: 'needsYou', ask: 'checkpoint', checkpoint: 2, state: 'cp2', detail: 'The review does not converge: the same finding comes back', waitingSince: T0 - 90 * 60_000 },
       { id: 'public-api-limit', key: 'ORB-420', projectId: PROJECT_ORBIT, title: 'Rate limit the public API', lane: 'needsYou', ask: 'checkpoint', checkpoint: 3, state: 'cp3', detail: 'Ready to ship', waitingSince: T0 - HOUR },
-      { id: 'audit-export', key: 'ORB-425', projectId: PROJECT_ORBIT, title: 'Export the audit log', epic: 'audit-trail', lane: 'needsYou', ask: 'permission', state: 'autopilot', waitingSince: T0 - 4 * MINUTE },
+      { id: 'audit-export', key: 'ORB-425', projectId: PROJECT_ORBIT, title: 'Export the audit log', epic: 'audit-trail', lane: 'needsYou', ask: 'permission', state: 'autopilot', detail: AUDIT_COMMAND, waitingSince: T0 - 4 * MINUTE },
       { id: 'export-timezones', key: 'ORB-424', projectId: PROJECT_ORBIT, title: 'Show times in the patient’s zone', lane: 'needsYou', ask: 'lead', state: 'framing', waitingSince: T0 - 40 * MINUTE },
       { id: 'audit-retention', key: 'ORB-426', projectId: PROJECT_ORBIT, title: 'Keep audit entries for a year', epic: 'audit-trail', lane: 'needsYou', ask: 'lead', state: 'framing', waitingSince: T0 - 30 * MINUTE },
       { id: 'sync-calendar', key: 'ORB-428', projectId: PROJECT_ORBIT, title: 'Sync the practitioners’ calendar', lane: 'needsYou', ask: 'lead', state: 'framing', waitingSince: T0 - 20 * MINUTE },
@@ -168,7 +171,16 @@ const PLAN: NonNullable<CohorteTicketDetail['plan']> = {
 /** A plan long enough for its tab to scroll between the head and the bar. */
 const LONG_PLAN: NonNullable<CohorteTicketDetail['plan']> = {
   ...PLAN,
-  criteria: Array.from({ length: 14 }, (_, i) => ({ id: `C${i + 1}`, text: `Payload ${i + 1} is declared once and read from the contract on both sides` })),
+  summary: [
+    '## One file per feature',
+    '',
+    'Move the session payloads into **one frozen contract file**, then generate both sides from `contract/session.ts`:',
+    '',
+    '1. the webview reads the types',
+    '2. the core mirrors them, as [serde](https://serde.rs) expects',
+  ].join('\n'),
+  risks: ['**Saved sessions** from older builds must still load, `status` included'],
+  criteria: Array.from({ length: 14 }, (_, i) => ({ id: `C${i + 1}`, text: `Payload ${i + 1} is declared **once** and read from the \`contract\` on both sides` })),
   surfaces: [
     { key: 'frontend', tasks: Array.from({ length: 9 }, (_, i) => `Move view ${i + 1} to the contract types`) },
     { key: 'core', tasks: Array.from({ length: 9 }, (_, i) => `Mirror struct ${i + 1} with serde`) },
@@ -185,7 +197,18 @@ const NOTES = [
   '- nothing is sent on a cancelled appointment',
   '',
   'See [the agenda rules](https://example.com/agenda).',
+  '',
+  '| Appointment | Channel | Sent at | Practitioner | When it fails | Who is told | Kept for |',
+  '|---|---|---|---|---|---|---|',
+  '| Consultation | SMS | 18:00 the day before | Dr. Martin | Retried twice | The front desk | 30 days |',
+  '',
+  '```',
+  'reminders.schedule({ channel: "sms", sendAt: dayBefore(appointment.startsAt, "18:00"), retries: 2, onFailure: "tell-the-front-desk" })',
+  '```',
 ].join('\n');
+
+/** A title as the core sends it: the plain words, and how they were marked. */
+const FREEZE_TITLE_PARTS: CohorteTicketDetail['titleParts'] =[{ text: 'Freeze the ' }, { text: 'session', code: true }, { text: ' ' }, { text: 'contract', strong: true }];
 
 type Ticket = Omit<CohorteTicketDetail, 'id' | 'projectId' | 'title' | 'state' | 'actions' | 'pending' | 'decisions'>;
 
@@ -301,11 +324,11 @@ function tickets(): Record<string, Ticket> {
         multiSelect: false,
         options: [
           { label: 'Semicolon', description: 'Opens as columns in Excel, in French', recommended: true },
-          { label: 'Comma', description: 'The usual CSV, for other programs' },
+          { label: 'Comma', description: 'The usual CSV, for **other programs**: `,` between values' },
           { label: 'Let the user choose', description: 'One more field on the export page' },
         ],
       },
-      { question: 'Which columns belong in it?', multiSelect: true, options: [{ label: 'Patient' }, { label: 'Practitioner' }, { label: 'Notes' }] },
+      { question: 'Which columns belong in it? The **patient** is always first, as `export.columns` says.', multiSelect: true, options: [{ label: 'Patient' }, { label: 'Practitioner' }, { label: 'Notes' }] },
       { header: 'File name', question: 'What should the file be called?', multiSelect: false, options: [] },
     ])),
     'rotate-keys': questionTicket(
@@ -360,7 +383,7 @@ function tickets(): Record<string, Ticket> {
       ...taken('audit-export', 0.9),
       flow: flow({ id: 'build', state: 'waiting', costUsd: 0.4 }, 'go'),
       current: 'build',
-      ask: { kind: 'permission', line: 'build', reason: 'git push origin feat/audit-export', since: T0 - 4 * MINUTE, questions: [], answers: [] },
+      ask: { kind: 'permission', line: 'build', reason: AUDIT_COMMAND, since: T0 - 4 * MINUTE, questions: [], answers: [] },
     }),
     'csv-export': base('The accountant wants the ledger in a spreadsheet.', ['One CSV per month'], {
       flow: flow({ id: 'ticket', state: 'waiting' }),
@@ -471,7 +494,7 @@ export function cohorteDetail(projectId: string, id: string, state: CohorteDemoS
   const decisions = acted === 'answered' ? [] : (written ? (['validate', 'reject'] satisfies CohorteDecision[]) : (DECISIONS[id] ?? []));
   return {
     ok: true,
-    data: { id, projectId, title: row.title, state: row.state, key: row.key, decisions, ...actedTicket(ticket, acted), ...offered(row, acted) },
+    data: { id, projectId, title: row.title, titleParts: row.titleParts, state: row.state, key: row.key, decisions, ...actedTicket(ticket, acted), ...offered(row, acted) },
   };
 }
 

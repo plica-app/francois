@@ -185,10 +185,11 @@ describe('what the lead asks', () => {
     expect(html).not.toContain('Shortened');
   });
 
-  it('shows the message as plain text, and says when it was cut', () => {
-    const html = render({ message: '<b>one</b>\ntwo', cut: true });
+  it('shows HTML in the message as text, keeps its lines, and says when it was cut', () => {
+    const html = render({ message: '<b>one\ntwo', cut: true });
     expect(html).toContain('The lead&#x27;s last message');
-    expect(html).toContain('&lt;b&gt;one&lt;/b&gt;\ntwo');
+    expect(html).not.toContain('<b>');
+    expect(html).toContain('&lt;b&gt;one</span></span><br/><span><span>two');
     expect(html).toContain('Shortened. The rest is in Cohorte.');
   });
 });

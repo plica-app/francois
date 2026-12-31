@@ -7,6 +7,7 @@ import { StateIcon } from '../../ui/StateIcon';
 import { Tag } from '../../ui/Tag';
 import { EPIC_WORDS, epicFacts, epicFigures, epicTicketViews } from './cohorte-epic';
 import { Section } from './CohortePlanView';
+import { CohorteParts } from './CohorteText';
 import './cohorte-detail.css';
 import './cohorte-ticket.css';
 import './cohorte-epic.css';
@@ -62,7 +63,7 @@ export default function CohorteEpicTickets({ detail, tickets, grouped, now }: Co
                         className={t.muted ? 'cohorte-epic__title cohorte-epic__title--muted truncate' : 'cohorte-epic__title truncate'}
                         title={t.error ?? t.title}
                       >
-                        {t.title}
+                        <CohorteParts text={t.title} parts={t.titleParts} />
                       </span>
                       <span className="cohorte-epic__id truncate" title={t.id}>
                         {t.name}

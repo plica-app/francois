@@ -11,6 +11,7 @@ import { useElapsedClock } from '../../lib/hooks/useElapsedClock';
 import { StateIcon } from '../../ui/StateIcon';
 import { ACTIVITY_WORDS, findingsView, runRow, type FindingsSection, type RunGlyph } from './cohorte-activity';
 import CohorteLog from './CohorteLog';
+import { CohorteParts, CohorteText } from './CohorteText';
 import { costText } from './cohorte-flow';
 import './cohorte-activity.css';
 import './cohorte-detail.css';
@@ -88,7 +89,11 @@ function Stages({ runs, costUsd, now }: { runs: CohorteRun[]; costUsd?: number; 
                 {(row.wordShown || !!row.verdict) && (
                   <p className="cohorte-run__sub">{[row.wordShown ? row.word : null, row.verdict].filter(Boolean).join(' · ')}</p>
                 )}
-                {!!row.note && <p className="cohorte-run__sub">{row.note}</p>}
+                {!!row.note && (
+                  <p className="cohorte-run__sub">
+                    <CohorteParts text={row.note} parts={row.noteParts} />
+                  </p>
+                )}
               </div>
             </li>
           );
@@ -111,7 +116,7 @@ function Findings({ section }: { section: FindingsSection }) {
       {!!section.empty && <p className="cohorte-activity__muted">{section.empty}</p>}
       {section.items.map((f, i) => (
         <div key={i} className="cohorte-finding">
-          <p className="cohorte-finding__problem">{f.problem}</p>
+          <CohorteText className="cohorte-finding__problem" text={f.problem} />
           <p className="cohorte-finding__meta">
             <span>{f.severity}</span>
             {!!f.where && <span className="cohorte-finding__where">{f.where}</span>}

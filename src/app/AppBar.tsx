@@ -37,7 +37,7 @@
 // the double-click handler remain for Linux, whose WebKitGTK ignores it.
 
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { Code2, GitPullRequest, LayoutDashboard, ListTodo, MessagesSquare } from 'lucide-react';
+import { Code2, GitPullRequest, LayoutDashboard, MessagesSquare } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { accountDisplayLabel, accountNeedsLogin, findAccount, usageAccountId } from '../features/accounts/accounts';
 import { badgeLabel, badgeTitle, cohorteList } from '../features/cohorte/cohorte-list';
@@ -53,6 +53,7 @@ import { focusedSessionId } from '../lib/layoutStore';
 import { sessionNeedsYou } from '../lib/orchestrator-attention';
 import { hasTauriRuntime, IS_MAC } from '../lib/platform';
 import { useStore } from '../lib/store';
+import { CohorteMark } from '../ui/CohorteMark';
 import { Icon } from '../ui/Icon';
 import { IconButton } from '../ui/IconButton';
 import { Kbd } from '../ui/Kbd';
@@ -201,7 +202,7 @@ export default function AppBar({ appVersion }: AppBarProps) {
             aria-label={navAriaLabel('Cohorte', cohorteBadge === null ? null : badgeTitle(cohorteWaiting))}
             onClick={() => go('cohorte')}
           >
-            <ListTodo className="app-bar__nav-icon" size={14} aria-hidden />
+            <CohorteMark className="app-bar__nav-icon" />
             <span className="app-bar__nav-label">Cohorte</span>
             {cohorteBadge !== null && (
               <span className="app-bar__badge" title={badgeTitle(cohorteWaiting)}>

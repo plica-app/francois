@@ -43,15 +43,16 @@ const lines = (...kinds: ('text' | 'tool' | 'error')[]): CohorteLog => ({
 });
 
 describe('the Activity tab', () => {
-  it('draws lines, notes and findings as text', () => {
+  it('draws lines and notes as they are, formats findings, and runs no HTML or script link', () => {
     const out = draw(lines('text', 'tool', 'error'), {
       runs: [{ id: 'r', stage: nasty, state: 'failed', model: nasty, verdict: nasty, note: nasty }],
       findings: [{ severity: nasty, where: nasty, problem: nasty }],
       leftAside: [],
     });
     expect(out).not.toContain('<img');
-    expect(out).not.toContain('href=');
-    expect(out).not.toContain('<strong');
+    expect(out).not.toContain('href="javascript:');
+    expect(out).toContain('class="cohorte-log__text">&lt;img src=x onerror=alert(1)&gt; [go](javascript:alert(1)) **b**</p>');
+    expect(out.match(/md-strong/g)).toHaveLength(1);
     expect(out).toContain('&lt;img');
   });
 
