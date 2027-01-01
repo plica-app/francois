@@ -7,6 +7,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
   isPermissionGranted,
   onAction,
+  type ActionPerformed,
   requestPermission,
   sendNotification,
 } from '@tauri-apps/plugin-notification';
@@ -108,8 +109,16 @@ function focusFrancois(): void {
   void win.setFocus().catch(() => {});
 }
 
-function handleNotificationAction(n: { extra?: Record<string, unknown> }): void {
-  const sessionId = (n.extra?.sessionId as SessionId | undefined) ?? lastNotifiedSessionId ?? null;
+/** The session a click leads to. A ticket's or a talk's notification only raises the window: falling
+ *  back to the last notified session would open one that has nothing to do with the click. */
+function clickedSession(event: ActionPerformed): SessionId | null {
+  const extra = event.notification?.extra;
+  if (extra?.ticketId || extra?.runId) return null;
+  return (extra?.sessionId as SessionId | undefined) ?? lastNotifiedSessionId ?? null;
+}
+
+function handleNotificationAction(event: ActionPerformed): void {
+  const sessionId = clickedSession(event);
   if (sessionId) {
     const st = useStore.getState();
     st.setActiveSessionId(sessionId);

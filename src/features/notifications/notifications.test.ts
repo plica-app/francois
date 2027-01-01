@@ -8,6 +8,7 @@
 // `useStore`/`useNotificationsStore` instances consistent with the freshly
 // re-imported `notifications` module under test.
 
+import type { ActionPerformed } from '@tauri-apps/plugin-notification';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionEvent, SessionMeta, SessionStatus } from '../../../contract/common';
 import { NOTIFICATION_TITLE } from '../../../contract/notifications';
@@ -145,10 +146,16 @@ describe('demo window seam (pr-142 §9)', () => {
   });
 });
 
+/** The event the plugin sends on a click (2.8: the notification is inside it, no longer the event itself). */
+function clickOn(extra: Record<string, unknown> | null): ActionPerformed {
+  const notification = extra && { id: 1, groupSummary: false, data: {}, attachments: [], extra };
+  return { actionId: 'tap', inputValue: null, notification };
+}
+
 describe('initNotifications runtime wiring', () => {
   let sessionHandler: ((e: { payload: SessionEvent }) => void) | undefined;
   let focusHandler: ((e: { payload: boolean }) => void) | undefined;
-  let clickHandler: ((n: { extra?: Record<string, unknown> }) => void) | undefined;
+  let clickHandler: ((event: ActionPerformed) => void) | undefined;
   let notifications: typeof import('./notifications');
   let store: typeof import('../../lib/store');
   let notifStore: typeof import('../../lib/notificationsStore');
@@ -173,7 +180,7 @@ describe('initNotifications runtime wiring', () => {
     isPermissionGrantedMock.mockReset().mockResolvedValue(true);
     requestPermissionMock.mockReset().mockResolvedValue('granted');
     sendNotificationMock.mockReset();
-    onActionMock.mockReset().mockImplementation((cb: (n: { extra?: Record<string, unknown> }) => void) => {
+    onActionMock.mockReset().mockImplementation((cb: (event: ActionPerformed) => void) => {
       clickHandler = cb;
       return Promise.resolve({ unregister: vi.fn() });
     });
@@ -315,7 +322,7 @@ describe('initNotifications runtime wiring', () => {
       mainTab: 'diff',
       focusedPane: 'agents',
     });
-    clickHandler?.({ extra: { sessionId: 's9' } });
+    clickHandler?.(clickOn({ sessionId: 's9' }));
 
     expect(store.useStore.getState().activeSessionId).toBe('s9');
     expect(store.useStore.getState().focusedPane).toBe('main');
@@ -331,15 +338,30 @@ describe('initNotifications runtime wiring', () => {
     sessionHandler?.({ payload: { type: 'question.asked', sessionId: 's7', blockId: 'b1', questions: [] } });
     await tick();
 
-    clickHandler?.({});
+    clickHandler?.(clickOn(null));
     expect(store.useStore.getState().activeSessionId).toBe('s7');
+  });
+
+  it.each([
+    ['ticket', { projectId: 'p1', ticketId: 't1' }],
+    ['talk', { projectId: 'p1', runId: 'r1' }],
+  ])('FR-13: clicking a %s notification raises the window and never opens the last notified session', async (_, extra) => {
+    notifications.initNotifications();
+    await tick();
+    store.useStore.setState({ sessions: [metaOf('s7', 'idle', 's7')], activeSessionId: null });
+    sessionHandler?.({ payload: { type: 'question.asked', sessionId: 's7', blockId: 'b1', questions: [] } });
+    await tick();
+
+    clickHandler?.(clickOn(extra));
+    expect(store.useStore.getState().activeSessionId).toBeNull();
+    expect(windowMock.setFocus).toHaveBeenCalled();
   });
 
   it('FR-13: a click resolving to no id at all still raises the window without touching selection', async () => {
     notifications.initNotifications();
     await tick();
     store.useStore.setState({ activeSessionId: null });
-    clickHandler?.({});
+    clickHandler?.(clickOn(null));
     expect(store.useStore.getState().activeSessionId).toBeNull();
     expect(windowMock.unminimize).toHaveBeenCalled();
     expect(windowMock.setFocus).toHaveBeenCalled();
